@@ -41,6 +41,8 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
         ) : (
           <canvas
             ref={canvasRef}
+            role="img"
+            aria-label={`Preview of ${pattern.screenName || 'untitled'} test pattern, ${width} by ${height} pixels`}
             className="shadow-lg shadow-black/50"
             style={{
               width: Math.floor(width * scale),

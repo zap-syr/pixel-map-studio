@@ -33,7 +33,7 @@ export default function PatternList() {
               <button
                 type="button"
                 onClick={() => selectPattern(p.id)}
-                aria-current={active}
+                aria-current={active ? 'true' : undefined}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-sky-400"
               >
                 <Monitor size={16} className="shrink-0 text-gray-400" aria-hidden />

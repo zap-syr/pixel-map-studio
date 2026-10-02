@@ -115,24 +115,24 @@ Notes:
 - [x] Centered canvas on a dark background, caption with resolution and scale
 
 ### Step 6. Polish and verification
-- [ ] Accessibility: `label` for inputs, `aria-label` for icon buttons, focus styles
-- [ ] `npm run build` and `tsc --noEmit` pass cleanly
-- [ ] Manual check (see checklist)
+- [x] Accessibility: `label` for inputs, `aria-label` for icon buttons, focus styles
+- [x] `npm run build` and `tsc --noEmit` pass cleanly
+- [x] Manual check (see checklist)
 
 ---
 
 ## 4. Acceptance checklist (Stage 1)
 
-- [ ] Project runs (`npm run dev`), build passes
-- [ ] Adding a screen creates a pattern with defaults and makes it active
-- [ ] Clicking a list item switches the preview and the form
-- [ ] Editing any field instantly updates the canvas and the summary
-- [ ] Deletion works; the last pattern cannot be deleted
-- [ ] Duplication copies all settings
-- [ ] Checkerboard, `row,column` coordinates, diagonals, 1+4 circles, `screenName`, `TL` label and resolution stamp are present and correct
-- [ ] PNG downloads at exactly `cols*panelResX × rows*panelResY` (verify via image properties)
-- [ ] Preview keeps aspect ratio on window resize
-- [ ] No `any`, no unnecessary dependencies
+- [x] Project runs (`npm run dev`), build passes
+- [x] Adding a screen creates a pattern with defaults and makes it active
+- [x] Clicking a list item switches the preview and the form
+- [x] Editing any field instantly updates the canvas and the summary
+- [x] Deletion works; the last pattern cannot be deleted
+- [x] Duplication copies all settings
+- [x] Checkerboard, `row,column` coordinates, diagonals, 1+4 circles, `screenName`, `TL` label and resolution stamp are present and correct
+- [x] PNG downloads at exactly `cols*panelResX × rows*panelResY` (verify via image properties)
+- [x] Preview keeps aspect ratio on window resize
+- [x] No `any`, no unnecessary dependencies
 
 ---
 
