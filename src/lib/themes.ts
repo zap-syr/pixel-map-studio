@@ -12,6 +12,11 @@ export const THEMES: Record<ColorTheme, ThemeColors> = {
   magenta: { label: 'Magenta', main: '#d500f9' },
   red: { label: 'Red', main: '#e53935' },
   blue: { label: 'Blue', main: '#2962ff' },
+  yellow: { label: 'Yellow', main: '#fdd835' },
+  orange: { label: 'Orange', main: '#ff6d00' },
+  white: { label: 'White', main: '#e0e0e0' },
+  purple: { label: 'Purple', main: '#7c4dff' },
+  teal: { label: 'Teal', main: '#00897b' },
 };
 
 export const THEME_KEYS = Object.keys(THEMES) as ColorTheme[];

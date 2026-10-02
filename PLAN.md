@@ -151,18 +151,18 @@ Notes:
 Applies to the "Pattern Generator" mode. Done after Stage 1 is accepted.
 
 ### 2.1 Additional test pattern colors
-- [ ] Extend `ColorTheme`: `yellow`, `orange`, `white`, `purple`, `teal` (final list to be confirmed)
-- [ ] Optional: `custom` + `customColor: string` field (`<input type="color">`) in `PatternConfig`
-- [ ] Update `themes.ts`, the theme select and the list color badge (all driven by `Record<ColorTheme, …>` — only data changes)
-- [ ] Contrast check: panel coordinate color is already chosen automatically by background brightness (black/white)
+- [x] Extend `ColorTheme`: `yellow`, `orange`, `white`, `purple`, `teal` (final list to be extended later by the maintainer)
+- [ ] Optional: `custom` + `customColor: string` field (`<input type="color">`) in `PatternConfig` — postponed
+- [x] Update `themes.ts`, the theme select and the list color badge (all driven by `Record<ColorTheme, …>` — only data changes)
+- [x] Contrast check: panel coordinate color is already chosen automatically by background brightness (black/white)
 
 ### 2.2 Multi-screen export (separate files, no ZIP)
-- [ ] `Download selected` / `Download all` buttons: every screen is rendered into an offscreen canvas and saved as its **own PNG file** — nothing is packed into an archive, no extra dependency
-- [ ] Screen selection with checkboxes in the list (`Select all`, `Download selected`)
-- [ ] Sequential rendering and downloading with a short delay between files (~300 ms) so the browser does not block the burst of downloads; progress indicator (`Saving 2 / 5…`) and the UI stays responsive at large resolutions
-- [ ] Note for the user: the browser may ask once for permission to download multiple files
-- [ ] **File name format (single and multiple export):** `Grid-{name}-{WxH}.png`, e.g. `Grid-SR_DOWN-3360x1680.png`; characters unsafe for file names are replaced with `_`; if several screens produce the same name, add a numeric suffix: `Grid-CENTER-3840x1920-2.png`
-- [ ] Update `patternFileName()` in `lib/exportPng.ts` (Stage 1 export uses the same format)
+- [x] `Download selected` / `Download all` buttons: every screen is rendered into an offscreen canvas and saved as its **own PNG file** — nothing is packed into an archive, no extra dependency
+- [x] Screen selection with checkboxes in the list (`Select all`, `Download selected`)
+- [x] Sequential rendering and downloading with a short delay between files (~300 ms) so the browser does not block the burst of downloads; progress indicator (`Saving 2 / 5…`) and the UI stays responsive at large resolutions
+- [x] Note for the user: the browser may ask once for permission to download multiple files
+- [x] **File name format (single and multiple export):** `Grid-{name}-{WxH}.png`, e.g. `Grid-SR_DOWN-3360x1680.png`; characters unsafe for file names are replaced with `_`; if several screens produce the same name, add a numeric suffix: `Grid-CENTER-3840x1920-2.png`
+- [x] Update `patternFileName()` in `lib/exportPng.ts` (Stage 1 export uses the same format)
 
 ---
 

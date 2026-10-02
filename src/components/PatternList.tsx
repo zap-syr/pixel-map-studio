@@ -3,13 +3,32 @@ import { formatResolution } from '../lib/calc';
 import { THEMES } from '../lib/themes';
 import { usePatterns } from '../store/usePatterns';
 
-export default function PatternList() {
+interface PatternListProps {
+  /** Ids of screens checked for batch export. */
+  checkedIds: ReadonlySet<string>;
+  onToggleChecked: (id: string) => void;
+  onToggleAllChecked: () => void;
+}
+
+export default function PatternList({ checkedIds, onToggleChecked, onToggleAllChecked }: PatternListProps) {
   const { patterns, activePattern, addPattern, duplicatePattern, removePattern, selectPattern } = usePatterns();
   const canRemove = patterns.length > 1;
+  const allChecked = patterns.length > 0 && patterns.every((p) => checkedIds.has(p.id));
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Screens</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Screens</h2>
+        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-400">
+          <input
+            type="checkbox"
+            checked={allChecked}
+            onChange={onToggleAllChecked}
+            className="h-3.5 w-3.5 accent-sky-500"
+          />
+          Select all
+        </label>
+      </div>
 
       <button
         type="button"
@@ -30,6 +49,13 @@ export default function PatternList() {
                 active ? 'border-sky-500 bg-sky-500/10' : 'border-gray-800 bg-gray-900 hover:border-gray-600'
               }`}
             >
+              <input
+                type="checkbox"
+                checked={checkedIds.has(p.id)}
+                onChange={() => onToggleChecked(p.id)}
+                aria-label={`Select ${p.screenName} for export`}
+                className="ml-2 h-3.5 w-3.5 shrink-0 accent-sky-500"
+              />
               <button
                 type="button"
                 onClick={() => selectPattern(p.id)}

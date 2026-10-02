@@ -1,4 +1,14 @@
-export type ColorTheme = 'green' | 'cyan' | 'magenta' | 'red' | 'blue';
+export type ColorTheme =
+  | 'green'
+  | 'cyan'
+  | 'magenta'
+  | 'red'
+  | 'blue'
+  | 'yellow'
+  | 'orange'
+  | 'white'
+  | 'purple'
+  | 'teal';
 
 export interface PatternConfig {
   id: string;                // Unique identifier

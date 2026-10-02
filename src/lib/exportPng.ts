@@ -2,6 +2,9 @@ import type { PatternConfig } from '../types/pattern';
 import { formatResolution, getCanvasLimitError, getTotalResolution } from './calc';
 import { drawPattern } from './drawPattern';
 
+/** Pause between consecutive downloads so the browser does not block the burst. */
+const DOWNLOAD_DELAY_MS = 300;
+
 function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -11,13 +14,33 @@ function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-export function patternFileName(p: PatternConfig): string {
-  const safeName = p.screenName.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'pattern';
-  return `Grid-${safeName}-${formatResolution(p)}.png`;
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Renders the pattern at native resolution into an offscreen canvas and downloads it as PNG. */
-export async function downloadPatternPng(p: PatternConfig): Promise<void> {
+/** Base file name (without extension): Grid-{name}-{WxH}. */
+function patternBaseName(p: PatternConfig): string {
+  const safeName = p.screenName.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'pattern';
+  return `Grid-${safeName}-${formatResolution(p)}`;
+}
+
+export function patternFileName(p: PatternConfig): string {
+  return `${patternBaseName(p)}.png`;
+}
+
+/** File names for a batch; duplicates get a numeric suffix (-2, -3, ...). */
+export function uniqueFileNames(patterns: readonly PatternConfig[]): string[] {
+  const used = new Map<string, number>();
+  return patterns.map((p) => {
+    const base = patternBaseName(p);
+    const count = (used.get(base) ?? 0) + 1;
+    used.set(base, count);
+    return count === 1 ? `${base}.png` : `${base}-${count}.png`;
+  });
+}
+
+/** Renders the pattern at native resolution into an offscreen canvas and encodes it as PNG. */
+async function renderPatternBlob(p: PatternConfig): Promise<Blob> {
   const { width, height } = getTotalResolution(p);
   const limitError = getCanvasLimitError(width, height);
   if (limitError) throw new Error(limitError);
@@ -29,13 +52,46 @@ export async function downloadPatternPng(p: PatternConfig): Promise<void> {
   if (!ctx) throw new Error('Canvas 2D is not available');
   drawPattern(ctx, p);
 
-  const blob = await toBlob(canvas);
+  return toBlob(canvas);
+}
+
+function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = patternFileName(p);
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Renders the pattern at native resolution and downloads it as PNG. */
+export async function downloadPatternPng(p: PatternConfig): Promise<void> {
+  saveBlob(await renderPatternBlob(p), patternFileName(p));
+}
+
+/**
+ * Downloads each pattern as a separate PNG file, one after another.
+ * A failing pattern does not stop the batch; the error lists all failures at the end.
+ */
+export async function downloadPatternsPng(
+  patterns: readonly PatternConfig[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
+  const names = uniqueFileNames(patterns);
+  const failures: string[] = [];
+
+  for (const [index, p] of patterns.entries()) {
+    const fileName = names[index] ?? patternFileName(p);
+    try {
+      saveBlob(await renderPatternBlob(p), fileName);
+    } catch (err) {
+      failures.push(`${fileName}: ${err instanceof Error ? err.message : 'export failed'}`);
+    }
+    onProgress?.(index + 1, patterns.length);
+    if (index < patterns.length - 1) await sleep(DOWNLOAD_DELAY_MS);
+  }
+
+  if (failures.length > 0) throw new Error(`Failed to save ${failures.length} file(s):\n${failures.join('\n')}`);
 }
