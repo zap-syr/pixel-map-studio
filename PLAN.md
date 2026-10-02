@@ -227,6 +227,13 @@ export interface CanvasProject {
 - [x] Black background (optionally transparent via a checkbox)
 - [x] Canvas size limit check with a clear message
 
+### 3.7 Extended snapping and editable offsets
+- [x] Snapping targets while dragging (and dropping from the list): the canvas origin `(0, 0)`, edges and centers of other screens, and **every panel division** of other screens (`getPanelLineTargets`; skipped while panels are closer than 16 screen px, otherwise free movement would be impossible)
+- [x] Moving edges of the dragged screen (start/center/end) are compared with all target lines; the closest one within 8 screen px wins; pink guide lines show the active snap; hold `Alt` to disable snapping
+- [x] Editable `TL:` offset fields in the top-left corner of the selected screen on the canvas (`OffsetInputs`, compact variant, kept inside the viewport) and in the sidebar Info block; typing a valid number moves the screen immediately
+- [x] Offset semantics: relative to the top-left of the canvas bounds (`getPositionForOffset`); the top-left-most screen therefore always shows `0` on that axis — shift the whole group by dragging or by editing another screen
+- [x] Unit tests for origin snapping, panel divisions, merging targets and offset-to-position conversion
+
 ### Stage 3 acceptance
 - [x] Screens can be dragged with the mouse and from the list, and snap to neighbors' edges
 - [x] Total Resolution and `TL:x,y` update while dragging

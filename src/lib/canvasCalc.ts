@@ -89,16 +89,58 @@ function snapAxis(
   return best;
 }
 
+/** Lines (canvas coordinates) a dragged screen can snap to. */
+export interface SnapTargets {
+  x: number[];
+  y: number[];
+}
+
+/** The canvas origin (0, 0). */
+export const ORIGIN_TARGETS: SnapTargets = { x: [0], y: [0] };
+
+/** Edges and centers of rectangles. */
+export function getRectSnapTargets(rects: readonly Rect[]): SnapTargets {
+  return {
+    x: rects.flatMap((r) => [r.x, r.x + r.width / 2, r.x + r.width]),
+    y: rects.flatMap((r) => [r.y, r.y + r.height / 2, r.y + r.height]),
+  };
+}
+
 /**
- * Snaps a dragged rect to the edges and centers of other rects.
+ * Every panel division of a screen (including its outer edges).
+ * An axis is skipped when its panels are narrower than `minSpacing`, so that
+ * the lines do not become so dense that free movement is impossible.
+ */
+export function getPanelLineTargets(
+  rect: Rect,
+  panelWidth: number,
+  panelHeight: number,
+  minSpacing = 0,
+): SnapTargets {
+  const lines = (start: number, size: number, step: number): number[] => {
+    if (!(step > 0) || step < minSpacing) return [];
+    const count = Math.round(size / step);
+    return Array.from({ length: count + 1 }, (_, k) => start + k * step);
+  };
+  return { x: lines(rect.x, rect.width, panelWidth), y: lines(rect.y, rect.height, panelHeight) };
+}
+
+export function mergeSnapTargets(...parts: readonly SnapTargets[]): SnapTargets {
+  return { x: parts.flatMap((p) => p.x), y: parts.flatMap((p) => p.y) };
+}
+
+/** Canvas position that gives a screen the requested TL offset relative to the bounds' top-left. */
+export function getPositionForOffset(bounds: Bounds, offsetX: number, offsetY: number): { x: number; y: number } {
+  return { x: bounds.minX + offsetX, y: bounds.minY + offsetY };
+}
+
+/**
+ * Snaps a dragged rect (its start/center/end on each axis) to the given target lines.
  * Returns the corrected top-left position and the guide lines to display.
  */
-export function computeSnap(dragged: Rect, others: readonly Rect[], threshold: number): SnapResult {
-  const xTargets = others.flatMap((r) => [r.x, r.x + r.width / 2, r.x + r.width]);
-  const yTargets = others.flatMap((r) => [r.y, r.y + r.height / 2, r.y + r.height]);
-
-  const snapX = snapAxis(dragged.x, dragged.width, xTargets, threshold);
-  const snapY = snapAxis(dragged.y, dragged.height, yTargets, threshold);
+export function computeSnapToTargets(dragged: Rect, targets: SnapTargets, threshold: number): SnapResult {
+  const snapX = snapAxis(dragged.x, dragged.width, targets.x, threshold);
+  const snapY = snapAxis(dragged.y, dragged.height, targets.y, threshold);
 
   return {
     x: dragged.x + (snapX?.delta ?? 0),
@@ -106,4 +148,9 @@ export function computeSnap(dragged: Rect, others: readonly Rect[], threshold: n
     verticalGuides: snapX ? [snapX.guide] : [],
     horizontalGuides: snapY ? [snapY.guide] : [],
   };
+}
+
+/** Snaps a dragged rect to the edges and centers of other rects. */
+export function computeSnap(dragged: Rect, others: readonly Rect[], threshold: number): SnapResult {
+  return computeSnapToTargets(dragged, getRectSnapTargets(others), threshold);
 }

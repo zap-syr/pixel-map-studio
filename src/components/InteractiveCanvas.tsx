@@ -3,13 +3,27 @@ import type Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
 import { Maximize2, Scan } from 'lucide-react';
-import { computeSnap, getBounds, getCanvasResolution, getItemRect, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
+import {
+  ORIGIN_TARGETS,
+  computeSnapToTargets,
+  getBounds,
+  getCanvasResolution,
+  getItemRect,
+  getItemRects,
+  getOffsetLabel,
+  getPanelLineTargets,
+  getPositionForOffset,
+  getRectSnapTargets,
+  mergeSnapTargets,
+  type SnapTargets,
+} from '../lib/canvasCalc';
 import { PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { getPatternTexture } from '../lib/patternTexture';
 import { useElementSize } from '../hooks/useElementSize';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import type { Bounds } from '../types/canvas';
+import OffsetInputs from './OffsetInputs';
 
 const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 16;
@@ -17,6 +31,8 @@ const WHEEL_STEP = 1.1;
 /** Snap distance in screen pixels (converted to canvas units by the current zoom). */
 const SNAP_SCREEN_PX = 8;
 const FIT_PADDING = 60;
+/** Width reserved for the on-canvas offset editor, used to keep it inside the viewport. */
+const OFFSET_EDITOR_WIDTH = 190;
 
 interface View {
   x: number;
@@ -134,16 +150,44 @@ export default function InteractiveCanvas() {
     });
   };
 
+  /**
+   * Lines a dragged screen snaps to: the canvas origin (0, 0), edges and centers of the other
+   * screens and every panel division of the other screens. Panel divisions are only used while
+   * they are far enough apart on screen, otherwise free movement would be impossible.
+   */
+  const buildSnapTargets = (excludeItemId: string | null): SnapTargets => {
+    const minPanelSpacing = (SNAP_SCREEN_PX * 2) / view.scale;
+    const others = itemRects.filter((r) => r.item.id !== excludeItemId);
+    const parts: SnapTargets[] = [ORIGIN_TARGETS, getRectSnapTargets(others.map((r) => r.rect))];
+    for (const { item, rect } of others) {
+      const pattern = patterns.find((p) => p.id === item.patternId);
+      if (pattern) parts.push(getPanelLineTargets(rect, pattern.panelResX, pattern.panelResY, minPanelSpacing));
+    }
+    return mergeSnapTargets(...parts);
+  };
+
   const handleItemDragMove = (e: KonvaEventObject<DragEvent>, itemId: string, width: number, height: number) => {
     const node = e.target;
     if (node !== e.currentTarget) return;
-    const others = itemRects.filter((r) => r.item.id !== itemId).map((r) => r.rect);
-    const snap = computeSnap({ x: node.x(), y: node.y(), width, height }, others, SNAP_SCREEN_PX / view.scale);
+    const dragged = { x: node.x(), y: node.y(), width, height };
+    // Holding Alt disables snapping
+    const snap = e.evt.altKey
+      ? { x: dragged.x, y: dragged.y, verticalGuides: [], horizontalGuides: [] }
+      : computeSnapToTargets(dragged, buildSnapTargets(itemId), SNAP_SCREEN_PX / view.scale);
     const x = Math.round(snap.x);
     const y = Math.round(snap.y);
     node.position({ x, y });
     setGuides({ vertical: snap.verticalGuides, horizontal: snap.horizontalGuides });
     moveItem(itemId, x, y);
+  };
+
+  const selectedRect = itemRects.find((r) => r.item.id === selectedItemId)?.rect;
+
+  /** Sets the TL offset of the selected screen (relative to the top-left of the canvas bounds). */
+  const setSelectedOffset = (offsetX: number, offsetY: number) => {
+    if (!selectedItemId || !bounds) return;
+    const p = getPositionForOffset(bounds, offsetX, offsetY);
+    moveItem(selectedItemId, p.x, p.y);
   };
 
   // Drop of a screen dragged from the sidebar list
@@ -157,11 +201,7 @@ export default function InteractiveCanvas() {
     const worldX = (e.clientX - box.left - view.x) / view.scale;
     const worldY = (e.clientY - box.top - view.y) / view.scale;
     const dropped = { ...itemRect, x: worldX - itemRect.width / 2, y: worldY - itemRect.height / 2 };
-    const snap = computeSnap(
-      dropped,
-      itemRects.map((r) => r.rect),
-      SNAP_SCREEN_PX / view.scale,
-    );
+    const snap = computeSnapToTargets(dropped, buildSnapTargets(null), SNAP_SCREEN_PX / view.scale);
     addItem(patternId, { x: snap.x, y: snap.y });
     setGuides(NO_GUIDES);
   };
@@ -335,6 +375,27 @@ export default function InteractiveCanvas() {
           100%
         </button>
       </div>
+
+      {selectedRect && bounds && (
+        <div
+          className="absolute z-10 rounded-md border border-sky-500/60 bg-gray-950/90 px-2 py-1 text-xs text-sky-200 shadow-lg"
+          style={{
+            left: clamp(view.x + selectedRect.x * view.scale + 6, 4, Math.max(4, size.width - OFFSET_EDITOR_WIDTH)),
+            top: clamp(view.y + selectedRect.y * view.scale + 6, 4, Math.max(4, size.height - 34)),
+          }}
+        >
+          <OffsetInputs
+            compact
+            offsetX={selectedRect.x - bounds.minX}
+            offsetY={selectedRect.y - bounds.minY}
+            onChange={setSelectedOffset}
+          />
+        </div>
+      )}
+
+      <p className="pointer-events-none absolute bottom-3 left-3 text-xs text-gray-500">
+        Snaps to the origin, screen edges and panel divisions · hold Alt to disable
+      </p>
 
       {itemRects.length === 0 && (
         <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-gray-500">

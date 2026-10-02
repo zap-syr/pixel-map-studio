@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { CanvasItem, Rect } from '../types/canvas';
 import { createDefaultPattern } from './defaults';
 import {
+  ORIGIN_TARGETS,
   computeSnap,
+  computeSnapToTargets,
   getBounds,
+  getPanelLineTargets,
+  getPositionForOffset,
+  mergeSnapTargets,
   getCanvasResolution,
   getItemRects,
   getNextItemPosition,
@@ -69,6 +74,46 @@ describe('getNextItemPosition', () => {
   it('starts at the origin and then docks to the right of existing screens', () => {
     expect(getNextItemPosition([])).toEqual({ x: 0, y: 0 });
     expect(getNextItemPosition([left, right])).toEqual({ x: 2520, y: 0 });
+  });
+});
+
+describe('snapping to the origin and panel divisions', () => {
+  it('snaps the top-left corner to the canvas origin (0, 0)', () => {
+    const result = computeSnapToTargets({ x: 6, y: -5, width: 100, height: 100 }, ORIGIN_TARGETS, 10);
+    expect(result).toMatchObject({ x: 0, y: 0, verticalGuides: [0], horizontalGuides: [0] });
+  });
+
+  it('lists every panel division including the outer edges', () => {
+    const targets = getPanelLineTargets({ x: 100, y: 0, width: 600, height: 200 }, 200, 100);
+    expect(targets.x).toEqual([100, 300, 500, 700]);
+    expect(targets.y).toEqual([0, 100, 200]);
+  });
+
+  it('skips axes whose panels are narrower than the minimum spacing', () => {
+    const targets = getPanelLineTargets({ x: 0, y: 0, width: 600, height: 200 }, 200, 100, 150);
+    expect(targets.x).toEqual([0, 200, 400, 600]);
+    expect(targets.y).toEqual([]);
+  });
+
+  it('snaps an edge to a panel division of another screen', () => {
+    const panels = getPanelLineTargets({ x: 0, y: 0, width: 600, height: 200 }, 200, 100);
+    // right edge of the dragged screen (258 + 140 = 398) is 2 px from the division at 400
+    const result = computeSnapToTargets({ x: 258, y: 500, width: 140, height: 50 }, panels, 10);
+    expect(result.x).toBe(260);
+    expect(result.verticalGuides).toEqual([400]);
+  });
+
+  it('merges target sets', () => {
+    expect(mergeSnapTargets(ORIGIN_TARGETS, { x: [5], y: [] })).toEqual({ x: [0, 5], y: [0] });
+  });
+});
+
+describe('getPositionForOffset', () => {
+  it('places a screen relative to the top-left of the bounds', () => {
+    const bounds = getBounds([left, right]);
+    if (!bounds) throw new Error('bounds expected');
+    expect(getPositionForOffset(bounds, 1680, 0)).toEqual({ x: 1680, y: 0 });
+    expect(getPositionForOffset({ minX: -100, minY: 50, maxX: 0, maxY: 0 }, 40, 10)).toEqual({ x: -60, y: 60 });
   });
 });
 

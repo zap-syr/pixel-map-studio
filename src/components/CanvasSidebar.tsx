@@ -1,12 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Download, Layers, Monitor, Plus, Trash2, Wand2 } from 'lucide-react';
-import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
+import {
+  getBounds,
+  getCanvasResolution,
+  getItemRects,
+  getOffsetLabel,
+  getPositionForOffset,
+} from '../lib/canvasCalc';
 import { formatResolution } from '../lib/calc';
 import { PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { downloadCanvasPng } from '../lib/exportCanvas';
 import { THEMES } from '../lib/themes';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
+import OffsetInputs from './OffsetInputs';
 import TextField from './TextField';
 
 const sectionTitle = 'text-xs font-semibold uppercase tracking-wider text-gray-400';
@@ -24,6 +31,7 @@ export default function CanvasSidebar() {
     renameCanvas,
     selectCanvas,
     addItem,
+    moveItem,
     removeItem,
     applyOffsets,
   } = useCanvases();
@@ -164,6 +172,16 @@ export default function CanvasSidebar() {
             </>
           )}
         </dl>
+        {selected && bounds && (
+          <OffsetInputs
+            offsetX={selected.rect.x - bounds.minX}
+            offsetY={selected.rect.y - bounds.minY}
+            onChange={(x, y) => {
+              const p = getPositionForOffset(bounds, x, y);
+              moveItem(selected.item.id, p.x, p.y);
+            }}
+          />
+        )}
         <button
           type="button"
           onClick={() => selected && removeItem(selected.item.id)}
