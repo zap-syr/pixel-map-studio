@@ -54,7 +54,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       </div>
       {!error && (
         <p className="text-center text-xs text-gray-400">
-          {width} x {height} px · scale {Math.round(scale * 100)}%
+          {width} x {height} px, scale {Math.round(scale * 100)}%
         </p>
       )}
     </div>

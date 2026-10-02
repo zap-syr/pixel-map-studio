@@ -63,13 +63,6 @@ export default function PatternForm() {
           ))}
         </select>
       </div>
-
-      <TextField
-        label="Offset (top-left)"
-        placeholder="TL:0,0"
-        value={p.topLeftOffset ?? ''}
-        onChange={(topLeftOffset) => updatePattern(p.id, { topLeftOffset })}
-      />
     </section>
   );
 }

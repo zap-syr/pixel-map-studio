@@ -30,7 +30,7 @@ export default function Sidebar() {
 
   const runExport = async (job: () => Promise<void>) => {
     setExportError(null);
-    setProgress('Rendering…');
+    setProgress('Rendering...');
     try {
       await job();
     } catch (err) {
@@ -43,7 +43,7 @@ export default function Sidebar() {
   const downloadMany = (list: readonly PatternConfig[]) =>
     runExport(() =>
       downloadPatternsPng(list, (done, total) =>
-        setProgress(done < total ? `Saving ${done + 1} / ${total}…` : 'Done'),
+        setProgress(done < total ? `Saving ${done + 1} / ${total}...` : 'Done'),
       ),
     );
 

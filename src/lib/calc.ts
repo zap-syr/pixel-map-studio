@@ -9,7 +9,7 @@ export function getTotalResolution(p: SizeFields): { width: number; height: numb
   return { width: p.cols * p.panelResX, height: p.rows * p.panelResY };
 }
 
-/** Physical size of the whole screen in meters (single panel size × panel count). */
+/** Physical size of the whole screen in meters (single panel size * panel count). */
 export function getPhysicalSizeM(p: SizeFields): { width: number; height: number } {
   return {
     width: (p.cols * p.physicalWidthMm) / 1000,

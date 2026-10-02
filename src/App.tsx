@@ -31,7 +31,7 @@ function Workspace() {
       {mode === 'generator' ? (
         <GeneratorMode />
       ) : (
-        <Suspense fallback={<p className="p-6 text-sm text-gray-400">Loading canvas…</p>}>
+        <Suspense fallback={<p className="p-6 text-sm text-gray-400">Loading canvas...</p>}>
           <CanvasMode />
         </Suspense>
       )}

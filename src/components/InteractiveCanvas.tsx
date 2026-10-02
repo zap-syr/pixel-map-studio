@@ -31,8 +31,9 @@ const WHEEL_STEP = 1.1;
 /** Snap distance in screen pixels (converted to canvas units by the current zoom). */
 const SNAP_SCREEN_PX = 8;
 const FIT_PADDING = 60;
-/** Width reserved for the on-canvas offset editor, used to keep it inside the viewport. */
-const OFFSET_EDITOR_WIDTH = 190;
+/** Approximate size of the editable caption, used to keep it inside the viewport. */
+const CAPTION_EDITOR_WIDTH = 430;
+const CAPTION_HEIGHT = 26;
 
 interface View {
   x: number;
@@ -181,7 +182,9 @@ export default function InteractiveCanvas() {
     moveItem(itemId, x, y);
   };
 
-  const selectedRect = itemRects.find((r) => r.item.id === selectedItemId)?.rect;
+  const selectedEntry = itemRects.find((r) => r.item.id === selectedItemId);
+  const selectedRect = selectedEntry?.rect;
+  const selectedPattern = selectedEntry && patterns.find((p) => p.id === selectedEntry.item.patternId);
 
   /** Sets the TL offset of the selected screen (relative to the top-left of the canvas bounds). */
   const setSelectedOffset = (offsetX: number, offsetY: number) => {
@@ -306,14 +309,17 @@ export default function InteractiveCanvas() {
                     strokeWidth={(selected ? 3 : 1.5) / view.scale}
                     listening={false}
                   />
-                  <Text
-                    y={-fontSize * 1.6}
-                    text={`${pattern.screenName || 'Untitled'}  ·  ${rect.width} x ${rect.height} px  ·  ${label}`}
-                    fontSize={fontSize}
-                    fill={selected ? '#7dd3fc' : '#cbd5e1'}
-                    listening={false}
-                    perfectDrawEnabled={false}
-                  />
+                  {/* The selected screen gets an editable HTML caption instead (see below) */}
+                  {!selected && (
+                    <Text
+                      y={-fontSize * 1.6}
+                      text={`${pattern.screenName || 'Untitled'}, ${rect.width} x ${rect.height} px, ${label}`}
+                      fontSize={fontSize}
+                      fill="#cbd5e1"
+                      listening={false}
+                      perfectDrawEnabled={false}
+                    />
+                  )}
                 </Group>
               );
             })}
@@ -376,16 +382,20 @@ export default function InteractiveCanvas() {
         </button>
       </div>
 
-      {selectedRect && bounds && (
+      {/* Caption of the selected screen with editable TL offset, in the place of the usual caption */}
+      {selectedRect && selectedPattern && bounds && (
         <div
-          className="absolute z-10 rounded-md border border-sky-500/60 bg-gray-950/90 px-2 py-1 text-xs text-sky-200 shadow-lg"
+          className="absolute z-10 flex items-center gap-2 whitespace-nowrap rounded-md bg-gray-950/90 px-2 py-0.5 text-xs text-sky-200 shadow-lg"
           style={{
-            left: clamp(view.x + selectedRect.x * view.scale + 6, 4, Math.max(4, size.width - OFFSET_EDITOR_WIDTH)),
-            top: clamp(view.y + selectedRect.y * view.scale + 6, 4, Math.max(4, size.height - 34)),
+            left: clamp(view.x + selectedRect.x * view.scale, 4, Math.max(4, size.width - CAPTION_EDITOR_WIDTH)),
+            top: clamp(view.y + selectedRect.y * view.scale - CAPTION_HEIGHT - 4, 4, Math.max(4, size.height - CAPTION_HEIGHT)),
           }}
         >
+          <span className="max-w-48 truncate font-medium">{selectedPattern.screenName || 'Untitled'}</span>
+          <span className="text-gray-400">
+            {selectedRect.width} x {selectedRect.height} px
+          </span>
           <OffsetInputs
-            compact
             offsetX={selectedRect.x - bounds.minX}
             offsetY={selectedRect.y - bounds.minY}
             onChange={setSelectedOffset}
@@ -394,12 +404,12 @@ export default function InteractiveCanvas() {
       )}
 
       <p className="pointer-events-none absolute bottom-3 left-3 text-xs text-gray-500">
-        Snaps to the origin, screen edges and panel divisions · hold Alt to disable
+        Snaps to the origin, screen edges and panel divisions. Hold Alt to disable.
       </p>
 
       {itemRects.length === 0 && (
         <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-gray-500">
-          Drag a screen here from the list, or press “+ Add to canvas”.
+          Drag a screen here from the list, or press the Add button.
         </p>
       )}
     </div>

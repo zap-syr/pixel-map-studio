@@ -1,19 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Download, Layers, Monitor, Plus, Trash2, Wand2 } from 'lucide-react';
-import {
-  getBounds,
-  getCanvasResolution,
-  getItemRects,
-  getOffsetLabel,
-  getPositionForOffset,
-} from '../lib/canvasCalc';
+import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
 import { formatResolution } from '../lib/calc';
 import { PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { downloadCanvasPng } from '../lib/exportCanvas';
 import { THEMES } from '../lib/themes';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
-import OffsetInputs from './OffsetInputs';
 import TextField from './TextField';
 
 const sectionTitle = 'text-xs font-semibold uppercase tracking-wider text-gray-400';
@@ -31,7 +24,6 @@ export default function CanvasSidebar() {
     renameCanvas,
     selectCanvas,
     addItem,
-    moveItem,
     removeItem,
     applyOffsets,
   } = useCanvases();
@@ -151,7 +143,7 @@ export default function CanvasSidebar() {
             );
           })}
         </ul>
-        <p className="text-xs text-gray-500">Drag a screen onto the canvas or press “Add”.</p>
+        <p className="text-xs text-gray-500">Drag a screen onto the canvas or press the Add button.</p>
       </section>
 
       <section className="flex flex-col gap-3">
@@ -172,16 +164,6 @@ export default function CanvasSidebar() {
             </>
           )}
         </dl>
-        {selected && bounds && (
-          <OffsetInputs
-            offsetX={selected.rect.x - bounds.minX}
-            offsetY={selected.rect.y - bounds.minY}
-            onChange={(x, y) => {
-              const p = getPositionForOffset(bounds, x, y);
-              moveItem(selected.item.id, p.x, p.y);
-            }}
-          />
-        )}
         <button
           type="button"
           onClick={() => selected && removeItem(selected.item.id)}
@@ -220,7 +202,7 @@ export default function CanvasSidebar() {
           className="flex items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-50"
         >
           <Download size={16} aria-hidden />
-          {exporting ? 'Rendering…' : 'Export canvas image (PNG)'}
+          {exporting ? 'Rendering...' : 'Export canvas image (PNG)'}
         </button>
         {exportError && (
           <p role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300">
