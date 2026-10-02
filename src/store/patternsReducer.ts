@@ -1,0 +1,48 @@
+import type { PatternConfig } from '../types/pattern';
+
+export interface PatternsState {
+  patterns: PatternConfig[];
+  activeId: string;
+}
+
+export type PatternsAction =
+  | { type: 'add'; pattern: PatternConfig }
+  | { type: 'duplicate'; sourceId: string; pattern: PatternConfig }
+  | { type: 'remove'; id: string }
+  | { type: 'update'; id: string; patch: Partial<Omit<PatternConfig, 'id'>> }
+  | { type: 'select'; id: string };
+
+export function patternsReducer(state: PatternsState, action: PatternsAction): PatternsState {
+  switch (action.type) {
+    case 'add':
+      return { patterns: [...state.patterns, action.pattern], activeId: action.pattern.id };
+
+    case 'duplicate': {
+      const index = state.patterns.findIndex((p) => p.id === action.sourceId);
+      if (index === -1) return state;
+      const patterns = [...state.patterns];
+      patterns.splice(index + 1, 0, action.pattern);
+      return { patterns, activeId: action.pattern.id };
+    }
+
+    case 'remove': {
+      // The last remaining pattern cannot be removed
+      if (state.patterns.length <= 1) return state;
+      const index = state.patterns.findIndex((p) => p.id === action.id);
+      if (index === -1) return state;
+      const patterns = state.patterns.filter((p) => p.id !== action.id);
+      if (state.activeId !== action.id) return { ...state, patterns };
+      const next = patterns[Math.min(index, patterns.length - 1)];
+      return { patterns, activeId: next ? next.id : state.activeId };
+    }
+
+    case 'update':
+      return {
+        ...state,
+        patterns: state.patterns.map((p) => (p.id === action.id ? { ...p, ...action.patch } : p)),
+      };
+
+    case 'select':
+      return state.patterns.some((p) => p.id === action.id) ? { ...state, activeId: action.id } : state;
+  }
+}

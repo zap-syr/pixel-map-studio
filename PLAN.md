@@ -1,0 +1,279 @@
+# PixelMap Studio — Development Plan
+
+A generator of pixel grid test patterns for LED screens and media servers.
+
+**Stage 1 goal:** a React + Vite + TypeScript project with a pattern/screen list manager (create, switch, edit, delete, duplicate) and a procedural test pattern generator on HTML5 Canvas with native-resolution PNG export.
+
+---
+
+## 1. Stack and constraints
+
+| Area | Decision |
+|---|---|
+| Framework | React 19 + Vite + TypeScript (strict) |
+| Styling | Tailwind CSS, dark theme |
+| Language | **English everywhere in the product and codebase**: UI labels, buttons, placeholders, error messages, tooltips (`<html lang="en">`), code comments, exception messages, docs. Only chat with the maintainer is in Russian |
+| Icons | `lucide-react` (`Plus`, `Trash2`, `Download`, `Monitor`, `Copy`) |
+| Rendering | HTML5 Canvas 2D, procedural drawing |
+| State | `useReducer` + React Context (no external dependencies) |
+| IDs | `crypto.randomUUID()` (no `nanoid`) |
+
+Principles: minimal dependencies, precise typing, drawing logic kept pure and separate from React.
+
+---
+
+## 2. Project structure
+
+```
+src/
+├─ types/
+│  └─ pattern.ts              # ColorTheme, PatternConfig
+├─ lib/
+│  ├─ themes.ts               # theme palettes and shared colors
+│  ├─ defaults.ts             # createDefaultPattern()
+│  ├─ calc.ts                 # total resolution, physical size, canvas limits
+│  ├─ drawPattern.ts          # pure drawPattern(ctx, config)
+│  └─ exportPng.ts            # offscreen render + PNG download
+├─ hooks/
+│  ├─ useDebouncedValue.ts
+│  └─ useElementSize.ts       # ResizeObserver-based size tracking
+├─ store/
+│  ├─ patternsReducer.ts      # pure reducer (add/remove/duplicate/update/select)
+│  ├─ PatternsContext.ts
+│  ├─ PatternsProvider.tsx
+│  └─ usePatterns.ts
+├─ components/
+│  ├─ PatternCanvas.tsx       # canvas + fit-to-container scaling
+│  ├─ Sidebar.tsx             # sidebar layout
+│  ├─ PatternList.tsx         # screen list
+│  ├─ PatternForm.tsx         # settings form
+│  ├─ SummaryInfo.tsx         # total resolution / physical size in meters
+│  └─ NumberField.tsx / TextField.tsx
+├─ App.tsx
+├─ main.tsx
+└─ index.css                  # Tailwind directives
+```
+
+---
+
+## 3. Implementation steps
+
+### Step 0. Initialization
+- [x] `npm create vite@latest` with the `react-ts` template
+- [x] Install Tailwind CSS (Vite plugin) and `lucide-react`
+- [x] Enable `strict` and `noUncheckedIndexedAccess` in `tsconfig`
+- [x] Remove template code, set up dark background and base font
+
+### Step 1. Types and utilities
+- [x] `types/pattern.ts` — `ColorTheme`, `PatternConfig` (per spec)
+- [x] `lib/themes.ts` — `Record<ColorTheme, { label; main }>` with readable shades (green `#00c853`, cyan `#00bcd4`, magenta `#d500f9`, red `#e53935`, blue `#2962ff`)
+- [x] `lib/defaults.ts` — `createDefaultPattern()`: `CENTER`, 20×10, 192×192 px, 500×500 mm, green, `TL:0,0`
+- [x] `lib/calc.ts`:
+  - `totalResX = cols * panelResX`, `totalResY = rows * panelResY`
+  - `widthM = cols * physicalWidthMm / 1000` (physical size is **per panel**)
+
+### Step 2. Drawing (`lib/drawPattern.ts`)
+Layers (bottom to top):
+1. **Checkerboard** — loop over `rows × cols`, color by `(r + c) % 2`: theme main color / `#222222`
+2. **Panel coordinates** — `row,column` (1-based) centered in each panel; font size derived from `min(panelResX, panelResY)`; text color (black/white) chosen by WCAG contrast
+3. **Diagonals** — 2 thin corner-to-corner lines, light blue/cyan
+4. **Calibration circles** — one center circle inscribed in the canvas, 4 small circles in the corners (radius ≈ `min(W,H)/8`)
+5. **Center text `screenName`** — bold `#ffd700` with dark outline/shadow, size derived from canvas height and limited by text width
+6. **`topLeftOffset`** — top-left corner with a margin
+7. **Resolution stamp** — `{W}x{H}` in the bottom-left corner
+
+Notes:
+- All font sizes and line widths are relative, so output looks the same at 192×192 and 3840×1920
+- The function is pure (`ctx`, `config`) and reused for preview, export and (later) the interactive canvas
+- Large-size protection: browser canvas limit (~16384 px per side / ~268 Mpx) — show an error message instead of crashing
+
+### Step 3. `PatternCanvas.tsx` and PNG export
+- [x] `<canvas>` with `width/height` equal to the native resolution
+- [x] Redraw in `useEffect` when the config changes
+- [x] Adaptive preview: container size tracked via `ResizeObserver`, scale computed from it, aspect ratio preserved (`pixelated` rendering when upscaled)
+- [x] Export via `lib/exportPng.ts`: renders into a separate offscreen canvas at native resolution, then `canvas.toBlob('image/png')` → `<a download>`, file name `{screenName}_{W}x{H}.png`
+- [x] Debounced redraw (80 ms) so typing in the form does not lag at large resolutions
+
+### Step 4. State (`store/`)
+- [x] State: `{ patterns: PatternConfig[]; activeId: string }`
+- [x] Actions: `add`, `remove`, `duplicate`, `update(id, patch)`, `select(id)`
+- [x] Rules: the last pattern cannot be removed; after removal the neighbor becomes active
+- [x] Duplicate — new `id`, name `"{name} COPY"`, becomes active
+- [x] `usePatterns()` hook
+- [ ] (Bonus) persist to `localStorage` with try/catch — superseded by project autosave in Stage 4
+
+### Step 5. UI (all text in English)
+**Sidebar** (fixed width ≈ 320–360 px, internal scroll):
+- [ ] "Screens" section: `+ Add screen` button; list items show `Monitor` icon, `screenName`, `W x H px`, theme color badge, `Copy` and `Trash2` buttons; active item highlighted
+- [ ] Deletion: button disabled when only one pattern remains (optionally with a confirmation)
+- [ ] "Settings" section: form (name, cols/rows, panel resolution X/Y, physical size W/H in mm, theme select, offset)
+- [ ] Numeric field validation: integers ≥ 1; empty/invalid input must not corrupt state (store numbers only, ignore `NaN`)
+- [ ] Summary: `totalResX x totalResY px`, physical size `W x H m`
+- [ ] `Download PNG (Hi-Res)` button with the `Download` icon, errors shown to the user
+
+**Preview Zone:**
+- [ ] Centered canvas on a dark background, caption with resolution and scale
+
+### Step 6. Polish and verification
+- [ ] Accessibility: `label` for inputs, `aria-label` for icon buttons, focus styles
+- [ ] `npm run build` and `tsc --noEmit` pass cleanly
+- [ ] Manual check (see checklist)
+
+---
+
+## 4. Acceptance checklist (Stage 1)
+
+- [ ] Project runs (`npm run dev`), build passes
+- [ ] Adding a screen creates a pattern with defaults and makes it active
+- [ ] Clicking a list item switches the preview and the form
+- [ ] Editing any field instantly updates the canvas and the summary
+- [ ] Deletion works; the last pattern cannot be deleted
+- [ ] Duplication copies all settings
+- [ ] Checkerboard, `row,column` coordinates, diagonals, 1+4 circles, `screenName`, `TL` label and resolution stamp are present and correct
+- [ ] PNG downloads at exactly `cols*panelResX × rows*panelResY` (verify via image properties)
+- [ ] Preview keeps aspect ratio on window resize
+- [ ] No `any`, no unnecessary dependencies
+
+---
+
+## 5. Decisions made
+
+1. **Physical size:** `physicalWidthMm/HeightMm` is the size of **a single panel**; total = × `cols`/`rows`.
+2. **Panel numbering:** 1-based, order `row,column`.
+3. **Persistence:** `localStorage` is a bonus (replaced by full project autosave in Stage 4).
+4. **Canvas size limits:** show an error when browser limits are exceeded.
+5. **Language:** English for UI, code, comments and documentation.
+
+---
+
+# Stage 2. Generator extensions
+
+Applies to the "Pattern Generator" mode. Done after Stage 1 is accepted.
+
+### 2.1 Additional test pattern colors
+- [ ] Extend `ColorTheme`: `yellow`, `orange`, `white`, `purple`, `teal` (final list to be confirmed)
+- [ ] Optional: `custom` + `customColor: string` field (`<input type="color">`) in `PatternConfig`
+- [ ] Update `themes.ts`, the theme select and the list color badge (all driven by `Record<ColorTheme, …>` — only data changes)
+- [ ] Contrast check: panel coordinate color is already chosen automatically by background brightness (black/white)
+
+### 2.2 Multi-screen export
+- [ ] `Download all (ZIP)` button: render each pattern into an offscreen canvas → PNG → archive
+- [ ] Screen selection with checkboxes in the list (`Select all`, `Download selected`)
+- [ ] Dependency: `fflate` (lightweight) or `jszip`; sequential rendering with a progress indicator so the UI does not freeze at large resolutions
+- [ ] File names: `{screenName}_{W}x{H}.png`, duplicate names get suffixes `_2`, `_3`
+
+---
+
+# Stage 3. Interactive Canvas
+
+A new application mode: visually combine several patterns into a single screen layout.
+
+### 3.1 Data model (`src/types/canvas.ts`)
+```ts
+export interface CanvasItem {
+  id: string;          // id of the instance on the canvas
+  patternId: string;   // reference to PatternConfig
+  x: number;           // top-left position, canvas px
+  y: number;
+}
+
+export interface CanvasProject {
+  id: string;
+  name: string;
+  items: CanvasItem[];
+}
+```
+- Items reference patterns by `patternId`: editing a pattern in the generator automatically updates its look on the canvas
+- If a pattern is deleted, its instances are removed from all canvases (simpler than marking them "broken")
+- Each screen can be added to a given canvas **only once** (keeps offset labels unambiguous)
+
+### 3.2 Calculations (`src/lib/canvasCalc.ts`) — pure functions
+- [ ] `getBounds(items, patterns)` → `{ minX, minY, maxX, maxY }`
+- [ ] `getTotalResolution(...)` → `W = maxX − minX`, `H = maxY − minY`
+- [ ] `getOffsetLabel(item, bounds)` → `TL:{x − minX},{y − minY}` (the top-left screen is `TL:0,0`, a screen docked to its right is e.g. `TL:1680,0`)
+- [ ] `computeSnap(dragged, others, threshold)` → corrected `x, y` aligned to other screens' edges (left/right/top/bottom/center)
+- [ ] Unit tests (Vitest, dev dependency): bounds, offset, snap
+
+### 3.3 `InteractiveCanvas.tsx` component (react-konva)
+- [ ] Dependencies: `konva`, `react-konva`
+- [ ] `Stage` fills the central area; separate `Layer`s for the grid, screens and guides
+- [ ] **Zoom/Pan:** mouse wheel zooms around the cursor; dragging empty space / middle button pans; an "infinite" field via a dynamic grid drawn for the visible area; `Fit to content` and `100%` buttons
+- [ ] **Screen on canvas** (`Group`): `Image` with the texture, border `Rect`, labels for name and resolution (label size compensates for zoom)
+- [ ] Texture: offscreen canvas from `drawPattern`; **downscaled copy for large screens** (≤ 2048 px on the long side) for performance, cached by config hash
+- [ ] **Drag & drop:** mouse dragging; `dragBoundFunc`/`onDragMove` calls `computeSnap`; visual guides while snapping; coordinates rounded to integer px
+- [ ] **Selection:** click selects (outline), click on empty space deselects; `Delete`/`Backspace` removes from the canvas; arrow keys move by 1 px (Shift — 10 px)
+- [ ] **Drag from the list:** HTML5 DnD from the sidebar onto the `Stage` (`dataTransfer` carries `patternId`; drop position via `stage.getPointerPosition()` accounting for zoom); alternative — the `+ Add to canvas` button (places the screen to the right of the last one)
+- [ ] Offset labels are recalculated in real time and shown in the screen caption
+
+### 3.4 UI mode and state
+- [ ] `TopBar` with a mode switch: `Pattern Generator` / `Interactive Canvas`
+- [ ] Extend the store: `canvases: CanvasProject[]`, `activeCanvasId`, `selectedItemId`, `mode`
+- [ ] Actions: `addCanvas`, `removeCanvas` (the last one cannot be removed), `renameCanvas`, `addItem`, `moveItem`, `removeItem`, `selectCanvas`
+- [ ] Lazy-load the mode (`React.lazy`) so Konva is not loaded until the tab is opened
+
+### 3.5 Left panel of the "Interactive Canvas" mode (`CanvasSidebar.tsx`)
+- [ ] Canvas list: `+ New canvas`, select, delete
+- [ ] `Canvas name` field
+- [ ] Project pattern list: `+ Add to canvas` and drag-and-drop; patterns already on the canvas are marked
+- [ ] Info block: `Total Resolution: W x H px`, screen count, offset of the selected screen (`TL:x,y`)
+- [ ] (Link with Stage 1) `Apply offsets to patterns` button — writes the computed `TL:x,y` into each pattern's `topLeftOffset` so they appear in exported PNGs
+
+### 3.6 Canvas image export
+- [ ] `Export canvas image (PNG)` button
+- [ ] Render **not** via Konva `toDataURL` (it would use downscaled textures) but into a separate offscreen canvas of `Total Resolution` size: `drawPattern` for every screen shifted by `x − minX, y − minY` (native quality)
+- [ ] Black background (optionally transparent via a checkbox)
+- [ ] Canvas size limit check with a clear message
+
+### Stage 3 acceptance
+- [ ] Screens can be dragged with the mouse and from the list, and snap to neighbors' edges
+- [ ] Total Resolution and `TL:x,y` update while dragging
+- [ ] Zoom/Pan is smooth, `Fit to content` works
+- [ ] The exported PNG is exactly `Total Resolution` and matches the layout on the canvas
+- [ ] Switching modes does not lose state
+
+---
+
+# Stage 4. Project import / export
+
+### 4.1 File format (`*.pixelmap.json`)
+```ts
+interface ProjectFile {
+  app: 'pixelmap-studio';
+  version: 1;
+  patterns: PatternConfig[];
+  canvases: CanvasProject[];
+  activePatternId?: string;
+  activeCanvasId?: string;
+}
+```
+- [ ] `version` field and a `migrate(file)` function for the future
+
+### 4.2 Functionality
+- [ ] `Export project`: serialize → `Blob` → download `{projectName}.pixelmap.json`
+- [ ] `Import project`: `<input type="file">` + drag-and-drop of a file into the window
+- [ ] Import modes: `Replace project` (with confirmation) / `Add to current` (regenerate `id`s on conflicts and re-link `patternId` of canvas items)
+- [ ] **Validation without external libraries:** hand-written type guards (`isPatternConfig`, `isCanvasProject`), numeric range checks, unknown themes fall back to a default; clear error messages (toast/banner)
+- [ ] Project autosave to `localStorage` (debounced) and restore on startup
+
+### Stage 4 acceptance
+- [ ] Export → import yields an identical project (patterns, canvases, positions)
+- [ ] A broken or foreign JSON does not break the app and shows a clear error
+- [ ] `Add to current` mode does not create `id` conflicts
+
+---
+
+## 6. Work order and dependencies
+
+| Stage | Content | New dependencies |
+|---|---|---|
+| 1 | Pattern manager, Canvas generator, PNG | `lucide-react`, Tailwind |
+| 2 | Extra colors, ZIP export | `fflate` |
+| 3 | Interactive canvas | `konva`, `react-konva`, `vitest` (dev) |
+| 4 | Project import/export | — |
+
+Each stage ends with a working application that passes its acceptance checklist.
+
+## 7. Future ideas (out of plan)
+- Additional pattern types (gradients, color bars, pixel grid)
+- Canvas export sliced per screen
+- Undo/Redo for canvas actions
