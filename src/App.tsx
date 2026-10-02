@@ -1,6 +1,6 @@
 import PatternCanvas from './components/PatternCanvas';
 import Sidebar from './components/Sidebar';
-import { PatternsProvider } from './store/PatternsProvider';
+import { ProjectProvider } from './store/ProjectProvider';
 import { usePatterns } from './store/usePatterns';
 
 function Workspace() {
@@ -18,8 +18,8 @@ function Workspace() {
 
 export default function App() {
   return (
-    <PatternsProvider>
+    <ProjectProvider>
       <Workspace />
-    </PatternsProvider>
+    </ProjectProvider>
   );
 }

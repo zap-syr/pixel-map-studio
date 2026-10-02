@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import type { CanvasItem, Rect } from '../types/canvas';
+import { createDefaultPattern } from './defaults';
+import {
+  computeSnap,
+  getBounds,
+  getCanvasResolution,
+  getItemRects,
+  getNextItemPosition,
+  getOffsetLabel,
+} from './canvasCalc';
+
+const left: Rect = { x: 0, y: 0, width: 1680, height: 672 };
+const right: Rect = { x: 1680, y: 0, width: 840, height: 672 };
+
+describe('getBounds / getCanvasResolution', () => {
+  it('returns null and 0x0 for an empty canvas', () => {
+    expect(getBounds([])).toBeNull();
+    expect(getCanvasResolution(null)).toEqual({ width: 0, height: 0 });
+  });
+
+  it('computes the enclosing resolution of docked screens', () => {
+    const bounds = getBounds([left, right]);
+    expect(bounds).toEqual({ minX: 0, minY: 0, maxX: 2520, maxY: 672 });
+    expect(getCanvasResolution(bounds)).toEqual({ width: 2520, height: 672 });
+  });
+
+  it('works with negative coordinates and gaps', () => {
+    const bounds = getBounds([
+      { x: -100, y: -50, width: 200, height: 100 },
+      { x: 500, y: 300, width: 100, height: 100 },
+    ]);
+    expect(getCanvasResolution(bounds)).toEqual({ width: 700, height: 450 });
+  });
+});
+
+describe('getOffsetLabel', () => {
+  it('gives TL:0,0 for the first screen and TL:1680,0 for the docked one', () => {
+    const bounds = getBounds([left, right]);
+    if (!bounds) throw new Error('bounds expected');
+    expect(getOffsetLabel(left, bounds)).toBe('TL:0,0');
+    expect(getOffsetLabel(right, bounds)).toBe('TL:1680,0');
+  });
+
+  it('is relative to the top-left of the bounds, not to the origin', () => {
+    const a: Rect = { x: 300, y: 200, width: 100, height: 100 };
+    const b: Rect = { x: 400, y: 250, width: 100, height: 100 };
+    const bounds = getBounds([a, b]);
+    if (!bounds) throw new Error('bounds expected');
+    expect(getOffsetLabel(a, bounds)).toBe('TL:0,0');
+    expect(getOffsetLabel(b, bounds)).toBe('TL:100,50');
+  });
+});
+
+describe('getItemRects', () => {
+  it('uses the pattern resolution and skips items with missing patterns', () => {
+    const pattern = createDefaultPattern({ cols: 2, rows: 1, panelResX: 100, panelResY: 50 });
+    const items: CanvasItem[] = [
+      { id: 'i1', patternId: pattern.id, x: 10, y: 20 },
+      { id: 'i2', patternId: 'deleted', x: 0, y: 0 },
+    ];
+    const rects = getItemRects(items, [pattern]);
+    expect(rects).toHaveLength(1);
+    expect(rects[0]?.rect).toEqual({ x: 10, y: 20, width: 200, height: 50 });
+  });
+});
+
+describe('getNextItemPosition', () => {
+  it('starts at the origin and then docks to the right of existing screens', () => {
+    expect(getNextItemPosition([])).toEqual({ x: 0, y: 0 });
+    expect(getNextItemPosition([left, right])).toEqual({ x: 2520, y: 0 });
+  });
+});
+
+describe('computeSnap', () => {
+  it('docks the left edge of the dragged screen to the right edge of another', () => {
+    const dragged: Rect = { x: 1690, y: 5, width: 840, height: 672 };
+    const result = computeSnap(dragged, [left], 10);
+    expect(result.x).toBe(1680);
+    expect(result.y).toBe(0);
+    expect(result.verticalGuides).toEqual([1680]);
+    expect(result.horizontalGuides).toEqual([0]);
+  });
+
+  it('snaps the right edge to the left edge of another screen', () => {
+    const dragged: Rect = { x: -845, y: 0, width: 840, height: 672 };
+    expect(computeSnap(dragged, [left], 10).x).toBe(-840);
+  });
+
+  it('snaps centers together', () => {
+    const dragged: Rect = { x: 145, y: 1000, width: 200, height: 100 }; // center 245
+    const target: Rect = { x: 0, y: 0, width: 500, height: 100 }; // center 250
+    const result = computeSnap(dragged, [target], 10);
+    expect(result.x).toBe(150);
+    expect(result.verticalGuides).toEqual([250]);
+  });
+
+  it('does nothing outside the threshold', () => {
+    const dragged: Rect = { x: 1700, y: 100, width: 840, height: 672 };
+    const result = computeSnap(dragged, [left], 10);
+    expect(result).toEqual({ x: 1700, y: 100, verticalGuides: [], horizontalGuides: [] });
+  });
+
+  it('picks the closest candidate when several are in range', () => {
+    const a: Rect = { x: 0, y: 0, width: 100, height: 100 };
+    const b: Rect = { x: 110, y: 0, width: 100, height: 100 };
+    // dragged left edge at 104: 6 from a's right edge (100) and 6 from b's left (110) -> first wins on tie;
+    // use 107 to make b (3 away) clearly closer
+    const result = computeSnap({ x: 107, y: 500, width: 50, height: 50 }, [a, b], 10);
+    expect(result.x).toBe(110);
+  });
+
+  it('returns the original position when there is nothing to snap to', () => {
+    const result = computeSnap({ x: 5, y: 7, width: 10, height: 10 }, [], 10);
+    expect(result).toEqual({ x: 5, y: 7, verticalGuides: [], horizontalGuides: [] });
+  });
+});

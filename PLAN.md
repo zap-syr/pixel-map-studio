@@ -190,11 +190,12 @@ export interface CanvasProject {
 - Each screen can be added to a given canvas **only once** (keeps offset labels unambiguous)
 
 ### 3.2 Calculations (`src/lib/canvasCalc.ts`) — pure functions
-- [ ] `getBounds(items, patterns)` → `{ minX, minY, maxX, maxY }`
-- [ ] `getTotalResolution(...)` → `W = maxX − minX`, `H = maxY − minY`
-- [ ] `getOffsetLabel(item, bounds)` → `TL:{x − minX},{y − minY}` (the top-left screen is `TL:0,0`, a screen docked to its right is e.g. `TL:1680,0`)
-- [ ] `computeSnap(dragged, others, threshold)` → corrected `x, y` aligned to other screens' edges (left/right/top/bottom/center)
-- [ ] Unit tests (Vitest, dev dependency): bounds, offset, snap
+- [x] `getItemRects(items, patterns)` and `getBounds(rects)` → `{ minX, minY, maxX, maxY }`
+- [x] `getCanvasResolution(bounds)` → `W = maxX − minX`, `H = maxY − minY`
+- [x] `getOffsetLabel(rect, bounds)` → `TL:{x − minX},{y − minY}` (the top-left screen is `TL:0,0`, a screen docked to its right is e.g. `TL:1680,0`)
+- [x] `computeSnap(dragged, others, threshold)` → corrected `x, y` aligned to other screens' edges/centers, plus guide lines
+- [x] `getNextItemPosition(rects)` — docks a new screen to the right of the existing ones
+- [x] Unit tests (Vitest, dev dependency): bounds, offset, snap, reducer (`npm test`)
 
 ### 3.3 `InteractiveCanvas.tsx` component (react-konva)
 - [ ] Dependencies: `konva`, `react-konva`
@@ -209,8 +210,8 @@ export interface CanvasProject {
 
 ### 3.4 UI mode and state
 - [ ] `TopBar` with a mode switch: `Pattern Generator` / `Interactive Canvas`
-- [ ] Extend the store: `canvases: CanvasProject[]`, `activeCanvasId`, `selectedItemId`, `mode`
-- [ ] Actions: `addCanvas`, `removeCanvas` (the last one cannot be removed), `renameCanvas`, `addItem`, `moveItem`, `removeItem`, `selectCanvas`
+- [x] Extend the store: `canvases: CanvasProject[]`, `activeCanvasId`, `selectedItemId` (one `projectReducer` + `ProjectProvider`, so deleting a pattern also removes it from all canvases). The UI `mode` is plain `useState` in `App` (project state lives above it, so switching modes loses nothing)
+- [x] Actions: `addCanvas`, `removeCanvas` (the last one cannot be removed), `renameCanvas`, `addItem`, `moveItem`, `removeItem`, `selectCanvas`, `selectItem`, `applyOffsets`
 - [ ] Lazy-load the mode (`React.lazy`) so Konva is not loaded until the tab is opened
 
 ### 3.5 Left panel of the "Interactive Canvas" mode (`CanvasSidebar.tsx`)
