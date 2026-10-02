@@ -19,7 +19,7 @@ A generator of pixel grid test patterns for LED screens and media servers.
 | State | `useReducer` + React Context (no external dependencies) |
 | IDs | `crypto.randomUUID()` (no `nanoid`) |
 | File edits | Done with the Edit/Write tools, not with shell scripts |
-| Commits | No signature / `Co-Authored-By` lines in commit messages |
+| Commits | Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, ...); no signature / `Co-Authored-By` lines |
 
 Principles: minimal dependencies, precise typing, drawing logic kept pure and separate from React.
 
