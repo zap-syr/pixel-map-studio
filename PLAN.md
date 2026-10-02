@@ -91,7 +91,7 @@ Notes:
 - [x] `<canvas>` with `width/height` equal to the native resolution
 - [x] Redraw in `useEffect` when the config changes
 - [x] Adaptive preview: container size tracked via `ResizeObserver`, scale computed from it, aspect ratio preserved (`pixelated` rendering when upscaled)
-- [x] Export via `lib/exportPng.ts`: renders into a separate offscreen canvas at native resolution, then `canvas.toBlob('image/png')` → `<a download>`, file name `{screenName}_{W}x{H}.png`
+- [x] Export via `lib/exportPng.ts`: renders into a separate offscreen canvas at native resolution, then `canvas.toBlob('image/png')` → `<a download>`, file name `Grid-{name}-{WxH}.png`
 - [x] Debounced redraw (80 ms) so typing in the form does not lag at large resolutions
 
 ### Step 4. State (`store/`)
@@ -156,11 +156,13 @@ Applies to the "Pattern Generator" mode. Done after Stage 1 is accepted.
 - [ ] Update `themes.ts`, the theme select and the list color badge (all driven by `Record<ColorTheme, …>` — only data changes)
 - [ ] Contrast check: panel coordinate color is already chosen automatically by background brightness (black/white)
 
-### 2.2 Multi-screen export
-- [ ] `Download all (ZIP)` button: render each pattern into an offscreen canvas → PNG → archive
+### 2.2 Multi-screen export (separate files, no ZIP)
+- [ ] `Download selected` / `Download all` buttons: every screen is rendered into an offscreen canvas and saved as its **own PNG file** — nothing is packed into an archive, no extra dependency
 - [ ] Screen selection with checkboxes in the list (`Select all`, `Download selected`)
-- [ ] Dependency: `fflate` (lightweight) or `jszip`; sequential rendering with a progress indicator so the UI does not freeze at large resolutions
-- [ ] File names: `{screenName}_{W}x{H}.png`, duplicate names get suffixes `_2`, `_3`
+- [ ] Sequential rendering and downloading with a short delay between files (~300 ms) so the browser does not block the burst of downloads; progress indicator (`Saving 2 / 5…`) and the UI stays responsive at large resolutions
+- [ ] Note for the user: the browser may ask once for permission to download multiple files
+- [ ] **File name format (single and multiple export):** `Grid-{name}-{WxH}.png`, e.g. `Grid-SR_DOWN-3360x1680.png`; characters unsafe for file names are replaced with `_`; if several screens produce the same name, add a numeric suffix: `Grid-CENTER-3840x1920-2.png`
+- [ ] Update `patternFileName()` in `lib/exportPng.ts` (Stage 1 export uses the same format)
 
 ---
 
@@ -267,7 +269,7 @@ interface ProjectFile {
 | Stage | Content | New dependencies |
 |---|---|---|
 | 1 | Pattern manager, Canvas generator, PNG | `lucide-react`, Tailwind |
-| 2 | Extra colors, ZIP export | `fflate` |
+| 2 | Extra colors, multi-file export | — |
 | 3 | Interactive canvas | `konva`, `react-konva`, `vitest` (dev) |
 | 4 | Project import/export | — |
 

@@ -13,7 +13,7 @@ function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 
 export function patternFileName(p: PatternConfig): string {
   const safeName = p.screenName.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'pattern';
-  return `${safeName}_${formatResolution(p)}.png`;
+  return `Grid-${safeName}-${formatResolution(p)}.png`;
 }
 
 /** Renders the pattern at native resolution into an offscreen canvas and downloads it as PNG. */
