@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PatternConfig } from '../types/pattern';
-import { getCanvasLimitError, getTotalResolution } from '../lib/calc';
+import { getCanvasLimitError, getPhysicalAspect, getPhysicalSizeM, getTotalResolution } from '../lib/calc';
 import { drawPattern } from '../lib/drawPattern';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useElementSize } from '../hooks/useElementSize';
@@ -26,10 +26,17 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     if (ctx) drawPattern(ctx, pattern);
   }, [pattern, width, height, error]);
 
-  const scale =
+  // The preview is shown in the physical proportions of the screen (panel size in mm);
+  // the canvas itself and the exported PNG always keep the exact pixel resolution.
+  const aspect = getPhysicalAspect(pattern);
+  const boxWidth =
     !error && containerSize.width > 0 && containerSize.height > 0
-      ? Math.min(containerSize.width / width, containerSize.height / height)
+      ? Math.min(containerSize.width, containerSize.height * aspect)
       : 0;
+  const boxHeight = boxWidth / aspect;
+  const scale = boxWidth / width;
+  const stretched = Math.abs(aspect / (width / height) - 1) > 0.001;
+  const physical = getPhysicalSizeM(pattern);
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col gap-2">
@@ -45,8 +52,8 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
             aria-label={`Preview of ${pattern.screenName || 'untitled'} test pattern, ${width} by ${height} pixels`}
             className="shadow-lg shadow-black/50"
             style={{
-              width: Math.floor(width * scale),
-              height: Math.floor(height * scale),
+              width: Math.floor(boxWidth),
+              height: Math.floor(boxHeight),
               imageRendering: scale > 1 ? 'pixelated' : 'auto',
             }}
           />
@@ -55,6 +62,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       {!error && (
         <p className="text-center text-xs text-gray-400">
           {width} x {height} px, scale {Math.round(scale * 100)}%
+          {stretched && `, preview in physical proportions (${+physical.width.toFixed(3)} x ${+physical.height.toFixed(3)} m)`}
         </p>
       )}
     </div>

@@ -17,6 +17,11 @@ export function getPhysicalSizeM(p: SizeFields): { width: number; height: number
   };
 }
 
+/** Width / height ratio of the whole screen in physical units (cols * panel width : rows * panel height). */
+export function getPhysicalAspect(p: SizeFields): number {
+  return (p.cols * p.physicalWidthMm) / (p.rows * p.physicalHeightMm);
+}
+
 export function formatResolution(p: SizeFields): string {
   const { width, height } = getTotalResolution(p);
   return `${width}x${height}`;

@@ -153,6 +153,7 @@ Notes:
 5. **Language and typography:** English for UI, code, comments and documentation; plain punctuation (see the stack table).
 6. **TL offset:** exists only in the Interactive Canvas. The generator form has no Offset field, the generated pattern and its PNG have no TL label, and `PatternConfig` no longer has `topLeftOffset`. The label is computed from the screen position on the canvas (relative to the bounds), shown on the canvas and drawn into the canvas image export.
 7. **Input fields:** all text and number fields select their current value on focus for quick replacement.
+8. **Panel size (mm) and the preview:** the Pattern Generator preview is shown in the physical proportions of the screen (`cols * panelWidthMm : rows * panelHeightMm`), so changing the panel size in mm visibly changes the preview. The canvas itself and every exported PNG always keep the exact pixel resolution (`cols*panelResX x rows*panelResY`). The Interactive Canvas stays pixel-exact (positions, snapping and offsets are in pixels).
 
 ---
 
