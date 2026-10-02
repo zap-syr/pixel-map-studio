@@ -18,6 +18,7 @@ import {
   type SnapTargets,
 } from '../lib/canvasCalc';
 import { PATTERN_DRAG_TYPE } from '../lib/dnd';
+import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { getPatternTexture } from '../lib/patternTexture';
 import { useElementSize } from '../hooks/useElementSize';
 import { useCanvases } from '../store/useCanvases';
@@ -277,6 +278,7 @@ export default function InteractiveCanvas() {
               const texture = getPatternTexture(pattern);
               const selected = item.id === selectedItemId;
               const label = bounds ? getOffsetLabel(rect, bounds) : '';
+              const cornerLabel = getCornerLabelMetrics(rect.width, rect.height);
               return (
                 <Group
                   key={item.id}
@@ -309,6 +311,23 @@ export default function InteractiveCanvas() {
                     strokeWidth={(selected ? 3 : 1.5) / view.scale}
                     listening={false}
                   />
+                  {/* TL label in the corner of the screen, same look as in the exported canvas image */}
+                  {label && (
+                    <Text
+                      x={cornerLabel.margin}
+                      y={cornerLabel.margin}
+                      text={label}
+                      fontSize={cornerLabel.fontSize}
+                      fontStyle="bold"
+                      fontFamily="Arial, Helvetica, sans-serif"
+                      fill="#ffffff"
+                      stroke="#000000"
+                      strokeWidth={Math.max(2, cornerLabel.fontSize * 0.2)}
+                      fillAfterStrokeEnabled
+                      listening={false}
+                      perfectDrawEnabled={false}
+                    />
+                  )}
                   {/* The selected screen gets an editable HTML caption instead (see below) */}
                   {!selected && (
                     <Text

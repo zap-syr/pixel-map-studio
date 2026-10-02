@@ -65,13 +65,3 @@ describe('projectReducer: canvases', () => {
     expect(s.activeCanvasId).toBe('c1');
   });
 });
-
-describe('projectReducer: applyOffsets', () => {
-  it('writes TL labels relative to the canvas bounds into the patterns', () => {
-    const { state, aId, bId } = setup();
-    let s = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId, position: { x: 100, y: 50 } });
-    s = projectReducer(s, { type: 'canvas/addItem', itemId: 'i2', patternId: bId, position: { x: 300, y: 50 } });
-    s = projectReducer(s, { type: 'canvas/applyOffsets' });
-    expect(s.patterns.map((p) => p.topLeftOffset)).toEqual(['TL:0,0', 'TL:200,0']);
-  });
-});

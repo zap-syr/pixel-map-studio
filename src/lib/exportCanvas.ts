@@ -1,6 +1,6 @@
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
-import { getBounds, getCanvasResolution, getItemRects } from './canvasCalc';
+import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from './canvasCalc';
 import { getCanvasLimitError } from './calc';
 import { drawPattern } from './drawPattern';
 import { canvasToPngBlob, sanitizeFileNamePart, saveBlob } from './exportPng';
@@ -42,7 +42,8 @@ export async function downloadCanvasPng(
     if (!pattern) continue;
     ctx.save();
     ctx.translate(rect.x - bounds.minX, rect.y - bounds.minY);
-    drawPattern(ctx, pattern);
+    // The TL label is added only here, in the canvas layout
+    drawPattern(ctx, pattern, { offsetLabel: getOffsetLabel(rect, bounds) });
     ctx.restore();
   }
 

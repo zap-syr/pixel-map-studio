@@ -20,5 +20,4 @@ export interface PatternConfig {
   physicalWidthMm: number;   // Physical width of a single panel, mm
   physicalHeightMm: number;  // Physical height of a single panel, mm
   colorTheme: ColorTheme;    // Pattern color theme
-  topLeftOffset?: string;    // Offset, e.g. "TL:0,0" or "TL:1680,0"
 }

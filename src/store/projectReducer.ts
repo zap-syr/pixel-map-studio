@@ -1,4 +1,4 @@
-import { getBounds, getItemRects, getNextItemPosition, getOffsetLabel } from '../lib/canvasCalc';
+import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import { patternsReducer, type PatternsAction } from './patternsReducer';
 import type { PatternConfig } from '../types/pattern';
@@ -20,9 +20,7 @@ export type CanvasAction =
   | { type: 'canvas/addItem'; itemId: string; patternId: string; position?: { x: number; y: number } }
   | { type: 'canvas/moveItem'; itemId: string; x: number; y: number }
   | { type: 'canvas/removeItem'; itemId: string }
-  | { type: 'canvas/selectItem'; itemId: string | null }
-  /** Writes the computed "TL:x,y" labels of the active canvas into the patterns. */
-  | { type: 'canvas/applyOffsets' };
+  | { type: 'canvas/selectItem'; itemId: string | null };
 
 export type ProjectAction = PatternsAction | CanvasAction;
 
@@ -117,22 +115,6 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
 
     case 'canvas/selectItem':
       return { ...state, selectedItemId: action.itemId };
-
-    case 'canvas/applyOffsets': {
-      const canvas = getActiveCanvas(state);
-      if (!canvas) return state;
-      const itemRects = getItemRects(canvas.items, state.patterns);
-      const bounds = getBounds(itemRects.map((r) => r.rect));
-      if (!bounds) return state;
-      const labels = new Map(itemRects.map(({ item, rect }) => [item.patternId, getOffsetLabel(rect, bounds)]));
-      return {
-        ...state,
-        patterns: state.patterns.map((p) => {
-          const label = labels.get(p.id);
-          return label ? { ...p, topLeftOffset: label } : p;
-        }),
-      };
-    }
 
     default: {
       // Pattern actions are delegated to the patterns reducer

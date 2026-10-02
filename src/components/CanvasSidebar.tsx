@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Layers, Monitor, Plus, Trash2, Wand2 } from 'lucide-react';
+import { Download, Layers, Monitor, Plus, Trash2 } from 'lucide-react';
 import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
 import { formatResolution } from '../lib/calc';
 import { PATTERN_DRAG_TYPE } from '../lib/dnd';
@@ -25,7 +25,6 @@ export default function CanvasSidebar() {
     selectCanvas,
     addItem,
     removeItem,
-    applyOffsets,
   } = useCanvases();
 
   const [transparent, setTransparent] = useState(false);
@@ -172,16 +171,6 @@ export default function CanvasSidebar() {
         >
           <Trash2 size={16} aria-hidden />
           Remove selected from canvas
-        </button>
-        <button
-          type="button"
-          onClick={applyOffsets}
-          disabled={itemRects.length === 0}
-          title="Write the computed TL:x,y offsets into the screens' settings so they appear in exported PNGs"
-          className={secondaryButton}
-        >
-          <Wand2 size={16} aria-hidden />
-          Apply offsets to screens
         </button>
       </section>
 

@@ -131,11 +131,22 @@ function drawCornerLabel(
   ctx.fillText(text, x, y);
 }
 
+/** Font size and margin of the corner labels (TL offset, resolution stamp) for a screen of the given size. */
+export function getCornerLabelMetrics(width: number, height: number): { fontSize: number; margin: number } {
+  const fontSize = Math.max(12, Math.round(Math.min(width, height) * 0.03));
+  return { fontSize, margin: Math.round(fontSize * 0.6) };
+}
+
+export interface DrawPatternOptions {
+  /** Offset label such as "TL:1680,0", drawn in the top-left corner. Only used by the canvas mode. */
+  offsetLabel?: string;
+}
+
 /**
  * Draws the pattern at native resolution (cols*panelResX) x (rows*panelResY).
  * The canvas size must be set by the caller.
  */
-export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig): void {
+export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig, options: DrawPatternOptions = {}): void {
   const { width, height } = getTotalResolution(p);
   if (!(width > 0) || !(height > 0)) return;
 
@@ -146,12 +157,11 @@ export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig): vo
   drawCalibration(ctx, width, height);
   drawScreenName(ctx, p.screenName, width, height);
 
-  const labelSize = Math.max(12, Math.round(Math.min(width, height) * 0.03));
-  const margin = Math.round(labelSize * 0.6);
-  if (p.topLeftOffset) {
-    drawCornerLabel(ctx, p.topLeftOffset, margin, margin, 'left', 'top', labelSize);
+  const { fontSize, margin } = getCornerLabelMetrics(width, height);
+  if (options.offsetLabel) {
+    drawCornerLabel(ctx, options.offsetLabel, margin, margin, 'left', 'top', fontSize);
   }
-  drawCornerLabel(ctx, formatResolution(p), margin, height - margin, 'left', 'bottom', labelSize);
+  drawCornerLabel(ctx, formatResolution(p), margin, height - margin, 'left', 'bottom', fontSize);
 
   ctx.restore();
 }

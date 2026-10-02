@@ -69,7 +69,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       moveItem: (itemId, x, y) => dispatch({ type: 'canvas/moveItem', itemId, x, y }),
       removeItem: (itemId) => dispatch({ type: 'canvas/removeItem', itemId }),
       selectItem: (itemId) => dispatch({ type: 'canvas/selectItem', itemId }),
-      applyOffsets: () => dispatch({ type: 'canvas/applyOffsets' }),
     };
   }, [state.canvases, state.activeCanvasId, state.selectedItemId]);
 

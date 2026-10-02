@@ -75,7 +75,7 @@ src/
 ### Step 1. Types and utilities
 - [x] `types/pattern.ts`: `ColorTheme`, `PatternConfig` (per spec)
 - [x] `lib/themes.ts`: `Record<ColorTheme, { label; main }>` with readable shades (green `#00c853`, cyan `#00bcd4`, magenta `#d500f9`, red `#e53935`, blue `#2962ff`)
-- [x] `lib/defaults.ts`: `createDefaultPattern()`: `CENTER`, 20x10, 192x192 px, 500x500 mm, green, `TL:0,0`
+- [x] `lib/defaults.ts`: `createDefaultPattern()`: `CENTER`, 20x10, 192x192 px, 500x500 mm, green
 - [x] `lib/calc.ts`:
   - `totalResX = cols * panelResX`, `totalResY = rows * panelResY`
   - `widthM = cols * physicalWidthMm / 1000` (physical size is **per panel**)
@@ -87,7 +87,7 @@ Layers (bottom to top):
 3. **Diagonals**: 2 thin corner-to-corner lines, light blue/cyan
 4. **Calibration circles**: one center circle inscribed in the canvas, 4 small circles in the corners (radius about `min(W,H)/8`)
 5. **Center text `screenName`**: bold `#ffd700` with dark outline/shadow, size derived from canvas height and limited by text width
-6. **`topLeftOffset`**: top-left corner with a margin
+6. **TL offset label** (`options.offsetLabel`): top-left corner with a margin. **Not drawn in the Pattern Generator** (preview and PNG export); passed only by the Interactive Canvas export
 7. **Resolution stamp**: `{W}x{H}` in the bottom-left corner
 
 Notes:
@@ -151,7 +151,8 @@ Notes:
 3. **Persistence:** `localStorage` is a bonus (replaced by full project autosave in Stage 4).
 4. **Canvas size limits:** show an error when browser limits are exceeded.
 5. **Language and typography:** English for UI, code, comments and documentation; plain punctuation (see the stack table).
-6. **TL offset:** edited only in the Interactive Canvas; the generator form has no Offset field. The value stored in `topLeftOffset` comes from `Apply offsets to screens`.
+6. **TL offset:** exists only in the Interactive Canvas. The generator form has no Offset field, the generated pattern and its PNG have no TL label, and `PatternConfig` no longer has `topLeftOffset`. The label is computed from the screen position on the canvas (relative to the bounds), shown on the canvas and drawn into the canvas image export.
+7. **Input fields:** all text and number fields select their current value on focus for quick replacement.
 
 ---
 
@@ -220,7 +221,7 @@ export interface CanvasProject {
 ### 3.4 UI mode and state
 - [x] `TopBar` with a mode switch: `Pattern Generator` / `Interactive Canvas`
 - [x] Extend the store: `canvases: CanvasProject[]`, `activeCanvasId`, `selectedItemId` (one `projectReducer` + `ProjectProvider`, so deleting a pattern also removes it from all canvases). The UI `mode` is plain `useState` in `App` (project state lives above it, so switching modes loses nothing)
-- [x] Actions: `addCanvas`, `removeCanvas` (the last one cannot be removed), `renameCanvas`, `addItem`, `moveItem`, `removeItem`, `selectCanvas`, `selectItem`, `applyOffsets`
+- [x] Actions: `addCanvas`, `removeCanvas` (the last one cannot be removed), `renameCanvas`, `addItem`, `moveItem`, `removeItem`, `selectCanvas`, `selectItem`
 - [x] Lazy-load the mode (`React.lazy`) so Konva is not loaded until the tab is opened
 
 ### 3.5 Left panel of the "Interactive Canvas" mode (`CanvasSidebar.tsx`)
@@ -228,7 +229,7 @@ export interface CanvasProject {
 - [x] `Canvas name` field
 - [x] Project pattern list: `Add` button and drag-and-drop; patterns already on the canvas are marked
 - [x] Info block: `Total Resolution: W x H px`, screen count, offset of the selected screen (`TL:x,y`, read-only here; it is edited in the canvas caption, see 3.7)
-- [x] (Link with Stage 1) `Apply offsets to screens` button: writes the computed `TL:x,y` into each pattern's `topLeftOffset` so they appear in exported PNGs
+- [x] The TL label is drawn in the top-left corner of every screen on the canvas (same look as in the exported image); there is no "apply offsets" step
 
 ### 3.6 Canvas image export
 - [x] `Export canvas image (PNG)` button; file name `Grid-{canvasName}-{WxH}.png`

@@ -14,8 +14,6 @@ export interface CanvasesContextValue {
   moveItem: (itemId: string, x: number, y: number) => void;
   removeItem: (itemId: string) => void;
   selectItem: (itemId: string | null) => void;
-  /** Writes the computed TL:x,y offsets of the active canvas into the patterns. */
-  applyOffsets: () => void;
 }
 
 export const CanvasesContext = createContext<CanvasesContextValue | null>(null);

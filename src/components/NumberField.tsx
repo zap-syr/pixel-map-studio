@@ -57,9 +57,11 @@ export default function NumberField({
           step={integer ? 1 : 'any'}
           value={focused ? text : String(value)}
           onChange={(e) => handleChange(e.target.value)}
-          onFocus={() => {
+          onFocus={(e) => {
             setText(String(value));
             setFocused(true);
+            // Select the current value so it can be replaced right away
+            e.currentTarget.select();
           }}
           onBlur={() => setFocused(false)}
           aria-invalid={invalid}

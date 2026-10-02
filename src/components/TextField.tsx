@@ -21,6 +21,8 @@ export default function TextField({ label, value, onChange, placeholder }: TextF
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
+        // Select the current value so it can be replaced right away
+        onFocus={(e) => e.currentTarget.select()}
         className="w-full rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-sky-500"
       />
     </div>

@@ -11,7 +11,6 @@ export function createDefaultPattern(overrides: Partial<PatternConfig> = {}): Pa
     physicalWidthMm: 500,
     physicalHeightMm: 500,
     colorTheme: 'green',
-    topLeftOffset: 'TL:0,0',
     ...overrides,
   };
 }
