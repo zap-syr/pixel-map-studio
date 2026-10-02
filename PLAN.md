@@ -251,7 +251,7 @@ Goal: select several screens on the interactive canvas with a marquee (rubber ba
 
 **Interaction design**
 - Marquee: left-drag on empty canvas space draws a translucent selection rectangle; screens that **intersect** the rectangle become selected (a screen does not have to be fully inside). Releasing the mouse finishes the selection; a click on empty space without dragging clears the selection
-- Panning must stay possible after the marquee takes over the left button on empty space: pan with the **middle mouse button** or **Space + left drag**, zoom stays on the mouse wheel (to be confirmed with the maintainer before implementation)
+- Panning must stay possible after the marquee takes over the left button on empty space: pan with the **middle mouse button** (confirmed by the maintainer), zoom stays on the mouse wheel; `Space + left drag` is an optional extra for devices without a middle button
 - Modifiers: `Shift` or `Ctrl` + click on a screen toggles it in the selection; `Shift` + marquee adds to the current selection instead of replacing it; `Ctrl + A` selects all screens of the active canvas; `Esc` clears the selection
 - Click on an unselected screen selects only it; dragging any selected screen moves the **whole selection** together, keeping relative positions; dragging an unselected screen selects it first (replacing the selection)
 - Selected screens are outlined; the marquee rectangle and the group bounding box are drawn on the guides layer
@@ -278,7 +278,7 @@ Goal: select several screens on the interactive canvas with a marquee (rubber ba
 **Implementation checklist**
 - [ ] Data model and reducer changes (`selectedItemIds`, new actions) with tests
 - [ ] `getItemsInRect` / `getSelectionBounds` with tests
-- [ ] Marquee layer in `InteractiveCanvas.tsx` and a new pan gesture (middle button / Space + drag)
+- [ ] Marquee layer in `InteractiveCanvas.tsx` and a new pan gesture (middle mouse button; optional `Space + drag`)
 - [ ] Multi-select clicks and modifiers, `Ctrl + A`, `Esc`
 - [ ] Group drag with snapping by the selection bounds
 - [ ] Group keyboard move and delete
