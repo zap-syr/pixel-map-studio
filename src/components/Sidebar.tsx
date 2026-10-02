@@ -52,11 +52,6 @@ export default function Sidebar() {
 
   return (
     <aside className="flex h-full w-[340px] shrink-0 flex-col gap-6 overflow-y-auto border-r border-gray-800 bg-gray-950 p-4">
-      <header>
-        <h1 className="text-lg font-semibold text-gray-50">PixelMap Studio</h1>
-        <p className="text-xs text-gray-500">LED screen test pattern generator</p>
-      </header>
-
       <PatternList
         checkedIds={checkedIds}
         onToggleChecked={toggleChecked}

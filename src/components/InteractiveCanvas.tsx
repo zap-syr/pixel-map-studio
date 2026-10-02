@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
+import type Konva from 'konva';
+import type { KonvaEventObject } from 'konva/lib/Node';
+import { Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
+import { Maximize2, Scan } from 'lucide-react';
+import { computeSnap, getBounds, getCanvasResolution, getItemRect, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
+import { PATTERN_DRAG_TYPE } from '../lib/dnd';
+import { getPatternTexture } from '../lib/patternTexture';
+import { useElementSize } from '../hooks/useElementSize';
+import { useCanvases } from '../store/useCanvases';
+import { usePatterns } from '../store/usePatterns';
+import type { Bounds } from '../types/canvas';
+
+const MIN_ZOOM = 0.02;
+const MAX_ZOOM = 16;
+const WHEEL_STEP = 1.1;
+/** Snap distance in screen pixels (converted to canvas units by the current zoom). */
+const SNAP_SCREEN_PX = 8;
+const FIT_PADDING = 60;
+
+interface View {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+interface Guides {
+  vertical: number[];
+  horizontal: number[];
+}
+
+const NO_GUIDES: Guides = { vertical: [], horizontal: [] };
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** A "nice" grid step (1, 2, 5 x 10^n) so that grid lines stay roughly 40 screen px apart. */
+function getGridStep(scale: number): number {
+  const raw = 40 / scale;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / pow;
+  const mantissa = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
+  return Math.max(1, mantissa * pow);
+}
+
+function isTextInput(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+export default function InteractiveCanvas() {
+  const { patterns } = usePatterns();
+  const { activeCanvas, selectedItemId, addItem, moveItem, removeItem, selectItem } = useCanvases();
+
+  const [containerRef, size] = useElementSize<HTMLDivElement>();
+  const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 });
+  const [guides, setGuides] = useState<Guides>(NO_GUIDES);
+  const stageRef = useRef<Konva.Stage | null>(null);
+
+  const itemRects = useMemo(() => getItemRects(activeCanvas.items, patterns), [activeCanvas.items, patterns]);
+  const bounds = useMemo(() => getBounds(itemRects.map((r) => r.rect)), [itemRects]);
+  const resolution = getCanvasResolution(bounds);
+
+  const fitToContent = useCallback(
+    (target: Bounds | null) => {
+      if (size.width === 0 || size.height === 0) return;
+      if (!target) {
+        setView({ x: size.width / 2, y: size.height / 2, scale: 1 });
+        return;
+      }
+      const w = target.maxX - target.minX;
+      const h = target.maxY - target.minY;
+      const scale = clamp(
+        Math.min((size.width - FIT_PADDING * 2) / w, (size.height - FIT_PADDING * 2) / h),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
+      setView({
+        scale,
+        x: (size.width - w * scale) / 2 - target.minX * scale,
+        y: (size.height - h * scale) / 2 - target.minY * scale,
+      });
+    },
+    [size.width, size.height],
+  );
+
+  // Fit once when the stage gets its size, and whenever another canvas is opened
+  const fittedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (size.width === 0 || fittedFor.current === activeCanvas.id) return;
+    fittedFor.current = activeCanvas.id;
+    fitToContent(bounds);
+  }, [activeCanvas.id, size.width, bounds, fitToContent]);
+
+  // Keyboard: Delete removes, arrows nudge (Shift = 10 px)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!selectedItemId || isTextInput(e.target)) return;
+      const selected = itemRects.find((r) => r.item.id === selectedItemId);
+      if (!selected) return;
+
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        removeItem(selectedItemId);
+        return;
+      }
+      const step = e.shiftKey ? 10 : 1;
+      const delta: Record<string, [number, number]> = {
+        ArrowLeft: [-step, 0],
+        ArrowRight: [step, 0],
+        ArrowUp: [0, -step],
+        ArrowDown: [0, step],
+      };
+      const d = delta[e.key];
+      if (!d) return;
+      e.preventDefault();
+      moveItem(selectedItemId, selected.rect.x + d[0], selected.rect.y + d[1]);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedItemId, itemRects, removeItem, moveItem]);
+
+  const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
+    e.evt.preventDefault();
+    const stage = e.target.getStage();
+    const pointer = stage?.getPointerPosition();
+    if (!pointer) return;
+    const factor = e.evt.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP;
+    setView((v) => {
+      const scale = clamp(v.scale * factor, MIN_ZOOM, MAX_ZOOM);
+      const worldX = (pointer.x - v.x) / v.scale;
+      const worldY = (pointer.y - v.y) / v.scale;
+      return { scale, x: pointer.x - worldX * scale, y: pointer.y - worldY * scale };
+    });
+  };
+
+  const handleItemDragMove = (e: KonvaEventObject<DragEvent>, itemId: string, width: number, height: number) => {
+    const node = e.target;
+    if (node !== e.currentTarget) return;
+    const others = itemRects.filter((r) => r.item.id !== itemId).map((r) => r.rect);
+    const snap = computeSnap({ x: node.x(), y: node.y(), width, height }, others, SNAP_SCREEN_PX / view.scale);
+    const x = Math.round(snap.x);
+    const y = Math.round(snap.y);
+    node.position({ x, y });
+    setGuides({ vertical: snap.verticalGuides, horizontal: snap.horizontalGuides });
+    moveItem(itemId, x, y);
+  };
+
+  // Drop of a screen dragged from the sidebar list
+  const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const patternId = e.dataTransfer.getData(PATTERN_DRAG_TYPE);
+    const itemRect = patternId ? getItemRect({ id: '', patternId, x: 0, y: 0 }, patterns) : null;
+    if (!itemRect) return;
+
+    const box = e.currentTarget.getBoundingClientRect();
+    const worldX = (e.clientX - box.left - view.x) / view.scale;
+    const worldY = (e.clientY - box.top - view.y) / view.scale;
+    const dropped = { ...itemRect, x: worldX - itemRect.width / 2, y: worldY - itemRect.height / 2 };
+    const snap = computeSnap(
+      dropped,
+      itemRects.map((r) => r.rect),
+      SNAP_SCREEN_PX / view.scale,
+    );
+    addItem(patternId, { x: snap.x, y: snap.y });
+    setGuides(NO_GUIDES);
+  };
+
+  const step = getGridStep(view.scale);
+  const left = -view.x / view.scale;
+  const top = -view.y / view.scale;
+  const right = (size.width - view.x) / view.scale;
+  const bottom = (size.height - view.y) / view.scale;
+  const hairline = 1 / view.scale;
+  const fontSize = 13 / view.scale;
+
+  const drawGrid = (major: boolean) => (context: Konva.Context, shape: Konva.Shape) => {
+    context.beginPath();
+    for (let i = Math.floor(left / step); i <= Math.ceil(right / step); i++) {
+      if ((i % 5 === 0) !== major) continue;
+      context.moveTo(i * step, top);
+      context.lineTo(i * step, bottom);
+    }
+    for (let i = Math.floor(top / step); i <= Math.ceil(bottom / step); i++) {
+      if ((i % 5 === 0) !== major) continue;
+      context.moveTo(left, i * step);
+      context.lineTo(right, i * step);
+    }
+    context.strokeShape(shape);
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative h-full w-full overflow-hidden bg-[#0d1117]"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes(PATTERN_DRAG_TYPE)) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }
+      }}
+      onDrop={handleDrop}
+    >
+      {size.width > 0 && size.height > 0 && (
+        <Stage
+          ref={stageRef}
+          width={size.width}
+          height={size.height}
+          x={view.x}
+          y={view.y}
+          scaleX={view.scale}
+          scaleY={view.scale}
+          draggable
+          onWheel={handleWheel}
+          onMouseDown={(e) => {
+            if (e.target === e.target.getStage()) selectItem(null);
+          }}
+          onDragEnd={(e) => {
+            // Only the stage itself (panning) is handled here; screens report via their own handlers
+            if (e.target === e.target.getStage()) setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() }));
+          }}
+        >
+          <Layer listening={false}>
+            <Shape stroke="#161d29" strokeWidth={hairline} sceneFunc={drawGrid(false)} />
+            <Shape stroke="#222c3b" strokeWidth={hairline} sceneFunc={drawGrid(true)} />
+            <Line points={[left, 0, right, 0]} stroke="#3b4a63" strokeWidth={hairline * 1.5} />
+            <Line points={[0, top, 0, bottom]} stroke="#3b4a63" strokeWidth={hairline * 1.5} />
+          </Layer>
+
+          <Layer>
+            {itemRects.map(({ item, rect }) => {
+              const pattern = patterns.find((p) => p.id === item.patternId);
+              if (!pattern) return null;
+              const texture = getPatternTexture(pattern);
+              const selected = item.id === selectedItemId;
+              const label = bounds ? getOffsetLabel(rect, bounds) : '';
+              return (
+                <Group
+                  key={item.id}
+                  x={rect.x}
+                  y={rect.y}
+                  draggable
+                  onMouseDown={(e) => {
+                    e.cancelBubble = true;
+                    selectItem(item.id);
+                  }}
+                  onDragMove={(e) => handleItemDragMove(e, item.id, rect.width, rect.height)}
+                  onDragEnd={(e) => {
+                    e.cancelBubble = true;
+                    setGuides(NO_GUIDES);
+                  }}
+                  onMouseEnter={(e) => {
+                    const container = e.target.getStage()?.container();
+                    if (container) container.style.cursor = 'move';
+                  }}
+                  onMouseLeave={(e) => {
+                    const container = e.target.getStage()?.container();
+                    if (container) container.style.cursor = 'default';
+                  }}
+                >
+                  {texture && <KonvaImage image={texture} width={rect.width} height={rect.height} perfectDrawEnabled={false} />}
+                  <Rect
+                    width={rect.width}
+                    height={rect.height}
+                    stroke={selected ? '#38bdf8' : '#e5e7eb'}
+                    strokeWidth={(selected ? 3 : 1.5) / view.scale}
+                    listening={false}
+                  />
+                  <Text
+                    y={-fontSize * 1.6}
+                    text={`${pattern.screenName || 'Untitled'}  ·  ${rect.width} x ${rect.height} px  ·  ${label}`}
+                    fontSize={fontSize}
+                    fill={selected ? '#7dd3fc' : '#cbd5e1'}
+                    listening={false}
+                    perfectDrawEnabled={false}
+                  />
+                </Group>
+              );
+            })}
+          </Layer>
+
+          <Layer listening={false}>
+            {bounds && (
+              <>
+                <Rect
+                  x={bounds.minX}
+                  y={bounds.minY}
+                  width={resolution.width}
+                  height={resolution.height}
+                  stroke="#fbbf24"
+                  strokeWidth={hairline * 1.5}
+                  dash={[8 / view.scale, 6 / view.scale]}
+                />
+                <Text
+                  x={bounds.minX}
+                  y={bounds.maxY + 6 / view.scale}
+                  text={`Total: ${resolution.width} x ${resolution.height} px`}
+                  fontSize={fontSize}
+                  fill="#fbbf24"
+                />
+              </>
+            )}
+            {guides.vertical.map((x) => (
+              <Line key={`v${x}`} points={[x, top, x, bottom]} stroke="#f472b6" strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
+            ))}
+            {guides.horizontal.map((y) => (
+              <Line key={`h${y}`} points={[left, y, right, y]} stroke="#f472b6" strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
+            ))}
+          </Layer>
+        </Stage>
+      )}
+
+      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-md border border-gray-700 bg-gray-900/90 p-1 text-xs text-gray-200">
+        <span className="px-2 tabular-nums text-gray-400">{Math.round(view.scale * 100)}%</span>
+        <button
+          type="button"
+          onClick={() => fitToContent(bounds)}
+          className="flex items-center gap-1 rounded px-2 py-1 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-sky-400"
+        >
+          <Scan size={14} aria-hidden />
+          Fit to content
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setView((v) => {
+              const cx = size.width / 2;
+              const cy = size.height / 2;
+              return { scale: 1, x: cx - ((cx - v.x) / v.scale), y: cy - ((cy - v.y) / v.scale) };
+            })
+          }
+          className="flex items-center gap-1 rounded px-2 py-1 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-sky-400"
+        >
+          <Maximize2 size={14} aria-hidden />
+          100%
+        </button>
+      </div>
+
+      {itemRects.length === 0 && (
+        <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-gray-500">
+          Drag a screen here from the list, or press “+ Add to canvas”.
+        </p>
+      )}
+    </div>
+  );
+}

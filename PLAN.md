@@ -198,41 +198,41 @@ export interface CanvasProject {
 - [x] Unit tests (Vitest, dev dependency): bounds, offset, snap, reducer (`npm test`)
 
 ### 3.3 `InteractiveCanvas.tsx` component (react-konva)
-- [ ] Dependencies: `konva`, `react-konva`
-- [ ] `Stage` fills the central area; separate `Layer`s for the grid, screens and guides
-- [ ] **Zoom/Pan:** mouse wheel zooms around the cursor; dragging empty space / middle button pans; an "infinite" field via a dynamic grid drawn for the visible area; `Fit to content` and `100%` buttons
-- [ ] **Screen on canvas** (`Group`): `Image` with the texture, border `Rect`, labels for name and resolution (label size compensates for zoom)
-- [ ] Texture: offscreen canvas from `drawPattern`; **downscaled copy for large screens** (≤ 2048 px on the long side) for performance, cached by config hash
-- [ ] **Drag & drop:** mouse dragging; `dragBoundFunc`/`onDragMove` calls `computeSnap`; visual guides while snapping; coordinates rounded to integer px
-- [ ] **Selection:** click selects (outline), click on empty space deselects; `Delete`/`Backspace` removes from the canvas; arrow keys move by 1 px (Shift — 10 px)
-- [ ] **Drag from the list:** HTML5 DnD from the sidebar onto the `Stage` (`dataTransfer` carries `patternId`; drop position via `stage.getPointerPosition()` accounting for zoom); alternative — the `+ Add to canvas` button (places the screen to the right of the last one)
-- [ ] Offset labels are recalculated in real time and shown in the screen caption
+- [x] Dependencies: `konva`, `react-konva`
+- [x] `Stage` fills the central area; separate `Layer`s for the grid, screens and guides
+- [x] **Zoom/Pan:** mouse wheel zooms around the cursor; dragging empty space pans; an "infinite" field via a dynamic grid drawn for the visible area; `Fit to content` and `100%` buttons (middle-button panning not implemented)
+- [x] **Screen on canvas** (`Group`): `Image` with the texture, border `Rect`, caption with name, resolution and `TL:x,y` (caption size compensates for zoom); dashed bounds rectangle with the total resolution
+- [x] Texture: offscreen canvas from `drawPattern` (`lib/patternTexture.ts`); **downscaled copy for large screens** (≤ 2048 px on the long side) for performance, LRU cache keyed by the drawing-relevant config fields
+- [x] **Drag & drop:** mouse dragging; `onDragMove` calls `computeSnap` (8 screen px threshold) and writes the snapped position into the store; pink guide lines while snapping; coordinates rounded to integer px
+- [x] **Selection:** click selects (outline), click on empty space deselects; `Delete`/`Backspace` removes from the canvas; arrow keys move by 1 px (Shift — 10 px)
+- [x] **Drag from the list:** HTML5 DnD from the sidebar onto the canvas container (`dataTransfer` carries `patternId`; drop position computed from the view offset/zoom, screen centered under the cursor and snapped); alternative — the `Add` button (places the screen to the right of the others)
+- [x] Offset labels are recalculated in real time and shown in the screen caption
 
 ### 3.4 UI mode and state
-- [ ] `TopBar` with a mode switch: `Pattern Generator` / `Interactive Canvas`
+- [x] `TopBar` with a mode switch: `Pattern Generator` / `Interactive Canvas`
 - [x] Extend the store: `canvases: CanvasProject[]`, `activeCanvasId`, `selectedItemId` (one `projectReducer` + `ProjectProvider`, so deleting a pattern also removes it from all canvases). The UI `mode` is plain `useState` in `App` (project state lives above it, so switching modes loses nothing)
 - [x] Actions: `addCanvas`, `removeCanvas` (the last one cannot be removed), `renameCanvas`, `addItem`, `moveItem`, `removeItem`, `selectCanvas`, `selectItem`, `applyOffsets`
-- [ ] Lazy-load the mode (`React.lazy`) so Konva is not loaded until the tab is opened
+- [x] Lazy-load the mode (`React.lazy`) so Konva is not loaded until the tab is opened
 
 ### 3.5 Left panel of the "Interactive Canvas" mode (`CanvasSidebar.tsx`)
-- [ ] Canvas list: `+ New canvas`, select, delete
-- [ ] `Canvas name` field
-- [ ] Project pattern list: `+ Add to canvas` and drag-and-drop; patterns already on the canvas are marked
-- [ ] Info block: `Total Resolution: W x H px`, screen count, offset of the selected screen (`TL:x,y`)
-- [ ] (Link with Stage 1) `Apply offsets to patterns` button — writes the computed `TL:x,y` into each pattern's `topLeftOffset` so they appear in exported PNGs
+- [x] Canvas list: `+ New canvas`, select, delete
+- [x] `Canvas name` field
+- [x] Project pattern list: `+ Add to canvas` and drag-and-drop; patterns already on the canvas are marked
+- [x] Info block: `Total Resolution: W x H px`, screen count, offset of the selected screen (`TL:x,y`)
+- [x] (Link with Stage 1) `Apply offsets to patterns` button — writes the computed `TL:x,y` into each pattern's `topLeftOffset` so they appear in exported PNGs
 
 ### 3.6 Canvas image export
-- [ ] `Export canvas image (PNG)` button
-- [ ] Render **not** via Konva `toDataURL` (it would use downscaled textures) but into a separate offscreen canvas of `Total Resolution` size: `drawPattern` for every screen shifted by `x − minX, y − minY` (native quality)
-- [ ] Black background (optionally transparent via a checkbox)
-- [ ] Canvas size limit check with a clear message
+- [x] `Export canvas image (PNG)` button; file name `Grid-{canvasName}-{WxH}.png`
+- [x] Render **not** via Konva `toDataURL` (it would use downscaled textures) but into a separate offscreen canvas of `Total Resolution` size: `drawPattern` for every screen shifted by `x − minX, y − minY` (native quality) — `lib/exportCanvas.ts`
+- [x] Black background (optionally transparent via a checkbox)
+- [x] Canvas size limit check with a clear message
 
 ### Stage 3 acceptance
-- [ ] Screens can be dragged with the mouse and from the list, and snap to neighbors' edges
-- [ ] Total Resolution and `TL:x,y` update while dragging
-- [ ] Zoom/Pan is smooth, `Fit to content` works
-- [ ] The exported PNG is exactly `Total Resolution` and matches the layout on the canvas
-- [ ] Switching modes does not lose state
+- [x] Screens can be dragged with the mouse and from the list, and snap to neighbors' edges
+- [x] Total Resolution and `TL:x,y` update while dragging
+- [x] Zoom/Pan is smooth, `Fit to content` works
+- [ ] The exported PNG is exactly `Total Resolution` and matches the layout on the canvas (to be verified by the maintainer)
+- [x] Switching modes does not lose state
 
 ---
 

@@ -5,7 +5,7 @@ import { drawPattern } from './drawPattern';
 /** Pause between consecutive downloads so the browser does not block the burst. */
 const DOWNLOAD_DELAY_MS = 300;
 
-function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+export function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
@@ -18,10 +18,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Replaces characters that are unsafe in file names with "_". */
+export function sanitizeFileNamePart(name: string, fallback: string): string {
+  return name.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') || fallback;
+}
+
 /** Base file name (without extension): Grid-{name}-{WxH}. */
 function patternBaseName(p: PatternConfig): string {
-  const safeName = p.screenName.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'pattern';
-  return `Grid-${safeName}-${formatResolution(p)}`;
+  return `Grid-${sanitizeFileNamePart(p.screenName, 'pattern')}-${formatResolution(p)}`;
 }
 
 export function patternFileName(p: PatternConfig): string {
@@ -52,10 +56,10 @@ async function renderPatternBlob(p: PatternConfig): Promise<Blob> {
   if (!ctx) throw new Error('Canvas 2D is not available');
   drawPattern(ctx, p);
 
-  return toBlob(canvas);
+  return canvasToPngBlob(canvas);
 }
 
-function saveBlob(blob: Blob, fileName: string): void {
+export function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
