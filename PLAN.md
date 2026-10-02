@@ -246,12 +246,52 @@ export interface CanvasProject {
 - [x] Unit tests for origin snapping, panel divisions, merging targets and offset-to-position conversion
 - [x] **Placement of the offset fields:** the caption above the top-left corner of the **selected** screen is an editable line `{name}, {W} x {H} px, TL: [x] , [y]`, in the same place where the static caption is shown for the other screens (the duplicate fields in the sidebar and in the generator form were removed)
 
+### 3.8 Multi-selection with marquee and group move (planned)
+Goal: select several screens on the interactive canvas with a marquee (rubber band) rectangle and move the whole selection together.
+
+**Interaction design**
+- Marquee: left-drag on empty canvas space draws a translucent selection rectangle; screens that **intersect** the rectangle become selected (a screen does not have to be fully inside). Releasing the mouse finishes the selection; a click on empty space without dragging clears the selection
+- Panning must stay possible after the marquee takes over the left button on empty space: pan with the **middle mouse button** or **Space + left drag**, zoom stays on the mouse wheel (to be confirmed with the maintainer before implementation)
+- Modifiers: `Shift` or `Ctrl` + click on a screen toggles it in the selection; `Shift` + marquee adds to the current selection instead of replacing it; `Ctrl + A` selects all screens of the active canvas; `Esc` clears the selection
+- Click on an unselected screen selects only it; dragging any selected screen moves the **whole selection** together, keeping relative positions; dragging an unselected screen selects it first (replacing the selection)
+- Selected screens are outlined; the marquee rectangle and the group bounding box are drawn on the guides layer
+
+**Group move and snapping**
+- While dragging a group, snapping uses the **bounding rectangle of the whole selection** as the moving rect (its start/center/end per axis) against the same targets as for a single screen (canvas origin, edges/centers and panel divisions of the screens that are **not** selected); `Alt` still disables snapping; coordinates stay integers
+- Keyboard: arrow keys move all selected screens by 1 px (`Shift`: 10 px), `Delete`/`Backspace` removes all selected screens from the canvas
+- Dropping a screen from the sidebar list keeps working as before (adds one screen and selects it)
+
+**State and data model**
+- `selectedItemId: string | null` becomes `selectedItemIds: string[]` in `ProjectState`; selection is cleared when switching canvases and pruned when screens/patterns are removed
+- New/changed actions: `canvas/setSelection` (replace), `canvas/toggleSelection`, `canvas/selectAll`, `canvas/moveItems` (apply one `dx, dy` delta to a list of item ids, rounded to integers), `canvas/removeItems`; `canvas/selectItem` is kept as a shortcut for a single id
+- Pure helpers in `lib/canvasCalc.ts`: `getItemsInRect(itemRects, rect)` (marquee hit test, rectangle normalised for any drag direction) and `getSelectionBounds(rects)`
+
+**UI**
+- Editable `TL:` caption (`OffsetInputs`) stays for a **single** selected screen; with several selected screens the caption shows the count and the group's TL (position of the selection's top-left relative to the canvas bounds), and editing it moves the whole group
+- Sidebar Info block: `Selected: N screens` (or the screen name for one), `Remove selected from canvas` removes all selected screens
+- Hint line under the canvas mentions the marquee, `Shift`/`Ctrl` and the pan gesture
+
+**Tests**
+- [ ] Unit tests: `getItemsInRect` (intersection, partial overlap, reversed drag direction, empty result), `getSelectionBounds`, reducer actions (toggle, select all, move items by delta with rounding, removal prunes the selection, switching canvas clears it)
+- [ ] Manual check in the browser: marquee in all four drag directions, `Shift` add/toggle, group drag with snapping to origin/edges/panel divisions, arrow keys and `Delete` on a group, pan gesture still works, selection survives zoom/pan and mode switching
+
+**Implementation checklist**
+- [ ] Data model and reducer changes (`selectedItemIds`, new actions) with tests
+- [ ] `getItemsInRect` / `getSelectionBounds` with tests
+- [ ] Marquee layer in `InteractiveCanvas.tsx` and a new pan gesture (middle button / Space + drag)
+- [ ] Multi-select clicks and modifiers, `Ctrl + A`, `Esc`
+- [ ] Group drag with snapping by the selection bounds
+- [ ] Group keyboard move and delete
+- [ ] Caption and sidebar Info for multi-selection (group TL editing)
+- [ ] Update the hint text and this plan
+
 ### Stage 3 acceptance
 - [x] Screens can be dragged with the mouse and from the list, and snap to neighbors' edges
 - [x] Total Resolution and `TL:x,y` update while dragging
 - [x] Zoom/Pan is smooth, `Fit to content` works
 - [ ] The exported PNG is exactly `Total Resolution` and matches the layout on the canvas (to be verified by the maintainer)
 - [x] Switching modes does not lose state
+- [ ] Marquee selection and group move work as described in 3.8 (planned)
 
 ---
 
