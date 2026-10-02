@@ -324,6 +324,87 @@ interface ProjectFile {
 
 ---
 
+# Stage 5. Engineering PDF export (planned)
+
+Technical documentation for a project: pixel map drawings with a title block, screen specifications and an optional media server delivery specification page. Can be done independently of Stage 4; the PDF metadata is stored in the project file once Stage 4 exists.
+
+### 5.1 Data structures (`src/types/pdf.ts`)
+```ts
+export interface PdfProjectMetadata {
+  projectName: string;      // Project name, e.g. "Lexus Launch - Pixel Map"
+  venue?: string;           // Venue, e.g. "Car Launch Event"
+  drawnBy: string;          // Author of the drawing, e.g. "Aleksei Vlasov"
+  date: string;             // Export/creation date
+  version: string;          // Version, e.g. "1.2"
+  companyName?: string;     // Company name
+  companyLogoUrl?: string;  // URL or Base64 (data URL) of the company logo
+}
+
+export interface PdfExportOptions {
+  // One screen, several screens or a separate canvas per page
+  layoutMode: 'single_per_page' | 'multi_per_page' | 'canvas_per_page';
+  screensPerPage?: number;       // Screens per page (e.g. 1, 2 or 4)
+  selectedScreenIds: string[];   // Ids of the selected screens
+  selectedCanvasIds: string[];   // Ids of the selected canvases
+  includeDeliverySpec: boolean;  // Add the media server specification page (Disguise/Notch/HAP)
+  metadata: PdfProjectMetadata;  // Metadata for the title block
+}
+```
+- [ ] Add the types and a `createDefaultPdfMetadata()` helper (date = today, version `1.0`, empty names)
+- [ ] The metadata is remembered between exports (state in the project, later saved with the project file in Stage 4; `localStorage` fallback)
+
+### 5.2 PDF generation service (`src/services/PdfGenerator.ts`)
+Library: **pdfmake** (vector text, tables, page footer callbacks with page numbers); `jspdf + html2canvas` is the fallback if pdfmake does not fit. The library and its fonts are **lazy-loaded** (dynamic import on the first export) so they never enter the initial bundle.
+
+**Page layout and title block**
+- [ ] Landscape page (A4 by default, A3 as an option later), large project title at the top (e.g. "Lexus Launch - Pixel Map")
+- [ ] Footer (engineering title block) on every page: `Project Name`, `Description`, `Date`, `Drawn By`, company logo, copyright and proprietary rights notice
+- [ ] Page numbers in the form `Page X of Y`
+
+**Content layouts**
+- [ ] `single_per_page`: the test pattern image in the center of the page, under it a summary table with `Name`, `Size (mm / m)`, `Panel Size`, `Panel Resolution`, `Panel Configuration` (cols x rows), `Screen Resolution`
+- [ ] `multi_per_page` (2 or 4 screens): patterns arranged horizontally or vertically (grid chosen by `screensPerPage`), each with its own parameters block
+- [ ] `canvas_per_page`: the composed image of the interactive canvas (several screens), under it the parameters of every screen on that canvas and the total resolution (e.g. `Total Resolution: 2520 x 672 px`)
+
+**Images**
+- [ ] Pattern images come from the same offscreen rendering as the PNG export, **downscaled** to a sensible size for print (long side up to about 2500 px) so the PDF stays small; canvas images reuse the canvas export renderer (`lib/exportCanvas.ts`, refactored to return a canvas)
+- [ ] The TL labels appear only on canvas images (see Decision 6)
+- [ ] Size limits and a progress indicator for many screens; rendering is sequential so the UI stays responsive
+
+**File name**
+- [ ] `PixelMap-{projectName}-v{version}.pdf` (characters unsafe for file names replaced with `_`)
+
+### 5.3 Delivery specification page ("File Delivery Specification")
+Added as a separate final page when `includeDeliverySpec` is on:
+- [ ] Media server parameters: Disguise, Notch LC, HAP, FPS 25/50, audio WAV 44100 Hz, PNG still frame
+- [ ] File naming rules: `"delivery"_"videoTitle"_"screenName"_"resolution"_"version".mov`
+- [ ] Direct download links for the codecs and notes about file versioning
+- [ ] The texts and links are kept in one data file (`src/services/deliverySpec.ts`) so the maintainer can edit them; **real codec URLs and the final wording are to be provided by the maintainer** (nothing is invented in the code)
+
+### 5.4 Export UI (`src/components/PdfExportModal.tsx`)
+Modal "Export to PDF", opened from a button in the top bar (available in both modes):
+- [ ] **Content selection:** checkboxes for screens, checkboxes for interactive canvases
+- [ ] **Page layout switch:** `1 screen per page` / `2 screens per page` / `Selected canvas per page` (`screensPerPage` for the multi layout)
+- [ ] **Project metadata form:** `Project Name`, `Venue`, `Drawn By`, `Version`, `Company Name`, date (defaults to today)
+- [ ] **Company logo:** upload button, the file is converted to a Base64 data URL (PNG/JPEG only, size limit about 1 MB, preview of the logo in the form, remove button)
+- [ ] Checkbox `Add the file delivery specification page (Delivery Spec)`
+- [ ] **Actions:** `Preview PDF` (renders into an object URL shown in an embedded viewer inside the modal) and `Download PDF` (calls the generator and saves the `.pdf` file)
+- [ ] Validation: at least one screen or canvas selected, required fields (`Project Name`, `Drawn By`, `Version`) filled, clear error messages; the modal is accessible (focus trap, `Esc` closes, labels for all fields)
+- [ ] All UI text in English, plain punctuation
+
+### 5.5 Tests and acceptance
+- [ ] Unit tests for pure helpers: layout calculation (how many pages for N screens and `screensPerPage`), the specification table rows for a pattern, the PDF file name, metadata defaults
+- [ ] Manual check: PDFs for all three layout modes (open in a PDF viewer, check page numbers `Page X of Y`, footer on every page, logo, table values match the sidebar summary), PDF with and without the delivery spec page, a large screen (for example 7680 x 2420) does not freeze the UI
+- [ ] Acceptance: the exported PDF contains exactly the selected screens/canvases, the numbers in the tables match the app (name, size in mm and m, panel size, panel resolution, configuration, total resolution), and the file opens without warnings
+
+### 5.6 Open questions for the maintainer
+- Paper size and orientation (A4 landscape assumed), and whether A3 is needed
+- Exact footer wording: description text, copyright holder and the proprietary rights notice
+- Real codec download links and the final text of the delivery specification
+- Whether the logo is always uploaded by hand or can also be given as a URL (the type allows both; a URL needs CORS and is less reliable)
+
+---
+
 ## 6. Work order and dependencies
 
 | Stage | Content | New dependencies |
@@ -331,7 +412,9 @@ interface ProjectFile {
 | 1 | Pattern manager, Canvas generator, PNG | `lucide-react`, Tailwind |
 | 2 | Extra colors, multi-file export | none |
 | 3 | Interactive canvas | `konva`, `react-konva`, `vitest` (dev) |
+| 3.8 | Marquee multi-selection and group move | none |
 | 4 | Project import/export | none |
+| 5 | Engineering PDF export | `pdfmake` (lazy-loaded) |
 
 Each stage ends with a working application that passes its acceptance checklist.
 
