@@ -104,15 +104,15 @@ Notes:
 
 ### Step 5. UI (all text in English)
 **Sidebar** (fixed width ≈ 320–360 px, internal scroll):
-- [ ] "Screens" section: `+ Add screen` button; list items show `Monitor` icon, `screenName`, `W x H px`, theme color badge, `Copy` and `Trash2` buttons; active item highlighted
-- [ ] Deletion: button disabled when only one pattern remains (optionally with a confirmation)
-- [ ] "Settings" section: form (name, cols/rows, panel resolution X/Y, physical size W/H in mm, theme select, offset)
-- [ ] Numeric field validation: integers ≥ 1; empty/invalid input must not corrupt state (store numbers only, ignore `NaN`)
-- [ ] Summary: `totalResX x totalResY px`, physical size `W x H m`
-- [ ] `Download PNG (Hi-Res)` button with the `Download` icon, errors shown to the user
+- [x] "Screens" section: `+ Add screen` button; list items show `Monitor` icon, `screenName`, `W x H px`, theme color badge, `Copy` and `Trash2` buttons; active item highlighted
+- [x] Deletion: button disabled when only one pattern remains (optionally with a confirmation)
+- [x] "Settings" section: form (name, cols/rows, panel resolution X/Y, physical size W/H in mm, theme select, offset)
+- [x] Numeric field validation: integers ≥ 1; empty/invalid input must not corrupt state (store numbers only, ignore `NaN`)
+- [x] Summary: `totalResX x totalResY px`, physical size `W x H m`
+- [x] `Download PNG (Hi-Res)` button with the `Download` icon, errors shown to the user
 
 **Preview Zone:**
-- [ ] Centered canvas on a dark background, caption with resolution and scale
+- [x] Centered canvas on a dark background, caption with resolution and scale
 
 ### Step 6. Polish and verification
 - [ ] Accessibility: `label` for inputs, `aria-label` for icon buttons, focus styles
