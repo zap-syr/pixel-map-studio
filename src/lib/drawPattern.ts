@@ -140,6 +140,8 @@ export function getCornerLabelMetrics(width: number, height: number): { fontSize
 export interface DrawPatternOptions {
   /** Offset label such as "TL:1680,0", drawn in the top-left corner. Only used by the canvas mode. */
   offsetLabel?: string;
+  /** Text of the resolution stamp; defaults to the resolution of the drawn pattern. */
+  resolutionStamp?: string;
 }
 
 /**
@@ -161,7 +163,7 @@ export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig, opt
   if (options.offsetLabel) {
     drawCornerLabel(ctx, options.offsetLabel, margin, margin, 'left', 'top', fontSize);
   }
-  drawCornerLabel(ctx, formatResolution(p), margin, height - margin, 'left', 'bottom', fontSize);
+  drawCornerLabel(ctx, options.resolutionStamp ?? formatResolution(p), margin, height - margin, 'left', 'bottom', fontSize);
 
   ctx.restore();
 }

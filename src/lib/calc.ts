@@ -17,9 +17,16 @@ export function getPhysicalSizeM(p: SizeFields): { width: number; height: number
   };
 }
 
-/** Width / height ratio of the whole screen in physical units (cols * panel width : rows * panel height). */
-export function getPhysicalAspect(p: SizeFields): number {
-  return (p.cols * p.physicalWidthMm) / (p.rows * p.physicalHeightMm);
+/**
+ * Panel resolution used to draw the preview: the same width as the real panel, the height
+ * follows the physical proportions of the panel (e.g. 500 x 1000 mm gives tall cells).
+ * Only the cells change; circles and texts are drawn undistorted at this geometry.
+ */
+export function getPreviewPanelRes(p: SizeFields): { x: number; y: number } {
+  return {
+    x: p.panelResX,
+    y: Math.max(1, Math.round((p.panelResX * p.physicalHeightMm) / p.physicalWidthMm)),
+  };
 }
 
 export function formatResolution(p: SizeFields): string {

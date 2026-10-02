@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCanvasLimitError, getPhysicalAspect, getPhysicalSizeM, getTotalResolution } from './calc';
+import { getCanvasLimitError, getPhysicalSizeM, getPreviewPanelRes, getTotalResolution } from './calc';
 import { createDefaultPattern } from './defaults';
 
 describe('calc', () => {
@@ -9,17 +9,23 @@ describe('calc', () => {
     expect(getPhysicalSizeM(p)).toEqual({ width: 10, height: 5 });
   });
 
-  it('derives the physical aspect from the panel size in mm', () => {
-    const square = createDefaultPattern({ cols: 4, rows: 2, physicalWidthMm: 500, physicalHeightMm: 500 });
-    const tall = createDefaultPattern({ cols: 4, rows: 2, physicalWidthMm: 500, physicalHeightMm: 1000 });
-    expect(getPhysicalAspect(square)).toBe(2);
-    expect(getPhysicalAspect(tall)).toBe(1);
+  it('keeps square preview cells for square panels', () => {
+    const p = createDefaultPattern({ panelResX: 192, physicalWidthMm: 500, physicalHeightMm: 500 });
+    expect(getPreviewPanelRes(p)).toEqual({ x: 192, y: 192 });
   });
 
-  it('does not depend on the pixel resolution of the panel', () => {
+  it('draws tall preview cells for tall panels and wide cells for wide panels', () => {
+    const tall = createDefaultPattern({ panelResX: 168, physicalWidthMm: 500, physicalHeightMm: 1000 });
+    const wide = createDefaultPattern({ panelResX: 192, physicalWidthMm: 1000, physicalHeightMm: 500 });
+    expect(getPreviewPanelRes(tall)).toEqual({ x: 168, y: 336 });
+    expect(getPreviewPanelRes(wide)).toEqual({ x: 192, y: 96 });
+  });
+
+  it('does not depend on the real pixel height of the panel and never returns less than 1', () => {
     const a = createDefaultPattern({ panelResX: 192, panelResY: 192 });
-    const b = createDefaultPattern({ panelResX: 168, panelResY: 336 });
-    expect(getPhysicalAspect(a)).toBe(getPhysicalAspect(b));
+    const b = createDefaultPattern({ panelResX: 192, panelResY: 50 });
+    expect(getPreviewPanelRes(a)).toEqual(getPreviewPanelRes(b));
+    expect(getPreviewPanelRes({ ...a, physicalWidthMm: 100000, physicalHeightMm: 1 }).y).toBe(1);
   });
 
   it('reports canvas limit errors', () => {
