@@ -285,6 +285,33 @@ Goal: select several screens on the interactive canvas with a marquee (rubber ba
 - [ ] Caption and sidebar Info for multi-selection (group TL editing)
 - [ ] Update the hint text and this plan
 
+### 3.9 Zoomable generator preview with removable panels (planned)
+Goal: in the Pattern generator mode the preview can be zoomed and panned, and individual panels can be removed from the generated pattern (cut-outs, for example for L-shaped or stepped LED walls) with `Ctrl + click`.
+
+**Preview zoom and pan** (`PatternCanvas.tsx`)
+- [ ] Mouse wheel zooms around the cursor, panning with the **middle mouse button** (same gesture as the interactive canvas); `Fit` and `100%` buttons and a zoom percentage readout; the default state is fit-to-area as today
+- [ ] The preview stays a real `<canvas>` drawn at the virtual geometry (`getPreviewPanelRes`); zoom is a CSS/transform scale of that canvas (pixelated rendering above 100%), no redraw while zooming
+- [ ] Zoom limits (for example 5%..800%), view reset when another screen is selected or when the panel grid size changes
+- [ ] The zoom state is not stored in the pattern (view-only), it is shared by a small hook reusable by the canvas mode if convenient
+
+**Removing panels**
+- [ ] `Ctrl + click` on a panel toggles it: a present panel is removed, a removed panel is restored. Removed panels are drawn in the preview as a hatched/dark "hole" so they stay visible and clickable; hover highlights the panel under the cursor (outline plus its `row,col` number) while `Ctrl` is held, the cursor changes to indicate the action
+- [ ] Optional extras: `Ctrl + drag` over several panels toggles them in one gesture (paint mode), and a `Restore all panels` button in the form
+- [ ] Hit testing is a pure helper in `lib/calc.ts` or a new `lib/panels.ts`: `getPanelAtPoint(x, y, pattern)` returns `{row, col}` for a point in preview pixels (uses the preview geometry, takes the zoom/pan transform into account), with tests
+- [ ] Panel numbering is unchanged (the labels keep their `row,col` of the full grid, removed panels just disappear)
+
+**Data model**
+- [ ] `PatternConfig.removedPanels: string[]` with keys `"row,col"` (1-based like the labels, for example `"3,5"`); default `[]`. Keys outside the grid are ignored and pruned when `cols`/`rows` shrink
+- [ ] Reducer action `pattern/togglePanel` (id, row, col) in `patternsReducer` (plus tests: toggle on/off, pruning on grid shrink, duplicate keys never appear); `createDefaultPattern` sets `[]`
+- [ ] The screen resolution, physical size and `Total Resolution` stay those of the full grid (the bounding box); removed panels do not shrink the screen
+
+**Rendering and export**
+- [ ] `drawPattern` clears removed panels right after drawing the checkerboard, so they are **transparent** in the exported PNG (the diagonals, circles and screen name are still drawn over the whole screen); a short note about the transparency is shown in the form
+- [ ] Panel division snapping and the canvas mode keep working on the full bounding rect; the texture cache key in `patternTexture.ts` includes `removedPanels`, so canvas mode and canvas export show the holes too
+- [ ] The summary info shows `Active panels: N of M` when some panels are removed
+- [ ] Persistence: `removedPanels` is part of the pattern, so it is saved by the Stage 4 project file (validation: array of strings in `row,col` form) and used by the Stage 5 PDF images
+- [ ] Unit tests for `drawPattern`-independent logic (toggle, prune, hit test); manual check: zoom to a single panel, remove and restore panels, export PNG and confirm transparent holes at the right cells
+
 ### Stage 3 acceptance
 - [x] Screens can be dragged with the mouse and from the list, and snap to neighbors' edges
 - [x] Total Resolution and `TL:x,y` update while dragging
@@ -292,6 +319,7 @@ Goal: select several screens on the interactive canvas with a marquee (rubber ba
 - [ ] The exported PNG is exactly `Total Resolution` and matches the layout on the canvas (to be verified by the maintainer)
 - [x] Switching modes does not lose state
 - [ ] Marquee selection and group move work as described in 3.8 (planned)
+- [ ] The generator preview zooms/pans and panels can be removed with `Ctrl + click` as described in 3.9 (planned)
 
 ---
 
@@ -465,6 +493,7 @@ Still open:
 | 2 | Extra colors, multi-file export | none |
 | 3 | Interactive canvas | `konva`, `react-konva`, `vitest` (dev) |
 | 3.8 | Marquee multi-selection and group move | none |
+| 3.9 | Zoomable generator preview, removable panels | none |
 | 4 | Project import/export | none |
 | 5 | Engineering PDF export | `pdfmake` (lazy-loaded) |
 
