@@ -17,6 +17,37 @@ function contrastColor(hex: string): string {
   return (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? '#000000' : '#ffffff';
 }
 
+/** Hue (0-360) of a #rrggbb color, or null for neutral colors such as white. */
+function getHue(hex: string): number | null {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  if (delta <= 0.12) return null;
+  let hue: number;
+  if (max === r) hue = ((g - b) / delta + 6) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  return hue * 60;
+}
+
+/**
+ * Frame colors of the panels, one for each kind of cell so they differ at every shared edge:
+ * - on themed panels: the complementary hue (bright and saturated, stands out on the theme color)
+ * - on dark panels: a light tint of the theme hue (glows on the dark background)
+ * Neutral themes (white) fall back to azure and amber.
+ */
+export function getPanelBorderColors(mainHex: string): { onMain: string; onDark: string } {
+  const hue = getHue(mainHex);
+  const complement = hue === null ? 210 : (hue + 180) % 360;
+  const tint = hue === null ? 40 : hue;
+  return {
+    onMain: `hsl(${Math.round(complement)}, 90%, 55%)`,
+    onDark: `hsl(${Math.round(tint)}, 95%, 72%)`,
+  };
+}
+
 /** Dark hatched hole drawn in the generator preview in place of a removed panel. */
 function drawRemovedMarker(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
   ctx.save();
@@ -48,24 +79,48 @@ function drawCheckerboard(ctx: CanvasRenderingContext2D, p: PatternConfig, markR
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
+  const isRemoved = (row: number, col: number): boolean => removed.has(panelKey(row + 1, col + 1));
+
+  // Pass 1: cell colors (removed panels stay transparent, the preview marks them with a hatched hole)
   for (let row = 0; row < p.rows; row++) {
     for (let col = 0; col < p.cols; col++) {
-      const isMain = (row + col) % 2 === 0;
       const x = col * p.panelResX;
       const y = row * p.panelResY;
-
-      if (removed.has(panelKey(row + 1, col + 1))) {
-        // Removed panels stay transparent in the output; the preview marks them with a hatched hole
+      if (isRemoved(row, col)) {
         ctx.clearRect(x, y, p.panelResX, p.panelResY);
         if (markRemoved) drawRemovedMarker(ctx, x, y, p.panelResX, p.panelResY);
         continue;
       }
-
-      ctx.fillStyle = isMain ? mainColor : DARK_CELL_COLOR;
+      ctx.fillStyle = (row + col) % 2 === 0 ? mainColor : DARK_CELL_COLOR;
       ctx.fillRect(x, y, p.panelResX, p.panelResY);
+    }
+  }
 
-      ctx.fillStyle = isMain ? labelOnMain : labelOnDark;
-      ctx.fillText(`${row + 1},${col + 1}`, x + p.panelResX / 2, y + p.panelResY / 2);
+  // Pass 2: a thin frame inside every panel, colored differently on themed and on dark panels
+  const frameColors = getPanelBorderColors(mainColor);
+  // 1 px on small panels, 2 px on larger ones
+  const frame = Math.min(2, Math.max(1, Math.round(Math.min(p.panelResX, p.panelResY) / 100)));
+  ctx.lineWidth = frame;
+  ctx.lineJoin = 'miter';
+  for (let row = 0; row < p.rows; row++) {
+    for (let col = 0; col < p.cols; col++) {
+      if (isRemoved(row, col)) continue;
+      ctx.strokeStyle = (row + col) % 2 === 0 ? frameColors.onMain : frameColors.onDark;
+      ctx.strokeRect(
+        col * p.panelResX + frame / 2,
+        row * p.panelResY + frame / 2,
+        p.panelResX - frame,
+        p.panelResY - frame,
+      );
+    }
+  }
+
+  // Pass 3: panel coordinates on top of the frames
+  for (let row = 0; row < p.rows; row++) {
+    for (let col = 0; col < p.cols; col++) {
+      if (isRemoved(row, col)) continue;
+      ctx.fillStyle = (row + col) % 2 === 0 ? labelOnMain : labelOnDark;
+      ctx.fillText(`${row + 1},${col + 1}`, col * p.panelResX + p.panelResX / 2, row * p.panelResY + p.panelResY / 2);
     }
   }
 }

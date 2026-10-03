@@ -83,13 +83,14 @@ src/
 ### Step 2. Drawing (`lib/drawPattern.ts`)
 Layers (bottom to top):
 1. **Checkerboard**: loop over `rows x cols`, color by `(r + c) % 2`: theme main color / `#222222`
-2. **Panel coordinates**: `row,column` (1-based) centered in each panel; font size derived from `min(panelResX, panelResY)`; text color (black/white) chosen by WCAG contrast
-3. **Diagonals**: 2 thin corner-to-corner lines, light blue/cyan
-4. **Calibration circles**: one center circle inscribed in the canvas, 4 small circles in the corners (radius about `min(W,H)/8`)
-5. **White border**: a white frame along the outer edge of the picture, drawn inside the canvas (width about `min(W,H)/400`, at least 2 px)
-6. **Center text `screenName`**: bold `#ffd700` with dark outline/shadow, size derived from canvas height and limited by text width
-7. **TL offset label** (`options.offsetLabel`): top-left corner with a margin. **Not drawn in the Pattern Generator** (preview and PNG export); passed only by the Interactive Canvas export
-8. **Resolution stamp**: `{W}x{H}` in the bottom-left corner
+2. **Panel frames**: a thin frame inside every panel (1 px on small panels, 2 px on panels of about 150 px and larger, always thinner than the outer border), with a different color for each kind of cell (`getPanelBorderColors`): themed panels get the complementary hue of the theme color, dark panels get a light tint of the theme hue; neutral themes fall back to azure and amber
+3. **Panel coordinates**: `row,column` (1-based) centered in each panel, drawn above the frames; font size derived from `min(panelResX, panelResY)`; text color (black/white) chosen by WCAG contrast
+4. **Diagonals**: 2 thin corner-to-corner lines, light blue/cyan
+5. **Calibration circles**: one center circle inscribed in the canvas, 4 small circles in the corners (radius about `min(W,H)/8`)
+6. **White border**: a white frame along the outer edge of the picture, drawn inside the canvas (width about `min(W,H)/400`, at least 2 px)
+7. **Center text `screenName`**: bold `#ffd700` with dark outline/shadow, size derived from canvas height and limited by text width
+8. **TL offset label** (`options.offsetLabel`): top-left corner with a margin. **Not drawn in the Pattern Generator** (preview and PNG export); passed only by the Interactive Canvas export
+9. **Resolution stamp**: `{W}x{H}` in the bottom-left corner
 
 Notes:
 - All font sizes and line widths are relative, so output looks the same at 192x192 and 3840x1920
