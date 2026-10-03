@@ -8,7 +8,7 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
   const b = createDefaultPattern({ screenName: 'B', cols: 1, rows: 1, panelResX: 50, panelResY: 100 });
   const canvas: CanvasProject = { id: 'c1', name: 'Canvas 1', items: [] };
   return {
-    state: { patterns: [a, b], activeId: a.id, canvases: [canvas], activeCanvasId: 'c1', selectedItemIds: [] },
+    state: { projectName: 'Test', patterns: [a, b], activeId: a.id, canvases: [canvas], activeCanvasId: 'c1', selectedItemIds: [] },
     aId: a.id,
     bId: b.id,
   };
@@ -48,6 +48,43 @@ describe('projectReducer: pattern deletion', () => {
     s = projectReducer(s, { type: 'remove', id: bId });
     expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i1']);
     expect(s.selectedItemIds).toEqual([]);
+  });
+});
+
+describe('projectReducer: project import', () => {
+  it('replaces the whole project and clears the selection', () => {
+    const { state, aId } = setup();
+    let s = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId });
+    const imported = createDefaultPattern({ id: 'x', screenName: 'X' });
+    s = projectReducer(s, {
+      type: 'project/replace',
+      project: {
+        name: 'Imported',
+        patterns: [imported],
+        canvases: [{ id: 'cx', name: 'CX', items: [] }],
+        activePatternId: 'x',
+        activeCanvasId: 'cx',
+      },
+    });
+    expect(s.patterns.map((p) => p.id)).toEqual(['x']);
+    expect(s.projectName).toBe('Imported');
+    expect(s.activeId).toBe('x');
+    expect(s.activeCanvasId).toBe('cx');
+    expect(s.selectedItemIds).toEqual([]);
+  });
+
+  it('appends screens and canvases without changing the active ones', () => {
+    const { state } = setup();
+    const extra = createDefaultPattern({ id: 'x' });
+    const s = projectReducer(state, {
+      type: 'project/append',
+      patterns: [extra],
+      canvases: [{ id: 'cx', name: 'CX', items: [] }],
+    });
+    expect(s.patterns).toHaveLength(3);
+    expect(s.canvases.map((c) => c.id)).toEqual(['c1', 'cx']);
+    expect(s.activeCanvasId).toBe('c1');
+    expect(s.activeId).toBe(state.activeId);
   });
 });
 

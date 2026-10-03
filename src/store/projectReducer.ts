@@ -2,8 +2,10 @@ import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import { patternsReducer, type PatternsAction } from './patternsReducer';
 import type { PatternConfig } from '../types/pattern';
+import type { ProjectData } from '../types/project';
 
 export interface ProjectState {
+  projectName: string;
   patterns: PatternConfig[];
   activeId: string;
   canvases: CanvasProject[];
@@ -30,7 +32,14 @@ export type CanvasAction =
   | { type: 'canvas/toggleSelection'; itemId: string }
   | { type: 'canvas/selectAll' };
 
-export type ProjectAction = PatternsAction | CanvasAction;
+export type ProjectIoAction =
+  | { type: 'project/rename'; name: string }
+  /** Replaces the whole project (import in "Replace" mode). */
+  | { type: 'project/replace'; project: ProjectData }
+  /** Appends imported screens and canvases (their ids must already be unique). */
+  | { type: 'project/append'; patterns: PatternConfig[]; canvases: CanvasProject[] };
+
+export type ProjectAction = PatternsAction | CanvasAction | ProjectIoAction;
 
 function mapActiveCanvas(state: ProjectState, fn: (canvas: CanvasProject) => CanvasProject): CanvasProject[] {
   return state.canvases.map((c) => (c.id === state.activeCanvasId ? fn(c) : c));
@@ -165,6 +174,26 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
       const canvas = getActiveCanvas(state);
       return { ...state, selectedItemIds: canvas ? canvas.items.map((i) => i.id) : [] };
     }
+
+    case 'project/rename':
+      return { ...state, projectName: action.name };
+
+    case 'project/replace':
+      return {
+        projectName: action.project.name,
+        patterns: action.project.patterns,
+        activeId: action.project.activePatternId,
+        canvases: action.project.canvases,
+        activeCanvasId: action.project.activeCanvasId,
+        selectedItemIds: [],
+      };
+
+    case 'project/append':
+      return {
+        ...state,
+        patterns: [...state.patterns, ...action.patterns],
+        canvases: [...state.canvases, ...action.canvases],
+      };
 
     default: {
       // Pattern actions are delegated to the patterns reducer

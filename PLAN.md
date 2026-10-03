@@ -327,30 +327,34 @@ Goal: in the Pattern generator mode the preview can be zoomed and panned, and in
 
 # Stage 4. Project import / export
 
-### 4.1 File format (`*.pixelmap.json`)
+### 4.1 File format (`*.pixelmap`, JSON text inside)
 ```ts
 interface ProjectFile {
   app: 'pixelmap-studio';
   version: 1;
+  name: string;
   patterns: PatternConfig[];
   canvases: CanvasProject[];
   activePatternId?: string;
   activeCanvasId?: string;
 }
 ```
-- [ ] `version` field and a `migrate(file)` function for the future
+- [x] `version` field (`savedAt` is written too) and a `migrateProjectFile(raw)` function for the future; files from a newer version are rejected with a clear message
 
 ### 4.2 Functionality
-- [ ] `Export project`: serialize, create a `Blob`, download `{projectName}.pixelmap.json`
-- [ ] `Import project`: `<input type="file">` + drag-and-drop of a file into the window
-- [ ] Import modes: `Replace project` (with confirmation) / `Add to current` (regenerate `id`s on conflicts and re-link `patternId` of canvas items)
-- [ ] **Validation without external libraries:** hand-written type guards (`isPatternConfig`, `isCanvasProject`), numeric range checks, unknown themes fall back to a default; clear error messages (toast/banner)
-- [ ] Project autosave to `localStorage` (debounced) and restore on startup
+Code: `types/project.ts`, `lib/projectFile.ts` (+ tests), `store/ProjectContext.ts`, `components/ProjectMenu.tsx` (buttons in the top bar).
+- [x] **Project name:** a field in the top bar (`projectName` in the state, saved in the file as `name`, default `Untitled project`); Stage 5 reuses it as the default PDF project name
+- [x] `Save project`: serialize, create a `Blob`, download `{projectName}.pixelmap` (own extension, the content is JSON text; characters unsafe for file names become `_`)
+- [x] `Open project`: `<input type="file">` (accepts `.pixelmap`, old `.json` files still open) + drag-and-drop of a file anywhere into the window
+- [x] Import dialog with two modes: `Replace project` (asks for a second confirmation) / `Add to current` (regenerates `id`s on conflicts and re-links `patternId` of canvas items)
+- [x] **Validation without external libraries:** hand-written checks in `parseProjectFile`; numeric range checks, invalid fields (and unknown themes) fall back to defaults and are listed as warnings in the dialog, canvas items that point to missing screens are skipped, `removedPanels` is pruned; clear error messages in a dismissible banner
+- [x] Project autosave to `localStorage` (debounced 500 ms) and restore on startup (an invalid saved project is ignored)
 
 ### Stage 4 acceptance
-- [ ] Export, then import yields an identical project (patterns, canvases, positions)
-- [ ] A broken or foreign JSON does not break the app and shows a clear error
-- [ ] `Add to current` mode does not create `id` conflicts
+- [x] Export, then import yields an identical project (patterns, canvases, positions) - covered by a round-trip unit test
+- [x] A broken or foreign JSON does not break the app and shows a clear error
+- [x] `Add to current` mode does not create `id` conflicts - covered by a unit test
+- [ ] Manual check by the maintainer: save a real file, open it in a fresh browser tab, drop it into the window
 
 ---
 

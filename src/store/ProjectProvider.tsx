@@ -1,18 +1,45 @@
-import { useMemo, useReducer, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, type ReactNode } from 'react';
 import { createDefaultPattern } from '../lib/defaults';
+import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
 import type { CanvasProject } from '../types/canvas';
+import { DEFAULT_PROJECT_NAME, type ProjectData } from '../types/project';
 import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
+import { ProjectContext, type ProjectContextValue } from './ProjectContext';
 import { projectReducer, type ProjectState } from './projectReducer';
+
+const AUTOSAVE_KEY = 'pixelmap-studio:project';
+const AUTOSAVE_DELAY_MS = 500;
 
 function createCanvas(index: number): CanvasProject {
   return { id: crypto.randomUUID(), name: `Canvas ${index}`, items: [] };
 }
 
 function createInitialState(): ProjectState {
+  // Restore the autosaved project when there is a valid one
+  try {
+    const saved = localStorage.getItem(AUTOSAVE_KEY);
+    if (saved) {
+      const result = parseProjectFile(saved);
+      if (result.ok) {
+        return {
+          projectName: result.project.name,
+          patterns: result.project.patterns,
+          activeId: result.project.activePatternId,
+          canvases: result.project.canvases,
+          activeCanvasId: result.project.activeCanvasId,
+          selectedItemIds: [],
+        };
+      }
+    }
+  } catch {
+    // Storage can be unavailable (private window, blocked site data): start with an empty project
+  }
+
   const pattern = createDefaultPattern();
   const canvas = createCanvas(1);
   return {
+    projectName: DEFAULT_PROJECT_NAME,
     patterns: [pattern],
     activeId: pattern.id,
     canvases: [canvas],
@@ -24,6 +51,25 @@ function createInitialState(): ProjectState {
 /** Holds the whole project state: patterns (generator) and canvases (interactive canvas). */
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(projectReducer, undefined, createInitialState);
+
+  // Debounced autosave: selection and view state are not part of the saved project
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const data: ProjectData = {
+          name: state.projectName,
+          patterns: state.patterns,
+          canvases: state.canvases,
+          activePatternId: state.activeId,
+          activeCanvasId: state.activeCanvasId,
+        };
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(createProjectFile(data)));
+      } catch {
+        // Quota exceeded or storage unavailable: autosave is a convenience, ignore
+      }
+    }, AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [state.projectName, state.patterns, state.canvases, state.activeId, state.activeCanvasId]);
 
   const patternsValue = useMemo<PatternsContextValue>(() => {
     const activePattern = state.patterns.find((p) => p.id === state.activeId) ?? state.patterns[0];
@@ -78,9 +124,31 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
   }, [state.canvases, state.activeCanvasId, state.selectedItemIds]);
 
+  const projectValue = useMemo<ProjectContextValue>(
+    () => ({
+      projectName: state.projectName,
+      setProjectName: (name) => dispatch({ type: 'project/rename', name }),
+      getProjectData: () => ({
+        name: state.projectName,
+        patterns: state.patterns,
+        canvases: state.canvases,
+        activePatternId: state.activeId,
+        activeCanvasId: state.activeCanvasId,
+      }),
+      replaceProject: (project) => dispatch({ type: 'project/replace', project }),
+      addProject: (project) => {
+        const merged = remapForMerge(project, getTakenIds(state));
+        dispatch({ type: 'project/append', patterns: merged.patterns, canvases: merged.canvases });
+      },
+    }),
+    [state],
+  );
+
   return (
     <PatternsContext.Provider value={patternsValue}>
-      <CanvasesContext.Provider value={canvasesValue}>{children}</CanvasesContext.Provider>
+      <CanvasesContext.Provider value={canvasesValue}>
+        <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+      </CanvasesContext.Provider>
     </PatternsContext.Provider>
   );
 }

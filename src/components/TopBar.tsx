@@ -1,4 +1,5 @@
 import type { AppMode } from '../types/app';
+import ProjectMenu from './ProjectMenu';
 
 interface TopBarProps {
   mode: AppMode;
@@ -35,6 +36,7 @@ export default function TopBar({ mode, onModeChange }: TopBarProps) {
           );
         })}
       </div>
+      <ProjectMenu />
     </header>
   );
 }
