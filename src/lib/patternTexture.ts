@@ -10,7 +10,7 @@ const cache = new Map<string, HTMLCanvasElement>();
 
 /** Cache key: only fields that affect the drawing. */
 function textureKey(p: PatternConfig): string {
-  return JSON.stringify([p.screenName, p.cols, p.rows, p.panelResX, p.panelResY, p.colorTheme]);
+  return JSON.stringify([p.screenName, p.cols, p.rows, p.panelResX, p.panelResY, p.colorTheme, p.removedPanels]);
 }
 
 /**

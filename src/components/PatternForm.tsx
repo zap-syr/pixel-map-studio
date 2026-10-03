@@ -63,6 +63,21 @@ export default function PatternForm() {
           ))}
         </select>
       </div>
+
+      {p.removedPanels.length > 0 && (
+        <div className="flex flex-col gap-1.5 rounded-md border border-gray-800 bg-gray-900 p-2">
+          <p className="text-xs text-gray-400">
+            {p.removedPanels.length} panel(s) removed. They are transparent in the exported PNG.
+          </p>
+          <button
+            type="button"
+            onClick={() => updatePattern(p.id, { removedPanels: [] })}
+            className="rounded-md border border-gray-700 px-2 py-1.5 text-sm text-gray-100 hover:border-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+          >
+            Restore all panels
+          </button>
+        </div>
+      )}
     </section>
   );
 }

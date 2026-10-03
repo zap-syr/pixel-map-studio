@@ -1,5 +1,6 @@
 import type { PatternConfig } from '../types/pattern';
 import { formatResolution, getTotalResolution } from './calc';
+import { panelKey } from './panels';
 import { CROSSHAIR_COLOR, DARK_CELL_COLOR, SCREEN_NAME_COLOR, THEMES } from './themes';
 
 const FONT_FAMILY = 'Arial, Helvetica, sans-serif';
@@ -15,7 +16,28 @@ function contrastColor(hex: string): string {
   return (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? '#000000' : '#ffffff';
 }
 
-function drawCheckerboard(ctx: CanvasRenderingContext2D, p: PatternConfig): void {
+/** Dark hatched hole drawn in the generator preview in place of a removed panel. */
+function drawRemovedMarker(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = '#0b0f14';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.02);
+  const gap = Math.max(6, Math.min(w, h) / 6);
+  ctx.beginPath();
+  for (let d = -h; d < w; d += gap) {
+    ctx.moveTo(x + d, y + h);
+    ctx.lineTo(x + d + h, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCheckerboard(ctx: CanvasRenderingContext2D, p: PatternConfig, markRemoved: boolean): void {
+  const removed = new Set(p.removedPanels);
   const mainColor = THEMES[p.colorTheme].main;
   const labelOnMain = contrastColor(mainColor);
   const labelOnDark = contrastColor(DARK_CELL_COLOR);
@@ -30,6 +52,13 @@ function drawCheckerboard(ctx: CanvasRenderingContext2D, p: PatternConfig): void
       const isMain = (row + col) % 2 === 0;
       const x = col * p.panelResX;
       const y = row * p.panelResY;
+
+      if (removed.has(panelKey(row + 1, col + 1))) {
+        // Removed panels stay transparent in the output; the preview marks them with a hatched hole
+        ctx.clearRect(x, y, p.panelResX, p.panelResY);
+        if (markRemoved) drawRemovedMarker(ctx, x, y, p.panelResX, p.panelResY);
+        continue;
+      }
 
       ctx.fillStyle = isMain ? mainColor : DARK_CELL_COLOR;
       ctx.fillRect(x, y, p.panelResX, p.panelResY);
@@ -142,6 +171,8 @@ export interface DrawPatternOptions {
   offsetLabel?: string;
   /** Text of the resolution stamp; defaults to the resolution of the drawn pattern. */
   resolutionStamp?: string;
+  /** Marks removed panels with a hatched hole (generator preview) instead of leaving them transparent. */
+  markRemovedPanels?: boolean;
 }
 
 /**
@@ -155,7 +186,7 @@ export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig, opt
   ctx.save();
   ctx.clearRect(0, 0, width, height);
 
-  drawCheckerboard(ctx, p);
+  drawCheckerboard(ctx, p, options.markRemovedPanels ?? false);
   drawCalibration(ctx, width, height);
   drawScreenName(ctx, p.screenName, width, height);
 

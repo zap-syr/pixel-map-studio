@@ -49,6 +49,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       removePattern: (id) => dispatch({ type: 'remove', id }),
       updatePattern: (id, patch) => dispatch({ type: 'update', id, patch }),
       selectPattern: (id) => dispatch({ type: 'select', id }),
+      togglePanel: (id, row, col, removed) => dispatch({ type: 'togglePanel', id, row, col, removed }),
     };
   }, [state.patterns, state.activeId]);
 

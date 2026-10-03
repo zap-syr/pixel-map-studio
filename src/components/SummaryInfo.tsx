@@ -1,4 +1,5 @@
 import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
+import { countActivePanels } from '../lib/panels';
 import type { PatternConfig } from '../types/pattern';
 
 export default function SummaryInfo({ pattern }: { pattern: PatternConfig }) {
@@ -15,6 +16,14 @@ export default function SummaryInfo({ pattern }: { pattern: PatternConfig }) {
       <dd className="text-right font-medium text-gray-100">
         {+size.width.toFixed(3)} x {+size.height.toFixed(3)} m
       </dd>
+      {pattern.removedPanels.length > 0 && (
+        <>
+          <dt className="text-gray-400">Active panels</dt>
+          <dd className="text-right font-medium text-gray-100">
+            {countActivePanels(pattern)} of {pattern.cols * pattern.rows}
+          </dd>
+        </>
+      )}
     </dl>
   );
 }

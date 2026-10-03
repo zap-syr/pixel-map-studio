@@ -1,3 +1,4 @@
+import { pruneRemovedPanels, setPanelRemoved } from '../lib/panels';
 import type { PatternConfig } from '../types/pattern';
 
 export interface PatternsState {
@@ -10,7 +11,9 @@ export type PatternsAction =
   | { type: 'duplicate'; sourceId: string; pattern: PatternConfig }
   | { type: 'remove'; id: string }
   | { type: 'update'; id: string; patch: Partial<Omit<PatternConfig, 'id'>> }
-  | { type: 'select'; id: string };
+  | { type: 'select'; id: string }
+  /** Removes or restores one panel (1-based row/col); `removed` forces the state instead of toggling. */
+  | { type: 'togglePanel'; id: string; row: number; col: number; removed?: boolean };
 
 export function patternsReducer(state: PatternsState, action: PatternsAction): PatternsState {
   switch (action.type) {
@@ -39,7 +42,25 @@ export function patternsReducer(state: PatternsState, action: PatternsAction): P
     case 'update':
       return {
         ...state,
-        patterns: state.patterns.map((p) => (p.id === action.id ? { ...p, ...action.patch } : p)),
+        patterns: state.patterns.map((p) => {
+          if (p.id !== action.id) return p;
+          const next = { ...p, ...action.patch };
+          // Panels outside a shrunk grid are forgotten
+          if ('cols' in action.patch || 'rows' in action.patch) {
+            next.removedPanels = pruneRemovedPanels(next.removedPanels, next);
+          }
+          return next;
+        }),
+      };
+
+    case 'togglePanel':
+      return {
+        ...state,
+        patterns: state.patterns.map((p) =>
+          p.id === action.id
+            ? { ...p, removedPanels: setPanelRemoved(p.removedPanels, action.row, action.col, p, action.removed) }
+            : p,
+        ),
       };
 
     case 'select':

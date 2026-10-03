@@ -20,4 +20,5 @@ export interface PatternConfig {
   physicalWidthMm: number;   // Physical width of a single panel, mm
   physicalHeightMm: number;  // Physical height of a single panel, mm
   colorTheme: ColorTheme;    // Pattern color theme
+  removedPanels: string[];   // Panels cut out of the screen, keys "row,col" (1-based, like the labels)
 }

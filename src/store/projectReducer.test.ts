@@ -51,6 +51,25 @@ describe('projectReducer: pattern deletion', () => {
   });
 });
 
+describe('projectReducer: removed panels', () => {
+  it('toggles panels of the right pattern only', () => {
+    const { state, aId, bId } = setup();
+    let s = projectReducer(state, { type: 'togglePanel', id: aId, row: 1, col: 2 });
+    expect(s.patterns.find((p) => p.id === aId)?.removedPanels).toEqual(['1,2']);
+    expect(s.patterns.find((p) => p.id === bId)?.removedPanels).toEqual([]);
+    s = projectReducer(s, { type: 'togglePanel', id: aId, row: 1, col: 2 });
+    expect(s.patterns.find((p) => p.id === aId)?.removedPanels).toEqual([]);
+  });
+
+  it('forgets removed panels outside the grid when it shrinks', () => {
+    const { state, aId } = setup(); // A is 2 x 1
+    let s = projectReducer(state, { type: 'togglePanel', id: aId, row: 1, col: 1, removed: true });
+    s = projectReducer(s, { type: 'togglePanel', id: aId, row: 1, col: 2, removed: true });
+    s = projectReducer(s, { type: 'update', id: aId, patch: { cols: 1 } });
+    expect(s.patterns.find((p) => p.id === aId)?.removedPanels).toEqual(['1,1']);
+  });
+});
+
 describe('projectReducer: multi-selection', () => {
   function withTwoItems() {
     const { state, aId, bId } = setup();
