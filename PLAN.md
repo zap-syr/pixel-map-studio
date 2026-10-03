@@ -347,7 +347,27 @@ export interface PdfExportOptions {
   selectedScreenIds: string[];   // Ids of the selected screens
   selectedCanvasIds: string[];   // Ids of the selected canvases
   includeDeliverySpec: boolean;  // Add the media server specification page (Disguise/Notch/HAP)
+  paperSize: 'A4' | 'A3';        // Landscape page size
+  customFrameDataUrl?: string;   // Optional user-uploaded frame (page border / title block) as a data URL
+  deliverySpec?: DeliverySpec;   // Editable content of the last page, used when includeDeliverySpec is on
   metadata: PdfProjectMetadata;  // Metadata for the title block
+}
+
+// Editable content of the "File Delivery Specification" page
+export interface DeliverySpecField {
+  id: string;
+  label: string;                 // e.g. "Media Server", "Codec"
+  value: string;                 // e.g. "Disguise", "HAP"
+  url?: string;                  // Optional download link (rendered under the value)
+  enabled: boolean;              // Only enabled fields go into the PDF
+}
+
+export interface DeliverySpec {
+  fields: DeliverySpecField[];   // Ordered list, the user can add, remove, reorder and toggle fields
+  namingStructure: string;       // e.g. '"delivery"_"videoTitle"_"screenName"_version".mov'
+  namingExample: string;         // e.g. "101_Intro_ScreenName_v001.mov"
+  commentsEnabled: boolean;
+  comments: string;              // Free multi-line text
 }
 ```
 - [ ] Add the types and a `createDefaultPdfMetadata()` helper (date = today, version `1.0`, empty names)
@@ -357,8 +377,9 @@ export interface PdfExportOptions {
 Library: **pdfmake** (vector text, tables, page footer callbacks with page numbers); `jspdf + html2canvas` is the fallback if pdfmake does not fit. The library and its fonts are **lazy-loaded** (dynamic import on the first export) so they never enter the initial bundle.
 
 **Page layout and title block**
-- [ ] Landscape page (A4 by default, A3 as an option later), large project title at the top (e.g. "Lexus Launch - Pixel Map")
+- [ ] Landscape page, **A4 or A3 selectable by the user** (`paperSize`); all geometry (margins, image area, footer height, font sizes) scales from the page size, large project title at the top (e.g. "Lexus Launch - Pixel Map")
 - [ ] Footer (engineering title block) on every page: `Project Name`, `Description`, `Date`, `Drawn By`, company logo, copyright and proprietary rights notice
+- [ ] **Custom frame:** the user can upload their own frame (page border / title block template, PNG or JPEG) that is drawn on every page instead of the built-in one; the content area is kept inside the frame margins (see 5.6 for the open detail)
 - [ ] Page numbers in the form `Page X of Y`
 
 **Content layouts**
@@ -376,32 +397,63 @@ Library: **pdfmake** (vector text, tables, page footer callbacks with page numbe
 
 ### 5.3 Delivery specification page ("File Delivery Specification")
 Added as a separate final page when `includeDeliverySpec` is on:
-- [ ] Media server parameters: Disguise, Notch LC, HAP, FPS 25/50, audio WAV 44100 Hz, PNG still frame
-- [ ] File naming rules: `"delivery"_"videoTitle"_"screenName"_"resolution"_"version".mov`
-- [ ] Direct download links for the codecs and notes about file versioning
-- [ ] The texts and links are kept in one data file (`src/services/deliverySpec.ts`) so the maintainer can edit them; **real codec URLs and the final wording are to be provided by the maintainer** (nothing is invented in the code)
+The page is a list of **user-editable fields**, a naming block and a comments block. The defaults come from `src/services/deliverySpec.ts` (`createDefaultDeliverySpec()`), everything can be changed in the export modal and is remembered between exports (and saved with the project in Stage 4).
+
+Default content (provided by the maintainer):
+```
+Media Server: Disguise
+Format: Quicktime
+Codec: HAP
+Download Link: https://github.com/disguise-one/hap-encoder-adobe-cc/releases
+Codec: Notch LC
+Download Link: https://notchlc.notch.one/#download
+Quality: 100%
+Pixel aspect ratio: Square Pixels (1:1)
+FPS: 25
+Audio File format: WAV
+Sample Rate: 44100 Hz
+Still Frame Format: PNG
+Naming Structure: "delivery"_"videoTitle"_"screenName"_version".mov
+Example: 101_Intro_ScreenName_v001.mov
+Comments: Media servers rely on file names to understand and manage updates on the content.
+Please make sure the file name is consistent and use the version tag at the end of the file.
+Example: 101_Intro_ScreenName_v002.mov
+```
+- [ ] Each default line becomes a `DeliverySpecField` (`Media Server`, `Format`, `Codec` + its `Download Link`, `Quality`, `Pixel aspect ratio`, `FPS`, `Audio File format`, `Sample Rate`, `Still Frame Format`); the `Codec` entries keep their link in `url`
+- [ ] **Editable by the user:** the value of every field (for example the media server name, the FPS), the label, the codec list (**add a codec** = add a `Codec` field with its own download link, remove a codec), the naming structure and example, the free-text comments
+- [ ] **Choose what goes onto the last page:** every field, the naming block and the comments block has an on/off checkbox (`enabled`, `commentsEnabled`); disabled items are skipped, and the page is not added at all when `includeDeliverySpec` is off
+- [ ] Reset button: restore the default content
+- [ ] Links are rendered as clickable hyperlinks in the PDF (pdfmake `link`)
+- [ ] The page title is `File Delivery Specification`; it is always the last page, its footer and `Page X of Y` match the other pages
 
 ### 5.4 Export UI (`src/components/PdfExportModal.tsx`)
 Modal "Export to PDF", opened from a button in the top bar (available in both modes):
 - [ ] **Content selection:** checkboxes for screens, checkboxes for interactive canvases
 - [ ] **Page layout switch:** `1 screen per page` / `2 screens per page` / `Selected canvas per page` (`screensPerPage` for the multi layout)
 - [ ] **Project metadata form:** `Project Name`, `Venue`, `Drawn By`, `Version`, `Company Name`, date (defaults to today)
-- [ ] **Company logo:** upload button, the file is converted to a Base64 data URL (PNG/JPEG only, size limit about 1 MB, preview of the logo in the form, remove button)
-- [ ] Checkbox `Add the file delivery specification page (Delivery Spec)`
+- [ ] **Paper size:** `A4` / `A3` switch (landscape)
+- [ ] **Company logo:** upload **as a file only** (no URL input), converted to a Base64 data URL (PNG/JPEG only, size limit about 1 MB, preview of the logo in the form, remove button)
+- [ ] **Custom frame:** optional file upload (PNG/JPEG, same limits as the logo), preview and remove button; without it the built-in frame is used
+- [ ] Checkbox `Add the file delivery specification page (Delivery Spec)`; when on, an editable section appears (collapsible): list of fields (label, value, optional link, enabled checkbox, remove button), `Add field` and `Add codec` buttons, naming structure and example inputs, comments textarea with its checkbox, `Reset to defaults`
 - [ ] **Actions:** `Preview PDF` (renders into an object URL shown in an embedded viewer inside the modal) and `Download PDF` (calls the generator and saves the `.pdf` file)
 - [ ] Validation: at least one screen or canvas selected, required fields (`Project Name`, `Drawn By`, `Version`) filled, clear error messages; the modal is accessible (focus trap, `Esc` closes, labels for all fields)
 - [ ] All UI text in English, plain punctuation
 
 ### 5.5 Tests and acceptance
-- [ ] Unit tests for pure helpers: layout calculation (how many pages for N screens and `screensPerPage`), the specification table rows for a pattern, the PDF file name, metadata defaults
+- [ ] Unit tests for pure helpers: layout calculation (how many pages for N screens and `screensPerPage`), the specification table rows for a pattern, the PDF file name, metadata defaults, default delivery spec content and filtering of disabled fields, page size dimensions for A4/A3
 - [ ] Manual check: PDFs for all three layout modes (open in a PDF viewer, check page numbers `Page X of Y`, footer on every page, logo, table values match the sidebar summary), PDF with and without the delivery spec page, a large screen (for example 7680 x 2420) does not freeze the UI
 - [ ] Acceptance: the exported PDF contains exactly the selected screens/canvases, the numbers in the tables match the app (name, size in mm and m, panel size, panel resolution, configuration, total resolution), and the file opens without warnings
 
 ### 5.6 Open questions for the maintainer
-- Paper size and orientation (A4 landscape assumed), and whether A3 is needed
-- Exact footer wording: description text, copyright holder and the proprietary rights notice
-- Real codec download links and the final text of the delivery specification
-- Whether the logo is always uploaded by hand or can also be given as a URL (the type allows both; a URL needs CORS and is less reliable)
+Answered by the maintainer:
+- Paper size: A4 and A3 (landscape), selectable - done in 5.2 / 5.4
+- Frame: the user must be able to upload their own frame - added to 5.2 / 5.4
+- Logo: uploaded as a file only (no URL) - 5.4; `companyLogoUrl` always holds a data URL
+- Delivery spec: default text and codec links received (5.3); the fields, the codec list and the comments are editable, with per-item choice of what goes onto the last page
+
+Still open:
+- What exactly the "custom frame" is: a full-page background/border image (content placed inside fixed margins that the user sets or that we assume) or only a replacement for the footer title block. The plan assumes a full-page image drawn behind the content, with adjustable inner margins (mm) in the modal
+- Exact footer wording: description text, copyright holder and the proprietary rights notice (the built-in frame only)
 
 ---
 
