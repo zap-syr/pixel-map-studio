@@ -86,9 +86,10 @@ Layers (bottom to top):
 2. **Panel coordinates**: `row,column` (1-based) centered in each panel; font size derived from `min(panelResX, panelResY)`; text color (black/white) chosen by WCAG contrast
 3. **Diagonals**: 2 thin corner-to-corner lines, light blue/cyan
 4. **Calibration circles**: one center circle inscribed in the canvas, 4 small circles in the corners (radius about `min(W,H)/8`)
-5. **Center text `screenName`**: bold `#ffd700` with dark outline/shadow, size derived from canvas height and limited by text width
-6. **TL offset label** (`options.offsetLabel`): top-left corner with a margin. **Not drawn in the Pattern Generator** (preview and PNG export); passed only by the Interactive Canvas export
-7. **Resolution stamp**: `{W}x{H}` in the bottom-left corner
+5. **White border**: a white frame along the outer edge of the picture, drawn inside the canvas (width about `min(W,H)/400`, at least 2 px)
+6. **Center text `screenName`**: bold `#ffd700` with dark outline/shadow, size derived from canvas height and limited by text width
+7. **TL offset label** (`options.offsetLabel`): top-left corner with a margin. **Not drawn in the Pattern Generator** (preview and PNG export); passed only by the Interactive Canvas export
+8. **Resolution stamp**: `{W}x{H}` in the bottom-left corner
 
 Notes:
 - All font sizes and line widths are relative, so output looks the same at 192x192 and 3840x1920

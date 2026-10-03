@@ -4,6 +4,7 @@ import { panelKey } from './panels';
 import { CROSSHAIR_COLOR, DARK_CELL_COLOR, SCREEN_NAME_COLOR, THEMES } from './themes';
 
 const FONT_FAMILY = 'Arial, Helvetica, sans-serif';
+const BORDER_COLOR = '#ffffff';
 
 /** Black or white text color depending on background brightness (#rrggbb). */
 function contrastColor(hex: string): string {
@@ -105,6 +106,14 @@ function drawCalibration(ctx: CanvasRenderingContext2D, width: number, height: n
   }
 }
 
+/** White frame along the outer edge of the picture, drawn inside the canvas so it is never clipped. */
+function drawBorder(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const lineWidth = Math.max(2, Math.round(Math.min(width, height) / 400));
+  ctx.strokeStyle = BORDER_COLOR;
+  ctx.lineWidth = lineWidth;
+  ctx.strokeRect(lineWidth / 2, lineWidth / 2, width - lineWidth, height - lineWidth);
+}
+
 function drawScreenName(ctx: CanvasRenderingContext2D, name: string, width: number, height: number): void {
   if (!name) return;
 
@@ -188,6 +197,7 @@ export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig, opt
 
   drawCheckerboard(ctx, p, options.markRemovedPanels ?? false);
   drawCalibration(ctx, width, height);
+  drawBorder(ctx, width, height);
   drawScreenName(ctx, p.screenName, width, height);
 
   const { fontSize, margin } = getCornerLabelMetrics(width, height);
