@@ -272,18 +272,18 @@ Goal: select several screens on the interactive canvas with a marquee (rubber ba
 - Hint line under the canvas mentions the marquee, `Shift`/`Ctrl` and the pan gesture
 
 **Tests**
-- [ ] Unit tests: `getItemsInRect` (intersection, partial overlap, reversed drag direction, empty result), `getSelectionBounds`, reducer actions (toggle, select all, move items by delta with rounding, removal prunes the selection, switching canvas clears it)
+- [x] Unit tests: `getItemsInRect` (intersection, partial overlap, reversed drag direction, empty result), `getSelectionBounds`, reducer actions (toggle, select all, move items by delta with rounding, removal prunes the selection, switching canvas clears it)
 - [ ] Manual check in the browser: marquee in all four drag directions, `Shift` add/toggle, group drag with snapping to origin/edges/panel divisions, arrow keys and `Delete` on a group, pan gesture still works, selection survives zoom/pan and mode switching
 
 **Implementation checklist**
-- [ ] Data model and reducer changes (`selectedItemIds`, new actions) with tests
-- [ ] `getItemsInRect` / `getSelectionBounds` with tests
-- [ ] Marquee layer in `InteractiveCanvas.tsx` and a new pan gesture (middle mouse button; optional `Space + drag`)
-- [ ] Multi-select clicks and modifiers, `Ctrl + A`, `Esc`
-- [ ] Group drag with snapping by the selection bounds
-- [ ] Group keyboard move and delete
-- [ ] Caption and sidebar Info for multi-selection (group TL editing)
-- [ ] Update the hint text and this plan
+- [x] Data model and reducer changes (`selectedItemIds`, new actions) with tests
+- [x] `getItemsInRect` / `getSelectionBounds` with tests
+- [x] Marquee layer in `InteractiveCanvas.tsx` and a new pan gesture (middle mouse button; the optional `Space + drag` was not added)
+- [x] Multi-select clicks and modifiers, `Ctrl + A`, `Esc`
+- [x] Group drag with snapping by the selection bounds
+- [x] Group keyboard move and delete
+- [x] Caption and sidebar Info for multi-selection (group TL editing)
+- [x] Update the hint text and this plan
 
 ### 3.9 Zoomable generator preview with removable panels (planned)
 Goal: in the Pattern generator mode the preview can be zoomed and panned, and individual panels can be removed from the generated pattern (cut-outs, for example for L-shaped or stepped LED walls) with `Ctrl + click`.

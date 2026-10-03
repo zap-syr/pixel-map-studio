@@ -50,6 +50,29 @@ export function getBounds(rects: readonly Rect[]): Bounds | null {
   return { minX, minY, maxX, maxY };
 }
 
+/**
+ * Ids of the items whose rectangles intersect the marquee. The marquee may be dragged in any
+ * direction (negative width/height); rectangles that only touch it do not count.
+ */
+export function getItemsInRect(itemRects: readonly ItemRect[], marquee: Rect): string[] {
+  const minX = Math.min(marquee.x, marquee.x + marquee.width);
+  const maxX = Math.max(marquee.x, marquee.x + marquee.width);
+  const minY = Math.min(marquee.y, marquee.y + marquee.height);
+  const maxY = Math.max(marquee.y, marquee.y + marquee.height);
+  return itemRects
+    .filter(
+      ({ rect }) => rect.x < maxX && rect.x + rect.width > minX && rect.y < maxY && rect.y + rect.height > minY,
+    )
+    .map(({ item }) => item.id);
+}
+
+/** Bounding rectangle of the given rectangles; null for an empty list. */
+export function getSelectionBounds(rects: readonly Rect[]): Rect | null {
+  const bounds = getBounds(rects);
+  if (!bounds) return null;
+  return { x: bounds.minX, y: bounds.minY, width: bounds.maxX - bounds.minX, height: bounds.maxY - bounds.minY };
+}
+
 /** Total (enclosing) resolution of the canvas; 0 x 0 when it is empty. */
 export function getCanvasResolution(bounds: Bounds | null): { width: number; height: number } {
   if (!bounds) return { width: 0, height: 0 };

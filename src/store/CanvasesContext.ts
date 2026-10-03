@@ -4,7 +4,7 @@ import type { CanvasProject } from '../types/canvas';
 export interface CanvasesContextValue {
   canvases: CanvasProject[];
   activeCanvas: CanvasProject;
-  selectedItemId: string | null;
+  selectedItemIds: string[];
   addCanvas: () => void;
   removeCanvas: (id: string) => void;
   renameCanvas: (id: string, name: string) => void;
@@ -12,8 +12,15 @@ export interface CanvasesContextValue {
   /** Adds a screen to the active canvas (docked to the right unless a position is given). */
   addItem: (patternId: string, position?: { x: number; y: number }) => void;
   moveItem: (itemId: string, x: number, y: number) => void;
+  /** Moves several screens by the same delta. */
+  moveItems: (itemIds: string[], dx: number, dy: number) => void;
   removeItem: (itemId: string) => void;
+  removeItems: (itemIds: string[]) => void;
+  /** Selects a single screen (or clears the selection with null). */
   selectItem: (itemId: string | null) => void;
+  setSelection: (itemIds: string[]) => void;
+  toggleSelection: (itemId: string) => void;
+  selectAll: () => void;
 }
 
 export const CanvasesContext = createContext<CanvasesContextValue | null>(null);

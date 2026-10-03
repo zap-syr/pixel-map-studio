@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
-import type Konva from 'konva';
+import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
 import { Maximize2, Scan } from 'lucide-react';
@@ -10,11 +10,14 @@ import {
   getCanvasResolution,
   getItemRect,
   getItemRects,
+  getItemsInRect,
   getOffsetLabel,
   getPanelLineTargets,
   getPositionForOffset,
   getRectSnapTargets,
+  getSelectionBounds,
   mergeSnapTargets,
+  type ItemRect,
   type SnapTargets,
 } from '../lib/canvasCalc';
 import { PATTERN_DRAG_TYPE } from '../lib/dnd';
@@ -23,8 +26,11 @@ import { getPatternTexture } from '../lib/patternTexture';
 import { useElementSize } from '../hooks/useElementSize';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
-import type { Bounds } from '../types/canvas';
+import type { Bounds, Rect as CanvasRect } from '../types/canvas';
 import OffsetInputs from './OffsetInputs';
+
+// Only the left button drags screens; the middle button pans the view (handled manually below)
+Konva.dragButtons = [0];
 
 const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 16;
@@ -66,18 +72,57 @@ function isTextInput(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
+/** Pointer gesture in progress on the empty canvas space. */
+type Gesture =
+  | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number }
+  | { kind: 'marquee'; startX: number; startY: number; base: string[] };
+
+/** State of a screen drag; all selected screens move together. */
+interface DragState {
+  ids: string[];
+  /** Position of the dragged screen when the drag started. */
+  origin: { x: number; y: number };
+  /** Bounding rect of all moved screens when the drag started. */
+  groupStart: CanvasRect;
+  /** Delta already applied to the store. */
+  applied: { dx: number; dy: number };
+}
+
 export default function InteractiveCanvas() {
   const { patterns } = usePatterns();
-  const { activeCanvas, selectedItemId, addItem, moveItem, removeItem, selectItem } = useCanvases();
+  const {
+    activeCanvas,
+    selectedItemIds,
+    addItem,
+    moveItems,
+    removeItems,
+    selectItem,
+    setSelection,
+    toggleSelection,
+    selectAll,
+  } = useCanvases();
 
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 });
   const [guides, setGuides] = useState<Guides>(NO_GUIDES);
+  const [marquee, setMarquee] = useState<CanvasRect | null>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
+  const gestureRef = useRef<Gesture | null>(null);
+  const dragRef = useRef<DragState | null>(null);
 
   const itemRects = useMemo(() => getItemRects(activeCanvas.items, patterns), [activeCanvas.items, patterns]);
   const bounds = useMemo(() => getBounds(itemRects.map((r) => r.rect)), [itemRects]);
   const resolution = getCanvasResolution(bounds);
+
+  const selectedSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
+  const selectedEntries = useMemo(() => itemRects.filter((r) => selectedSet.has(r.item.id)), [itemRects, selectedSet]);
+  const selectionBounds = useMemo(() => getSelectionBounds(selectedEntries.map((r) => r.rect)), [selectedEntries]);
+
+  // Latest values for the window-level pointer listeners below
+  const latest = useRef({ view, itemRects, setSelection });
+  useEffect(() => {
+    latest.current = { view, itemRects, setSelection };
+  });
 
   const fitToContent = useCallback(
     (target: Bounds | null) => {
@@ -110,16 +155,24 @@ export default function InteractiveCanvas() {
     fitToContent(bounds);
   }, [activeCanvas.id, size.width, bounds, fitToContent]);
 
-  // Keyboard: Delete removes, arrows nudge (Shift = 10 px)
+  // Keyboard: Ctrl+A selects all, Esc clears, Delete removes, arrows nudge the selection (Shift = 10 px)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!selectedItemId || isTextInput(e.target)) return;
-      const selected = itemRects.find((r) => r.item.id === selectedItemId);
-      if (!selected) return;
+      if (isTextInput(e.target)) return;
 
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        selectAll();
+        return;
+      }
+      if (selectedItemIds.length === 0) return;
+      if (e.key === 'Escape') {
+        setSelection([]);
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        removeItem(selectedItemId);
+        removeItems(selectedItemIds);
         return;
       }
       const step = e.shiftKey ? 10 : 1;
@@ -132,11 +185,49 @@ export default function InteractiveCanvas() {
       const d = delta[e.key];
       if (!d) return;
       e.preventDefault();
-      moveItem(selectedItemId, selected.rect.x + d[0], selected.rect.y + d[1]);
+      moveItems(selectedItemIds, d[0], d[1]);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedItemId, itemRects, removeItem, moveItem]);
+  }, [selectedItemIds, selectAll, setSelection, removeItems, moveItems]);
+
+  // Window-level pointer listeners keep panning and the marquee working outside the stage
+  useEffect(() => {
+    const toWorld = (clientX: number, clientY: number) => {
+      const box = containerRef.current?.getBoundingClientRect();
+      const v = latest.current.view;
+      return { x: (clientX - (box?.left ?? 0) - v.x) / v.scale, y: (clientY - (box?.top ?? 0) - v.y) / v.scale };
+    };
+
+    const onMove = (e: MouseEvent) => {
+      const g = gestureRef.current;
+      if (!g) return;
+      if (g.kind === 'pan') {
+        setView((v) => ({ ...v, x: g.viewX + e.clientX - g.startX, y: g.viewY + e.clientY - g.startY }));
+        return;
+      }
+      const p = toWorld(e.clientX, e.clientY);
+      const rect = { x: g.startX, y: g.startY, width: p.x - g.startX, height: p.y - g.startY };
+      setMarquee(rect);
+      const hits = getItemsInRect(latest.current.itemRects, rect);
+      latest.current.setSelection([...new Set([...g.base, ...hits])]);
+    };
+
+    const onUp = () => {
+      if (!gestureRef.current) return;
+      gestureRef.current = null;
+      setMarquee(null);
+      const container = containerRef.current;
+      if (container) container.style.cursor = '';
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [containerRef]);
 
   const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
@@ -157,9 +248,9 @@ export default function InteractiveCanvas() {
    * screens and every panel division of the other screens. Panel divisions are only used while
    * they are far enough apart on screen, otherwise free movement would be impossible.
    */
-  const buildSnapTargets = (excludeItemId: string | null): SnapTargets => {
+  const buildSnapTargets = (excludeItemIds: readonly string[]): SnapTargets => {
     const minPanelSpacing = (SNAP_SCREEN_PX * 2) / view.scale;
-    const others = itemRects.filter((r) => r.item.id !== excludeItemId);
+    const others = itemRects.filter((r) => !excludeItemIds.includes(r.item.id));
     const parts: SnapTargets[] = [ORIGIN_TARGETS, getRectSnapTargets(others.map((r) => r.rect))];
     for (const { item, rect } of others) {
       const pattern = patterns.find((p) => p.id === item.patternId);
@@ -168,30 +259,83 @@ export default function InteractiveCanvas() {
     return mergeSnapTargets(...parts);
   };
 
-  const handleItemDragMove = (e: KonvaEventObject<DragEvent>, itemId: string, width: number, height: number) => {
-    const node = e.target;
-    if (node !== e.currentTarget) return;
-    const dragged = { x: node.x(), y: node.y(), width, height };
-    // Holding Alt disables snapping
-    const snap = e.evt.altKey
-      ? { x: dragged.x, y: dragged.y, verticalGuides: [], horizontalGuides: [] }
-      : computeSnapToTargets(dragged, buildSnapTargets(itemId), SNAP_SCREEN_PX / view.scale);
-    const x = Math.round(snap.x);
-    const y = Math.round(snap.y);
-    node.position({ x, y });
-    setGuides({ vertical: snap.verticalGuides, horizontal: snap.horizontalGuides });
-    moveItem(itemId, x, y);
+  /** Mouse down on a screen: plain click selects it (unless already in the selection), Shift/Ctrl toggles it. */
+  const handleItemMouseDown = (e: KonvaEventObject<MouseEvent>, itemId: string) => {
+    if (e.evt.button !== 0) return; // other buttons bubble to the stage (middle button pans)
+    e.cancelBubble = true;
+    if (e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey) toggleSelection(itemId);
+    else if (!selectedSet.has(itemId)) selectItem(itemId);
   };
 
-  const selectedEntry = itemRects.find((r) => r.item.id === selectedItemId);
-  const selectedRect = selectedEntry?.rect;
-  const selectedPattern = selectedEntry && patterns.find((p) => p.id === selectedEntry.item.patternId);
+  /** Starts a drag: the whole selection moves if the dragged screen belongs to it. */
+  const handleItemDragStart = (e: KonvaEventObject<DragEvent>, itemId: string) => {
+    if (e.target !== e.currentTarget) return;
+    const ids = selectedSet.has(itemId) ? selectedItemIds : [itemId];
+    if (!selectedSet.has(itemId)) selectItem(itemId);
+    const groupStart = getSelectionBounds(itemRects.filter((r) => ids.includes(r.item.id)).map((r) => r.rect));
+    if (!groupStart) return;
+    dragRef.current = { ids, origin: { x: e.target.x(), y: e.target.y() }, groupStart, applied: { dx: 0, dy: 0 } };
+  };
 
-  /** Sets the TL offset of the selected screen (relative to the top-left of the canvas bounds). */
+  const handleItemDragMove = (e: KonvaEventObject<DragEvent>) => {
+    const node = e.target;
+    const drag = dragRef.current;
+    if (node !== e.currentTarget || !drag) return;
+
+    // The moving rect is the bounding rect of the whole group
+    const moved = {
+      ...drag.groupStart,
+      x: drag.groupStart.x + node.x() - drag.origin.x,
+      y: drag.groupStart.y + node.y() - drag.origin.y,
+    };
+    // Holding Alt disables snapping
+    const snap = e.evt.altKey
+      ? { x: moved.x, y: moved.y, verticalGuides: [], horizontalGuides: [] }
+      : computeSnapToTargets(moved, buildSnapTargets(drag.ids), SNAP_SCREEN_PX / view.scale);
+    const dx = Math.round(snap.x - drag.groupStart.x);
+    const dy = Math.round(snap.y - drag.groupStart.y);
+    node.position({ x: drag.origin.x + dx, y: drag.origin.y + dy });
+    setGuides({ vertical: snap.verticalGuides, horizontal: snap.horizontalGuides });
+    moveItems(drag.ids, dx - drag.applied.dx, dy - drag.applied.dy);
+    drag.applied = { dx, dy };
+  };
+
+  const handleItemDragEnd = (e: KonvaEventObject<DragEvent>) => {
+    e.cancelBubble = true;
+    dragRef.current = null;
+    setGuides(NO_GUIDES);
+  };
+
+  // Caption data: a single screen shows its own size, a group shows the bounding rect of the selection
+  const singleEntry: ItemRect | undefined = selectedEntries.length === 1 ? selectedEntries[0] : undefined;
+  const singlePattern = singleEntry && patterns.find((p) => p.id === singleEntry.item.patternId);
+  const captionTitle = singleEntry
+    ? singlePattern?.screenName || 'Untitled'
+    : `${selectedEntries.length} screens selected`;
+
+  /** Sets the TL offset of the selection (relative to the top-left of the canvas bounds). */
   const setSelectedOffset = (offsetX: number, offsetY: number) => {
-    if (!selectedItemId || !bounds) return;
-    const p = getPositionForOffset(bounds, offsetX, offsetY);
-    moveItem(selectedItemId, p.x, p.y);
+    if (!selectionBounds || !bounds || selectedItemIds.length === 0) return;
+    const target = getPositionForOffset(bounds, offsetX, offsetY);
+    moveItems(selectedItemIds, target.x - selectionBounds.x, target.y - selectionBounds.y);
+  };
+
+  const handleStageMouseDown = (e: KonvaEventObject<MouseEvent>) => {
+    if (e.evt.button === 1) {
+      // Middle button: pan the view
+      e.evt.preventDefault();
+      gestureRef.current = { kind: 'pan', startX: e.evt.clientX, startY: e.evt.clientY, viewX: view.x, viewY: view.y };
+      if (containerRef.current) containerRef.current.style.cursor = 'grabbing';
+      return;
+    }
+    if (e.evt.button !== 0 || e.target !== e.target.getStage()) return;
+
+    // Left button on empty space: start the marquee (Shift/Ctrl adds to the current selection)
+    const additive = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
+    const start = e.target.getStage()?.getRelativePointerPosition();
+    if (!start) return;
+    gestureRef.current = { kind: 'marquee', startX: start.x, startY: start.y, base: additive ? selectedItemIds : [] };
+    if (!additive) setSelection([]);
   };
 
   // Drop of a screen dragged from the sidebar list
@@ -205,7 +349,7 @@ export default function InteractiveCanvas() {
     const worldX = (e.clientX - box.left - view.x) / view.scale;
     const worldY = (e.clientY - box.top - view.y) / view.scale;
     const dropped = { ...itemRect, x: worldX - itemRect.width / 2, y: worldY - itemRect.height / 2 };
-    const snap = computeSnapToTargets(dropped, buildSnapTargets(null), SNAP_SCREEN_PX / view.scale);
+    const snap = computeSnapToTargets(dropped, buildSnapTargets([]), SNAP_SCREEN_PX / view.scale);
     addItem(patternId, { x: snap.x, y: snap.y });
     setGuides(NO_GUIDES);
   };
@@ -254,15 +398,9 @@ export default function InteractiveCanvas() {
           y={view.y}
           scaleX={view.scale}
           scaleY={view.scale}
-          draggable
           onWheel={handleWheel}
-          onMouseDown={(e) => {
-            if (e.target === e.target.getStage()) selectItem(null);
-          }}
-          onDragEnd={(e) => {
-            // Only the stage itself (panning) is handled here; screens report via their own handlers
-            if (e.target === e.target.getStage()) setView((v) => ({ ...v, x: e.target.x(), y: e.target.y() }));
-          }}
+          onMouseDown={handleStageMouseDown}
+          onContextMenu={(e) => e.evt.preventDefault()}
         >
           <Layer listening={false}>
             <Shape stroke="#161d29" strokeWidth={hairline} sceneFunc={drawGrid(false)} />
@@ -276,7 +414,9 @@ export default function InteractiveCanvas() {
               const pattern = patterns.find((p) => p.id === item.patternId);
               if (!pattern) return null;
               const texture = getPatternTexture(pattern);
-              const selected = item.id === selectedItemId;
+              const selected = selectedSet.has(item.id);
+              // A lone selected screen gets an editable HTML caption instead of the canvas one
+              const hasEditableCaption = selected && selectedEntries.length === 1;
               const label = bounds ? getOffsetLabel(rect, bounds) : '';
               const cornerLabel = getCornerLabelMetrics(rect.width, rect.height);
               return (
@@ -285,15 +425,10 @@ export default function InteractiveCanvas() {
                   x={rect.x}
                   y={rect.y}
                   draggable
-                  onMouseDown={(e) => {
-                    e.cancelBubble = true;
-                    selectItem(item.id);
-                  }}
-                  onDragMove={(e) => handleItemDragMove(e, item.id, rect.width, rect.height)}
-                  onDragEnd={(e) => {
-                    e.cancelBubble = true;
-                    setGuides(NO_GUIDES);
-                  }}
+                  onMouseDown={(e) => handleItemMouseDown(e, item.id)}
+                  onDragStart={(e) => handleItemDragStart(e, item.id)}
+                  onDragMove={handleItemDragMove}
+                  onDragEnd={handleItemDragEnd}
                   onMouseEnter={(e) => {
                     const container = e.target.getStage()?.container();
                     if (container) container.style.cursor = 'move';
@@ -328,8 +463,8 @@ export default function InteractiveCanvas() {
                       perfectDrawEnabled={false}
                     />
                   )}
-                  {/* The selected screen gets an editable HTML caption instead (see below) */}
-                  {!selected && (
+                  {/* A lone selected screen gets an editable HTML caption instead (see below) */}
+                  {!hasEditableCaption && (
                     <Text
                       y={-fontSize * 1.6}
                       text={`${pattern.screenName || 'Untitled'}, ${rect.width} x ${rect.height} px, ${label}`}
@@ -364,6 +499,22 @@ export default function InteractiveCanvas() {
                   fill="#fbbf24"
                 />
               </>
+            )}
+            {selectedEntries.length > 1 && selectionBounds && (
+              <Rect
+                {...selectionBounds}
+                stroke="#38bdf8"
+                strokeWidth={hairline * 1.5}
+                dash={[6 / view.scale, 4 / view.scale]}
+              />
+            )}
+            {marquee && (
+              <Rect
+                {...marquee}
+                fill="rgba(56, 189, 248, 0.12)"
+                stroke="#38bdf8"
+                strokeWidth={hairline}
+              />
             )}
             {guides.vertical.map((x) => (
               <Line key={`v${x}`} points={[x, top, x, bottom]} stroke="#f472b6" strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
@@ -402,28 +553,29 @@ export default function InteractiveCanvas() {
       </div>
 
       {/* Caption of the selected screen with editable TL offset, in the place of the usual caption */}
-      {selectedRect && selectedPattern && bounds && (
+      {selectionBounds && bounds && (
         <div
           className="absolute z-10 flex items-center gap-2 whitespace-nowrap rounded-md bg-gray-950/90 px-2 py-0.5 text-xs text-sky-200 shadow-lg"
           style={{
-            left: clamp(view.x + selectedRect.x * view.scale, 4, Math.max(4, size.width - CAPTION_EDITOR_WIDTH)),
-            top: clamp(view.y + selectedRect.y * view.scale - CAPTION_HEIGHT - 4, 4, Math.max(4, size.height - CAPTION_HEIGHT)),
+            left: clamp(view.x + selectionBounds.x * view.scale, 4, Math.max(4, size.width - CAPTION_EDITOR_WIDTH)),
+            top: clamp(view.y + selectionBounds.y * view.scale - CAPTION_HEIGHT - 4, 4, Math.max(4, size.height - CAPTION_HEIGHT)),
           }}
         >
-          <span className="max-w-48 truncate font-medium">{selectedPattern.screenName || 'Untitled'}</span>
+          <span className="max-w-48 truncate font-medium">{captionTitle}</span>
           <span className="text-gray-400">
-            {selectedRect.width} x {selectedRect.height} px
+            {selectionBounds.width} x {selectionBounds.height} px
           </span>
           <OffsetInputs
-            offsetX={selectedRect.x - bounds.minX}
-            offsetY={selectedRect.y - bounds.minY}
+            offsetX={selectionBounds.x - bounds.minX}
+            offsetY={selectionBounds.y - bounds.minY}
             onChange={setSelectedOffset}
           />
         </div>
       )}
 
       <p className="pointer-events-none absolute bottom-3 left-3 text-xs text-gray-500">
-        Snaps to the origin, screen edges and panel divisions. Hold Alt to disable.
+        Drag on empty space to select several screens (Shift/Ctrl adds, Ctrl+A all, Esc clears). Middle mouse button
+        pans, wheel zooms. Snaps to the origin, screen edges and panel divisions, hold Alt to disable.
       </p>
 
       {itemRects.length === 0 && (

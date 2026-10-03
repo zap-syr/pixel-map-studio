@@ -18,13 +18,13 @@ export default function CanvasSidebar() {
   const {
     canvases,
     activeCanvas,
-    selectedItemId,
+    selectedItemIds,
     addCanvas,
     removeCanvas,
     renameCanvas,
     selectCanvas,
     addItem,
-    removeItem,
+    removeItems,
   } = useCanvases();
 
   const [transparent, setTransparent] = useState(false);
@@ -36,8 +36,13 @@ export default function CanvasSidebar() {
   const resolution = getCanvasResolution(bounds);
   const onCanvas = new Set(activeCanvas.items.map((i) => i.patternId));
 
-  const selected = itemRects.find((r) => r.item.id === selectedItemId);
-  const selectedPattern = selected ? patterns.find((p) => p.id === selected.item.patternId) : undefined;
+  const selectedEntries = itemRects.filter((r) => selectedItemIds.includes(r.item.id));
+  const selectionBounds = getBounds(selectedEntries.map((r) => r.rect));
+  const firstSelected = selectedEntries[0];
+  const selectedLabel =
+    selectedEntries.length === 1 && firstSelected
+      ? patterns.find((p) => p.id === firstSelected.item.patternId)?.screenName || 'Untitled'
+      : `${selectedEntries.length} screens`;
 
   const handleExport = async () => {
     setExportError(null);
@@ -154,19 +159,29 @@ export default function CanvasSidebar() {
           </dd>
           <dt className="text-gray-400">Screens</dt>
           <dd className="text-right font-medium text-gray-100">{itemRects.length}</dd>
-          {selected && bounds && selectedPattern && (
+          {selectionBounds && bounds && (
             <>
               <dt className="text-gray-400">Selected</dt>
-              <dd className="truncate text-right font-medium text-sky-300">{selectedPattern.screenName}</dd>
+              <dd className="truncate text-right font-medium text-sky-300">{selectedLabel}</dd>
               <dt className="text-gray-400">Offset</dt>
-              <dd className="text-right font-medium text-gray-100">{getOffsetLabel(selected.rect, bounds)}</dd>
+              <dd className="text-right font-medium text-gray-100">
+                {getOffsetLabel(
+                  {
+                    x: selectionBounds.minX,
+                    y: selectionBounds.minY,
+                    width: selectionBounds.maxX - selectionBounds.minX,
+                    height: selectionBounds.maxY - selectionBounds.minY,
+                  },
+                  bounds,
+                )}
+              </dd>
             </>
           )}
         </dl>
         <button
           type="button"
-          onClick={() => selected && removeItem(selected.item.id)}
-          disabled={!selected}
+          onClick={() => removeItems(selectedEntries.map((r) => r.item.id))}
+          disabled={selectedEntries.length === 0}
           className={secondaryButton}
         >
           <Trash2 size={16} aria-hidden />

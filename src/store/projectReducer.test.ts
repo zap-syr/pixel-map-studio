@@ -8,7 +8,7 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
   const b = createDefaultPattern({ screenName: 'B', cols: 1, rows: 1, panelResX: 50, panelResY: 100 });
   const canvas: CanvasProject = { id: 'c1', name: 'Canvas 1', items: [] };
   return {
-    state: { patterns: [a, b], activeId: a.id, canvases: [canvas], activeCanvasId: 'c1', selectedItemId: null },
+    state: { patterns: [a, b], activeId: a.id, canvases: [canvas], activeCanvasId: 'c1', selectedItemIds: [] },
     aId: a.id,
     bId: b.id,
   };
@@ -20,7 +20,7 @@ describe('projectReducer: canvas items', () => {
     let s = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId });
     s = projectReducer(s, { type: 'canvas/addItem', itemId: 'i2', patternId: bId });
     expect(s.canvases[0]?.items.map((i) => [i.x, i.y])).toEqual([[0, 0], [200, 0]]);
-    expect(s.selectedItemId).toBe('i2');
+    expect(s.selectedItemIds).toEqual(['i2']);
   });
 
   it('does not add the same screen twice, it selects the existing instance', () => {
@@ -29,7 +29,7 @@ describe('projectReducer: canvas items', () => {
     s = projectReducer(s, { type: 'canvas/selectItem', itemId: null });
     s = projectReducer(s, { type: 'canvas/addItem', itemId: 'i2', patternId: aId });
     expect(s.canvases[0]?.items).toHaveLength(1);
-    expect(s.selectedItemId).toBe('i1');
+    expect(s.selectedItemIds).toEqual(['i1']);
   });
 
   it('rounds coordinates to integer pixels when moving', () => {
@@ -47,7 +47,67 @@ describe('projectReducer: pattern deletion', () => {
     s = projectReducer(s, { type: 'canvas/addItem', itemId: 'i2', patternId: bId });
     s = projectReducer(s, { type: 'remove', id: bId });
     expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i1']);
-    expect(s.selectedItemId).toBeNull();
+    expect(s.selectedItemIds).toEqual([]);
+  });
+});
+
+describe('projectReducer: multi-selection', () => {
+  function withTwoItems() {
+    const { state, aId, bId } = setup();
+    let s = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId });
+    s = projectReducer(s, { type: 'canvas/addItem', itemId: 'i2', patternId: bId });
+    return s;
+  }
+
+  it('replaces the selection and ignores unknown ids and duplicates', () => {
+    let s = withTwoItems();
+    s = projectReducer(s, { type: 'canvas/setSelection', itemIds: ['i1', 'i1', 'nope'] });
+    expect(s.selectedItemIds).toEqual(['i1']);
+  });
+
+  it('toggles items in and out of the selection', () => {
+    let s = withTwoItems();
+    s = projectReducer(s, { type: 'canvas/selectItem', itemId: 'i1' });
+    s = projectReducer(s, { type: 'canvas/toggleSelection', itemId: 'i2' });
+    expect(s.selectedItemIds).toEqual(['i1', 'i2']);
+    s = projectReducer(s, { type: 'canvas/toggleSelection', itemId: 'i1' });
+    expect(s.selectedItemIds).toEqual(['i2']);
+  });
+
+  it('selects all items of the active canvas', () => {
+    let s = withTwoItems();
+    s = projectReducer(s, { type: 'canvas/selectItem', itemId: null });
+    s = projectReducer(s, { type: 'canvas/selectAll' });
+    expect(s.selectedItemIds).toEqual(['i1', 'i2']);
+  });
+
+  it('moves several items by one delta and rounds it', () => {
+    let s = withTwoItems();
+    s = projectReducer(s, { type: 'canvas/moveItems', itemIds: ['i1', 'i2'], dx: 10.4, dy: -5.6 });
+    expect(s.canvases[0]?.items.map((i) => [i.x, i.y])).toEqual([[10, -6], [210, -6]]);
+  });
+
+  it('moves only the listed items', () => {
+    let s = withTwoItems();
+    s = projectReducer(s, { type: 'canvas/moveItems', itemIds: ['i2'], dx: 5, dy: 0 });
+    expect(s.canvases[0]?.items.map((i) => i.x)).toEqual([0, 205]);
+  });
+
+  it('removes several items and prunes them from the selection', () => {
+    let s = withTwoItems();
+    s = projectReducer(s, { type: 'canvas/selectAll' });
+    s = projectReducer(s, { type: 'canvas/removeItems', itemIds: ['i1'] });
+    expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i2']);
+    expect(s.selectedItemIds).toEqual(['i2']);
+  });
+
+  it('clears the selection when another canvas is opened', () => {
+    let s = withTwoItems();
+    s = projectReducer(s, { type: 'canvas/selectAll' });
+    s = projectReducer(s, { type: 'canvas/add', canvas: { id: 'c2', name: 'Canvas 2', items: [] } });
+    expect(s.selectedItemIds).toEqual([]);
+    s = projectReducer(s, { type: 'canvas/select', id: 'c1' });
+    expect(s.selectedItemIds).toEqual([]);
   });
 });
 

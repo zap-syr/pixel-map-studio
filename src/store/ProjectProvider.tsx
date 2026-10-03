@@ -17,7 +17,7 @@ function createInitialState(): ProjectState {
     activeId: pattern.id,
     canvases: [canvas],
     activeCanvasId: canvas.id,
-    selectedItemId: null,
+    selectedItemIds: [],
   };
 }
 
@@ -59,7 +59,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     return {
       canvases: state.canvases,
       activeCanvas,
-      selectedItemId: state.selectedItemId,
+      selectedItemIds: state.selectedItemIds,
       addCanvas: () => dispatch({ type: 'canvas/add', canvas: createCanvas(state.canvases.length + 1) }),
       removeCanvas: (id) => dispatch({ type: 'canvas/remove', id }),
       renameCanvas: (id, name) => dispatch({ type: 'canvas/rename', id, name }),
@@ -67,10 +67,15 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       addItem: (patternId, position) =>
         dispatch({ type: 'canvas/addItem', itemId: crypto.randomUUID(), patternId, position }),
       moveItem: (itemId, x, y) => dispatch({ type: 'canvas/moveItem', itemId, x, y }),
+      moveItems: (itemIds, dx, dy) => dispatch({ type: 'canvas/moveItems', itemIds, dx, dy }),
       removeItem: (itemId) => dispatch({ type: 'canvas/removeItem', itemId }),
+      removeItems: (itemIds) => dispatch({ type: 'canvas/removeItems', itemIds }),
       selectItem: (itemId) => dispatch({ type: 'canvas/selectItem', itemId }),
+      setSelection: (itemIds) => dispatch({ type: 'canvas/setSelection', itemIds }),
+      toggleSelection: (itemId) => dispatch({ type: 'canvas/toggleSelection', itemId }),
+      selectAll: () => dispatch({ type: 'canvas/selectAll' }),
     };
-  }, [state.canvases, state.activeCanvasId, state.selectedItemId]);
+  }, [state.canvases, state.activeCanvasId, state.selectedItemIds]);
 
   return (
     <PatternsContext.Provider value={patternsValue}>

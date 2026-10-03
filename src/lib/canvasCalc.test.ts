@@ -11,12 +11,40 @@ import {
   mergeSnapTargets,
   getCanvasResolution,
   getItemRects,
+  getItemsInRect,
   getNextItemPosition,
   getOffsetLabel,
+  getSelectionBounds,
 } from './canvasCalc';
 
 const left: Rect = { x: 0, y: 0, width: 1680, height: 672 };
 const right: Rect = { x: 1680, y: 0, width: 840, height: 672 };
+
+describe('getItemsInRect / getSelectionBounds', () => {
+  const entries = [
+    { item: { id: 'a', patternId: 'p', x: 0, y: 0 }, rect: left },
+    { item: { id: 'b', patternId: 'p', x: 1680, y: 0 }, rect: right },
+  ];
+
+  it('selects screens that partially overlap the marquee', () => {
+    expect(getItemsInRect(entries, { x: 1600, y: 100, width: 200, height: 50 })).toEqual(['a', 'b']);
+    expect(getItemsInRect(entries, { x: 1700, y: 100, width: 50, height: 50 })).toEqual(['b']);
+  });
+
+  it('works for any drag direction', () => {
+    expect(getItemsInRect(entries, { x: 1750, y: 150, width: -50, height: -50 })).toEqual(['b']);
+  });
+
+  it('returns nothing for an empty area and ignores touching edges', () => {
+    expect(getItemsInRect(entries, { x: 3000, y: 0, width: 100, height: 100 })).toEqual([]);
+    expect(getItemsInRect(entries, { x: 2520, y: 0, width: 100, height: 100 })).toEqual([]);
+  });
+
+  it('computes the bounding rectangle of a selection', () => {
+    expect(getSelectionBounds([left, right])).toEqual({ x: 0, y: 0, width: 2520, height: 672 });
+    expect(getSelectionBounds([])).toBeNull();
+  });
+});
 
 describe('getBounds / getCanvasResolution', () => {
   it('returns null and 0x0 for an empty canvas', () => {
