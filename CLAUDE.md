@@ -20,7 +20,7 @@ Before finishing a task run `npx tsc -b`, `npm run lint`, `npm test` (and `npm r
 - **Language:** chat with the user in Russian. Everything in the project is English: UI text, code, comments, exception messages, `PLAN.md`, docs.
 - **Punctuation:** plain ASCII. A hyphen instead of a long dash, commas (or `|` or `/`) instead of the middle dot between values, no typographic ellipsis or curly quotes.
 - **File edits:** use the Edit and Write tools only. Do not change files with shell scripts (python, sed, heredocs). The shell is for running commands (build, git, dev server).
-- **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`). No signature and no `Co-Authored-By` lines. Commit when a task is done and checked; the user may interrupt a commit to add corrections, then apply them first.
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`). No signature and no `Co-Authored-By` lines. **Never commit right after a change:** the user tests the implementation first and either confirms or sends remarks to fix. Commit only after an explicit go-ahead.
 - **Browser:** never download or save files from the browser without the user's permission. Do not click export buttons; the user verifies exported files (PNG, project, PDF) themselves.
 - **Comments:** short, explain why, match the density of the surrounding code.
 
@@ -50,4 +50,4 @@ Before finishing a task run `npx tsc -b`, `npm run lint`, `npm test` (and `npm r
 
 ## Status
 
-Stages 1-4 and sections 3.8, 3.9 are implemented. Next: Stage 5 (engineering PDF export with pdfmake), see `PLAN.md`. Open items for the maintainer are listed in the plan.
+Stages 1-5 and sections 3.8, 3.9 are implemented. Stage 5 (engineering PDF export): `services/PdfGenerator.ts` builds the pdfmake document, pdfmake is lazy-loaded, the dialog is `components/PdfExportModal.tsx`, settings are remembered in `localStorage`. Open items for the maintainer (manual checks, footer wording) are listed in `PLAN.md`.

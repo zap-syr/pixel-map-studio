@@ -358,7 +358,9 @@ Code: `types/project.ts`, `lib/projectFile.ts` (+ tests), `store/ProjectContext.
 
 ---
 
-# Stage 5. Engineering PDF export (planned)
+# Stage 5. Engineering PDF export (implemented, to be verified by the maintainer)
+
+Code: `types/pdf.ts`, `services/` (`PdfGenerator.ts`, `pdfLayout.ts`, `deliverySpec.ts`, `pdfSettings.ts`), `lib/renderImages.ts`, `lib/imageFile.ts`, `components/PdfExportButton.tsx` (top bar) and the lazy-loaded `PdfExportModal.tsx`. pdfmake and its fonts form separate lazy chunks (about 970 KB and 850 KB), the initial bundle does not contain them. The footer copyright text is a built-in default (see 5.6).
 
 Technical documentation for a project: pixel map drawings with a title block, screen specifications and an optional media server delivery specification page. Can be done independently of Stage 4; the PDF metadata is stored in the project file once Stage 4 exists.
 
@@ -404,30 +406,30 @@ export interface DeliverySpec {
   comments: string;              // Free multi-line text
 }
 ```
-- [ ] Add the types and a `createDefaultPdfMetadata()` helper (date = today, version `1.0`, empty names)
-- [ ] The metadata is remembered between exports (state in the project, later saved with the project file in Stage 4; `localStorage` fallback)
+- [x] Add the types and a `createDefaultPdfMetadata()` helper (date = today, version `1.0`, empty names)
+- [x] The metadata, layout, paper size, logo, frame and delivery spec are remembered between exports in `localStorage` (`services/pdfSettings.ts`); the project name defaults to the project name of the open project and the date to today. Saving them inside the project file is not done yet
 
 ### 5.2 PDF generation service (`src/services/PdfGenerator.ts`)
 Library: **pdfmake** (vector text, tables, page footer callbacks with page numbers); `jspdf + html2canvas` is the fallback if pdfmake does not fit. The library and its fonts are **lazy-loaded** (dynamic import on the first export) so they never enter the initial bundle.
 
 **Page layout and title block**
-- [ ] Landscape page, **A4 or A3 selectable by the user** (`paperSize`); all geometry (margins, image area, footer height, font sizes) scales from the page size, large project title at the top (e.g. "Lexus Launch - Pixel Map")
-- [ ] Footer (engineering title block) on every page: `Project Name`, `Description`, `Date`, `Drawn By`, company logo, copyright and proprietary rights notice
-- [ ] **Custom frame:** the user can upload their own frame (page border / title block template, PNG or JPEG) that is drawn on every page instead of the built-in one; the content area is kept inside the frame margins (see 5.6 for the open detail)
-- [ ] Page numbers in the form `Page X of Y`
+- [x] Landscape page, **A4 or A3 selectable by the user** (`paperSize`); all geometry (margins, image area, footer height, font sizes) scales from the page size, large project title at the top (e.g. "Lexus Launch - Pixel Map")
+- [x] Footer (engineering title block) on every page: `Project Name`, `Description`, `Date`, `Drawn By`, company logo, copyright and proprietary rights notice
+- [x] **Custom frame:** the user can upload their own frame (page border / title block template, PNG or JPEG) that is drawn on every page instead of the built-in one; the content area is kept inside the frame margins (see 5.6 for the open detail)
+- [x] Page numbers in the form `Page X of Y` (printed as `X of Y` under the `Page` label)
 
 **Content layouts**
-- [ ] `single_per_page`: the test pattern image in the center of the page, under it a summary table with `Name`, `Size (mm / m)`, `Panel Size`, `Panel Resolution`, `Panel Configuration` (cols x rows), `Screen Resolution`
-- [ ] `multi_per_page` (2 or 4 screens): patterns arranged horizontally or vertically (grid chosen by `screensPerPage`), each with its own parameters block
-- [ ] `canvas_per_page`: the composed image of the interactive canvas (several screens), under it the parameters of every screen on that canvas and the total resolution (e.g. `Total Resolution: 2520 x 672 px`)
+- [x] `single_per_page`: the test pattern image in the center of the page, under it a summary table with `Name`, `Size (mm / m)`, `Panel Size`, `Panel Resolution`, `Panel Configuration` (cols x rows), `Screen Resolution`
+- [x] `multi_per_page` (2, 3 or 4 screens; 2 and 3 are stacked with the parameters to the right of each image, 4 is a 2 x 2 grid with the parameters below): patterns arranged horizontally or vertically (grid chosen by `screensPerPage`), each with its own parameters block
+- [x] `canvas_per_page`: the composed image of the interactive canvas (several screens), under it the parameters of every screen on that canvas and the total resolution (e.g. `Total Resolution: 2520 x 672 px`)
 
 **Images**
-- [ ] Pattern images come from the same offscreen rendering as the PNG export, **downscaled** to a sensible size for print (long side up to about 2500 px) so the PDF stays small; canvas images reuse the canvas export renderer (`lib/exportCanvas.ts`, refactored to return a canvas)
-- [ ] The TL labels appear only on canvas images (see Decision 6)
-- [ ] Size limits and a progress indicator for many screens; rendering is sequential so the UI stays responsive
+- [x] Pattern images are drawn by the same `drawPattern`, directly at print size (`lib/renderImages.ts`, long side 2500 px on A4 and 3500 px on A3, no native-size canvas); the canvas image shares `drawCanvasLayout` with the PNG export. Pattern images come from the same offscreen rendering as the PNG export, **downscaled** to a sensible size for print (long side up to about 2500 px) so the PDF stays small; canvas images reuse the canvas export renderer (`lib/exportCanvas.ts`, refactored to return a canvas)
+- [x] The TL labels appear only on canvas images (see Decision 6)
+- [x] Size limits and a progress indicator for many screens; rendering is sequential so the UI stays responsive
 
 **File name**
-- [ ] `PixelMap-{projectName}-v{version}.pdf` (characters unsafe for file names replaced with `_`)
+- [x] `PixelMap-{projectName}-v{version}.pdf` (characters unsafe for file names replaced with `_`)
 
 ### 5.3 Delivery specification page ("File Delivery Specification")
 Added as a separate final page when `includeDeliverySpec` is on:
@@ -453,28 +455,28 @@ Comments: Media servers rely on file names to understand and manage updates on t
 Please make sure the file name is consistent and use the version tag at the end of the file.
 Example: 101_Intro_ScreenName_v002.mov
 ```
-- [ ] Each default line becomes a `DeliverySpecField` (`Media Server`, `Format`, `Codec` + its `Download Link`, `Quality`, `Pixel aspect ratio`, `FPS`, `Audio File format`, `Sample Rate`, `Still Frame Format`); the `Codec` entries keep their link in `url`
-- [ ] **Editable by the user:** the value of every field (for example the media server name, the FPS), the label, the codec list (**add a codec** = add a `Codec` field with its own download link, remove a codec), the naming structure and example, the free-text comments
-- [ ] **Choose what goes onto the last page:** every field, the naming block and the comments block has an on/off checkbox (`enabled`, `commentsEnabled`); disabled items are skipped, and the page is not added at all when `includeDeliverySpec` is off
-- [ ] Reset button: restore the default content
-- [ ] Links are rendered as clickable hyperlinks in the PDF (pdfmake `link`)
-- [ ] The page title is `File Delivery Specification`; it is always the last page, its footer and `Page X of Y` match the other pages
+- [x] Each default line becomes a `DeliverySpecField` (`Media Server`, `Format`, `Codec` + its `Download Link`, `Quality`, `Pixel aspect ratio`, `FPS`, `Audio File format`, `Sample Rate`, `Still Frame Format`); the `Codec` entries keep their link in `url`
+- [x] **Editable by the user:** the value of every field (for example the media server name, the FPS), the label, the codec list (**add a codec** = add a `Codec` field with its own download link, remove a codec), the naming structure and example, the free-text comments
+- [x] **Choose what goes onto the last page:** every field, the naming block and the comments block has an on/off checkbox (`enabled`, `commentsEnabled`); disabled items are skipped, and the page is not added at all when `includeDeliverySpec` is off
+- [x] Reset button: restore the default content
+- [x] Links are rendered as clickable hyperlinks in the PDF (pdfmake `link`)
+- [x] The page title is `File Delivery Specification`; it is always the last page, its footer and `Page X of Y` match the other pages
 
 ### 5.4 Export UI (`src/components/PdfExportModal.tsx`)
 Modal "Export to PDF", opened from a button in the top bar (available in both modes):
-- [ ] **Content selection:** checkboxes for screens, checkboxes for interactive canvases
-- [ ] **Page layout switch:** `1 screen per page` / `2 screens per page` / `Selected canvas per page` (`screensPerPage` for the multi layout)
-- [ ] **Project metadata form:** `Project Name`, `Venue`, `Drawn By`, `Version`, `Company Name`, date (defaults to today)
-- [ ] **Paper size:** `A4` / `A3` switch (landscape)
-- [ ] **Company logo:** upload **as a file only** (no URL input), converted to a Base64 data URL (PNG/JPEG only, size limit about 1 MB, preview of the logo in the form, remove button)
-- [ ] **Custom frame:** optional file upload (PNG/JPEG, same limits as the logo), preview and remove button; without it the built-in frame is used
-- [ ] Checkbox `Add the file delivery specification page (Delivery Spec)`; when on, an editable section appears (collapsible): list of fields (label, value, optional link, enabled checkbox, remove button), `Add field` and `Add codec` buttons, naming structure and example inputs, comments textarea with its checkbox, `Reset to defaults`
-- [ ] **Actions:** `Preview PDF` (renders into an object URL shown in an embedded viewer inside the modal) and `Download PDF` (calls the generator and saves the `.pdf` file)
-- [ ] Validation: at least one screen or canvas selected, required fields (`Project Name`, `Drawn By`, `Version`) filled, clear error messages; the modal is accessible (focus trap, `Esc` closes, labels for all fields)
-- [ ] All UI text in English, plain punctuation
+- [x] **Content selection:** two lists shown together, checkboxes for screens and checkboxes for interactive canvases (each with Select all / none); screens and canvases can be exported in one document
+- [x] **Page layout switch** for the screens: `1 / 2 / 3 / 4 screens per page` (`screensPerPage` for the multi layout); every selected canvas always gets a page of its own. Page order: screens, then canvases, then the delivery specification (`canvas_per_page` was removed as a layout mode)
+- [x] **Project metadata form:** `Project Name`, `Venue`, `Drawn By`, `Version`, `Company Name`, date (defaults to today)
+- [x] **Paper size:** `A4` / `A3` switch (landscape)
+- [x] **Company logo:** upload **as a file only** (no URL input), converted to a Base64 data URL (PNG/JPEG only, size limit about 1 MB, preview of the logo in the form, remove button)
+- [x] **Custom frame:** optional file upload (plus an inner margin in mm that keeps the content inside the frame) (PNG/JPEG, same limits as the logo), preview and remove button; without it the built-in frame is used
+- [x] Checkbox `Add the file delivery specification page (Delivery Spec)`; when on, an editable section appears (collapsible): list of fields (label, value, optional link, enabled checkbox, remove button), `Add field` and `Add codec` buttons, naming structure and example inputs, comments textarea with its checkbox, `Reset to defaults`
+- [x] **Actions:** `Preview PDF` (renders into an object URL shown in an embedded viewer inside the modal) and `Download PDF` (calls the generator and saves the `.pdf` file)
+- [x] Validation: at least one screen or canvas selected, required fields (`Project Name`, `Drawn By`, `Version`) filled, clear error messages; the modal is accessible (focus trap, `Esc` closes, labels for all fields)
+- [x] All UI text in English, plain punctuation
 
 ### 5.5 Tests and acceptance
-- [ ] Unit tests for pure helpers: layout calculation (how many pages for N screens and `screensPerPage`), the specification table rows for a pattern, the PDF file name, metadata defaults, default delivery spec content and filtering of disabled fields, page size dimensions for A4/A3
+- [x] Unit tests for pure helpers: layout calculation (how many pages for N screens and `screensPerPage`), the specification table rows for a pattern, the PDF file name, metadata defaults, default delivery spec content and filtering of disabled fields, page size dimensions for A4/A3
 - [ ] Manual check: PDFs for all three layout modes (open in a PDF viewer, check page numbers `Page X of Y`, footer on every page, logo, table values match the sidebar summary), PDF with and without the delivery spec page, a large screen (for example 7680 x 2420) does not freeze the UI
 - [ ] Acceptance: the exported PDF contains exactly the selected screens/canvases, the numbers in the tables match the app (name, size in mm and m, panel size, panel resolution, configuration, total resolution), and the file opens without warnings
 
