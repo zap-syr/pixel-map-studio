@@ -3,6 +3,7 @@ import { FolderOpen, Save, X } from 'lucide-react';
 import { saveBlob } from '../lib/exportPng';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { useProject } from '../store/useProject';
+import PdfExportButton from './PdfExportButton';
 import { PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -164,6 +165,7 @@ export default function ProjectMenu() {
         <Save size={15} aria-hidden />
         Save project
       </button>
+      <PdfExportButton />
 
       {message && (
         <div
