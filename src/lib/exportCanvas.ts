@@ -10,6 +10,37 @@ export function canvasFileName(canvas: CanvasProject, width: number, height: num
 }
 
 /**
+ * Draws the canvas layout (black or transparent background, every screen with its TL label)
+ * with the top-left corner of the bounds at the origin. The caller sets the size and any scaling.
+ */
+export function drawCanvasLayout(
+  ctx: CanvasRenderingContext2D,
+  canvas: CanvasProject,
+  patterns: readonly PatternConfig[],
+  options: { transparent: boolean },
+): { width: number; height: number } | null {
+  const itemRects = getItemRects(canvas.items, patterns);
+  const bounds = getBounds(itemRects.map((r) => r.rect));
+  if (!bounds) return null;
+  const { width, height } = getCanvasResolution(bounds);
+
+  if (!options.transparent) {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+  }
+  for (const { item, rect } of itemRects) {
+    const pattern = patterns.find((p) => p.id === item.patternId);
+    if (!pattern) continue;
+    ctx.save();
+    ctx.translate(rect.x - bounds.minX, rect.y - bounds.minY);
+    // The TL label is added only here, in the canvas layout
+    drawPattern(ctx, pattern, { offsetLabel: getOffsetLabel(rect, bounds) });
+    ctx.restore();
+  }
+  return { width, height };
+}
+
+/**
  * Renders the whole canvas layout at native resolution (not from the downscaled
  * preview textures) and downloads it as a PNG of exactly the Total Resolution.
  */
@@ -32,20 +63,7 @@ export async function downloadCanvasPng(
   const ctx = out.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D is not available');
 
-  if (!options.transparent) {
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, width, height);
-  }
-
-  for (const { item, rect } of itemRects) {
-    const pattern = patterns.find((p) => p.id === item.patternId);
-    if (!pattern) continue;
-    ctx.save();
-    ctx.translate(rect.x - bounds.minX, rect.y - bounds.minY);
-    // The TL label is added only here, in the canvas layout
-    drawPattern(ctx, pattern, { offsetLabel: getOffsetLabel(rect, bounds) });
-    ctx.restore();
-  }
+  drawCanvasLayout(ctx, canvas, patterns, options);
 
   saveBlob(await canvasToPngBlob(out), canvasFileName(canvas, width, height));
 }

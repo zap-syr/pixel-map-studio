@@ -1,0 +1,160 @@
+import { sanitizeFileNamePart } from '../lib/exportPng';
+import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
+import type { CanvasProject } from '../types/canvas';
+import type { PatternConfig } from '../types/pattern';
+import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfPaperSize, PdfProjectMetadata } from '../types/pdf';
+
+/** Landscape page sizes in PDF points. */
+const PAGE_SIZES_PT: Record<PdfPaperSize, { width: number; height: number }> = {
+  A4: { width: 841.89, height: 595.28 },
+  A3: { width: 1190.55, height: 841.89 },
+};
+
+export const SCREENS_PER_PAGE_CHOICES = [2, 3, 4] as const;
+
+/** Long side of the images placed into the PDF, so the file stays small. */
+const PRINT_IMAGE_SIDE: Record<PdfPaperSize, number> = { A4: 2500, A3: 3500 };
+
+export function getPageSize(paper: PdfPaperSize): { width: number; height: number } {
+  return PAGE_SIZES_PT[paper];
+}
+
+/** Scale of all page geometry relative to A4 (margins, fonts, title block). */
+export function getPageScale(paper: PdfPaperSize): number {
+  return PAGE_SIZES_PT[paper].width / PAGE_SIZES_PT.A4.width;
+}
+
+export function getPrintImageSide(paper: PdfPaperSize): number {
+  return PRINT_IMAGE_SIDE[paper];
+}
+
+export function mmToPt(mm: number): number {
+  return (mm * 72) / 25.4;
+}
+
+function pad(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+export function formatIsoDate(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Empty metadata: today's date, version 1.0, project name taken from the project. */
+export function createDefaultPdfMetadata(projectName = '', now = new Date()): PdfProjectMetadata {
+  return { projectName, venue: '', drawnBy: '', date: formatIsoDate(now), version: '1.0', companyName: '' };
+}
+
+/** PixelMap-{projectName}-v{version}.pdf with characters unsafe for file names replaced. */
+export function pdfFileName(meta: Pick<PdfProjectMetadata, 'projectName' | 'version'>): string {
+  // Dots stay in the version (1.2), everything else unsafe becomes "_"
+  const version = meta.version.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_') || '1.0';
+  return `PixelMap-${sanitizeFileNamePart(meta.projectName, 'project')}-v${version}.pdf`;
+}
+
+/** One page of the document, before it is turned into pdfmake content. */
+export type PdfPagePlan =
+  | { kind: 'screens'; screens: PatternConfig[] }
+  | { kind: 'canvas'; canvas: CanvasProject }
+  | { kind: 'spec' };
+
+/** Arrangement of several screens on one page. */
+export interface ScreenGrid {
+  cols: number;
+  rows: number;
+  /** Where the parameters of a screen go: to the right of its image or below it. */
+  params: 'side' | 'below';
+}
+
+export function getScreenGrid(screensPerPage: number): ScreenGrid {
+  if (screensPerPage >= 4) return { cols: 2, rows: 2, params: 'below' };
+  if (screensPerPage === 3) return { cols: 1, rows: 3, params: 'side' };
+  return { cols: 1, rows: 2, params: 'side' };
+}
+
+export function normalizeScreensPerPage(value: number | undefined): number {
+  return value === 3 || value === 4 ? value : 2;
+}
+
+function chunk<T>(items: readonly T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let i = 0; i < items.length; i += size) result.push(items.slice(i, i + size));
+  return result;
+}
+
+/**
+ * Splits the selected content into pages, in the order of the project lists: first the pages
+ * with screens (grouped by the layout), then one page per selected canvas, then the delivery
+ * specification. Screens and canvases can be exported together.
+ */
+export function planPdfPages(
+  options: Pick<
+    PdfExportOptions,
+    'layoutMode' | 'screensPerPage' | 'selectedScreenIds' | 'selectedCanvasIds' | 'includeDeliverySpec'
+  >,
+  patterns: readonly PatternConfig[],
+  canvases: readonly CanvasProject[],
+): PdfPagePlan[] {
+  const pages: PdfPagePlan[] = [];
+  const selectedScreens = new Set(options.selectedScreenIds);
+  const screens = patterns.filter((p) => selectedScreens.has(p.id));
+  const perPage = options.layoutMode === 'single_per_page' ? 1 : normalizeScreensPerPage(options.screensPerPage);
+  for (const group of chunk(screens, perPage)) pages.push({ kind: 'screens', screens: group });
+
+  const selectedCanvases = new Set(options.selectedCanvasIds);
+  for (const canvas of canvases) if (selectedCanvases.has(canvas.id)) pages.push({ kind: 'canvas', canvas });
+
+  if (options.includeDeliverySpec && pages.length > 0) pages.push({ kind: 'spec' });
+  return pages;
+}
+
+/** Problems that prevent the export, as messages for the user. */
+export function validatePdfOptions(
+  options: PdfExportOptions,
+  patterns: readonly PatternConfig[],
+  canvases: readonly CanvasProject[],
+): string[] {
+  const errors: string[] = [];
+  const meta = options.metadata;
+  if (!meta.projectName.trim()) errors.push('Enter the project name.');
+  if (!meta.drawnBy.trim()) errors.push('Enter who drew the document (Drawn By).');
+  if (!meta.version.trim()) errors.push('Enter the version.');
+
+  const content = planPdfPages({ ...options, includeDeliverySpec: false }, patterns, canvases);
+  if (content.length === 0) errors.push('Select at least one screen or canvas.');
+  for (const page of content) {
+    if (page.kind === 'canvas' && page.canvas.items.length === 0) {
+      errors.push(`The canvas "${page.canvas.name}" is empty.`);
+    }
+  }
+  return errors;
+}
+
+/** Printable parameters of a screen, used in the tables of the document. */
+export interface ScreenSpec {
+  name: string;
+  size: string;
+  panelSize: string;
+  panelResolution: string;
+  configuration: string;
+  resolution: string;
+}
+
+export function getScreenSpec(p: PatternConfig): ScreenSpec {
+  const meters = getPhysicalSizeM(p);
+  const res = getTotalResolution(p);
+  const mm = (value: number) => +value.toFixed(1);
+  return {
+    name: p.screenName || 'Untitled',
+    size: `${+meters.width.toFixed(3)} x ${+meters.height.toFixed(3)} m (${mm(p.cols * p.physicalWidthMm)} x ${mm(p.rows * p.physicalHeightMm)} mm)`,
+    panelSize: `${p.physicalWidthMm} x ${p.physicalHeightMm} mm`,
+    panelResolution: `${p.panelResX} x ${p.panelResY} px`,
+    configuration: `${p.cols} x ${p.rows}`,
+    resolution: `${res.width} x ${res.height} px`,
+  };
+}
+
+/** Fields that go into the PDF: enabled and not empty. */
+export function getEnabledSpecFields(spec: DeliverySpec): DeliverySpecField[] {
+  return spec.fields.filter((f) => f.enabled && (f.value.trim() !== '' || (f.url ?? '').trim() !== ''));
+}
