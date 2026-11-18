@@ -81,13 +81,13 @@ function drawCheckerboard(ctx: CanvasRenderingContext2D, p: PatternConfig, markR
 
   const isRemoved = (row: number, col: number): boolean => removed.has(panelKey(row + 1, col + 1));
 
-  // Pass 1: cell colors (removed panels stay transparent, the preview marks them with a hatched hole)
+  // Pass 1: cell colors. Removed panels are left undrawn rather than cleared, so whatever lies
+  // below shows through (other screens in a canvas layout); the preview marks them with a hatched hole
   for (let row = 0; row < p.rows; row++) {
     for (let col = 0; col < p.cols; col++) {
       const x = col * p.panelResX;
       const y = row * p.panelResY;
       if (isRemoved(row, col)) {
-        ctx.clearRect(x, y, p.panelResX, p.panelResY);
         if (markRemoved) drawRemovedMarker(ctx, x, y, p.panelResX, p.panelResY);
         continue;
       }
@@ -241,14 +241,14 @@ export interface DrawPatternOptions {
 
 /**
  * Draws the pattern at native resolution (cols*panelResX) x (rows*panelResY).
- * The canvas size must be set by the caller.
+ * The canvas size must be set by the caller. Nothing is cleared: the pattern is composited
+ * over the existing content, so a canvas layout can stack screens.
  */
 export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig, options: DrawPatternOptions = {}): void {
   const { width, height } = getTotalResolution(p);
   if (!(width > 0) || !(height > 0)) return;
 
   ctx.save();
-  ctx.clearRect(0, 0, width, height);
 
   drawCheckerboard(ctx, p, options.markRemovedPanels ?? false);
   drawCalibration(ctx, width, height);
