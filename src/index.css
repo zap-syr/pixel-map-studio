@@ -200,49 +200,6 @@
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
 }
 
-/*
- * Legacy bridge: existing components still use Tailwind's default gray, sky and the xs/sm text
- * sizes. Re-pointing those to the tokens gives the current UI the new palette and type scale
- * without touching every class. New code must use the token utilities above. Remove this block
- * once the components are migrated.
- */
-@theme inline {
-  --color-gray-950: var(--bg-panel);
-  --color-gray-900: var(--bg-field);
-  --color-gray-800: var(--bg-raised);
-  --color-gray-700: var(--border-field);
-  --color-gray-600: var(--border-control);
-  --color-gray-500: var(--text-3);
-  --color-gray-400: var(--text-2);
-  --color-gray-300: var(--text-2);
-  --color-gray-200: var(--text-1);
-  --color-gray-100: var(--text-1);
-  --color-gray-50: var(--text-1);
-  --color-sky-600: var(--primary);
-  --color-sky-500: var(--primary);
-  --color-sky-400: var(--focus);
-  --color-sky-300: var(--accent-text);
-  --color-sky-200: var(--accent-text);
-  --color-emerald-500: var(--success);
-  --color-emerald-200: var(--success);
-  --color-emerald-950: var(--success-bg);
-  --color-red-950: var(--danger-bg);
-  --color-red-600: var(--danger-solid);
-  --color-red-500: var(--danger-solid);
-  --color-red-300: var(--danger);
-  --color-red-200: var(--danger);
-  --color-amber-500: var(--warning);
-  --color-amber-400: var(--warning);
-  --color-amber-300: var(--warning);
-  --color-amber-200: var(--warning);
-  --text-base: var(--fs-title);
-  --text-base--line-height: var(--lh-title);
-  --text-xs: var(--fs-caption);
-  --text-xs--line-height: var(--lh-caption);
-  --text-sm: var(--fs-body);
-  --text-sm--line-height: var(--lh-body);
-}
-
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
