@@ -35,7 +35,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
@@ -73,6 +73,9 @@
   --danger: #f87171;
   --warning: #fbbf24;
   --success: #4ade80;
+  --danger-solid: #c93b3b;
+  --danger-bg: #2a1417;
+  --success-bg: #11291c;
 
   /* Radius */
   --r-1: 4px;
@@ -195,7 +198,7 @@
   --color-gray-600: var(--border-control);
   --color-gray-500: var(--text-3);
   --color-gray-400: var(--text-2);
-  --color-gray-300: var(--text-1);
+  --color-gray-300: var(--text-2);
   --color-gray-200: var(--text-1);
   --color-gray-100: var(--text-1);
   --color-gray-50: var(--text-1);
@@ -204,9 +207,21 @@
   --color-sky-400: var(--focus);
   --color-sky-300: var(--accent-text);
   --color-sky-200: var(--accent-text);
-  --color-red-300: var(--danger);
-  --color-amber-300: var(--warning);
+  --color-emerald-600: var(--primary);
+  --color-emerald-500: var(--success);
   --color-emerald-200: var(--success);
+  --color-emerald-950: var(--success-bg);
+  --color-red-950: var(--danger-bg);
+  --color-red-600: var(--danger-solid);
+  --color-red-500: var(--danger-solid);
+  --color-red-300: var(--danger);
+  --color-red-200: var(--danger);
+  --color-amber-500: var(--warning);
+  --color-amber-400: var(--warning);
+  --color-amber-300: var(--warning);
+  --color-amber-200: var(--warning);
+  --text-base: var(--fs-title);
+  --text-base--line-height: var(--lh-title);
   --text-xs: var(--fs-caption);
   --text-xs--line-height: var(--lh-caption);
   --text-sm: var(--fs-body);
