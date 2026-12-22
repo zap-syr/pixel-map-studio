@@ -24,7 +24,10 @@ interface TooltipProps {
   side?: Side;
   /** Layout classes for the wrapper span (for example "w-full" or "shrink-0") when the default inline-flex does not fit. */
   className?: string;
-  /** Show only while text inside the trigger is cut off with an ellipsis (the content repeats that text). */
+  /**
+   * Show only while text inside the trigger is cut off with an ellipsis (the content repeats that text). Such a
+   * tooltip ignores the pointer: in a list it covers the neighbouring rows, which must stay clickable.
+   */
   onlyWhenTruncated?: boolean;
   /** The trigger: one focusable element (it receives aria-describedby while the tooltip is open). */
   children: ReactElement<{ 'aria-describedby'?: string }>;
@@ -114,7 +117,8 @@ export default function Tooltip({
         }}
         onPointerLeave={() => {
           clearTimers();
-          leaveTimer.current = window.setTimeout(hide, LEAVE_GRACE_MS);
+          if (onlyWhenTruncated) hide();
+          else leaveTimer.current = window.setTimeout(hide, LEAVE_GRACE_MS);
         }}
         onPointerDown={hide}
         onFocus={(e) => {
@@ -136,7 +140,9 @@ export default function Tooltip({
           role="tooltip"
           onPointerEnter={() => window.clearTimeout(leaveTimer.current)}
           onPointerLeave={hide}
-          className="rounded-control-sm border border-popover bg-raised px-2 py-1.5 text-caption text-fg shadow-popover"
+          className={`rounded-control-sm border border-popover bg-raised px-2 py-1.5 text-caption text-fg shadow-popover ${
+            onlyWhenTruncated ? 'pointer-events-none' : ''
+          }`}
         >
           <span className="flex items-center gap-2">
             <span className="min-w-0 [overflow-wrap:anywhere]">{content}</span>

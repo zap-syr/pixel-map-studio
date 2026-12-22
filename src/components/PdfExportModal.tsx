@@ -10,6 +10,7 @@ import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfLayoutMode } from '../types/pdf';
+import NumberField from './NumberField';
 import TextField from './TextField';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -486,20 +487,16 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                 onError={setError}
               />
               {settings.customFrameDataUrl && (
-                <label className={`flex w-40 flex-col gap-1 ${labelClass}`}>
-                  Inner margin (mm)
-                  <input
-                    type="number"
+                <div className="w-40">
+                  <NumberField
+                    label="Inner margin (mm)"
                     min={0}
                     max={100}
+                    integer={false}
                     value={settings.frameMarginMm}
-                    onChange={(e) =>
-                      setSettings((s) => ({ ...s, frameMarginMm: Math.min(100, Math.max(0, Number(e.target.value) || 0)) }))
-                    }
-                    onFocus={(e) => e.currentTarget.select()}
-                    className={inputClass}
+                    onChange={(frameMarginMm) => setSettings((s) => ({ ...s, frameMarginMm }))}
                   />
-                </label>
+                </div>
               )}
             </Section>
 
