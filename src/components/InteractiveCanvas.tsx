@@ -16,7 +16,7 @@ import {
 } from '../lib/canvasCalc';
 import { getUnplacedMembers, layoutGroupRow } from '../lib/canvasLibrary';
 import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../lib/dnd';
-import { isTextInput } from '../lib/domFocus';
+import { isModalOpen, isTextInput } from '../lib/domFocus';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { getPatternTexture } from '../lib/patternTexture';
 import { getCanvasMetrics } from '../lib/screenLabels';
@@ -153,7 +153,7 @@ export default function InteractiveCanvas() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // defaultPrevented: a control used the key, for example ArrowUp opening the zoom menu
-      if (e.defaultPrevented || isTextInput(e.target)) return;
+      if (e.defaultPrevented || isModalOpen() || isTextInput(e.target)) return;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault();

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { isModalOpen } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { matchesModShortcut } from '../lib/shortcuts';
@@ -125,7 +126,7 @@ export default function ProjectMenu() {
       const isSave = matchesModShortcut(e, 's', mac);
       if (!isOpen && !isSave) return;
       e.preventDefault();
-      if (e.repeat || document.querySelector('[aria-modal="true"]')) return;
+      if (e.repeat || isModalOpen()) return;
       if (isOpen) latest.current.openPicker();
       else latest.current.handleExport();
     };

@@ -8,6 +8,7 @@ import {
   stepNumber,
   validateNumberInput,
 } from '../lib/numberInput';
+import { leaveField } from '../lib/domFocus';
 import NumberStepper from './ui/NumberStepper';
 import { fieldClass, labelClass, noSpinnerClass } from './ui/styles';
 
@@ -119,7 +120,7 @@ export default function NumberField({
     setText(String(initial));
     setBadInput(null);
     setNotice(null);
-    e.currentTarget.blur();
+    leaveField(e.currentTarget);
   };
 
   // While not focused the field always mirrors the external value (it may change from elsewhere, e.g. dragging)
@@ -163,7 +164,9 @@ export default function NumberField({
           }}
           onKeyDown={onKeyDown}
           // Scrolling the page must not change the value under the pointer
-          onWheel={(e) => e.currentTarget.blur()}
+          onWheel={(e) => {
+            if (document.activeElement === e.currentTarget) leaveField(e.currentTarget);
+          }}
           aria-invalid={error !== null}
           aria-describedby={message ? messageId : undefined}
           aria-label={compact || labelHidden ? label : undefined}

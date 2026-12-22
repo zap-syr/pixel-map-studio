@@ -330,13 +330,24 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
+  // The focus starts in the dialog and comes back to it when a render leaves it outside
+  useEffect(() => {
+    if (!dialogRef.current?.contains(document.activeElement)) dialogRef.current?.focus();
+  }, [busy]);
+
+  // The key listener reads these through a ref: it stays the same for the life of the dialog, so a re-render in
+  // the middle of a key press (onClose is a new function each time) does not replace it
+  const latest = useRef({ busy, onClose });
+  useEffect(() => {
+    latest.current = { busy, onClose };
+  });
+
   // Esc closes the dialog, Tab stays inside it
   useEffect(() => {
-    dialogRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       // A popover or tooltip inside the dialog handles its own Escape first
-      if (e.key === 'Escape' && !busy && !e.defaultPrevented) {
-        onClose();
+      if (e.key === 'Escape' && !latest.current.busy && !e.defaultPrevented) {
+        latest.current.onClose();
         return;
       }
       if (e.key !== 'Tab' || !dialogRef.current) return;
@@ -358,7 +369,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [busy, onClose]);
+  }, []);
 
   const disabled = busy !== null || problems.length > 0;
 

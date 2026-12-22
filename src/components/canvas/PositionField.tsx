@@ -63,7 +63,7 @@ export default function PositionField({
   // "max N" after a commit that was clamped, shown for a moment even after the field lost the focus
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeTick, setNoticeTick] = useState(0);
-  // Set by Escape so the blur it causes does not commit
+  // Set by Escape and the wheel so the blur they cause does not commit
   const reverting = useRef(false);
   // Canvas coordinate that Escape returns to
   const origin = useRef(position);
@@ -86,7 +86,11 @@ export default function PositionField({
   const isError = message?.kind === 'error';
   const beside = message?.kind === 'error' && fitsBesideStepper(message.text);
 
-  /** Applies the typed text. Returns false when it cannot be used (nothing is changed then). */
+  /**
+   * Applies the typed text; an untouched field commits nothing. Returns false when the text cannot be used
+   * (nothing is changed then). A text equal to the shown value is applied too: a shown 0 can be a clamped one, for
+   * a selection left of or above the other screens.
+   */
   const commit = (): boolean => {
     if (draft === null) return true;
     if (badInput || check.kind === 'error') return false;
@@ -98,12 +102,12 @@ export default function PositionField({
       onClamped();
     }
     setDraft(null);
-    if (next !== value) origin.current = onCommit(next);
+    origin.current = onCommit(next);
     return true;
   };
 
   // A valid text that is not committed yet: a step then goes to that position plus or minus the step
-  const pending = draft !== null && draft !== String(value) && !badInput ? validateNumberInput(draft, STEP_RULES) : null;
+  const pending = draft !== null && !badInput ? validateNumberInput(draft, STEP_RULES) : null;
   const typed = pending?.kind === 'ok' ? pending.value : null;
 
   const step = (delta: number) => {
@@ -113,8 +117,7 @@ export default function PositionField({
     setBadInput(null);
     setNotice(null);
     if (typed !== null) {
-      const next = stepNumber(typed, delta, STEP_RULES);
-      if (next !== value) onCommit(next);
+      onCommit(stepNumber(typed, delta, STEP_RULES));
     } else {
       const nudge = limitNudge(value, delta);
       if (nudge !== 0) onNudge(nudge);
@@ -133,7 +136,7 @@ export default function PositionField({
       // An unusable text stays on screen with its reason, so it can be corrected
       if (!commit()) return;
       // Enter accepts the steps made so far; a typed move has already set the new origin
-      if (!hadDraft || text === String(value)) origin.current = position;
+      if (!hadDraft) origin.current = position;
       e.currentTarget.select();
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -159,9 +162,10 @@ export default function PositionField({
           step={1}
           disabled={disabled}
           value={text}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setBadInput(e.target.validity.badInput ? describeBadInput(text) : null);
+          // Not onChange: React drops it when the typed text equals the shown one ("0" over a selected "0")
+          onInput={(e) => {
+            setDraft(e.currentTarget.value);
+            setBadInput(e.currentTarget.validity.badInput ? describeBadInput(text) : null);
           }}
           onFocus={(e) => {
             setDraft(null);
@@ -178,8 +182,12 @@ export default function PositionField({
             setFocused(false);
           }}
           onKeyDown={onKeyDown}
-          // Scrolling the page must not change the value under the pointer
-          onWheel={(e) => e.currentTarget.blur()}
+          // Scrolling the page must not change the value under the pointer; an uncommitted text is dropped
+          onWheel={(e) => {
+            if (document.activeElement !== e.currentTarget) return;
+            reverting.current = true;
+            e.currentTarget.blur();
+          }}
           aria-invalid={isError}
           aria-describedby={message ? messageId : undefined}
           className={`${fieldClass} ${noSpinnerClass} h-control pr-14 ${

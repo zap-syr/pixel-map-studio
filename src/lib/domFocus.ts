@@ -23,13 +23,25 @@ export function isTextInput(target: EventTarget | null): boolean {
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable || target.closest(OWN_KEYS_SELECTOR) !== null;
 }
 
+/** A modal dialog is open: window-level keys of the page behind it must do nothing, wherever the focus is. */
+export function isModalOpen(): boolean {
+  return document.querySelector('[aria-modal="true"]') !== null;
+}
+
+/** Ends the editing of a field. Inside a dialog the focus stays in the dialog instead of falling to the body. */
+export function leaveField(field: HTMLElement): void {
+  const dialog = field.closest<HTMLElement>('[role="dialog"]');
+  if (dialog) dialog.focus({ preventScroll: true });
+  else field.blur();
+}
+
 /**
  * True when the zoom keys (+, -, Shift+1, Shift+0) must not reach the viewport: typing in a text field, an open
  * menu, listbox or popover, or any modal dialog being open (also when the focus has fallen back to the body
  * behind it). A focused tab, switch or checkbox does not block them.
  */
 export function blocksZoomKeys(target: EventTarget | null): boolean {
-  if (document.querySelector('[aria-modal="true"]')) return true;
+  if (isModalOpen()) return true;
   if (!(target instanceof HTMLElement)) return false;
   return isTextEntry(target) || target.closest(TYPING_OR_POPUP_SELECTOR) !== null;
 }
