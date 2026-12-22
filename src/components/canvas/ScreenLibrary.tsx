@@ -98,10 +98,13 @@ export default function ScreenLibrary() {
   };
 
   return (
-    // At least the header and 2.5 rows (the 5 px are the border and the gap)
+    <>
+    {/* A 1 px box, not a border: a border is rounded to device pixels and would shift the header below it */}
+    <div aria-hidden className="h-px shrink-0 bg-line" />
+    {/* At least the header and 2.5 rows (the 4 px are the gap) */}
     <section
       aria-label="Project screens"
-      className="pr-pad-gutter flex min-h-[calc(var(--space-section)/2+var(--control-h-sm)+var(--row-h)*2.5+5px)] min-w-0 flex-1 flex-col gap-1 border-t border-line pt-[calc(var(--space-section)/2)] pl-pad"
+      className="pr-pad-gutter flex min-h-[calc(var(--space-section)/2+var(--control-h-sm)+var(--row-h)*2.5+4px)] min-w-0 flex-1 flex-col gap-1 pt-[calc(var(--space-section)/2)] pl-pad"
     >
       <SidebarSectionHeader title="Project screens" count={patterns.length} />
       <ul
@@ -188,5 +191,6 @@ export default function ScreenLibrary() {
         })}
       </ul>
     </section>
+    </>
   );
 }

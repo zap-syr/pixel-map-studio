@@ -4,6 +4,8 @@ import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 import StableLabel from './ui/StableLabel';
 
+const THREE_DIGITS = 'Export selected (888)';
+
 interface ListSectionProps {
   title: string;
   count: number;
@@ -68,7 +70,8 @@ export default function ListSection({
           disabled={exportButton.disabled}
           onClick={exportButton.onClick}
         >
-          <StableLabel label={exportButton.label} options={[exportButton.widestLabel]} />
+          {/* Room for three digits, so the width is the same in every view and does not follow the count */}
+          <StableLabel label={exportButton.label} options={[THREE_DIGITS, exportButton.widestLabel]} />
         </Button>
       </div>
 

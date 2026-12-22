@@ -38,9 +38,9 @@ export default function Checkbox({
     <label
       // w-fit: in a column flex container the label must not stretch (empty space would toggle it);
       // a textless box still gets a 24 x 24 hit area
-      className={`group relative inline-flex min-h-6 w-fit max-w-full items-center gap-2 text-body text-fg ${
+      className={`group relative inline-flex min-h-6 w-fit max-w-full items-center gap-2 text-body ${
         children === undefined ? 'min-w-6 justify-center' : 'min-w-0'
-      } ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${className}`}
+      } ${disabled ? 'cursor-not-allowed text-fg-disabled' : 'cursor-pointer text-fg'} ${className}`}
     >
       <input
         ref={inputRef}
@@ -55,7 +55,7 @@ export default function Checkbox({
         aria-hidden
         className={`flex size-4 shrink-0 items-center justify-center rounded-chip border-[1.5px] text-primary-fg transition-colors duration-(--dur-1) peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
           filled ? 'border-primary bg-primary' : 'border-control bg-transparent group-hover:border-control-hover'
-        }`}
+        } ${disabled ? 'opacity-60' : ''}`}
       >
         {indeterminate ? <Minus size={12} strokeWidth={3} /> : checked ? <Check size={12} strokeWidth={3} /> : null}
       </span>
