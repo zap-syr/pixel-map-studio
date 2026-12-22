@@ -20,7 +20,15 @@ function sampleProject(): ProjectData {
       { id: 'i2', patternId: 'p2', x: 768, y: -20 },
     ],
   };
-  return { name: 'Lexus Launch', patterns: [a, b], canvases: [canvas], activePatternId: 'p2', activeCanvasId: 'c1' };
+  return {
+    name: 'Lexus Launch',
+    patterns: [a, b],
+    screenGroups: [],
+    screenOrder: [{ type: 'screen', id: 'p1' }, { type: 'screen', id: 'p2' }],
+    canvases: [canvas],
+    activePatternId: 'p2',
+    activeCanvasId: 'c1',
+  };
 }
 
 describe('project file round trip', () => {
@@ -120,6 +128,207 @@ describe('project file validation', () => {
   });
 });
 
+const PNG_URL = 'data:image/png;base64,iVBORw0KGgo=';
+
+/** A screen as saved before the pattern element toggles existed (plus any extra fields). */
+function oldPattern(id: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id,
+    screenName: id.toUpperCase(),
+    cols: 4,
+    rows: 2,
+    panelResX: 192,
+    panelResY: 192,
+    physicalWidthMm: 500,
+    physicalHeightMm: 500,
+    colorTheme: 'green',
+    removedPanels: [],
+    ...extra,
+  };
+}
+
+function fileWith(patterns: unknown[], extra: Record<string, unknown> = {}): string {
+  return JSON.stringify({ app: 'pixelmap-studio', version: 1, patterns, canvases: [], ...extra });
+}
+
+describe('pattern element fields', () => {
+  it('round trips toggles and the custom logo', () => {
+    const data = sampleProject();
+    data.patterns[0] = createDefaultPattern({
+      id: 'p1',
+      screenName: 'A',
+      showDiagonals: false,
+      showColorBars: false,
+      showLogo: true,
+      customLogoUrl: PNG_URL,
+    });
+    const result = parseProjectFile(JSON.stringify(createProjectFile(data)), counter());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.project.patterns[0]).toMatchObject({
+      showDiagonals: false,
+      showColorBars: false,
+      showLogo: true,
+      customLogoUrl: PNG_URL,
+    });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('loads an older file without the new fields with defaults and no warnings', () => {
+    const result = parseProjectFile(fileWith([oldPattern('p1')]), counter());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.project.patterns[0]).toMatchObject({
+      showDiagonals: true,
+      showCornerCircles: true,
+      showCenterCircle: true,
+      showPanelNumbers: true,
+      showScreenName: true,
+      showColorBars: true,
+      showLogo: true,
+    });
+    expect(result.project.patterns[0]?.customLogoUrl).toBeUndefined();
+    expect(result.project.screenGroups).toEqual([]);
+    expect(result.project.screenOrder).toEqual([{ type: 'screen', id: 'p1' }]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('resets toggles of the wrong type with a warning', () => {
+    const result = parseProjectFile(fileWith([oldPattern('p1', { showLogo: 'yes', showDiagonals: false })]), counter());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.project.patterns[0]).toMatchObject({ showLogo: true, showDiagonals: false });
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain('showLogo');
+  });
+
+  it('accepts only small PNG and JPEG data URLs as the custom logo', () => {
+    const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const bad = [
+      'https://example.com/logo.png',
+      'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+      'data:image/png;base64,not base64!',
+      'data:text/html;base64,PGI+',
+      `data:image/png;base64,${'A'.repeat(1_600_000)}`,
+      42,
+    ];
+    const good = parseProjectFile(fileWith([oldPattern('p1', { customLogoUrl: jpeg })]), counter());
+    expect(good.ok && good.project.patterns[0]?.customLogoUrl).toBe(jpeg);
+
+    for (const value of bad) {
+      const result = parseProjectFile(fileWith([oldPattern('p1', { customLogoUrl: value })]), counter());
+      expect(result.ok).toBe(true);
+      if (!result.ok) continue;
+      expect(result.project.patterns[0]?.customLogoUrl).toBeUndefined();
+      expect(result.warnings.some((w) => w.includes('customLogoUrl'))).toBe(true);
+    }
+    // null means "no custom logo" and is not a problem
+    const none = parseProjectFile(fileWith([oldPattern('p1', { customLogoUrl: null })]), counter());
+    expect(none.ok && none.warnings).toEqual([]);
+  });
+});
+
+describe('screen groups in the project file', () => {
+  function grouped(): ProjectData {
+    const data = sampleProject();
+    const c = createDefaultPattern({ id: 'p3', screenName: 'C' });
+    return {
+      ...data,
+      patterns: [data.patterns[1] ?? c, data.patterns[0] ?? c, c],
+      screenGroups: [
+        { id: 'g1', name: 'Wings', collapsed: true, screenIds: ['p1', 'p3'] },
+        { id: 'g2', name: 'Empty', collapsed: false, screenIds: [] },
+      ],
+      screenOrder: [{ type: 'screen', id: 'p2' }, { type: 'group', id: 'g1' }, { type: 'group', id: 'g2' }],
+    };
+  }
+
+  it('round trips groups, collapsed flags, empty groups and order', () => {
+    const data = grouped();
+    const result = parseProjectFile(JSON.stringify(createProjectFile(data)), counter());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.project.screenGroups).toEqual(data.screenGroups);
+    expect(result.project.screenOrder).toEqual(data.screenOrder);
+    expect(result.project.patterns.map((p) => p.id)).toEqual(['p2', 'p1', 'p3']);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('puts the screens into list order even when the patterns array disagrees', () => {
+    const data = grouped();
+    const shuffled = { ...createProjectFile(data), patterns: [...data.patterns].reverse() };
+    const result = parseProjectFile(JSON.stringify(shuffled), counter());
+    expect(result.ok && result.project.patterns.map((p) => p.id)).toEqual(['p2', 'p1', 'p3']);
+  });
+
+  it('prunes unknown screens in groups, repairs the order and reports it', () => {
+    const text = fileWith([oldPattern('p1'), oldPattern('p2')], {
+      screenGroups: [
+        { id: 'g1', name: 'G', collapsed: 'maybe', screenIds: ['p2', 'ghost', 7] },
+        'junk',
+        { id: 'g1', name: '', screenIds: ['p1'] },
+      ],
+      screenOrder: [{ type: 'screen', id: 'p2' }, { type: 'group', id: 'nope' }, { type: 'screen', id: 'ghost' }, 5],
+    });
+    const result = parseProjectFile(text, counter());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const [g1, second] = result.project.screenGroups;
+    expect(g1).toEqual({ id: 'g1', name: 'G', collapsed: false, screenIds: ['p2'] });
+    // The duplicate group id got a new id, a default name, and p2 is already taken by the first group
+    expect(second?.id).not.toBe('g1');
+    expect(second?.name).toBe('Group 2');
+    expect(second?.screenIds).toEqual(['p1']);
+    // Every screen appears exactly once in the list
+    const listed = [
+      ...result.project.screenOrder.filter((e) => e.type === 'screen').map((e) => e.id),
+      ...result.project.screenGroups.flatMap((g) => g.screenIds),
+    ];
+    expect(listed.sort()).toEqual(['p1', 'p2']);
+    expect(result.warnings.some((w) => w.includes('unknown screen'))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('not an object'))).toBe(true);
+  });
+
+  it('ignores a malformed list of groups with a warning', () => {
+    const result = parseProjectFile(fileWith([oldPattern('p1')], { screenGroups: 'x' }), counter());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.project.screenGroups).toEqual([]);
+    expect(result.warnings).toHaveLength(1);
+  });
+});
+
+describe('remapForMerge with screen groups', () => {
+  it('gives conflicting group and screen ids new values and re-links the groups', () => {
+    const incoming: ProjectData = {
+      ...sampleProject(),
+      screenGroups: [{ id: 'g1', name: 'G', collapsed: false, screenIds: ['p1'] }],
+      screenOrder: [{ type: 'group', id: 'g1' }, { type: 'screen', id: 'p2' }],
+    };
+    const current: ProjectData = { ...incoming };
+    const merged = remapForMerge(incoming, getTakenIds(current), counter());
+
+    const newP1 = merged.patterns[0]?.id;
+    const newG1 = merged.screenGroups[0]?.id;
+    expect(newP1).not.toBe('p1');
+    expect(newG1).not.toBe('g1');
+    expect(merged.screenGroups[0]?.screenIds).toEqual([newP1]);
+    expect(merged.screenOrder[0]).toEqual({ type: 'group', id: newG1 });
+    expect(merged.screenOrder[1]).toEqual({ type: 'screen', id: merged.patterns[1]?.id });
+  });
+
+  it('keeps group ids that do not conflict', () => {
+    const incoming: ProjectData = {
+      ...sampleProject(),
+      screenGroups: [{ id: 'g1', name: 'G', collapsed: false, screenIds: ['p1'] }],
+      screenOrder: [{ type: 'group', id: 'g1' }, { type: 'screen', id: 'p2' }],
+    };
+    const merged = remapForMerge(incoming, getTakenIds({ patterns: [], screenGroups: [], canvases: [] }), counter());
+    expect(merged.screenGroups[0]?.id).toBe('g1');
+    expect(merged.screenOrder).toEqual(incoming.screenOrder);
+  });
+});
+
 describe('remapForMerge', () => {
   it('gives conflicting ids new values and re-links the canvas items', () => {
     const current = sampleProject();
@@ -140,7 +349,7 @@ describe('remapForMerge', () => {
 
   it('keeps ids that do not conflict', () => {
     const incoming = sampleProject();
-    const merged = remapForMerge(incoming, getTakenIds({ patterns: [], canvases: [] }), counter());
+    const merged = remapForMerge(incoming, getTakenIds({ patterns: [], screenGroups: [], canvases: [] }), counter());
     expect(merged.patterns.map((p) => p.id)).toEqual(['p1', 'p2']);
     expect(merged.canvases[0]?.id).toBe('c1');
   });

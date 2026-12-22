@@ -1,6 +1,7 @@
 import type { PatternConfig } from '../types/pattern';
 import { formatResolution, getCanvasLimitError, getTotalResolution } from './calc';
 import { drawPattern } from './drawPattern';
+import { preloadPatternLogos } from './logoImage';
 
 /** Pause between consecutive downloads so the browser does not block the burst. */
 const DOWNLOAD_DELAY_MS = 300;
@@ -48,6 +49,7 @@ async function renderPatternBlob(p: PatternConfig): Promise<Blob> {
   const { width, height } = getTotalResolution(p);
   const limitError = getCanvasLimitError(width, height);
   if (limitError) throw new Error(limitError);
+  await preloadPatternLogos([p]);
 
   const canvas = document.createElement('canvas');
   canvas.width = width;

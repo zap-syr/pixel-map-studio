@@ -1,6 +1,7 @@
 import type { PatternConfig } from '../types/pattern';
 import { getCanvasLimitError, getTotalResolution } from './calc';
 import { drawPattern } from './drawPattern';
+import { getPatternLogoKey } from './logoImage';
 
 /** Long side of a preview texture; larger screens are downscaled for performance. */
 const MAX_TEXTURE_SIDE = 2048;
@@ -8,9 +9,29 @@ const CACHE_LIMIT = 48;
 
 const cache = new Map<string, HTMLCanvasElement>();
 
-/** Cache key: only fields that affect the drawing. */
-function textureKey(p: PatternConfig): string {
-  return JSON.stringify([p.screenName, p.cols, p.rows, p.panelResX, p.panelResY, p.colorTheme, p.removedPanels]);
+/**
+ * Cache key: only fields that affect the drawing. The physical size matters too (it sizes the corner
+ * circles), and the logo part changes once a custom image is decoded, so the texture is redrawn then.
+ */
+export function textureKey(p: PatternConfig): string {
+  return JSON.stringify([
+    p.screenName,
+    p.cols,
+    p.rows,
+    p.panelResX,
+    p.panelResY,
+    p.physicalWidthMm,
+    p.physicalHeightMm,
+    p.colorTheme,
+    p.removedPanels,
+    p.showDiagonals,
+    p.showCornerCircles,
+    p.showCenterCircle,
+    p.showPanelNumbers,
+    p.showScreenName,
+    p.showColorBars,
+    getPatternLogoKey(p),
+  ]);
 }
 
 /**

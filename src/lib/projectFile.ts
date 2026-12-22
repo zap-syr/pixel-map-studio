@@ -8,9 +8,11 @@ import {
   type ProjectData,
   type ProjectFile,
 } from '../types/project';
+import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 import { createDefaultPattern } from './defaults';
 import { sanitizeFileNamePart } from './exportPng';
 import { pruneRemovedPanels } from './panels';
+import { normalizeLayout, sortByLayout } from './screenGroups';
 import { THEME_KEYS } from './themes';
 
 export type ParseResult =
@@ -25,6 +27,8 @@ const MAX_PANEL_RES = 16384;
 const MAX_PANEL_MM = 100_000;
 const MAX_COORD = 10_000_000;
 const MAX_NAME_LENGTH = 100;
+/** About 1.5 MB of base64 text, a little above the 1 MB image upload limit. */
+const MAX_LOGO_URL_LENGTH = 1_500_000;
 
 function isObject(value: unknown): value is Json {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -45,6 +49,25 @@ function readString(value: unknown, fallback: string): string {
   return typeof value === 'string' ? value.slice(0, MAX_NAME_LENGTH) : fallback;
 }
 
+/**
+ * A boolean field that older files do not have: missing gives the default silently,
+ * a value of the wrong type gives the default and is listed in `reset`.
+ */
+function readFlag(raw: Json, key: string, fallback: boolean, reset: string[]): boolean {
+  const value = raw[key];
+  if (value === undefined) return fallback;
+  if (typeof value === 'boolean') return value;
+  reset.push(key);
+  return fallback;
+}
+
+const LOGO_DATA_URL = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** A PNG or JPEG data URL of a size that fits the logo upload limit (1 MB of image data, base64 inflates by 4/3). */
+export function isLogoDataUrl(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_LOGO_URL_LENGTH && LOGO_DATA_URL.test(value);
+}
+
 /** File name of a project: the project name with the project extension. */
 export function projectFileName(name: string): string {
   return `${sanitizeFileNamePart(name, 'project')}${PROJECT_FILE_EXTENSION}`;
@@ -57,6 +80,8 @@ export function createProjectFile(data: ProjectData, now = new Date()): ProjectF
     savedAt: now.toISOString(),
     name: data.name,
     patterns: data.patterns,
+    screenGroups: data.screenGroups,
+    screenOrder: data.screenOrder,
     canvases: data.canvases,
     activePatternId: data.activePatternId,
     activeCanvasId: data.activeCanvasId,
@@ -96,6 +121,13 @@ function sanitizePattern(raw: unknown, usedIds: Set<string>, newId: IdFactory, w
     physicalHeightMm: num('physicalHeightMm', 0.001, MAX_PANEL_MM, false, base.physicalHeightMm),
     colorTheme: base.colorTheme,
     removedPanels: [],
+    showDiagonals: readFlag(raw, 'showDiagonals', base.showDiagonals, reset),
+    showCornerCircles: readFlag(raw, 'showCornerCircles', base.showCornerCircles, reset),
+    showCenterCircle: readFlag(raw, 'showCenterCircle', base.showCenterCircle, reset),
+    showPanelNumbers: readFlag(raw, 'showPanelNumbers', base.showPanelNumbers, reset),
+    showScreenName: readFlag(raw, 'showScreenName', base.showScreenName, reset),
+    showColorBars: readFlag(raw, 'showColorBars', base.showColorBars, reset),
+    showLogo: readFlag(raw, 'showLogo', base.showLogo, reset),
   };
   if (isThemeKey(raw.colorTheme)) pattern.colorTheme = raw.colorTheme;
   else reset.push('colorTheme');
@@ -106,11 +138,59 @@ function sanitizePattern(raw: unknown, usedIds: Set<string>, newId: IdFactory, w
     );
   }
 
+  // The custom logo is optional (missing or null is fine); anything that is not a small PNG/JPEG data URL is dropped
+  if (raw.customLogoUrl !== undefined && raw.customLogoUrl !== null) {
+    if (isLogoDataUrl(raw.customLogoUrl)) pattern.customLogoUrl = raw.customLogoUrl;
+    else reset.push('customLogoUrl');
+  }
+
   if (reset.length > 0) {
     warnings.push(`Screen "${pattern.screenName}": invalid ${reset.join(', ')} reset to default.`);
   }
   usedIds.add(pattern.id);
   return pattern;
+}
+
+/**
+ * Validates the screen groups and the list order. Unknown screens are pruned, screens and groups
+ * that are missing from the order are appended; files without groups give a flat list.
+ */
+function sanitizeScreenLayout(
+  file: Json,
+  patternIds: readonly string[],
+  newId: IdFactory,
+  warnings: string[],
+): ScreenLayout {
+  const known = new Set(patternIds);
+  const groups: ScreenGroup[] = [];
+  const usedGroupIds = new Set<string>();
+
+  if (file.screenGroups !== undefined && !Array.isArray(file.screenGroups)) {
+    warnings.push('The list of screen groups is invalid and was ignored.');
+  }
+  for (const raw of Array.isArray(file.screenGroups) ? file.screenGroups : []) {
+    if (!isObject(raw)) {
+      warnings.push('A screen group entry is not an object and was skipped.');
+      continue;
+    }
+    const id = typeof raw.id === 'string' && raw.id !== '' && !usedGroupIds.has(raw.id) ? raw.id : newId();
+    usedGroupIds.add(id);
+    const rawIds = Array.isArray(raw.screenIds) ? raw.screenIds : [];
+    const screenIds = rawIds.filter((sid): sid is string => typeof sid === 'string' && known.has(sid));
+    const name = readString(raw.name, '').trim() || `Group ${groups.length + 1}`;
+    if (screenIds.length < rawIds.length) {
+      warnings.push(`Screen group "${name}": ${rawIds.length - screenIds.length} unknown screen(s) removed.`);
+    }
+    groups.push({ id, name, collapsed: raw.collapsed === true, screenIds });
+  }
+
+  const order: ScreenOrderEntry[] = [];
+  for (const raw of Array.isArray(file.screenOrder) ? file.screenOrder : []) {
+    if (isObject(raw) && (raw.type === 'screen' || raw.type === 'group') && typeof raw.id === 'string') {
+      order.push({ type: raw.type, id: raw.id });
+    }
+  }
+  return normalizeLayout(patternIds, { groups, order });
 }
 
 function sanitizeCanvas(
@@ -191,7 +271,12 @@ export function parseProjectFile(text: string, newId: IdFactory = () => crypto.r
     const pattern = sanitizePattern(rawPattern, usedPatternIds, newId, warnings);
     if (pattern) patterns.push(pattern);
   }
-  const firstPattern = patterns[0];
+  if (patterns.length === 0) return { ok: false, error: 'The project file contains no valid screens.' };
+
+  // The list order of the file wins over the order of the patterns array
+  const layout = sanitizeScreenLayout(file, patterns.map((p) => p.id), newId, warnings);
+  const orderedPatterns = sortByLayout(patterns, layout);
+  const firstPattern = orderedPatterns[0];
   if (!firstPattern) return { ok: false, error: 'The project file contains no valid screens.' };
 
   const usedCanvasIds = new Set<string>();
@@ -214,7 +299,9 @@ export function parseProjectFile(text: string, newId: IdFactory = () => crypto.r
     ok: true,
     project: {
       name: readString(file.name, DEFAULT_PROJECT_NAME).trim() || DEFAULT_PROJECT_NAME,
-      patterns,
+      patterns: orderedPatterns,
+      screenGroups: layout.groups,
+      screenOrder: layout.order,
       canvases,
       activePatternId,
       activeCanvasId: activeCanvas?.id ?? '',
@@ -226,13 +313,17 @@ export function parseProjectFile(text: string, newId: IdFactory = () => crypto.r
 /** Ids that are already taken in the current project. */
 export interface TakenIds {
   patternIds: ReadonlySet<string>;
+  groupIds: ReadonlySet<string>;
   canvasIds: ReadonlySet<string>;
   itemIds: ReadonlySet<string>;
 }
 
-export function getTakenIds(data: Pick<ProjectData, 'patterns' | 'canvases'>): TakenIds {
+type MergeFields = Pick<ProjectData, 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases'>;
+
+export function getTakenIds(data: Pick<ProjectData, 'patterns' | 'screenGroups' | 'canvases'>): TakenIds {
   return {
     patternIds: new Set(data.patterns.map((p) => p.id)),
+    groupIds: new Set(data.screenGroups.map((g) => g.id)),
     canvasIds: new Set(data.canvases.map((c) => c.id)),
     itemIds: new Set(data.canvases.flatMap((c) => c.items.map((i) => i.id))),
   };
@@ -240,19 +331,30 @@ export function getTakenIds(data: Pick<ProjectData, 'patterns' | 'canvases'>): T
 
 /**
  * Prepares an imported project for adding to the current one: every id that is already taken
- * gets a new value and the canvas items are re-linked to the renamed screens.
+ * gets a new value and the canvas items and screen groups are re-linked to the renamed screens.
  */
 export function remapForMerge(
-  incoming: Pick<ProjectData, 'patterns' | 'canvases'>,
+  incoming: MergeFields,
   taken: TakenIds,
   newId: IdFactory = () => crypto.randomUUID(),
-): Pick<ProjectData, 'patterns' | 'canvases'> {
+): MergeFields {
   const patternIdMap = new Map<string, string>();
   const patterns = incoming.patterns.map((p) => {
     const id = taken.patternIds.has(p.id) ? newId() : p.id;
     patternIdMap.set(p.id, id);
     return { ...p, id };
   });
+  const groupIdMap = new Map<string, string>();
+  const screenGroups = incoming.screenGroups.map((g) => {
+    const id = taken.groupIds.has(g.id) ? newId() : g.id;
+    groupIdMap.set(g.id, id);
+    return { ...g, id, screenIds: g.screenIds.map((sid) => patternIdMap.get(sid) ?? sid) };
+  });
+  const screenOrder = incoming.screenOrder.map((e) =>
+    e.type === 'screen'
+      ? ({ type: 'screen', id: patternIdMap.get(e.id) ?? e.id } as const)
+      : ({ type: 'group', id: groupIdMap.get(e.id) ?? e.id } as const),
+  );
   const canvases = incoming.canvases.map((c) => ({
     ...c,
     id: taken.canvasIds.has(c.id) ? newId() : c.id,
@@ -262,5 +364,5 @@ export function remapForMerge(
       patternId: patternIdMap.get(i.patternId) ?? i.patternId,
     })),
   }));
-  return { patterns, canvases };
+  return { patterns, screenGroups, screenOrder, canvases };
 }

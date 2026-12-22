@@ -12,6 +12,7 @@ import { drawPattern } from '../lib/drawPattern';
 import { getPanelAtPoint, isPanelRemoved, panelKey } from '../lib/panels';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useElementSize } from '../hooks/useElementSize';
+import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { usePatterns } from '../store/usePatterns';
 
 const MIN_SCALE = 0.05;
@@ -48,6 +49,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [containerRef, containerSize] = useElementSize<HTMLDivElement>();
   const pattern = useDebouncedValue(config, 80);
+  const logoVersion = useLogoImagesVersion();
 
   // Real resolution (what the exported PNG has)
   const real = getTotalResolution(pattern);
@@ -67,8 +69,9 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     canvas.height = view.height;
     const ctx = canvas.getContext('2d');
     if (ctx) drawPattern(ctx, previewPattern, { resolutionStamp: formatResolution(pattern), markRemovedPanels: true });
-    // previewPattern is derived from pattern, so depending on pattern is enough
-  }, [pattern, view.width, view.height, error]);
+    // previewPattern is derived from pattern, so depending on pattern is enough;
+    // logoVersion redraws once a custom logo image has been decoded
+  }, [pattern, view.width, view.height, error, logoVersion]);
 
   // Fit-to-area view, used until the user zooms or pans
   const fitScale =

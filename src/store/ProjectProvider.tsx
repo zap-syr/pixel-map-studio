@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, type ReactNode } from 'react';
 import { createDefaultPattern } from '../lib/defaults';
 import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
+import { nextGroupName } from '../lib/screenGroups';
 import type { CanvasProject } from '../types/canvas';
 import { DEFAULT_PROJECT_NAME, type ProjectData } from '../types/project';
 import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
@@ -25,6 +26,8 @@ function createInitialState(): ProjectState {
         return {
           projectName: result.project.name,
           patterns: result.project.patterns,
+          screenGroups: result.project.screenGroups,
+          screenOrder: result.project.screenOrder,
           activeId: result.project.activePatternId,
           canvases: result.project.canvases,
           activeCanvasId: result.project.activeCanvasId,
@@ -41,6 +44,8 @@ function createInitialState(): ProjectState {
   return {
     projectName: DEFAULT_PROJECT_NAME,
     patterns: [pattern],
+    screenGroups: [],
+    screenOrder: [{ type: 'screen', id: pattern.id }],
     activeId: pattern.id,
     canvases: [canvas],
     activeCanvasId: canvas.id,
@@ -59,6 +64,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         const data: ProjectData = {
           name: state.projectName,
           patterns: state.patterns,
+          screenGroups: state.screenGroups,
+          screenOrder: state.screenOrder,
           canvases: state.canvases,
           activePatternId: state.activeId,
           activeCanvasId: state.activeCanvasId,
@@ -69,7 +76,15 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       }
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [state.projectName, state.patterns, state.canvases, state.activeId, state.activeCanvasId]);
+  }, [
+    state.projectName,
+    state.patterns,
+    state.screenGroups,
+    state.screenOrder,
+    state.canvases,
+    state.activeId,
+    state.activeCanvasId,
+  ]);
 
   const patternsValue = useMemo<PatternsContextValue>(() => {
     const activePattern = state.patterns.find((p) => p.id === state.activeId) ?? state.patterns[0];
@@ -77,6 +92,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
     return {
       patterns: state.patterns,
+      screenGroups: state.screenGroups,
+      screenOrder: state.screenOrder,
       activePattern,
       addPattern: () =>
         dispatch({
@@ -96,8 +113,18 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       updatePattern: (id, patch) => dispatch({ type: 'update', id, patch }),
       selectPattern: (id) => dispatch({ type: 'select', id }),
       togglePanel: (id, row, col, removed) => dispatch({ type: 'togglePanel', id, row, col, removed }),
+      createGroup: (screenIds) => {
+        const groupId = crypto.randomUUID();
+        dispatch({ type: 'group/create', groupId, name: nextGroupName(state.screenGroups), screenIds });
+        return groupId;
+      },
+      renameGroup: (id, name) => dispatch({ type: 'group/rename', id, name }),
+      toggleGroup: (id, collapsed) => dispatch({ type: 'group/toggle', id, collapsed }),
+      ungroup: (id) => dispatch({ type: 'group/ungroup', id }),
+      moveScreens: (screenIds, target) => dispatch({ type: 'screens/move', screenIds, target }),
+      moveGroup: (id, target) => dispatch({ type: 'group/move', id, target }),
     };
-  }, [state.patterns, state.activeId]);
+  }, [state.patterns, state.screenGroups, state.screenOrder, state.activeId]);
 
   const canvasesValue = useMemo<CanvasesContextValue>(() => {
     const activeCanvas = state.canvases.find((c) => c.id === state.activeCanvasId) ?? state.canvases[0];
@@ -131,6 +158,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       getProjectData: () => ({
         name: state.projectName,
         patterns: state.patterns,
+        screenGroups: state.screenGroups,
+        screenOrder: state.screenOrder,
         canvases: state.canvases,
         activePatternId: state.activeId,
         activeCanvasId: state.activeCanvasId,
@@ -138,7 +167,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       replaceProject: (project) => dispatch({ type: 'project/replace', project }),
       addProject: (project) => {
         const merged = remapForMerge(project, getTakenIds(state));
-        dispatch({ type: 'project/append', patterns: merged.patterns, canvases: merged.canvases });
+        dispatch({
+          type: 'project/append',
+          patterns: merged.patterns,
+          screenGroups: merged.screenGroups,
+          screenOrder: merged.screenOrder,
+          canvases: merged.canvases,
+        });
       },
     }),
     [state],

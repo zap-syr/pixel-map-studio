@@ -3,6 +3,7 @@ import type { PatternConfig } from '../types/pattern';
 import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from './canvasCalc';
 import { getCanvasLimitError } from './calc';
 import { drawPattern } from './drawPattern';
+import { preloadPatternLogos } from './logoImage';
 import { canvasToPngBlob, sanitizeFileNamePart, saveBlob } from './exportPng';
 
 export function canvasFileName(canvas: CanvasProject, width: number, height: number): string {
@@ -56,6 +57,7 @@ export async function downloadCanvasPng(
   const { width, height } = getCanvasResolution(bounds);
   const limitError = getCanvasLimitError(width, height);
   if (limitError) throw new Error(limitError);
+  await preloadPatternLogos(patterns);
 
   const out = document.createElement('canvas');
   out.width = width;

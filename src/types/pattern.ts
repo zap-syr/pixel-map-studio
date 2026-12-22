@@ -21,4 +21,25 @@ export interface PatternConfig {
   physicalHeightMm: number;  // Physical height of a single panel, mm
   colorTheme: ColorTheme;    // Pattern color theme
   removedPanels: string[];   // Panels cut out of the screen, keys "row,col" (1-based, like the labels)
+  showDiagonals: boolean;    // Two corner-to-corner lines
+  showCornerCircles: boolean; // Calibration circles in the four corners
+  showCenterCircle: boolean; // Calibration circle inscribed in the screen
+  showPanelNumbers: boolean; // "row,col" label in every panel
+  showScreenName: boolean;   // Screen name in the center
+  showColorBars: boolean;    // SMPTE style color bar block in the center
+  showLogo: boolean;         // Watermark in the bottom-right corner
+  customLogoUrl?: string;    // PNG or JPEG data URL replacing the default logo (only used when showLogo is on)
 }
+
+/** Names of the boolean per-screen element toggles, in the order they are listed in the UI. */
+export const PATTERN_ELEMENT_KEYS = [
+  'showDiagonals',
+  'showCornerCircles',
+  'showCenterCircle',
+  'showPanelNumbers',
+  'showScreenName',
+  'showColorBars',
+  'showLogo',
+] as const satisfies readonly (keyof PatternConfig)[];
+
+export type PatternElementKey = (typeof PATTERN_ELEMENT_KEYS)[number];
