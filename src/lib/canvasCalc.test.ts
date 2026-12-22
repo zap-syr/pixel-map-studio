@@ -7,7 +7,9 @@ import {
   computeSnapToTargets,
   getBounds,
   getPanelLineTargets,
+  getMoveForPosition,
   getPositionForOffset,
+  getPositionOffset,
   mergeSnapTargets,
   getCanvasResolution,
   getItemRects,
@@ -142,6 +144,41 @@ describe('getPositionForOffset', () => {
     if (!bounds) throw new Error('bounds expected');
     expect(getPositionForOffset(bounds, 1680, 0)).toEqual({ x: 1680, y: 0 });
     expect(getPositionForOffset({ minX: -100, minY: 50, maxX: 0, maxY: 0 }, 40, 10)).toEqual({ x: -60, y: 60 });
+  });
+});
+
+describe('getPositionOffset / getMoveForPosition', () => {
+  const middle: Rect = { x: 900, y: 100, width: 200, height: 200 };
+
+  it('reads the position from the top-left of the bounds, 0 for the leftmost and topmost screen', () => {
+    expect(getPositionOffset(right, [left, middle])).toEqual({ x: 1680, y: 0 });
+    expect(getPositionOffset(middle, [left, right])).toEqual({ x: 900, y: 100 });
+    expect(getPositionOffset(left, [right, middle])).toEqual({ x: 0, y: 0 });
+  });
+
+  it('solves the target against the screens that stay, also for the leftmost screen', () => {
+    // The others start at x = 900, so offset 50 puts the leftmost screen at 950 (not back at 0)
+    expect(getMoveForPosition(left, [right, middle], 50, 0)).toEqual({ dx: 950, dy: 0 });
+    const moved = { ...left, x: left.x + 950 };
+    expect(getPositionOffset(moved, [right, middle])).toEqual({ x: 50, y: 0 });
+  });
+
+  it('moves a middle screen to the requested offset', () => {
+    expect(getMoveForPosition(middle, [left, right], 10, 40)).toEqual({ dx: -890, dy: -60 });
+    expect(getMoveForPosition(middle, [left, right], 0, 0)).toEqual({ dx: -900, dy: -100 });
+  });
+
+  it('moves a multi-selection by its bounding rect', () => {
+    const group = getSelectionBounds([middle, right]);
+    if (!group) throw new Error('bounds expected');
+    // The unselected screen is at x 0, y 0: the group goes to offset (100, 20)
+    expect(getMoveForPosition(group, [left], 100, 20)).toEqual({ dx: 100 - 900, dy: 20 - 0 });
+  });
+
+  it('clamps negative offsets to 0 and does nothing without other screens', () => {
+    expect(getMoveForPosition(middle, [left, right], -50, -5)).toEqual({ dx: -900, dy: -100 });
+    expect(getMoveForPosition(middle, [], 10, 10)).toEqual({ dx: 0, dy: 0 });
+    expect(getPositionOffset(middle, [])).toEqual({ x: 0, y: 0 });
   });
 });
 

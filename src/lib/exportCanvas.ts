@@ -4,7 +4,7 @@ import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from './
 import { getCanvasLimitError } from './calc';
 import { drawPattern } from './drawPattern';
 import { preloadPatternLogos } from './logoImage';
-import { canvasToPngBlob, sanitizeFileNamePart, saveBlob } from './exportPng';
+import { DOWNLOAD_DELAY_MS, canvasToPngBlob, sanitizeFileNamePart, saveBlob, sleep } from './exportPng';
 
 export function canvasFileName(canvas: CanvasProject, width: number, height: number): string {
   return `Grid-${sanitizeFileNamePart(canvas.name, 'canvas')}-${width}x${height}.png`;
@@ -41,20 +41,40 @@ export function drawCanvasLayout(
   return { width, height };
 }
 
-/**
- * Renders the whole canvas layout at native resolution (not from the downscaled
- * preview textures) and downloads it as a PNG of exactly the Total Resolution.
- */
-export async function downloadCanvasPng(
+/** Size of the exported image; null when the canvas has no screens. */
+export function getCanvasExportSize(
+  canvas: CanvasProject,
+  patterns: readonly PatternConfig[],
+): { width: number; height: number } | null {
+  const bounds = getBounds(getItemRects(canvas.items, patterns).map((r) => r.rect));
+  return bounds ? getCanvasResolution(bounds) : null;
+}
+
+/** File names for a batch; canvases with the same name and size get a numeric suffix (-2, -3, ...). */
+export function uniqueCanvasFileNames(
+  canvases: readonly CanvasProject[],
+  patterns: readonly PatternConfig[],
+): string[] {
+  const used = new Map<string, number>();
+  return canvases.map((canvas) => {
+    const size = getCanvasExportSize(canvas, patterns);
+    const base = canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0).replace(/\.png$/, '');
+    const count = (used.get(base) ?? 0) + 1;
+    used.set(base, count);
+    return count === 1 ? `${base}.png` : `${base}-${count}.png`;
+  });
+}
+
+/** Renders the whole canvas layout at native resolution (not from the downscaled preview textures). */
+async function renderCanvasBlob(
   canvas: CanvasProject,
   patterns: readonly PatternConfig[],
   options: { transparent: boolean },
-): Promise<void> {
-  const itemRects = getItemRects(canvas.items, patterns);
-  const bounds = getBounds(itemRects.map((r) => r.rect));
-  if (!bounds) throw new Error('The canvas is empty: add at least one screen');
+): Promise<Blob> {
+  const size = getCanvasExportSize(canvas, patterns);
+  if (!size) throw new Error('The canvas is empty: add at least one screen');
 
-  const { width, height } = getCanvasResolution(bounds);
+  const { width, height } = size;
   const limitError = getCanvasLimitError(width, height);
   if (limitError) throw new Error(limitError);
   await preloadPatternLogos(patterns);
@@ -66,6 +86,45 @@ export async function downloadCanvasPng(
   if (!ctx) throw new Error('Canvas 2D is not available');
 
   drawCanvasLayout(ctx, canvas, patterns, options);
+  return canvasToPngBlob(out);
+}
 
-  saveBlob(await canvasToPngBlob(out), canvasFileName(canvas, width, height));
+/**
+ * Renders the whole canvas layout at native resolution (not from the downscaled
+ * preview textures) and downloads it as a PNG of exactly the Total Resolution.
+ */
+export async function downloadCanvasPng(
+  canvas: CanvasProject,
+  patterns: readonly PatternConfig[],
+  options: { transparent: boolean },
+): Promise<void> {
+  const blob = await renderCanvasBlob(canvas, patterns, options);
+  const size = getCanvasExportSize(canvas, patterns);
+  saveBlob(blob, canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0));
+}
+
+/**
+ * Downloads each canvas as a separate PNG, one after another (same pacing as the multi-screen export).
+ * A failing canvas does not stop the batch; the error lists all failures at the end.
+ */
+export async function downloadCanvasesPng(
+  canvases: readonly CanvasProject[],
+  patterns: readonly PatternConfig[],
+  options: { transparent: boolean },
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
+  const names = uniqueCanvasFileNames(canvases, patterns);
+  const failures: string[] = [];
+
+  for (const [index, canvas] of canvases.entries()) {
+    try {
+      saveBlob(await renderCanvasBlob(canvas, patterns, options), names[index] ?? `Grid-canvas-${index + 1}.png`);
+    } catch (err) {
+      failures.push(`${canvas.name || 'Untitled'}: ${err instanceof Error ? err.message : 'export failed'}`);
+    }
+    onProgress?.(index + 1, canvases.length);
+    if (index < canvases.length - 1) await sleep(DOWNLOAD_DELAY_MS);
+  }
+
+  if (failures.length > 0) throw new Error(`Failed to save ${failures.length} file(s):\n${failures.join('\n')}`);
 }

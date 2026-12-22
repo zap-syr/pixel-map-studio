@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
@@ -6,29 +6,26 @@ import { Maximize2, Scan } from 'lucide-react';
 import {
   ORIGIN_TARGETS,
   computeSnapToTargets,
-  getBounds,
-  getCanvasResolution,
   getItemRect,
-  getItemRects,
   getItemsInRect,
   getOffsetLabel,
   getPanelLineTargets,
-  getPositionForOffset,
   getRectSnapTargets,
   getSelectionBounds,
   mergeSnapTargets,
-  type ItemRect,
   type SnapTargets,
 } from '../lib/canvasCalc';
 import { PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { getPatternTexture } from '../lib/patternTexture';
+import { useCanvasColors } from '../hooks/useCanvasColors';
+import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import type { Bounds, Rect as CanvasRect } from '../types/canvas';
-import OffsetInputs from './OffsetInputs';
+import Button from './ui/Button';
 
 // Only the left button drags screens; the middle button pans the view (handled manually below)
 Konva.dragButtons = [0];
@@ -39,9 +36,9 @@ const WHEEL_STEP = 1.1;
 /** Snap distance in screen pixels (converted to canvas units by the current zoom). */
 const SNAP_SCREEN_PX = 8;
 const FIT_PADDING = 60;
-/** Approximate size of the editable caption, used to keep it inside the viewport. */
-const CAPTION_EDITOR_WIDTH = 430;
-const CAPTION_HEIGHT = 26;
+/** The corner label is drawn into the exported image too, so it keeps the export's white-on-black look. */
+const EXPORT_LABEL_FILL = '#ffffff';
+const EXPORT_LABEL_STROKE = '#000000';
 
 interface View {
   x: number;
@@ -109,6 +106,7 @@ export default function InteractiveCanvas() {
     toggleSelection,
     selectAll,
   } = useCanvases();
+  const colors = useCanvasColors();
 
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 });
@@ -118,13 +116,7 @@ export default function InteractiveCanvas() {
   const gestureRef = useRef<Gesture | null>(null);
   const dragRef = useRef<DragState | null>(null);
 
-  const itemRects = useMemo(() => getItemRects(activeCanvas.items, patterns), [activeCanvas.items, patterns]);
-  const bounds = useMemo(() => getBounds(itemRects.map((r) => r.rect)), [itemRects]);
-  const resolution = getCanvasResolution(bounds);
-
-  const selectedSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
-  const selectedEntries = useMemo(() => itemRects.filter((r) => selectedSet.has(r.item.id)), [itemRects, selectedSet]);
-  const selectionBounds = useMemo(() => getSelectionBounds(selectedEntries.map((r) => r.rect)), [selectedEntries]);
+  const { itemRects, bounds, resolution, selectedSet, selectedEntries, selectionRect: selectionBounds } = useCanvasLayout();
 
   // Latest values for the window-level pointer listeners below
   const latest = useRef({ view, itemRects, setSelection });
@@ -314,20 +306,6 @@ export default function InteractiveCanvas() {
     setGuides(NO_GUIDES);
   };
 
-  // Caption data: a single screen shows its own size, a group shows the bounding rect of the selection
-  const singleEntry: ItemRect | undefined = selectedEntries.length === 1 ? selectedEntries[0] : undefined;
-  const singlePattern = singleEntry && patterns.find((p) => p.id === singleEntry.item.patternId);
-  const captionTitle = singleEntry
-    ? singlePattern?.screenName || 'Untitled'
-    : `${selectedEntries.length} screens selected`;
-
-  /** Sets the TL offset of the selection (relative to the top-left of the canvas bounds). */
-  const setSelectedOffset = (offsetX: number, offsetY: number) => {
-    if (!selectionBounds || !bounds || selectedItemIds.length === 0) return;
-    const target = getPositionForOffset(bounds, offsetX, offsetY);
-    moveItems(selectedItemIds, target.x - selectionBounds.x, target.y - selectionBounds.y);
-  };
-
   const handleStageMouseDown = (e: KonvaEventObject<MouseEvent>) => {
     if (e.evt.button === 1) {
       // Middle button: pan the view
@@ -388,7 +366,8 @@ export default function InteractiveCanvas() {
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full overflow-hidden bg-[#0d1117]"
+      className="relative h-full w-full overflow-hidden"
+      style={{ backgroundColor: colors.background }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(PATTERN_DRAG_TYPE)) {
           e.preventDefault();
@@ -411,10 +390,10 @@ export default function InteractiveCanvas() {
           onContextMenu={(e) => e.evt.preventDefault()}
         >
           <Layer listening={false}>
-            <Shape stroke="#161d29" strokeWidth={hairline} sceneFunc={drawGrid(false)} />
-            <Shape stroke="#222c3b" strokeWidth={hairline} sceneFunc={drawGrid(true)} />
-            <Line points={[left, 0, right, 0]} stroke="#3b4a63" strokeWidth={hairline * 1.5} />
-            <Line points={[0, top, 0, bottom]} stroke="#3b4a63" strokeWidth={hairline * 1.5} />
+            <Shape stroke={colors.gridMinor} strokeWidth={hairline} sceneFunc={drawGrid(false)} />
+            <Shape stroke={colors.gridMajor} strokeWidth={hairline} sceneFunc={drawGrid(true)} />
+            <Line points={[left, 0, right, 0]} stroke={colors.axis} strokeWidth={hairline * 1.5} />
+            <Line points={[0, top, 0, bottom]} stroke={colors.axis} strokeWidth={hairline * 1.5} />
           </Layer>
 
           <Layer>
@@ -423,8 +402,6 @@ export default function InteractiveCanvas() {
               if (!pattern) return null;
               const texture = getPatternTexture(pattern);
               const selected = selectedSet.has(item.id);
-              // A lone selected screen gets an editable HTML caption instead of the canvas one
-              const hasEditableCaption = selected && selectedEntries.length === 1;
               const label = bounds ? getOffsetLabel(rect, bounds) : '';
               const cornerLabel = getCornerLabelMetrics(rect.width, rect.height);
               return (
@@ -450,7 +427,7 @@ export default function InteractiveCanvas() {
                   <Rect
                     width={rect.width}
                     height={rect.height}
-                    stroke={selected ? '#38bdf8' : '#e5e7eb'}
+                    stroke={selected ? colors.selection : colors.outline}
                     strokeWidth={(selected ? 3 : 1.5) / view.scale}
                     listening={false}
                   />
@@ -463,25 +440,23 @@ export default function InteractiveCanvas() {
                       fontSize={cornerLabel.fontSize}
                       fontStyle="bold"
                       fontFamily="Arial, Helvetica, sans-serif"
-                      fill="#ffffff"
-                      stroke="#000000"
+                      fill={EXPORT_LABEL_FILL}
+                      stroke={EXPORT_LABEL_STROKE}
                       strokeWidth={Math.max(2, cornerLabel.fontSize * 0.2)}
                       fillAfterStrokeEnabled
                       listening={false}
                       perfectDrawEnabled={false}
                     />
                   )}
-                  {/* A lone selected screen gets an editable HTML caption instead (see below) */}
-                  {!hasEditableCaption && (
-                    <Text
-                      y={-fontSize * 1.6}
-                      text={`${pattern.screenName || 'Untitled'}, ${rect.width} x ${rect.height} px, ${label}`}
-                      fontSize={fontSize}
-                      fill="#cbd5e1"
-                      listening={false}
-                      perfectDrawEnabled={false}
-                    />
-                  )}
+                  {/* Caption above the screen: name, size and TL, read-only (editing is in the sidebar Selection section) */}
+                  <Text
+                    y={-fontSize * 1.6}
+                    text={`${pattern.screenName || 'Untitled'}, ${rect.width} x ${rect.height} px, ${label}`}
+                    fontSize={fontSize}
+                    fill={selected ? colors.selection : colors.caption}
+                    listening={false}
+                    perfectDrawEnabled={false}
+                  />
                 </Group>
               );
             })}
@@ -495,7 +470,7 @@ export default function InteractiveCanvas() {
                   y={bounds.minY}
                   width={resolution.width}
                   height={resolution.height}
-                  stroke="#fbbf24"
+                  stroke={colors.total}
                   strokeWidth={hairline * 1.5}
                   dash={[8 / view.scale, 6 / view.scale]}
                 />
@@ -504,14 +479,14 @@ export default function InteractiveCanvas() {
                   y={bounds.maxY + 6 / view.scale}
                   text={`Total: ${resolution.width} x ${resolution.height} px`}
                   fontSize={fontSize}
-                  fill="#fbbf24"
+                  fill={colors.total}
                 />
               </>
             )}
             {selectedEntries.length > 1 && selectionBounds && (
               <Rect
                 {...selectionBounds}
-                stroke="#38bdf8"
+                stroke={colors.selection}
                 strokeWidth={hairline * 1.5}
                 dash={[6 / view.scale, 4 / view.scale]}
               />
@@ -519,33 +494,30 @@ export default function InteractiveCanvas() {
             {marquee && (
               <Rect
                 {...marquee}
-                fill="rgba(56, 189, 248, 0.12)"
-                stroke="#38bdf8"
+                fill={colors.marqueeFill}
+                stroke={colors.selection}
                 strokeWidth={hairline}
               />
             )}
             {guides.vertical.map((x) => (
-              <Line key={`v${x}`} points={[x, top, x, bottom]} stroke="#f472b6" strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
+              <Line key={`v${x}`} points={[x, top, x, bottom]} stroke={colors.guide} strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
             ))}
             {guides.horizontal.map((y) => (
-              <Line key={`h${y}`} points={[left, y, right, y]} stroke="#f472b6" strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
+              <Line key={`h${y}`} points={[left, y, right, y]} stroke={colors.guide} strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
             ))}
           </Layer>
         </Stage>
       )}
 
-      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-md border border-gray-700 bg-gray-900/90 p-1 text-xs text-gray-200">
-        <span className="px-2 tabular-nums text-gray-400">{Math.round(view.scale * 100)}%</span>
-        <button
-          type="button"
-          onClick={() => fitToContent(bounds)}
-          className="flex items-center gap-1 rounded px-2 py-1 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-sky-400"
-        >
-          <Scan size={14} aria-hidden />
+      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-control border border-popover bg-panel/90 p-1 text-caption text-fg">
+        <span className="px-2 text-fg-muted tabular">{Math.round(view.scale * 100)}%</span>
+        <Button variant="ghost" size="sm" icon={<Scan size={14} aria-hidden />} onClick={() => fitToContent(bounds)}>
           Fit to content
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<Maximize2 size={14} aria-hidden />}
           onClick={() =>
             setView((v) => {
               const cx = size.width / 2;
@@ -553,41 +525,18 @@ export default function InteractiveCanvas() {
               return { scale: 1, x: cx - ((cx - v.x) / v.scale), y: cy - ((cy - v.y) / v.scale) };
             })
           }
-          className="flex items-center gap-1 rounded px-2 py-1 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-sky-400"
         >
-          <Maximize2 size={14} aria-hidden />
           100%
-        </button>
+        </Button>
       </div>
 
-      {/* Caption of the selected screen with editable TL offset, in the place of the usual caption */}
-      {selectionBounds && bounds && (
-        <div
-          className="absolute z-10 flex items-center gap-2 whitespace-nowrap rounded-md bg-gray-950/90 px-2 py-0.5 text-xs text-sky-200 shadow-lg"
-          style={{
-            left: clamp(view.x + selectionBounds.x * view.scale, 4, Math.max(4, size.width - CAPTION_EDITOR_WIDTH)),
-            top: clamp(view.y + selectionBounds.y * view.scale - CAPTION_HEIGHT - 4, 4, Math.max(4, size.height - CAPTION_HEIGHT)),
-          }}
-        >
-          <span className="max-w-48 truncate font-medium">{captionTitle}</span>
-          <span className="text-gray-400">
-            {selectionBounds.width} x {selectionBounds.height} px
-          </span>
-          <OffsetInputs
-            offsetX={selectionBounds.x - bounds.minX}
-            offsetY={selectionBounds.y - bounds.minY}
-            onChange={setSelectedOffset}
-          />
-        </div>
-      )}
-
-      <p className="pointer-events-none absolute bottom-3 left-3 text-xs text-gray-500">
+      <p className="pointer-events-none absolute bottom-3 left-3 text-caption text-fg-subtle">
         Drag on empty space to select several screens (Shift/Ctrl adds, Ctrl+A all, Esc clears). Middle mouse button
         pans, wheel zooms. Snaps to the origin, screen edges and panel divisions, hold Alt to disable.
       </p>
 
       {itemRects.length === 0 && (
-        <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-gray-500">
+        <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body text-fg-subtle">
           Drag a screen here from the list, or press the Add button.
         </p>
       )}

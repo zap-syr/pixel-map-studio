@@ -4,7 +4,7 @@ import { drawPattern } from './drawPattern';
 import { preloadPatternLogos } from './logoImage';
 
 /** Pause between consecutive downloads so the browser does not block the burst. */
-const DOWNLOAD_DELAY_MS = 300;
+export const DOWNLOAD_DELAY_MS = 300;
 
 export function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
@@ -15,7 +15,7 @@ export function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-function sleep(ms: number): Promise<void> {
+export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
