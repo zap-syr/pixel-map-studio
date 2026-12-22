@@ -21,6 +21,7 @@ import { isModalOpen, isTextInput } from '../lib/domFocus';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { getPatternTexture } from '../lib/patternTexture';
 import { getCanvasMetrics } from '../lib/screenLabels';
+import { matchesModShortcut } from '../lib/shortcuts';
 import { BUTTON_ZOOM_STEP, clampScale, setViewScaleAround, zoomViewAround } from '../lib/viewZoom';
 import { useCanvasColors } from '../hooks/useCanvasColors';
 import { useCanvasLayout } from '../hooks/useCanvasLayout';
@@ -33,6 +34,7 @@ import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import type { Bounds, Rect as CanvasRect } from '../types/canvas';
+import { isMacPlatform } from './ui/textHelpers';
 import { CANVAS_SHORTCUTS } from './viewport/shortcutRows';
 import ViewportStatusBar from './viewport/ViewportStatusBar';
 import ZoomToolbar from './viewport/ZoomToolbar';
@@ -188,7 +190,7 @@ export default function InteractiveCanvas() {
       // defaultPrevented: a control used the key, for example ArrowUp opening the zoom menu
       if (e.defaultPrevented || isModalOpen() || isTextInput(e.target)) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      if (matchesModShortcut(e, 'a', isMacPlatform())) {
         e.preventDefault();
         selectAll();
         return;

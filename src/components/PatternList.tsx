@@ -26,6 +26,7 @@ import {
   toggleMany,
   toggleSelection,
 } from '../lib/screenSelection';
+import { matchesModShortcut } from '../lib/shortcuts';
 import { useScreenSelection } from '../hooks/useScreenSelection';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
@@ -37,6 +38,7 @@ import Checkbox from './ui/Checkbox';
 import IconButton from './ui/IconButton';
 import ListRow from './ui/ListRow';
 import type { MenuEntry } from './ui/Menu';
+import { isMacPlatform } from './ui/textHelpers';
 
 /** dataTransfer type of a drag inside the screens list (not accepted anywhere else). */
 const LIST_DRAG_TYPE = 'application/x-pixelmap-screens-list';
@@ -312,9 +314,9 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       // A held key must not delete screen after screen: only the last deletion can be undone
       if (!e.repeat) removeScreens(rowTargets(screenId));
-    } else if (mod && e.key.toLowerCase() === 'd') {
+    } else if (matchesModShortcut(e, 'd', isMacPlatform())) {
       duplicateScreens(rowTargets(screenId));
-    } else if (mod && e.key.toLowerCase() === 'a') {
+    } else if (matchesModShortcut(e, 'a', isMacPlatform())) {
       const change = selectAllVisible();
       if (change) apply(change);
     } else if (e.key === 'Escape' && multi) {
