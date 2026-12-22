@@ -14,7 +14,7 @@ import {
   getOverlapZones,
   getTextBox,
   getProjectionLogoBox,
-  getProjectorLabel,
+  getProjectorLabels,
   getRampStops,
   getScaleLayout,
   getSeamZones,
@@ -209,7 +209,7 @@ describe('projectors', () => {
     const s = surface({ widthM: 12, heightM: 7.5, mode: 'projectors', across: 2, down: 2 });
     const metrics = getSurfaceMetrics(s);
     for (const crop of metrics.crops) {
-      const label = getProjectorLabel(s, metrics, crop, measure);
+      const label = getProjectorLabels(s, metrics, measure)[crop.index]!;
       expect(label.text).toBe(`PJ ${crop.index + 1}`);
       const seamLeft = metrics.crops[1]!.x;
       const half = measure(label.text, label.size) / 2;
@@ -230,10 +230,11 @@ function placeAll(s: SurfaceConfig) {
   const { center } = obstacles;
   const blocks = [...center, ...obstacles.numbers];
   const logo = s.showLogo ? getProjectionLogoBox(metrics, band, null) : null;
-  return metrics.crops.map((crop) => {
-    const preferred = getProjectorLabel(s, metrics, crop, measure);
-    const label = getProjectorLabel(s, metrics, crop, measure, { ...obstacles, logo, inner: getInnerBox(metrics, band) });
-    return { crop, metrics, center, blocks, logo, preferred, label, box: getTextBox(label, measure) };
+  const preferredAll = getProjectorLabels(s, metrics, measure);
+  const labels = getProjectorLabels(s, metrics, measure, { ...obstacles, logo, inner: getInnerBox(metrics, band) });
+  return metrics.crops.map((crop, i) => {
+    const label = labels[i]!;
+    return { crop, metrics, center, blocks, logo, preferred: preferredAll[i]!, label, box: getTextBox(label, measure) };
   });
 }
 
@@ -270,6 +271,97 @@ describe('projector names', () => {
       }
     }
     expect(failures.slice(0, 10)).toEqual([]);
+  });
+
+  const overlapChoices: Array<Partial<SurfaceConfig>> = [
+    {},
+    { autoOverlap: false, overlap: 0 },
+    { autoOverlap: false, overlap: 0.15 },
+    { autoOverlap: false, overlap: 0.4 },
+    { autoOverlap: false, overlap: 0.5 },
+  ];
+  const walls = [...shapes, [18, 4.5], [8, 6], [6, 6]] as const;
+
+  /** Every layout with and without the things a name has to avoid. */
+  function* allLayouts() {
+    for (let across = 1; across <= 8; across++) {
+      for (let down = 1; down <= 4; down++) {
+        for (const [widthM, heightM] of walls) {
+          for (const [o, overlap] of overlapChoices.entries()) {
+            for (const full of [false, true]) {
+              const toggles = Object.fromEntries(parts.map((key) => [key, full]));
+              const s = cyc({ name: 'CYCLORAMA', across, down, widthM, heightM, ...overlap, ...toggles });
+              yield { where: `${across}x${down} ${widthM}x${heightM} o${o} ${full ? 'full' : 'bare'}`, placed: placeAll(s) };
+            }
+          }
+        }
+      }
+    }
+  }
+
+  it('never touch each other and stay off the dark end of the ramps', () => {
+    const failures: string[] = [];
+    for (const { where, placed } of allLayouts()) {
+      for (const [i, { box, crop, metrics, label }] of placed.entries()) {
+        const name = `${where} PJ ${i + 1}`;
+        if (!label.size) failures.push(`${name}: not drawn`);
+        // The outer quarter of an overlap is where the projector is nearly dark
+        const x = metrics.overlapX / 4;
+        const y = metrics.overlapY / 4;
+        if (
+          (crop.col > 0 && label.x < crop.x + x) ||
+          (crop.col < metrics.across - 1 && label.x > crop.x + crop.width - x) ||
+          (crop.row > 0 && label.y < crop.y + y) ||
+          (crop.row < metrics.down - 1 && label.y > crop.y + crop.height - y)
+        ) {
+          failures.push(`${name}: too faint`);
+        }
+        for (const [j, other] of placed.slice(i + 1).entries()) {
+          if (overlaps(box, other.box)) failures.push(`${name}: meets PJ ${i + j + 2}`);
+        }
+      }
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+  }, 60_000);
+
+  it('stand on the wall wherever their projector lights it', () => {
+    const failures: string[] = [];
+    for (const { where, placed } of allLayouts()) {
+      for (const [i, { box, crop, metrics, label }] of placed.entries()) {
+        const { surface } = metrics;
+        // Room for the name between the meter numbers, also in the half of the overlaps
+        const width =
+          Math.min(crop.x + crop.width - metrics.overlapX / 2, surface.x + surface.width) -
+          Math.max(crop.x + metrics.overlapX / 2, surface.x);
+        const height =
+          Math.min(crop.y + crop.height - metrics.overlapY / 2, surface.y + surface.height) -
+          Math.max(crop.y + metrics.overlapY / 2, surface.y);
+        if (width < box.w * 2 || height < label.size * 3) continue;
+        const off =
+          box.x < surface.x - 1 ||
+          box.y < surface.y - 1 ||
+          box.x + box.w > surface.x + surface.width + 1 ||
+          box.y + box.h > surface.y + surface.height + 1;
+        if (off) failures.push(`${where} PJ ${i + 1}: in the spill`);
+      }
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+  }, 60_000);
+
+  it('stand on the wall in the rows that are mostly spill, on one line', () => {
+    for (const [widthM, heightM] of [
+      [18, 4.5],
+      [25, 6],
+    ] as const) {
+      const placed = placeAll(cyc({ name: 'CYC', across: 2, down: 2, widthM, heightM }));
+      for (const { label, box, metrics } of placed) {
+        expect(box.y).toBeGreaterThanOrEqual(metrics.surface.y);
+        expect(box.y + box.h).toBeLessThanOrEqual(metrics.surface.y + metrics.surface.height);
+        expect(label.size).toBeCloseTo(144);
+      }
+      expect(placed[0]!.label.y).toBeCloseTo(placed[1]!.label.y);
+      expect(placed[2]!.label.y).toBeCloseTo(placed[3]!.label.y);
+    }
   });
 
   it('stay where they are when they cover nothing', () => {

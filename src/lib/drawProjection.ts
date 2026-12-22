@@ -18,7 +18,7 @@ import {
   getLineWidth,
   getOverlapZones,
   getProjectionLogoBox,
-  getProjectorLabel,
+  getProjectorLabels,
   getRampStops,
   getScaleLayout,
   getSeamZones,
@@ -291,8 +291,10 @@ function drawSurfaceElements(
       inner: getInnerBox(metrics, band),
       logo: s.showLogo ? logoBox(image ? { width: image.naturalWidth, height: image.naturalHeight } : null) : null,
     };
-    for (const crop of labelled) {
-      drawOutlinedText(ctx, getProjectorLabel(s, metrics, crop, measure, obstacles), '#ffffff', scale);
+    const names = getProjectorLabels(s, metrics, measure, obstacles);
+    for (const { index } of labelled) {
+      const name = names[index];
+      if (name) drawOutlinedText(ctx, name, '#ffffff', scale);
     }
   }
   drawLogo(ctx, s, logoBox, logoImage, scale);

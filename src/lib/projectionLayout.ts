@@ -421,67 +421,140 @@ function freeCorner(label: PlacedText, area: Box, measure: Measure, blocked: rea
 }
 
 /**
- * Keeps a projector name where it is unless it would cover something. A name that only meets the meter numbers or
- * the logo moves to the nearest free place of the part of the image that only its projector shows. One that would
- * meet the center block, or has no such place, becomes a smaller tag in a corner
- * (the top left one first) of that part. Without a free corner the tag
- * goes to the free place there that is farthest from the center block, shrinking further only when there is no
- * room. With no such part left (very wide overlaps) the whole image of the projector is searched.
+ * The image of a projector without `share` of the overlap on each side with a neighbor. 1 leaves what only this
+ * projector shows. 0.5 leaves where it gives at least half of the light: these parts never meet each other.
+ * 0.25 reaches further into the overlap but stays off the dark end of the ramps.
+ */
+function getImagePart(metrics: SurfaceMetrics, crop: ProjectorCrop, share: number): Box {
+  const ox = metrics.overlapX * share;
+  const oy = metrics.overlapY * share;
+  const left = crop.col > 0 ? ox : 0;
+  const right = crop.col < metrics.across - 1 ? ox : 0;
+  const top = crop.row > 0 ? oy : 0;
+  const bottom = crop.row < metrics.down - 1 ? oy : 0;
+  return { x: crop.x + left, y: crop.y + top, w: crop.width - left - right, h: crop.height - top - bottom };
+}
+
+/** From the part only one projector shows to further into the overlap. */
+const PART_SHARES = [1, 0.5, 0.25] as const;
+/** A strip of the wall takes a name when it is this high, in text sizes. */
+const NAME_ROOM = 1.6;
+
+interface NameSpot {
+  /** Where the name goes if nothing is in the way. */
+  label: PlacedText;
+  /** Where it may move to, the best first. */
+  areas: Box[];
+  /** The last resort for a tag that has to shrink. */
+  wholes: Box[];
+  /** The areas are not simply the part only this projector shows. */
+  cut: boolean;
+}
+
+/**
+ * The preferred place of a projector name: on the wall wherever its projector lights the wall, in the part only
+ * it shows if the name fits there, else reaching into the overlap. Only without any usable part of the wall it
+ * stays in the spill. Away from the middle of the surface.
+ */
+function getNameSpot(s: SurfaceConfig, metrics: SurfaceMetrics, crop: ProjectorCrop, measure: Measure): NameSpot {
+  const { surface, down } = metrics;
+  const wall = { x: surface.x, y: surface.y, w: surface.width, h: surface.height };
+  const parts = PART_SHARES.map((share) => getImagePart(metrics, crop, share));
+  const own = parts[0] ?? wall;
+  const onWall = parts.map((part) => intersect(part, wall));
+
+  const text = getProjectorName(s, crop.index);
+  const base = crop.height * (down > 1 ? 0.12 : 0.11);
+  const sizeFor = (width: number) => fitText(measure, text, base, Math.max(width * 0.94, crop.width * 0.12));
+  // Width and height are chosen apart, so the names of a row stay on one line
+  const xPart = onWall.findIndex((part) => {
+    const size = part ? sizeFor(part.w) : 0;
+    return part !== null && size > 0 && measure(text, size) + size * TEXT_EDGE <= part.w;
+  });
+  const across = onWall[xPart] ?? own;
+  const size = sizeFor(across.w);
+  const yPart = onWall.findIndex((part) => part !== null && part.h >= size * NAME_ROOM);
+  const along = onWall[yPart] ?? own;
+
+  const top = along.y;
+  const bottom = along.y + along.h;
+  const low = down > 1 && crop.row >= down / 2;
+  const away = (bottom - top) * (down > 1 && (low || crop.row + 1 <= down / 2) ? 0.38 : 0.135);
+  let y = low ? bottom - away : top + away;
+  // A strip cut by the surface can be too low for the share above
+  if (along.y !== own.y || along.h !== own.h) {
+    const half = (size * (1 + TEXT_EDGE)) / 2;
+    y = Math.min(bottom - half, Math.max(top + half, y));
+  }
+  const label = { text, x: across.x + across.w / 2, y, size };
+
+  const margin = getLineWidth(metrics) * 1.5;
+  const shrink = (b: Box) => ({ x: b.x + margin, y: b.y + margin, w: b.w - margin * 2, h: b.h - margin * 2 });
+  const image = { x: crop.x, y: crop.y, w: crop.width, h: crop.height };
+  // Off the dark end of the ramps as long as there is room there
+  const lightPart = shrink(parts[2] ?? image);
+  if (xPart < 0 || yPart < 0) return { label, areas: [shrink(own)], wholes: [lightPart, shrink(image)], cut: false };
+
+  // The part of the wall with the width of one share and the height of another
+  const area = (i: number, j: number) => {
+    const { x, w } = shrink(parts[i] ?? own);
+    const { y, h } = shrink(parts[j] ?? own);
+    return intersect({ x, y, w, h }, shrink(wall));
+  };
+  const seen = intersect(image, wall);
+  // With a pixel of tolerance: a surface that fills the image is not exact in floating point
+  const cut = xPart > 0 || yPart > 0 || !seen || image.w - seen.w > 1 || image.h - seen.h > 1;
+  const areas = [area(xPart, yPart), ...(cut ? [area(Math.max(xPart, 1), Math.max(yPart, 1)), area(2, 2)] : [])].filter(
+    (b) => b !== null,
+  );
+  const lit = cut ? intersect(lightPart, shrink(wall)) : null;
+  return { label, areas, wholes: [...(lit ? [lit] : []), lightPart, shrink(image)], cut };
+}
+
+/**
+ * Keeps a projector name where it is unless it would cover something. A name that only meets the meter numbers,
+ * the logo or another name moves to the nearest free place of its areas. One that would meet the center block, or
+ * has no such place, becomes a smaller tag in a corner (the top left one first). Without a free corner the tag
+ * goes to the free place that is farthest from the center block, shrinking further only when there is no room.
  */
 function placeLabel(
-  label: PlacedText,
+  { label, areas, wholes, cut }: NameSpot,
   metrics: SurfaceMetrics,
-  crop: ProjectorCrop,
   measure: Measure,
   { center, numbers, logo, inner }: LabelObstacles,
+  names: readonly Box[],
 ): PlacedText {
-  const blocks = [...center, ...numbers];
+  const blocks = [...center, ...numbers, ...names];
   const all = logo ? [...blocks, logo] : blocks;
   const box = getTextBox(label, measure);
   if (!label.size || !all.some((b) => touches(box, b))) return label;
 
-  const margin = getLineWidth(metrics) * 1.5;
-  const left = crop.col > 0 ? metrics.overlapX : 0;
-  const right = crop.col < metrics.across - 1 ? metrics.overlapX : 0;
-  const top = crop.row > 0 ? metrics.overlapY : 0;
-  const bottom = crop.row < metrics.down - 1 ? metrics.overlapY : 0;
-  const own = {
-    x: crop.x + left + margin,
-    y: crop.y + top + margin,
-    w: crop.width - left - right - margin * 2,
-    h: crop.height - top - bottom - margin * 2,
-  };
-  const whole = { x: crop.x + margin, y: crop.y + margin, w: crop.width - margin * 2, h: crop.height - margin * 2 };
+  // Inside the meter scale first; a projector that shows hardly any of the surface keeps its own part
+  const cornerAreas = areas.flatMap((area) => {
+    const within = inner && intersect(area, inner);
+    return within ? [within, area] : [area];
+  });
 
-  // Inside the meter scale; a projector that shows hardly any of the surface keeps its own part
-  const cornerArea = (inner && intersect(own, inner)) ?? own;
-
-  // Only the scale or the logo are in the way: the name steps aside at its full size
+  // Only the scale, the logo or a name are in the way: the name steps aside at its full size
   if (!center.some((b) => touches(box, b))) {
     // Sideways counts less than up or down, so that the names of a row stay on one line
     const cost = (x: number, y: number) => (x - label.x) ** 2 + ((y - label.y) * 4) ** 2;
     const blocked = widen(all, label.size * 0.15);
-    const spot = bestFree(label, cost, box, cornerArea, blocked) ?? bestFree(label, cost, box, own, blocked);
-    if (spot) return { ...label, ...spot };
-  }
-
-  const corner = { ...label, size: label.size * CORNER_SIZE };
-  if (corner.size >= 5) {
-    for (const blocked of logo ? [all, blocks] : [blocks]) {
-      const placed = freeCorner(corner, cornerArea, measure, blocked) ?? freeCorner(corner, own, measure, blocked);
-      if (placed) return placed;
+    for (const area of cornerAreas) {
+      const spot = bestFree(label, cost, box, area, blocked);
+      if (spot) return { ...label, ...spot };
     }
   }
 
+  const corner = { ...label, size: label.size * CORNER_SIZE };
   const { surface } = metrics;
   const middle = { x: surface.x + surface.width / 2, y: surface.y + surface.height / 2 };
   // A tiny name is not shrunk out of existence
   const first = Math.max(corner.size, Math.min(label.size, 5));
-  for (const blocked of logo ? [all, blocks] : [blocks]) {
-    for (const [area, smallest] of [
-      [own, label.size * 0.4],
-      [whole, 5],
-    ] as const) {
+  const onParts = areas.map((area) => [area, label.size * 0.4] as const);
+  const anywhere = wholes.map((area) => [area, 5] as const);
+  const shrunk = (spots: ReadonlyArray<readonly [Box, number]>, blocked: readonly Box[]): PlacedText | null => {
+    for (const [area, smallest] of spots) {
       for (let size = first; size >= smallest; size *= 0.9) {
         const sized = { ...label, size };
         const away = (x: number, y: number) => -((x - middle.x) ** 2 + (y - middle.y) ** 2);
@@ -489,47 +562,42 @@ function placeLabel(
         if (spot) return { ...sized, ...spot };
       }
     }
+    return null;
+  };
+
+  for (const blocked of logo ? [all, blocks] : [blocks]) {
+    for (const area of corner.size >= 5 ? cornerAreas : []) {
+      const placed = freeCorner(corner, area, measure, blocked);
+      if (placed) return placed;
+    }
+    // On a wall with spill around it, rather a smaller tag than one over the logo
+    const smaller = cut && blocked === all && logo ? shrunk(onParts, blocked) : null;
+    if (smaller) return smaller;
+  }
+  for (const blocked of logo ? [all, blocks] : [blocks]) {
+    const placed = shrunk([...onParts, ...anywhere], blocked);
+    if (placed) return placed;
   }
   // No room at all: better no name than a name over the surface information
   return { ...label, size: 0 };
 }
 
 /**
- * The projector name: away from the middle of the surface and out of the seams above and below, and clear of
- * the given obstacles.
+ * The names of all projectors, in the order of the crops, clear of the obstacles and of each other. Always all of
+ * them: a name in an overlap depends on its neighbors, and one projector's picture is a cut of the whole image.
  */
-export function getProjectorLabel(
+export function getProjectorLabels(
   s: SurfaceConfig,
   metrics: SurfaceMetrics,
-  crop: ProjectorCrop,
   measure: Measure,
   obstacles: LabelObstacles = { center: [], numbers: [], logo: null },
-): PlacedText {
-  const { surface, overlapX: ox, overlapY: oy, across, down } = metrics;
-  let top = crop.y + (crop.row > 0 ? oy : 0);
-  let bottom = crop.y + crop.height - (crop.row < down - 1 ? oy : 0);
-  const t1 = Math.max(top, surface.y);
-  const t2 = Math.min(bottom, surface.y + surface.height);
-  if (t2 - t1 > crop.height * 0.3) {
-    top = t1;
-    bottom = t2;
-  }
-  let left = crop.x + (crop.col > 0 ? ox : 0);
-  let right = crop.x + crop.width - (crop.col < across - 1 ? ox : 0);
-  // Prefer the part that lands on the surface, unless hardly anything of the image does
-  const v1 = Math.max(left, surface.x);
-  const v2 = Math.min(right, surface.x + surface.width);
-  if (v2 - v1 > crop.width * 0.15) {
-    left = v1;
-    right = v2;
-  }
-  const text = getProjectorName(s, crop.index);
-  const maxWidth = Math.max((right - left) * 0.94, crop.width * 0.12);
-  const size = fitText(measure, text, crop.height * (down > 1 ? 0.12 : 0.11), maxWidth);
-  const low = down > 1 && crop.row >= down / 2;
-  const away = (bottom - top) * (down > 1 && (low || crop.row + 1 <= down / 2) ? 0.38 : 0.135);
-  const preferred = { text, x: (left + right) / 2, y: low ? bottom - away : top + away, size };
-  return placeLabel(preferred, metrics, crop, measure, obstacles);
+): PlacedText[] {
+  const names: Box[] = [];
+  return metrics.crops.map((crop) => {
+    const label = placeLabel(getNameSpot(s, metrics, crop, measure), metrics, measure, obstacles, names);
+    if (label.size) names.push(getTextBox(label, measure));
+    return label;
+  });
 }
 
 /** Bottom-right corner of the surface, inside the meter scale. `image`: size of a custom logo, or null. */
