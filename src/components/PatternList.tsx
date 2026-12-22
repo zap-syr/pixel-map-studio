@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Copy, FolderInput, FolderOutput, FolderPlus, Plus, Trash2, Ungroup } from 'lucide-react';
 import { getTotalResolution } from '../lib/calc';
-import { findActiveScreenRow, revealInList } from '../lib/listScroll';
+import { findScreenRow, revealInList } from '../lib/listScroll';
 import { getDropIndicator, resolveDropTarget, type DragSource, type DropHit, type DropIndicator } from '../lib/screenDrop';
 import { findGroupOf } from '../lib/screenGroups';
 import { getStepMove, type StepDirection } from '../lib/screenReorder';
@@ -186,7 +186,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     // The row that had the focus is gone; when the new active screen sits in a collapsed group, its header gets the focus
     requestAnimationFrame(() => {
       const list = listRef.current;
-      if (list) findActiveScreenRow(list, latest.current.layout, latest.current.activeId)?.focus();
+      if (list) findScreenRow(list, latest.current.layout, latest.current.activeId)?.focus();
     });
   };
 
@@ -310,7 +310,8 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
         focusRow(next);
       }
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      removeScreens(rowTargets(screenId));
+      // A held key must not delete screen after screen: only the last deletion can be undone
+      if (!e.repeat) removeScreens(rowTargets(screenId));
     } else if (mod && e.key.toLowerCase() === 'd') {
       duplicateScreens(rowTargets(screenId));
     } else if (mod && e.key.toLowerCase() === 'a') {

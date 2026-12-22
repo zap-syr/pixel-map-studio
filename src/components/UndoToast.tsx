@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FocusEvent, type MouseEv
 import { X } from 'lucide-react';
 import { describeDeletion, type Deletion } from '../lib/deletion';
 import { isModalOpen, isTextEntry } from '../lib/domFocus';
-import { findActiveScreenRow, revealInList } from '../lib/listScroll';
+import { findScreenRow, revealInList } from '../lib/listScroll';
 import { matchesModShortcut } from '../lib/shortcuts';
 import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
@@ -18,28 +18,44 @@ const TOAST_MS = 8000;
 
 const LISTS_SELECTOR = '[aria-label="Screens list"], [aria-label="Canvases list"]';
 
-interface RowTarget {
+interface ListState {
   layout: ScreenLayout;
   activeId: string;
-  /** A restored canvas, shown in the canvases list even when it is not the active one. */
-  canvasId: string | null;
+}
+
+/** The row of what an undo brought back into this list; null when it restored nothing that the list shows. */
+function findRestoredRow(list: HTMLElement, isScreens: boolean, deletion: Deletion, { layout, activeId }: ListState) {
+  if (isScreens) {
+    if (deletion.kind !== 'screens') return null;
+    // The active screen when it is among the restored ones, else the first of them in list order
+    const screen = deletion.screens.find((p) => p.id === activeId) ?? deletion.screens[0];
+    return screen ? findScreenRow(list, layout, screen.id) : null;
+  }
+  if (deletion.kind === 'screens') return null;
+  const canvasId = deletion.kind === 'canvas' ? deletion.canvas.id : deletion.places[0]?.canvasId;
+  return list.querySelector<HTMLElement>(`[data-canvas-id="${canvasId}"] [data-row-main]`);
 }
 
 /**
- * Scrolls the row of the restored (or active) object into view, and with `takeFocus` focuses it, in whichever
- * list is on screen: the Screens view has the screens list, the Canvas view the canvases list.
+ * After an undo (`deletion`) or a keyboard dismiss (null): scrolls the restored row into view and focuses it
+ * with `takeFocus`, in whichever list is on screen (Screens view: screens, Canvas view: canvases). When
+ * nothing in that list was restored, the active row only stands in for a lost focus: the list does not
+ * scroll, and a focus that is already on one of its rows stays there.
  */
-function showListRow({ layout, activeId, canvasId }: RowTarget, takeFocus: boolean) {
+function showListRow(deletion: Deletion | null, state: ListState, takeFocus: boolean) {
   const screens = document.querySelector<HTMLElement>('[aria-label="Screens list"]');
   const list = screens ?? document.querySelector<HTMLElement>('[aria-label="Canvases list"]');
   if (!list) return;
-  const row = screens
-    ? findActiveScreenRow(screens, layout, activeId)
-    : ((canvasId ? list.querySelector<HTMLElement>(`[data-canvas-id="${canvasId}"] [data-row-main]`) : null) ??
-      list.querySelector<HTMLElement>('[aria-current="true"][data-row-main]'));
+  const restored = deletion && findRestoredRow(list, screens !== null, deletion, state);
+  const row =
+    restored ??
+    (screens
+      ? findScreenRow(list, state.layout, state.activeId)
+      : list.querySelector<HTMLElement>('[aria-current="true"][data-row-main]'));
   if (!row) return;
-  if (takeFocus) row.focus({ preventScroll: true });
-  revealInList(list, row);
+  const standIn = deletion !== null && !restored;
+  if (takeFocus && !(standIn && list.contains(document.activeElement))) row.focus({ preventScroll: true });
+  if (!standIn) revealInList(list, row);
 }
 
 /** A click made with Enter or Space has no click count. */
@@ -175,9 +191,8 @@ export default function UndoToast() {
       focus instanceof HTMLElement &&
       (focus.closest(LISTS_SELECTOR) !== null ||
         (keyboard && (focus === document.body || focus.closest('[data-undo-toast]') !== null)));
-    const canvasId = lastDeletion.kind === 'canvas' ? lastDeletion.canvas.id : null;
     undoDeletion(lastDeletion.id);
-    requestAnimationFrame(() => showListRow({ ...latest.current, canvasId }, takeFocus));
+    requestAnimationFrame(() => showListRow(lastDeletion, latest.current, takeFocus));
   }, [lastDeletion, activePattern.id, setSelection, check, undoDeletion]);
 
   // Ctrl/Cmd+Z, only while there is something to undo; text fields keep their own undo
@@ -216,7 +231,7 @@ export default function UndoToast() {
             onUndo={undo}
             onDismiss={() => dismissDeletion(lastDeletion.id)}
             onTimeout={() => dismissDeletion(lastDeletion.id)}
-            onFocusActiveRow={() => showListRow({ ...latest.current, canvasId: null }, true)}
+            onFocusActiveRow={() => showListRow(null, latest.current, true)}
           />
         </div>
       )}

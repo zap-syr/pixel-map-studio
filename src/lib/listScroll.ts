@@ -1,11 +1,11 @@
 import type { ScreenLayout } from '../types/screenGroup';
 import { findGroupOf } from './screenGroups';
 
-/** The row that stands for the active screen: its own, or the header of the collapsed group that hides it. */
-export function findActiveScreenRow(list: HTMLElement, layout: ScreenLayout, activeId: string): HTMLElement | null {
-  const row = list.querySelector<HTMLElement>('[aria-current="true"][data-row-main]');
+/** The row that stands for a screen: its own, or the header of the collapsed group that hides it. */
+export function findScreenRow(list: HTMLElement, layout: ScreenLayout, screenId: string): HTMLElement | null {
+  const row = list.querySelector<HTMLElement>(`[data-screen-id="${screenId}"] [data-row-main]`);
   if (row) return row;
-  const groupId = findGroupOf(layout, activeId)?.id;
+  const groupId = findGroupOf(layout, screenId)?.id;
   return groupId ? list.querySelector<HTMLElement>(`[data-group-id="${groupId}"] [data-row-main]`) : null;
 }
 
