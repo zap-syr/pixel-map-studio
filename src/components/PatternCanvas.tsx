@@ -200,11 +200,12 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     const anchor = { x: containerSize.width / 2, y: containerSize.height / 2 };
     setManual({ key: viewKey, view: zoomViewAround(current, factor, anchor, minScale, maxScale) });
   };
-  const zoomTo100 = () => {
+  const zoomTo = (scale: number) => {
     if (!(current.scale > 0)) return;
     const anchor = { x: containerSize.width / 2, y: containerSize.height / 2 };
-    setManual({ key: viewKey, view: setViewScaleAround(current, 1, anchor, minScale, maxScale) });
+    setManual({ key: viewKey, view: setViewScaleAround(current, scale, anchor, minScale, maxScale) });
   };
+  const zoomTo100 = () => zoomTo(1);
   useZoomShortcuts({
     in: () => zoomBy(BUTTON_ZOOM_STEP),
     out: () => zoomBy(1 / BUTTON_ZOOM_STEP),
@@ -286,6 +287,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
             onZoomOut={() => zoomBy(1 / BUTTON_ZOOM_STEP)}
             onFit={() => setManual(null)}
             onActualSize={zoomTo100}
+            onZoomTo={zoomTo}
             canZoomIn={current.scale < maxScale}
             canZoomOut={current.scale > minScale}
             fitTooltip="Fit to window"

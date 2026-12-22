@@ -152,7 +152,8 @@ export default function InteractiveCanvas() {
   // Keyboard: Ctrl+A selects all, Esc clears, Delete removes, arrows nudge the selection (Shift = 10 px)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTextInput(e.target)) return;
+      // defaultPrevented: a control used the key, for example ArrowUp opening the zoom menu
+      if (e.defaultPrevented || isTextInput(e.target)) return;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault();
@@ -235,8 +236,9 @@ export default function InteractiveCanvas() {
   // Toolbar buttons and keys zoom around the center of the stage
   const zoomBy = (factor: number) =>
     setView((v) => zoomViewAround(v, factor, { x: size.width / 2, y: size.height / 2 }, MIN_ZOOM, MAX_ZOOM));
-  const zoomToActualSize = () =>
-    setView((v) => setViewScaleAround(v, 1, { x: size.width / 2, y: size.height / 2 }, MIN_ZOOM, MAX_ZOOM));
+  const zoomTo = (scale: number) =>
+    setView((v) => setViewScaleAround(v, scale, { x: size.width / 2, y: size.height / 2 }, MIN_ZOOM, MAX_ZOOM));
+  const zoomToActualSize = () => zoomTo(1);
   useZoomShortcuts({
     in: () => zoomBy(BUTTON_ZOOM_STEP),
     out: () => zoomBy(1 / BUTTON_ZOOM_STEP),
@@ -547,6 +549,7 @@ export default function InteractiveCanvas() {
           onZoomOut={() => zoomBy(1 / BUTTON_ZOOM_STEP)}
           onFit={() => fitToContent(bounds)}
           onActualSize={zoomToActualSize}
+          onZoomTo={zoomTo}
           canZoomIn={view.scale < MAX_ZOOM}
           canZoomOut={view.scale > MIN_ZOOM}
           fitTooltip="Fit to content"

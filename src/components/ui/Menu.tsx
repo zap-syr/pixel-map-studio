@@ -1,7 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import FloatingLayer from './FloatingLayer';
 import IconButton from './IconButton';
+import type { Align } from './placement';
 import {
   appendTypeahead,
   findTypeaheadMatch,
@@ -17,24 +18,43 @@ export type MenuEntry =
   | { type: 'item'; id: string; label: string; icon?: ReactNode; shortcut?: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
   | { type: 'separator'; id: string };
 
+/** What a custom trigger button must receive to drive the menu. */
+export interface MenuTriggerProps {
+  ref: Ref<HTMLButtonElement>;
+  onClick: () => void;
+  onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
+  'aria-haspopup': 'menu';
+  'aria-expanded': boolean;
+  'aria-controls': string | undefined;
+}
+
 interface MenuProps {
   items: ReadonlyArray<MenuEntry>;
   /** Accessible name and tooltip of the "..." trigger, and the name of the menu. */
   label?: string;
   className?: string;
+  /** Replaces the "..." button; the props go onto the button it renders. */
+  renderTrigger?: (props: MenuTriggerProps) => ReactNode;
+  /** Horizontal alignment of the menu to the trigger. */
+  align?: Align;
 }
 
 /**
  * Dropdown menu (kebab "..."): items with icon, shortcut hint, danger style and separators. Focus moves into the
  * menu (roving items); arrows, Home/End and typeahead move, Enter or Space selects, Escape closes and returns focus.
  */
-export default function Menu({ items, label = 'More actions', className = '' }: MenuProps) {
+export default function Menu({ items, label = 'More actions', className = '', renderTrigger, align = 'end' }: MenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const typeahead = useRef({ buffer: '', at: 0 });
   const [open, setOpen] = useState(false);
   const [focusStart, setFocusStart] = useState<'first' | 'last'>('first');
+  // A custom trigger reports its node through state, so no ref is handed out during render
+  const [customTrigger, setCustomTrigger] = useState<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (customTrigger) triggerRef.current = customTrigger;
+  }, [customTrigger]);
   const mac = isMacPlatform();
 
   const entries = items;
@@ -142,22 +162,33 @@ export default function Menu({ items, label = 'More actions', className = '' }: 
 
   return (
     <>
-      <IconButton
-        ref={triggerRef}
-        label={label}
-        icon={<MoreHorizontal size={16} aria-hidden />}
-        onClick={toggle}
-        onKeyDown={onTriggerKeyDown}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        className={`${open ? 'bg-hover text-fg' : ''} ${className}`}
-      />
+      {renderTrigger ? (
+        renderTrigger({
+          ref: setCustomTrigger,
+          onClick: toggle,
+          onKeyDown: onTriggerKeyDown,
+          'aria-haspopup': 'menu',
+          'aria-expanded': open,
+          'aria-controls': open ? menuId : undefined,
+        })
+      ) : (
+        <IconButton
+          ref={triggerRef}
+          label={label}
+          icon={<MoreHorizontal size={16} aria-hidden />}
+          onClick={toggle}
+          onKeyDown={onTriggerKeyDown}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          className={`${open ? 'bg-hover text-fg' : ''} ${className}`}
+        />
+      )}
       {open && (
         <FloatingLayer
           ref={menuRef}
           anchorRef={triggerRef}
-          align="end"
+          align={align}
           maxWidth={320}
           maxHeight={400}
           id={menuId}
