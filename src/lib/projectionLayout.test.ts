@@ -287,6 +287,19 @@ describe('projector names', () => {
     expect(box.y + box.h).toBeLessThan(crop.y + crop.height / 2);
   });
 
+  it('are never drawn at full size once they had to move', () => {
+    for (const [across, down, widthM] of [
+      [3, 3, 16],
+      [5, 3, 28],
+    ] as const) {
+      const s = cyc({ name: 'MIDDLE OF THE WALL', across, down, widthM, heightM: 10, showColorBars: true });
+      for (const { label, preferred } of placeAll(s)) {
+        if (label.x === preferred.x && label.y === preferred.y) continue;
+        expect(label.size).toBeLessThanOrEqual(preferred.size * 0.6 + 1e-9);
+      }
+    }
+  });
+
   it('keep well away from the center block on a 3 x 3 grid', () => {
     // A name as wide as the middle projector leaves no free corner; this one does
     const s = cyc({ name: 'BIG', across: 3, down: 3, widthM: 16, heightM: 10, showColorBars: true });

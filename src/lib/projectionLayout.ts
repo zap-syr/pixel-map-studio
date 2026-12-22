@@ -337,11 +337,12 @@ function touches(a: Box, b: Box): boolean {
 }
 
 /**
- * The middle point nearest to `from` for a box of w x h that stays inside `area` and touches nothing in
- * `blocked`, or null. The nearest free point always has each coordinate either unchanged or at an edge.
+ * The middle point farthest from `away` for a box of w x h that stays inside `area` and touches nothing in
+ * `blocked`, or null. Each coordinate is tried unchanged from `from` and at every edge.
  */
-function nearestFree(
+function farthestFree(
   from: { x: number; y: number },
+  away: { x: number; y: number },
   { w, h }: { w: number; h: number },
   area: Box,
   blocked: readonly Box[],
@@ -358,9 +359,9 @@ function nearestFree(
   const ys = [from.y, minY, maxY, ...near.flatMap((b) => [b.y - h / 2 - gap, b.y + b.h + h / 2 + gap])];
   const inside = (values: number[], min: number, max: number) => [...new Set(values)].filter((v) => v >= min && v <= max);
   const candidates = inside(xs, minX, maxX).flatMap((x) =>
-    inside(ys, minY, maxY).map((y) => ({ x, y, distance: (x - from.x) ** 2 + (y - from.y) ** 2 })),
+    inside(ys, minY, maxY).map((y) => ({ x, y, distance: (x - away.x) ** 2 + (y - away.y) ** 2 })),
   );
-  candidates.sort((a, b) => a.distance - b.distance);
+  candidates.sort((a, b) => b.distance - a.distance);
   const free = candidates.find(({ x, y }) => !near.some((b) => touches({ x: x - w / 2, y: y - h / 2, w, h }, b)));
   return free ? { x: free.x, y: free.y } : null;
 }
@@ -418,9 +419,9 @@ function freeCorner(label: PlacedText, area: Box, measure: Measure, blocked: rea
 
 /**
  * Keeps a projector name where it is unless it would cover something. Then it becomes a smaller tag in a corner
- * (the top left one first) of the part of the image that only its projector shows. Without a free corner it goes
- * to the nearest free place there, shrinking only when there is no room. With no such part left (very wide
- * overlaps) the whole image of the projector is searched.
+ * (the top left one first) of the part of the image that only its projector shows. Without a free corner the tag
+ * goes to the free place there that is farthest from the center block, shrinking further only when there is no
+ * room. With no such part left (very wide overlaps) the whole image of the projector is searched.
  */
 function placeLabel(
   label: PlacedText,
@@ -456,14 +457,18 @@ function placeLabel(
     }
   }
 
+  const { surface } = metrics;
+  const middle = { x: surface.x + surface.width / 2, y: surface.y + surface.height / 2 };
+  // A tiny name is not shrunk out of existence
+  const first = Math.max(corner.size, Math.min(label.size, 5));
   for (const blocked of logo ? [all, blocks] : [blocks]) {
     for (const [area, smallest] of [
       [own, label.size * 0.4],
       [whole, 5],
     ] as const) {
-      for (let size = label.size; size >= smallest; size *= 0.9) {
+      for (let size = first; size >= smallest; size *= 0.9) {
         const sized = { ...label, size };
-        const spot = nearestFree(label, getTextBox(sized, measure), area, widen(blocked, size * 0.15));
+        const spot = farthestFree(label, middle, getTextBox(sized, measure), area, widen(blocked, size * 0.15));
         if (spot) return { ...sized, ...spot };
       }
     }
