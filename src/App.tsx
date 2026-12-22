@@ -5,6 +5,7 @@ import Sidebar from './components/Sidebar';
 import SidebarFrame, { WORKSPACE_PANEL_ID } from './components/SidebarFrame';
 import TopBar from './components/TopBar';
 import { DEFAULT_DOMAIN, type DomainId } from './lib/domains';
+import { CanvasUiProvider } from './store/CanvasUiProvider';
 import { ProjectProvider } from './store/ProjectProvider';
 import { ScreensUiProvider } from './store/ScreensUiProvider';
 import { usePatterns } from './store/usePatterns';
@@ -61,9 +62,11 @@ function Workspace() {
 export default function App() {
   return (
     <ProjectProvider>
-      {/* Above the workspace so the list selection and the preview zoom survive a Canvas round trip */}
+      {/* Above the workspace so the list selection, the preview zoom and the checked canvases survive a view switch */}
       <ScreensUiProvider>
-        <Workspace />
+        <CanvasUiProvider>
+          <Workspace />
+        </CanvasUiProvider>
       </ScreensUiProvider>
       <AutosaveWarning />
     </ProjectProvider>

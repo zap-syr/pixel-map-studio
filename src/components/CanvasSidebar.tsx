@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { downloadCanvasesPng, downloadCanvasPng } from '../lib/exportCanvas';
 import { runCanvasExport, useCanvasExportState } from '../store/canvasExportStore';
 import { useCanvases } from '../store/useCanvases';
+import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
 import type { CanvasProject } from '../types/canvas';
 import CanvasFooter from './canvas/CanvasFooter';
@@ -16,26 +16,13 @@ import SelectionSection from './canvas/SelectionSection';
  */
 export default function CanvasSidebar() {
   const { patterns } = usePatterns();
-  const { canvases, activeCanvas } = useCanvases();
+  const { activeCanvas } = useCanvases();
   const { resolution, itemRects } = useCanvasLayout();
 
-  const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(new Set());
-  const [transparent, setTransparent] = useState(false);
+  // Checked canvases and the transparency option live above this component, so they survive a view switch
+  const { checkedIds, toggleChecked, toggleAllChecked, transparent, setTransparent } = useCanvasUi();
   // The export state outlives this component, so a running export survives a switch to Screens and back
   const { job, progress, error } = useCanvasExportState();
-
-  const toggleChecked = (id: string) =>
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  const toggleAllChecked = () =>
-    setCheckedIds((prev) =>
-      canvases.every((c) => prev.has(c.id)) ? new Set() : new Set(canvases.map((c) => c.id)),
-    );
 
   const exportBatch = (list: CanvasProject[]) =>
     void runCanvasExport('batch', (setProgress) => {
