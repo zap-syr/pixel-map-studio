@@ -1,0 +1,29 @@
+import type { ShortcutRow } from './ShortcutsPopover';
+
+/** Zoom shortcuts shared by both viewports. */
+const ZOOM_ROWS: ReadonlyArray<ShortcutRow> = [
+  { keys: 'Wheel', action: 'Zoom at the cursor' },
+  { keys: 'Middle drag', action: 'Pan' },
+  { keys: '+ / -', action: 'Zoom in / out' },
+  { keys: 'Shift+1', action: 'Fit' },
+  { keys: 'Shift+0', action: 'Actual size (100%)' },
+];
+
+/** Gestures of the Screens preview. */
+export const SCREENS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
+  { keys: 'Ctrl+click', action: 'Remove or restore a panel' },
+  { keys: 'Ctrl+drag', action: 'Remove or restore several panels' },
+  ...ZOOM_ROWS,
+];
+
+/** Gestures and keys of the Canvas. */
+export const CANVAS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
+  { keys: 'Drag empty space', action: 'Select with a marquee' },
+  { keys: 'Shift+click', action: 'Add or remove from the selection' },
+  { keys: 'Ctrl+A', action: 'Select all screens' },
+  { keys: 'Esc', action: 'Clear the selection' },
+  { keys: 'Arrows', action: 'Nudge by 1 px (Shift: 10 px)' },
+  { keys: 'Delete', action: 'Remove from the canvas' },
+  { keys: 'Alt+drag', action: 'Move without snapping' },
+  ...ZOOM_ROWS,
+];

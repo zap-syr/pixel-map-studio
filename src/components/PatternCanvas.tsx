@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { Maximize2, Scan } from 'lucide-react';
 import type { PatternConfig } from '../types/pattern';
-import {
-  formatResolution,
-  getCanvasLimitError,
-  getPhysicalSizeM,
-  getPreviewPanelRes,
-  getTotalResolution,
-} from '../lib/calc';
+import { formatResolution, getCanvasLimitError, getPreviewPanelRes, getTotalResolution } from '../lib/calc';
 import { drawPattern } from '../lib/drawPattern';
 import { getPanelAtPoint, isPanelRemoved, panelKey } from '../lib/panels';
+import { getScreenMetrics } from '../lib/screenLabels';
+import { BUTTON_ZOOM_STEP, setViewScaleAround, zoomViewAround } from '../lib/viewZoom';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
+import { useZoomShortcuts } from '../hooks/useZoomShortcuts';
 import type { ManualPreviewView, PreviewViewState } from '../store/ScreensUiContext';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
+import { SCREENS_SHORTCUTS } from './viewport/shortcutRows';
+import ViewportStatusBar, { type StatusNotice } from './viewport/ViewportStatusBar';
+import ZoomToolbar from './viewport/ZoomToolbar';
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
@@ -33,10 +32,6 @@ type PointerGesture =
 
 interface PatternCanvasProps {
   config: PatternConfig;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }
 
 export default function PatternCanvas({ config }: PatternCanvasProps) {
@@ -107,12 +102,8 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       const { current: v, viewKey: key, minScale: min } = latest.current;
       if (!(v.scale > 0)) return;
       const box = container.getBoundingClientRect();
-      const px = e.clientX - box.left;
-      const py = e.clientY - box.top;
-      const scale = clamp(v.scale * (e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP), min, MAX_SCALE);
-      const worldX = (px - v.x) / v.scale;
-      const worldY = (py - v.y) / v.scale;
-      setManual({ key, view: { scale, x: px - worldX * scale, y: py - worldY * scale } });
+      const anchor = { x: e.clientX - box.left, y: e.clientY - box.top };
+      setManual({ key, view: zoomViewAround(v, e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, anchor, min, MAX_SCALE) });
     };
     container.addEventListener('wheel', onWheel, { passive: false });
     return () => container.removeEventListener('wheel', onWheel);
@@ -198,20 +189,39 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     togglePanel(pattern.id, panel.row, panel.col, g.removed);
   };
 
-  const zoomTo100 = () => {
-    const v = latest.current.current;
-    const cx = containerSize.width / 2;
-    const cy = containerSize.height / 2;
-    setManual({ key: viewKey, view: { scale: 1, x: cx - (cx - v.x) / v.scale, y: cy - (cy - v.y) / v.scale } });
+  // Toolbar buttons and keys zoom around the center of the preview area
+  const zoomBy = (factor: number) => {
+    if (!(current.scale > 0)) return;
+    const anchor = { x: containerSize.width / 2, y: containerSize.height / 2 };
+    setManual({ key: viewKey, view: zoomViewAround(current, factor, anchor, minScale, MAX_SCALE) });
   };
+  const zoomTo100 = () => {
+    if (!(current.scale > 0)) return;
+    const anchor = { x: containerSize.width / 2, y: containerSize.height / 2 };
+    setManual({ key: viewKey, view: setViewScaleAround(current, 1, anchor, minScale, MAX_SCALE) });
+  };
+  useZoomShortcuts({
+    in: () => zoomBy(BUTTON_ZOOM_STEP),
+    out: () => zoomBy(1 / BUTTON_ZOOM_STEP),
+    fit: () => setManual(null),
+    actual: zoomTo100,
+  });
 
   const pixelAspectDiffers = pattern.panelResX * pattern.physicalHeightMm !== pattern.panelResY * pattern.physicalWidthMm;
-  const physical = getPhysicalSizeM(pattern);
   const showHover = ctrlHeld && hover && current.scale > 0;
   const hoverRemoved = showHover ? isPanelRemoved(pattern.removedPanels, hover.row, hover.col) : false;
+  const notices: StatusNotice[] = pixelAspectDiffers
+    ? [
+        {
+          id: 'cell-aspect',
+          text: 'Preview cells follow the panel size in mm',
+          details: `The preview cells follow the panel size in mm (${pattern.physicalWidthMm} x ${pattern.physicalHeightMm}), but the PNG uses the panel resolution (${pattern.panelResX} x ${pattern.panelResY} px). Set a matching resolution for identical cells.`,
+        },
+      ]
+    : [];
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col gap-2">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
       <div
         ref={containerRef}
         className="relative min-h-0 flex-1 select-none overflow-hidden"
@@ -265,47 +275,28 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
         )}
 
         {!error && (
-          <div className="absolute top-2 right-2 flex items-center gap-1 rounded-control border border-popover bg-raised/90 p-1 text-caption text-fg">
-            <span className="px-2 tabular text-fg-muted">{Math.round(current.scale * 100)}%</span>
-            <button
-              type="button"
-              onClick={() => setManual(null)}
-              className="flex min-h-icon-btn cursor-pointer items-center gap-1 rounded-control-sm px-2 hover:bg-hover"
-            >
-              <Scan size={14} aria-hidden />
-              Fit
-            </button>
-            <button
-              type="button"
-              onClick={zoomTo100}
-              className="flex min-h-icon-btn cursor-pointer items-center gap-1 rounded-control-sm px-2 hover:bg-hover"
-            >
-              <Maximize2 size={14} aria-hidden />
-              100%
-            </button>
-          </div>
+          <ZoomToolbar
+            scale={current.scale}
+            onZoomIn={() => zoomBy(BUTTON_ZOOM_STEP)}
+            onZoomOut={() => zoomBy(1 / BUTTON_ZOOM_STEP)}
+            onFit={() => setManual(null)}
+            onActualSize={zoomTo100}
+            canZoomIn={current.scale < MAX_SCALE}
+            canZoomOut={current.scale > minScale}
+            fitTooltip="Fit to window"
+          />
         )}
       </div>
-      {!error && (
-        <div className="text-center text-caption text-fg-muted">
-          <p className="tabular">
-            {real.width} x {real.height} px, {+physical.width.toFixed(3)} x {+physical.height.toFixed(3)} m, preview
-            scale {Math.round(current.scale * 100)}%
-          </p>
-          <p className="text-fg-subtle">
-            {showHover
-              ? `Panel ${panelKey(hover.row, hover.col)}: click to ${hoverRemoved ? 'restore' : 'remove'} it`
-              : 'Wheel zooms, middle button pans, Ctrl + click (or drag) removes or restores panels.'}
-          </p>
-          {pixelAspectDiffers && (
-            <p className="text-warning">
-              The preview cells follow the panel size in mm ({pattern.physicalWidthMm} x {pattern.physicalHeightMm}),
-              but the PNG uses the panel resolution ({pattern.panelResX} x {pattern.panelResY} px). Set a matching
-              resolution for identical cells.
-            </p>
-          )}
-        </div>
-      )}
+      {/* Full width: it bleeds over the padding that App puts around the preview */}
+      <ViewportStatusBar
+        className="-mx-pad -mb-pad mt-2"
+        metrics={getScreenMetrics(pattern)}
+        notices={error ? [] : notices}
+        hint={showHover ? `Panel ${panelKey(hover.row, hover.col)}: click to ${hoverRemoved ? 'restore' : 'remove'} it` : undefined}
+        zoomPercent={error ? undefined : Math.round(current.scale * 100)}
+        shortcutsTitle="Preview shortcuts"
+        shortcuts={SCREENS_SHORTCUTS}
+      />
     </div>
   );
 }

@@ -1,0 +1,43 @@
+/** Pan and zoom of a viewport: the screen position of the world origin plus the scale. */
+export interface ViewTransform {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+/** Zoom step of the toolbar buttons and the + / - keys; the mouse wheel uses a finer step. */
+export const BUTTON_ZOOM_STEP = 1.25;
+
+export function clampScale(scale: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, scale));
+}
+
+/**
+ * The view after multiplying the scale by `factor`, keeping the world point under `anchor` (a position in
+ * viewport pixels) where it is. The result scale is limited to `min`..`max`.
+ */
+export function zoomViewAround(
+  view: ViewTransform,
+  factor: number,
+  anchor: { x: number; y: number },
+  min: number,
+  max: number,
+): ViewTransform {
+  if (!(view.scale > 0)) return view;
+  const scale = clampScale(view.scale * factor, min, max);
+  const worldX = (anchor.x - view.x) / view.scale;
+  const worldY = (anchor.y - view.y) / view.scale;
+  return { scale, x: anchor.x - worldX * scale, y: anchor.y - worldY * scale };
+}
+
+/** The view at an exact scale (for example 100%), keeping the world point under `anchor` in place. */
+export function setViewScaleAround(
+  view: ViewTransform,
+  scale: number,
+  anchor: { x: number; y: number },
+  min: number,
+  max: number,
+): ViewTransform {
+  if (!(view.scale > 0)) return view;
+  return zoomViewAround(view, scale / view.scale, anchor, min, max);
+}

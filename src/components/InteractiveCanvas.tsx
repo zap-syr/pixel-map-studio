@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEv
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
-import { Maximize2, Scan } from 'lucide-react';
 import {
   ORIGIN_TARGETS,
   computeSnapToTargets,
@@ -16,16 +15,22 @@ import {
   type SnapTargets,
 } from '../lib/canvasCalc';
 import { PATTERN_DRAG_TYPE } from '../lib/dnd';
+import { isTextInput } from '../lib/domFocus';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { getPatternTexture } from '../lib/patternTexture';
+import { getCanvasMetrics } from '../lib/screenLabels';
+import { BUTTON_ZOOM_STEP, clampScale, setViewScaleAround, zoomViewAround } from '../lib/viewZoom';
 import { useCanvasColors } from '../hooks/useCanvasColors';
 import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
+import { useZoomShortcuts } from '../hooks/useZoomShortcuts';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import type { Bounds, Rect as CanvasRect } from '../types/canvas';
-import Button from './ui/Button';
+import { CANVAS_SHORTCUTS } from './viewport/shortcutRows';
+import ViewportStatusBar from './viewport/ViewportStatusBar';
+import ZoomToolbar from './viewport/ZoomToolbar';
 
 // Only the left button drags screens; the middle button pans the view (handled manually below)
 Konva.dragButtons = [0];
@@ -53,10 +58,6 @@ interface Guides {
 
 const NO_GUIDES: Guides = { vertical: [], horizontal: [] };
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
 /** A "nice" grid step (1, 2, 5 x 10^n) so that grid lines stay roughly 40 screen px apart. */
 function getGridStep(scale: number): number {
   const raw = 40 / scale;
@@ -64,15 +65,6 @@ function getGridStep(scale: number): number {
   const n = raw / pow;
   const mantissa = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
   return Math.max(1, mantissa * pow);
-}
-
-// Widgets that own their keys (arrows, Delete, Ctrl+A): form controls and the roles of popovers and menus
-const OWN_KEYS_SELECTOR =
-  '[role="radio"],[role="checkbox"],[role="switch"],[role="tab"],[role="slider"],[role="combobox"],[role="listbox"],[role="option"],[role="menu"],[role="menuitem"],[role="dialog"],[role="tooltip"],[aria-modal="true"]';
-
-function isTextInput(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable || target.closest(OWN_KEYS_SELECTOR) !== null;
 }
 
 /** Pointer gesture in progress on the empty canvas space. */
@@ -133,7 +125,7 @@ export default function InteractiveCanvas() {
       }
       const w = target.maxX - target.minX;
       const h = target.maxY - target.minY;
-      const scale = clamp(
+      const scale = clampScale(
         Math.min((size.width - FIT_PADDING * 2) / w, (size.height - FIT_PADDING * 2) / h),
         MIN_ZOOM,
         MAX_ZOOM,
@@ -235,13 +227,20 @@ export default function InteractiveCanvas() {
     const pointer = stage?.getPointerPosition();
     if (!pointer) return;
     const factor = e.evt.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP;
-    setView((v) => {
-      const scale = clamp(v.scale * factor, MIN_ZOOM, MAX_ZOOM);
-      const worldX = (pointer.x - v.x) / v.scale;
-      const worldY = (pointer.y - v.y) / v.scale;
-      return { scale, x: pointer.x - worldX * scale, y: pointer.y - worldY * scale };
-    });
+    setView((v) => zoomViewAround(v, factor, pointer, MIN_ZOOM, MAX_ZOOM));
   };
+
+  // Toolbar buttons and keys zoom around the center of the stage
+  const zoomBy = (factor: number) =>
+    setView((v) => zoomViewAround(v, factor, { x: size.width / 2, y: size.height / 2 }, MIN_ZOOM, MAX_ZOOM));
+  const zoomToActualSize = () =>
+    setView((v) => setViewScaleAround(v, 1, { x: size.width / 2, y: size.height / 2 }, MIN_ZOOM, MAX_ZOOM));
+  useZoomShortcuts({
+    in: () => zoomBy(BUTTON_ZOOM_STEP),
+    out: () => zoomBy(1 / BUTTON_ZOOM_STEP),
+    fit: () => fitToContent(bounds),
+    actual: zoomToActualSize,
+  });
 
   /**
    * Lines a dragged screen snaps to: the canvas origin (0, 0), edges and centers of the other
@@ -363,183 +362,184 @@ export default function InteractiveCanvas() {
     context.strokeShape(shape);
   };
 
-  return (
-    <div
-      ref={containerRef}
-      className="relative h-full w-full overflow-hidden"
-      style={{ backgroundColor: colors.background }}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes(PATTERN_DRAG_TYPE)) {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-        }
-      }}
-      onDrop={handleDrop}
-    >
-      {size.width > 0 && size.height > 0 && (
-        <Stage
-          ref={stageRef}
-          width={size.width}
-          height={size.height}
-          x={view.x}
-          y={view.y}
-          scaleX={view.scale}
-          scaleY={view.scale}
-          onWheel={handleWheel}
-          onMouseDown={handleStageMouseDown}
-          onContextMenu={(e) => e.evt.preventDefault()}
-        >
-          <Layer listening={false}>
-            <Shape stroke={colors.gridMinor} strokeWidth={hairline} sceneFunc={drawGrid(false)} />
-            <Shape stroke={colors.gridMajor} strokeWidth={hairline} sceneFunc={drawGrid(true)} />
-            <Line points={[left, 0, right, 0]} stroke={colors.axis} strokeWidth={hairline * 1.5} />
-            <Line points={[0, top, 0, bottom]} stroke={colors.axis} strokeWidth={hairline * 1.5} />
-          </Layer>
+  const metrics = getCanvasMetrics({
+    resolution,
+    screenCount: itemRects.length,
+    selectedCount: selectedEntries.length,
+    selectedName: selectedEntries.length === 1 ? patterns.find((p) => p.id === selectedEntries[0]?.item.patternId)?.screenName : undefined,
+    selectionSize: selectionBounds ? { width: selectionBounds.width, height: selectionBounds.height } : null,
+  });
 
-          <Layer>
-            {itemRects.map(({ item, rect }) => {
-              const pattern = patterns.find((p) => p.id === item.patternId);
-              if (!pattern) return null;
-              const texture = getPatternTexture(pattern);
-              const selected = selectedSet.has(item.id);
-              const label = bounds ? getOffsetLabel(rect, bounds) : '';
-              const cornerLabel = getCornerLabelMetrics(rect.width, rect.height);
-              return (
-                <Group
-                  key={item.id}
-                  x={rect.x}
-                  y={rect.y}
-                  draggable
-                  onMouseDown={(e) => handleItemMouseDown(e, item.id)}
-                  onDragStart={(e) => handleItemDragStart(e, item.id)}
-                  onDragMove={handleItemDragMove}
-                  onDragEnd={handleItemDragEnd}
-                  onMouseEnter={(e) => {
-                    const container = e.target.getStage()?.container();
-                    if (container) container.style.cursor = 'move';
-                  }}
-                  onMouseLeave={(e) => {
-                    const container = e.target.getStage()?.container();
-                    if (container) container.style.cursor = 'default';
-                  }}
-                >
-                  {texture && <KonvaImage image={texture} width={rect.width} height={rect.height} perfectDrawEnabled={false} />}
-                  <Rect
-                    width={rect.width}
-                    height={rect.height}
-                    stroke={selected ? colors.selection : colors.outline}
-                    strokeWidth={(selected ? 3 : 1.5) / view.scale}
-                    listening={false}
-                  />
-                  {/* TL label in the corner of the screen, same look as in the exported canvas image */}
-                  {label && (
+  return (
+    <div className="flex h-full w-full flex-col">
+      <div
+        ref={containerRef}
+        className="relative min-h-0 flex-1 overflow-hidden"
+        style={{ backgroundColor: colors.background }}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes(PATTERN_DRAG_TYPE)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          }
+        }}
+        onDrop={handleDrop}
+      >
+        {size.width > 0 && size.height > 0 && (
+          <Stage
+            ref={stageRef}
+            width={size.width}
+            height={size.height}
+            x={view.x}
+            y={view.y}
+            scaleX={view.scale}
+            scaleY={view.scale}
+            onWheel={handleWheel}
+            onMouseDown={handleStageMouseDown}
+            onContextMenu={(e) => e.evt.preventDefault()}
+          >
+            <Layer listening={false}>
+              <Shape stroke={colors.gridMinor} strokeWidth={hairline} sceneFunc={drawGrid(false)} />
+              <Shape stroke={colors.gridMajor} strokeWidth={hairline} sceneFunc={drawGrid(true)} />
+              <Line points={[left, 0, right, 0]} stroke={colors.axis} strokeWidth={hairline * 1.5} />
+              <Line points={[0, top, 0, bottom]} stroke={colors.axis} strokeWidth={hairline * 1.5} />
+            </Layer>
+
+            <Layer>
+              {itemRects.map(({ item, rect }) => {
+                const pattern = patterns.find((p) => p.id === item.patternId);
+                if (!pattern) return null;
+                const texture = getPatternTexture(pattern);
+                const selected = selectedSet.has(item.id);
+                const label = bounds ? getOffsetLabel(rect, bounds) : '';
+                const cornerLabel = getCornerLabelMetrics(rect.width, rect.height);
+                return (
+                  <Group
+                    key={item.id}
+                    x={rect.x}
+                    y={rect.y}
+                    draggable
+                    onMouseDown={(e) => handleItemMouseDown(e, item.id)}
+                    onDragStart={(e) => handleItemDragStart(e, item.id)}
+                    onDragMove={handleItemDragMove}
+                    onDragEnd={handleItemDragEnd}
+                    onMouseEnter={(e) => {
+                      const container = e.target.getStage()?.container();
+                      if (container) container.style.cursor = 'move';
+                    }}
+                    onMouseLeave={(e) => {
+                      const container = e.target.getStage()?.container();
+                      if (container) container.style.cursor = 'default';
+                    }}
+                  >
+                    {texture && <KonvaImage image={texture} width={rect.width} height={rect.height} perfectDrawEnabled={false} />}
+                    <Rect
+                      width={rect.width}
+                      height={rect.height}
+                      stroke={selected ? colors.selection : colors.outline}
+                      strokeWidth={(selected ? 3 : 1.5) / view.scale}
+                      listening={false}
+                    />
+                    {/* TL label in the corner of the screen, same look as in the exported canvas image */}
+                    {label && (
+                      <Text
+                        x={cornerLabel.margin}
+                        y={cornerLabel.margin}
+                        text={label}
+                        fontSize={cornerLabel.fontSize}
+                        fontStyle="bold"
+                        fontFamily="Arial, Helvetica, sans-serif"
+                        fill={EXPORT_LABEL_FILL}
+                        stroke={EXPORT_LABEL_STROKE}
+                        strokeWidth={Math.max(2, cornerLabel.fontSize * 0.2)}
+                        fillAfterStrokeEnabled
+                        listening={false}
+                        perfectDrawEnabled={false}
+                      />
+                    )}
+                    {/* Caption above the screen: name, size and TL, read-only (editing is in the sidebar Selection section) */}
                     <Text
-                      x={cornerLabel.margin}
-                      y={cornerLabel.margin}
-                      text={label}
-                      fontSize={cornerLabel.fontSize}
-                      fontStyle="bold"
-                      fontFamily="Arial, Helvetica, sans-serif"
-                      fill={EXPORT_LABEL_FILL}
-                      stroke={EXPORT_LABEL_STROKE}
-                      strokeWidth={Math.max(2, cornerLabel.fontSize * 0.2)}
-                      fillAfterStrokeEnabled
+                      y={-fontSize * 1.6}
+                      text={`${pattern.screenName || 'Untitled'}, ${rect.width} x ${rect.height} px, ${label}`}
+                      fontSize={fontSize}
+                      fill={selected ? colors.selection : colors.caption}
                       listening={false}
                       perfectDrawEnabled={false}
                     />
-                  )}
-                  {/* Caption above the screen: name, size and TL, read-only (editing is in the sidebar Selection section) */}
-                  <Text
-                    y={-fontSize * 1.6}
-                    text={`${pattern.screenName || 'Untitled'}, ${rect.width} x ${rect.height} px, ${label}`}
-                    fontSize={fontSize}
-                    fill={selected ? colors.selection : colors.caption}
-                    listening={false}
-                    perfectDrawEnabled={false}
+                  </Group>
+                );
+              })}
+            </Layer>
+
+            <Layer listening={false}>
+              {bounds && (
+                <>
+                  <Rect
+                    x={bounds.minX}
+                    y={bounds.minY}
+                    width={resolution.width}
+                    height={resolution.height}
+                    stroke={colors.total}
+                    strokeWidth={hairline * 1.5}
+                    dash={[8 / view.scale, 6 / view.scale]}
                   />
-                </Group>
-              );
-            })}
-          </Layer>
-
-          <Layer listening={false}>
-            {bounds && (
-              <>
+                  <Text
+                    x={bounds.minX}
+                    y={bounds.maxY + 6 / view.scale}
+                    text={`Total: ${resolution.width} x ${resolution.height} px`}
+                    fontSize={fontSize}
+                    fill={colors.total}
+                  />
+                </>
+              )}
+              {selectedEntries.length > 1 && selectionBounds && (
                 <Rect
-                  x={bounds.minX}
-                  y={bounds.minY}
-                  width={resolution.width}
-                  height={resolution.height}
-                  stroke={colors.total}
+                  {...selectionBounds}
+                  stroke={colors.selection}
                   strokeWidth={hairline * 1.5}
-                  dash={[8 / view.scale, 6 / view.scale]}
+                  dash={[6 / view.scale, 4 / view.scale]}
                 />
-                <Text
-                  x={bounds.minX}
-                  y={bounds.maxY + 6 / view.scale}
-                  text={`Total: ${resolution.width} x ${resolution.height} px`}
-                  fontSize={fontSize}
-                  fill={colors.total}
+              )}
+              {marquee && (
+                <Rect
+                  {...marquee}
+                  fill={colors.marqueeFill}
+                  stroke={colors.selection}
+                  strokeWidth={hairline}
                 />
-              </>
-            )}
-            {selectedEntries.length > 1 && selectionBounds && (
-              <Rect
-                {...selectionBounds}
-                stroke={colors.selection}
-                strokeWidth={hairline * 1.5}
-                dash={[6 / view.scale, 4 / view.scale]}
-              />
-            )}
-            {marquee && (
-              <Rect
-                {...marquee}
-                fill={colors.marqueeFill}
-                stroke={colors.selection}
-                strokeWidth={hairline}
-              />
-            )}
-            {guides.vertical.map((x) => (
-              <Line key={`v${x}`} points={[x, top, x, bottom]} stroke={colors.guide} strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
-            ))}
-            {guides.horizontal.map((y) => (
-              <Line key={`h${y}`} points={[left, y, right, y]} stroke={colors.guide} strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
-            ))}
-          </Layer>
-        </Stage>
-      )}
+              )}
+              {guides.vertical.map((x) => (
+                <Line key={`v${x}`} points={[x, top, x, bottom]} stroke={colors.guide} strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
+              ))}
+              {guides.horizontal.map((y) => (
+                <Line key={`h${y}`} points={[left, y, right, y]} stroke={colors.guide} strokeWidth={hairline} dash={[6 / view.scale, 4 / view.scale]} />
+              ))}
+            </Layer>
+          </Stage>
+        )}
 
-      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-control border border-popover bg-panel/90 p-1 text-caption text-fg">
-        <span className="px-2 text-fg-muted tabular">{Math.round(view.scale * 100)}%</span>
-        <Button variant="ghost" size="sm" icon={<Scan size={14} aria-hidden />} onClick={() => fitToContent(bounds)}>
-          Fit to content
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Maximize2 size={14} aria-hidden />}
-          onClick={() =>
-            setView((v) => {
-              const cx = size.width / 2;
-              const cy = size.height / 2;
-              return { scale: 1, x: cx - ((cx - v.x) / v.scale), y: cy - ((cy - v.y) / v.scale) };
-            })
-          }
-        >
-          100%
-        </Button>
+        <ZoomToolbar
+          scale={view.scale}
+          onZoomIn={() => zoomBy(BUTTON_ZOOM_STEP)}
+          onZoomOut={() => zoomBy(1 / BUTTON_ZOOM_STEP)}
+          onFit={() => fitToContent(bounds)}
+          onActualSize={zoomToActualSize}
+          canZoomIn={view.scale < MAX_ZOOM}
+          canZoomOut={view.scale > MIN_ZOOM}
+          fitTooltip="Fit to content"
+        />
+
+        {itemRects.length === 0 && (
+          <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body text-fg-subtle">
+            Drag a screen here from the list, or press the Add button.
+          </p>
+        )}
       </div>
-
-      <p className="pointer-events-none absolute bottom-3 left-3 text-caption text-fg-subtle">
-        Drag on empty space to select several screens (Shift/Ctrl adds, Ctrl+A all, Esc clears). Middle mouse button
-        pans, wheel zooms. Snaps to the origin, screen edges and panel divisions, hold Alt to disable.
-      </p>
-
-      {itemRects.length === 0 && (
-        <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body text-fg-subtle">
-          Drag a screen here from the list, or press the Add button.
-        </p>
-      )}
+      <ViewportStatusBar
+        metrics={metrics}
+        zoomPercent={Math.round(view.scale * 100)}
+        shortcutsTitle="Canvas shortcuts"
+        shortcuts={CANVAS_SHORTCUTS}
+      />
     </div>
   );
 }
