@@ -34,7 +34,9 @@ const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
 const SAVE_DELAY_MS = 400;
 
 const inputClass = `min-h-control py-1 ${fieldClass}`;
-const sectionTitle = 'text-xs font-semibold uppercase tracking-wider text-fg-muted';
+const sectionTitle = 'text-caption font-semibold uppercase tracking-wider text-fg-muted';
+/** Grouped block (selection lists, delivery spec editor): field surface inside the dialog panel. */
+const boxClass = 'rounded-control border border-line bg-field';
 
 function getLayoutChoice(s: Pick<PdfSettings, 'layoutMode' | 'screensPerPage'>): LayoutChoice {
   if (s.layoutMode === 'single_per_page') return 'single';
@@ -78,7 +80,7 @@ function SelectionList({
           {allSelected ? 'Select none' : 'Select all'}
         </Button>
       </div>
-      <ul className="flex max-h-32 flex-col gap-1.5 overflow-y-auto rounded-md border border-gray-800 bg-gray-900/60 p-2">
+      <ul className={`flex max-h-32 flex-col gap-1.5 overflow-y-auto p-2 ${boxClass}`}>
         {items.map((item) => (
           <li key={item.id}>
             <Checkbox checked={selected.includes(item.id)} onChange={(on) => onToggle(item.id, on)}>
@@ -106,7 +108,7 @@ function ImageUpload({
   const inputRef = useRef<HTMLInputElement | null>(null);
   return (
     <div className="flex items-center gap-3">
-      <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded border border-gray-700 bg-white">
+      <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-control-sm border border-field-line bg-white">
         {value ? (
           <img src={value} alt={`${label} preview`} className="max-h-full max-w-full object-contain" />
         ) : (
@@ -147,8 +149,8 @@ function DeliverySpecEditor({ spec, onChange }: { spec: DeliverySpec; onChange: 
     onChange({ ...spec, fields: [...spec.fields, createDeliverySpecField(label, crypto.randomUUID())] });
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-gray-800 bg-gray-900/60 p-3">
-      <p className="text-xs text-gray-500">
+    <div className={`flex flex-col gap-3 p-3 ${boxClass}`}>
+      <p className="text-caption text-fg-subtle">
         Tick the lines that go onto the last page. Every value can be edited; a link is printed as a clickable URL.
       </p>
       <ul className="flex flex-col gap-2">
@@ -364,10 +366,10 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="pdf-title"
-        className="flex h-[92vh] w-full max-w-6xl flex-col rounded-lg border border-gray-700 bg-gray-950 shadow-2xl outline-none"
+        className="flex h-[92vh] w-full max-w-6xl flex-col rounded-panel border border-popover bg-panel shadow-popover outline-none"
       >
-        <header className="flex items-center justify-between border-b border-gray-800 px-5 py-3">
-          <h2 id="pdf-title" className="text-base font-semibold text-gray-50">
+        <header className="flex items-center justify-between border-b border-line px-5 py-3">
+          <h2 id="pdf-title" className="text-title font-semibold text-fg">
             Export to PDF
           </h2>
           <IconButton label="Close" icon={<X size={16} aria-hidden />} onClick={onClose} disabled={busy !== null} />
@@ -436,7 +438,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                   value={meta.companyName ?? ''}
                   onChange={(companyName) => setMeta({ companyName })}
                 />
-                <label className="flex min-w-0 flex-col gap-1 text-xs text-gray-400">
+                <label className={`flex min-w-0 flex-col gap-1 ${labelClass}`}>
                   Date
                   <input
                     type="date"
@@ -455,7 +457,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
             </Section>
 
             <Section title="Custom frame">
-              <p className="text-xs text-gray-500">
+              <p className="text-caption text-fg-subtle">
                 Optional full-page image drawn behind every page instead of the built-in border. The content stays
                 inside the margin below.
               </p>
@@ -466,7 +468,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                 onError={setError}
               />
               {settings.customFrameDataUrl && (
-                <label className="flex w-40 flex-col gap-1 text-xs text-gray-400">
+                <label className={`flex w-40 flex-col gap-1 ${labelClass}`}>
                   Inner margin (mm)
                   <input
                     type="number"
@@ -509,32 +511,32 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
             </Section>
           </div>
 
-          <div className="flex min-h-0 flex-col border-l border-gray-800 bg-gray-900/40">
+          <div className="flex min-h-0 flex-col rounded-br-panel border-l border-line bg-app">
             {previewUrl ? (
               <iframe src={previewUrl} title="PDF preview" className="min-h-0 flex-1 bg-white" />
             ) : (
-              <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-gray-500">
+              <div className="flex flex-1 items-center justify-center p-6 text-center text-body text-fg-subtle">
                 Press Preview PDF to see the document here.
               </div>
             )}
           </div>
         </div>
 
-        <footer className="flex flex-wrap items-center gap-3 border-t border-gray-800 px-5 py-3">
-          <div className="min-w-0 flex-1 text-xs">
+        <footer className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3">
+          <div className="min-w-0 flex-1 text-caption">
             {error && (
-              <p role="alert" className="text-red-300">
+              <p role="alert" className="text-danger">
                 {error}
               </p>
             )}
-            {!error && problems.length > 0 && <p className="text-amber-300">{problems.join(' ')}</p>}
+            {!error && problems.length > 0 && <p className="text-warning">{problems.join(' ')}</p>}
             {!error && problems.length === 0 && !busy && (
-              <p className="text-gray-400">
+              <p className="text-fg-muted">
                 {pageCount} page(s) as {pdfFileName(meta)}
               </p>
             )}
             {busy && (
-              <p role="status" className="text-sky-300">
+              <p role="status" className="text-accent">
                 Rendering {busy.done} of {busy.total}...
               </p>
             )}
