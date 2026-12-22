@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
+import { flushSync } from 'react-dom';
 import { Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
 import {
   ORIGIN_TARGETS,
@@ -17,7 +18,7 @@ import {
 } from '../lib/canvasCalc';
 import { getUnplacedMembers, layoutGroupRow } from '../lib/canvasLibrary';
 import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../lib/dnd';
-import { isModalOpen, isTextInput } from '../lib/domFocus';
+import { isModalOpen, isTextEntry, isTextInput, leaveField } from '../lib/domFocus';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { getPatternTexture } from '../lib/patternTexture';
 import { getCanvasMetrics } from '../lib/screenLabels';
@@ -344,6 +345,16 @@ export default function InteractiveCanvas() {
     setGuides(NO_GUIDES);
   };
 
+  /**
+   * A press on the canvas first ends an open field edit. Konva changes the selection or starts a drag on
+   * mousedown, before the browser blurs the field: a typed position would be lost with the field, or be applied
+   * after the drag. Flushed, so Konva handles the press with the committed positions.
+   */
+  const endFieldEdit = () => {
+    const field = document.activeElement;
+    if (field instanceof HTMLElement && isTextEntry(field)) flushSync(() => leaveField(field));
+  };
+
   const handleStageMouseDown = (e: KonvaEventObject<MouseEvent>) => {
     if (e.evt.button === 1) {
       // Middle button: pan the view
@@ -436,6 +447,8 @@ export default function InteractiveCanvas() {
           }
         }}
         onDrop={handleDrop}
+        // Pointer down comes before the mousedown that Konva acts on
+        onPointerDownCapture={endFieldEdit}
       >
         {size.width > 0 && size.height > 0 && (
           <Stage
