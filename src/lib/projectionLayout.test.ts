@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SurfaceConfig } from '../types/surface';
 import { createDefaultSurface } from './defaults';
+import type { Box } from './patternGeometry';
 import { blendRamp, getSurfaceMetrics } from './projection';
 import {
   fitText,
@@ -8,7 +9,9 @@ import {
   getCrossColor,
   getCrossLines,
   getGridAxes,
+  getLabelObstacles,
   getOverlapZones,
+  getTextBox,
   getProjectionLogoBox,
   getProjectorLabel,
   getRampStops,
@@ -95,6 +98,19 @@ describe('meter scale', () => {
     expect(ticks.some((t) => t.y1 === 0)).toBe(true);
     expect(ticks.some((t) => t.y1 === metrics.height)).toBe(true);
     expect(ticks.some((t) => Math.abs(t.x1 - metrics.width) < 1e-6)).toBe(true);
+  });
+});
+
+describe('meter numbers with many projectors', () => {
+  it('are sized by one projector, not by the whole image', () => {
+    for (const [across, down, widthM, heightM] of [
+      [3, 1, 18, 4.5],
+      [2, 2, 12, 7.5],
+      [8, 4, 24, 12],
+    ] as const) {
+      const { fontSize } = scaleNumbers(cyc({ across, down, widthM, heightM }));
+      expect(fontSize, `${across}x${down}`).toBeCloseTo(40.8);
+    }
   });
 });
 
@@ -199,6 +215,73 @@ describe('projectors', () => {
       expect(label.x + half <= seamLeft || label.x - half >= seamLeft + metrics.overlapX).toBe(true);
       expect(label.y < metrics.height / 2).toBe(crop.row === 0);
     }
+  });
+});
+
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Every projector name of a surface next to what it must not cover, as the drawing places them. */
+function placeAll(s: SurfaceConfig) {
+  const metrics = getSurfaceMetrics(s);
+  const scale = s.showMeterScale ? getScaleLayout(s, metrics, measure) : null;
+  const band = scale?.band ?? { x: 0, y: 0 };
+  const blocks = getLabelObstacles(metrics, getCenterLayout(s, metrics, band, measure), scale, measure);
+  const logo = s.showLogo ? getProjectionLogoBox(metrics, band, null) : null;
+  return metrics.crops.map((crop) => {
+    const preferred = getProjectorLabel(s, metrics, crop, measure);
+    const label = getProjectorLabel(s, metrics, crop, measure, { blocks, logo });
+    return { crop, metrics, blocks, logo, preferred, label, box: getTextBox(label, measure) };
+  });
+}
+
+describe('projector names', () => {
+  const shapes = [
+    [10, 4],
+    [6, 10],
+    [18, 11],
+    [25, 6],
+    [50, 1],
+    [1, 20],
+  ] as const;
+  const parts = ['showSurfaceName', 'showSizeInfo', 'showColorBars', 'showCenterCross', 'showLogo'] as const;
+
+  it('never cover the center block, the numbers or the logo, on any grid', () => {
+    const failures: string[] = [];
+    for (let across = 1; across <= 8; across++) {
+      for (let down = 1; down <= 4; down++) {
+        for (const [widthM, heightM] of shapes) {
+          for (let mask = 0; mask < 1 << parts.length; mask++) {
+            const toggles = Object.fromEntries(parts.map((key, i) => [key, (mask & (1 << i)) !== 0]));
+            const s = cyc({ name: 'CYCLORAMA', across, down, widthM, heightM, ...toggles });
+            for (const { blocks, logo, label, box, crop } of placeAll(s)) {
+              const where = `${across}x${down} ${widthM}x${heightM} ${mask} PJ ${crop.index + 1}`;
+              const inImage =
+                box.x >= crop.x && box.y >= crop.y && box.x + box.w <= crop.x + crop.width && box.y + box.h <= crop.y + crop.height;
+              if (!label.size) failures.push(`${where}: not drawn`);
+              else if (blocks.some((b) => overlaps(box, b))) failures.push(`${where}: covers the surface`);
+              else if (logo && overlaps(box, logo)) failures.push(`${where}: covers the logo`);
+              else if (!inImage) failures.push(`${where}: outside its image`);
+            }
+          }
+        }
+      }
+    }
+    expect(failures.slice(0, 10)).toEqual([]);
+  });
+
+  it('stay where they are when they cover nothing', () => {
+    for (const { label, preferred } of placeAll(cyc({ name: 'CYC' }))) {
+      if (label.text !== 'PJ 2') expect(label).toEqual(preferred);
+    }
+  });
+
+  it('move off the name at the same size, within the part only that projector shows', () => {
+    const middle = placeAll(cyc({ name: 'MIDDLE', across: 1, down: 3, widthM: 6, heightM: 10 }))[1]!;
+    const { label, preferred, blocks, box, crop, metrics } = middle;
+    expect(blocks.some((b) => overlaps(getTextBox(preferred, measure), b))).toBe(true);
+    expect(label.size).toBe(preferred.size);
+    expect(box.y).toBeGreaterThanOrEqual(crop.y + metrics.overlapY);
+    expect(box.y + box.h).toBeLessThanOrEqual(crop.y + crop.height - metrics.overlapY);
   });
 });
 

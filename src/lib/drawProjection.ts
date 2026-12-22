@@ -5,7 +5,7 @@
 import type { Rect } from '../types/canvas';
 import type { SurfaceConfig } from '../types/surface';
 import { boldFont, drawColorBars, drawLogo } from './drawShared';
-import type { LogoImage } from './logoImage';
+import { getPatternLogoImage, type LogoImage } from './logoImage';
 import { blendRamp, getProjectorColor, type ProjectorCrop, type SurfaceMetrics } from './projection';
 import {
   getCellPx,
@@ -13,6 +13,7 @@ import {
   getCrossColor,
   getGridAxes,
   getGridLineWidth,
+  getLabelObstacles,
   getLineWidth,
   getOverlapZones,
   getProjectionLogoBox,
@@ -20,8 +21,10 @@ import {
   getRampStops,
   getScaleLayout,
   getSeamZones,
+  INFO_EDGE,
   isMajorLine,
   projectorsDiffer,
+  TEXT_EDGE,
   type CenterLayout,
   type Line,
   type Measure,
@@ -185,13 +188,13 @@ function drawBorder(ctx: CanvasRenderingContext2D, metrics: SurfaceMetrics, area
   ctx.strokeRect(area.x + line * 0.75, area.y + line * 0.75, area.width - line * 1.5, area.height - line * 1.5);
 }
 
-/** Text with a dark outline and a soft shadow. `edge`: outline width as a share of the size; small text needs more. */
+/** Text with a dark outline and a soft shadow. `edge`: outline width as a share of the size. */
 function drawOutlinedText(
   ctx: CanvasRenderingContext2D,
   { text, x, y, size }: PlacedText,
   color: string,
   scale: number,
-  edge = 0.08,
+  edge = TEXT_EDGE,
 ): void {
   if (!size) return;
   ctx.save();
@@ -277,12 +280,20 @@ function drawSurfaceElements(
   if (center.cross) drawCross(ctx, center.cross, getLineWidth(metrics), getCrossColor(s));
   if (meterScale) drawScale(ctx, meterScale);
   if (center.name) drawOutlinedText(ctx, center.name, SCREEN_NAME_COLOR, scale);
-  for (const info of center.info) drawOutlinedText(ctx, info, '#ffffff', scale, 0.22);
+  for (const info of center.info) drawOutlinedText(ctx, info, '#ffffff', scale, INFO_EDGE);
   if (center.bars) drawColorBars(ctx, center.bars, scale);
+  const logoBox = (image: { width: number; height: number } | null) => getProjectionLogoBox(metrics, band, image);
   if (s.showProjectorIds && !metrics.simple) {
-    for (const crop of labelled) drawOutlinedText(ctx, getProjectorLabel(s, metrics, crop, measure), '#ffffff', scale);
+    const image = logoImage ?? getPatternLogoImage(s);
+    const obstacles = {
+      blocks: getLabelObstacles(metrics, center, meterScale, measure),
+      logo: s.showLogo ? logoBox(image ? { width: image.naturalWidth, height: image.naturalHeight } : null) : null,
+    };
+    for (const crop of labelled) {
+      drawOutlinedText(ctx, getProjectorLabel(s, metrics, crop, measure, obstacles), '#ffffff', scale);
+    }
   }
-  drawLogo(ctx, s, (image) => getProjectionLogoBox(metrics, band, image), logoImage, scale);
+  drawLogo(ctx, s, logoBox, logoImage, scale);
 }
 
 function requireCrop(metrics: SurfaceMetrics, index: number): ProjectorCrop {

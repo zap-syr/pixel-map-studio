@@ -57,7 +57,7 @@ export function isMajorLine(cellIndex: number): boolean {
   return cellIndex % 5 === 0;
 }
 
-export interface GridAxes {
+interface GridAxes {
   /** Zero point of the grid. */
   x: number;
   y: number;
@@ -85,7 +85,7 @@ export function getCellPx(s: SurfaceConfig, metrics: SurfaceMetrics): number {
 }
 
 /** First and last whole step, counted from `zero`, inside [from, to]. */
-export function stepRange(zero: number, from: number, to: number, step: number): [number, number] {
+function stepRange(zero: number, from: number, to: number, step: number): [number, number] {
   return [Math.ceil((from - zero) / step - 1e-6), Math.floor((to - zero) / step + 1e-6)];
 }
 
@@ -135,7 +135,9 @@ export function getScaleLayout(s: SurfaceConfig, metrics: SurfaceMetrics, measur
   const axes = getGridAxes(s.origin, surface);
   const cell = getCellPx(s, metrics);
   const unit = s.cellM * getGridStep(s, metrics);
-  const base = Math.min(surface.width, surface.height, metrics.width, metrics.height);
+  const output = outputSize(metrics);
+  // Measured against one projector, like the other sizes, so the numbers do not grow with the grid
+  const base = Math.min(surface.width, surface.height, output.width, output.height);
   const fs = Math.max(9, base * 0.034);
   const major = fs * 0.55;
   const right = surface.x + surface.width;
@@ -293,12 +295,141 @@ export function getCenterLayout(
   };
 }
 
-/** The projector name: away from the middle of the surface and out of the seams above and below. */
+/** Outline widths of the texts as a share of their size; small text needs more to stay readable. */
+export const TEXT_EDGE = 0.08;
+export const INFO_EDGE = 0.22;
+
+/** The area a text covers, its outline included. */
+export function getTextBox({ text, x, y, size }: PlacedText, measure: Measure, edge = TEXT_EDGE): Box {
+  const w = measure(text, size) + size * edge;
+  const h = size * (1 + edge);
+  return { x: x - w / 2, y: y - h / 2, w, h };
+}
+
+/** What a projector name must not cover: the center block and the meter numbers. */
+export function getLabelObstacles(
+  metrics: SurfaceMetrics,
+  center: CenterLayout,
+  scale: ScaleLayout | null,
+  measure: Measure,
+): Box[] {
+  const boxes: Box[] = [];
+  if (center.name) boxes.push(getTextBox(center.name, measure));
+  for (const info of center.info) boxes.push(getTextBox(info, measure, INFO_EDGE));
+  if (center.cross) {
+    // The ring with the outer half of its dark edge
+    const { x, y, ring } = center.cross;
+    const reach = ring + getLineWidth(metrics) * 2.5;
+    boxes.push({ x: x - reach, y: y - reach, w: reach * 2, h: reach * 2 });
+  }
+  if (center.bars) boxes.push(center.bars);
+  if (scale) {
+    const fs = scale.fontSize;
+    for (const { x, y, width } of scale.labels) {
+      boxes.push({ x: x - width / 2 - fs * 0.2, y: y - fs * 0.6, w: width + fs * 0.4, h: fs * 1.2 });
+    }
+  }
+  return boxes;
+}
+
+function touches(a: Box, b: Box): boolean {
+  return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+}
+
+/**
+ * The middle point nearest to `from` for a box of w x h that stays inside `area` and touches nothing in
+ * `blocked`, or null. The nearest free point always has each coordinate either unchanged or at an edge.
+ */
+function nearestFree(
+  from: { x: number; y: number },
+  { w, h }: { w: number; h: number },
+  area: Box,
+  blocked: readonly Box[],
+): { x: number; y: number } | null {
+  const minX = area.x + w / 2;
+  const maxX = area.x + area.w - w / 2;
+  const minY = area.y + h / 2;
+  const maxY = area.y + area.h - h / 2;
+  if (minX > maxX || minY > maxY) return null;
+
+  const near = blocked.filter((b) => touches(area, b));
+  const gap = 0.5;
+  const xs = [from.x, minX, maxX, ...near.flatMap((b) => [b.x - w / 2 - gap, b.x + b.w + w / 2 + gap])];
+  const ys = [from.y, minY, maxY, ...near.flatMap((b) => [b.y - h / 2 - gap, b.y + b.h + h / 2 + gap])];
+  const inside = (values: number[], min: number, max: number) => [...new Set(values)].filter((v) => v >= min && v <= max);
+  const candidates = inside(xs, minX, maxX).flatMap((x) =>
+    inside(ys, minY, maxY).map((y) => ({ x, y, distance: (x - from.x) ** 2 + (y - from.y) ** 2 })),
+  );
+  candidates.sort((a, b) => a.distance - b.distance);
+  const free = candidates.find(({ x, y }) => !near.some((b) => touches({ x: x - w / 2, y: y - h / 2, w, h }, b)));
+  return free ? { x: free.x, y: free.y } : null;
+}
+
+export interface LabelObstacles {
+  /** Never covered. */
+  blocks: readonly Box[];
+  /** Avoided while there is room. */
+  logo: Box | null;
+}
+
+/**
+ * Keeps a projector name where it is unless it would cover something. Then it moves to the nearest free place
+ * in the part of the image that only its projector shows, and shrinks only when there is no room. With no
+ * such part left (very wide overlaps) the whole image of the projector is searched.
+ */
+function placeLabel(
+  label: PlacedText,
+  metrics: SurfaceMetrics,
+  crop: ProjectorCrop,
+  measure: Measure,
+  { blocks, logo }: LabelObstacles,
+): PlacedText {
+  const all = logo ? [...blocks, logo] : blocks;
+  const box = getTextBox(label, measure);
+  if (!label.size || !all.some((b) => touches(box, b))) return label;
+
+  const margin = getLineWidth(metrics) * 1.5;
+  const left = crop.col > 0 ? metrics.overlapX : 0;
+  const right = crop.col < metrics.across - 1 ? metrics.overlapX : 0;
+  const top = crop.row > 0 ? metrics.overlapY : 0;
+  const bottom = crop.row < metrics.down - 1 ? metrics.overlapY : 0;
+  const own = {
+    x: crop.x + left + margin,
+    y: crop.y + top + margin,
+    w: crop.width - left - right - margin * 2,
+    h: crop.height - top - bottom - margin * 2,
+  };
+  const whole = { x: crop.x + margin, y: crop.y + margin, w: crop.width - margin * 2, h: crop.height - margin * 2 };
+
+  for (const blocked of logo ? [all, blocks] : [blocks]) {
+    for (const [area, smallest] of [
+      [own, label.size * 0.4],
+      [whole, 5],
+    ] as const) {
+      for (let size = label.size; size >= smallest; size *= 0.9) {
+        const sized = { ...label, size };
+        // A moved name keeps some air, so it does not read as part of what it moved away from
+        const air = size * 0.15;
+        const widened = blocked.map((b) => ({ x: b.x - air, y: b.y - air, w: b.w + air * 2, h: b.h + air * 2 }));
+        const spot = nearestFree(label, getTextBox(sized, measure), area, widened);
+        if (spot) return { ...sized, ...spot };
+      }
+    }
+  }
+  // No room at all: better no name than a name over the surface information
+  return { ...label, size: 0 };
+}
+
+/**
+ * The projector name: away from the middle of the surface and out of the seams above and below, and clear of
+ * the given obstacles.
+ */
 export function getProjectorLabel(
   s: SurfaceConfig,
   metrics: SurfaceMetrics,
   crop: ProjectorCrop,
   measure: Measure,
+  obstacles: LabelObstacles = { blocks: [], logo: null },
 ): PlacedText {
   const { surface, overlapX: ox, overlapY: oy, across, down } = metrics;
   let top = crop.y + (crop.row > 0 ? oy : 0);
@@ -323,7 +454,8 @@ export function getProjectorLabel(
   const size = fitText(measure, text, crop.height * (down > 1 ? 0.12 : 0.11), maxWidth);
   const low = down > 1 && crop.row >= down / 2;
   const away = (bottom - top) * (down > 1 && (low || crop.row + 1 <= down / 2) ? 0.38 : 0.135);
-  return { text, x: (left + right) / 2, y: low ? bottom - away : top + away, size };
+  const preferred = { text, x: (left + right) / 2, y: low ? bottom - away : top + away, size };
+  return placeLabel(preferred, metrics, crop, measure, obstacles);
 }
 
 /** Bottom-right corner of the surface, inside the meter scale. `image`: size of a custom logo, or null. */
