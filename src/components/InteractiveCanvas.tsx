@@ -421,14 +421,6 @@ export default function InteractiveCanvas() {
     context.strokeShape(shape);
   };
 
-  const metrics = getCanvasMetrics({
-    resolution,
-    screenCount: itemRects.length,
-    selectedCount: selectedEntries.length,
-    selectedName: selectedEntries.length === 1 ? patterns.find((p) => p.id === selectedEntries[0]?.item.patternId)?.screenName : undefined,
-    selectionSize: selectionBounds ? { width: selectionBounds.width, height: selectionBounds.height } : null,
-  });
-
   return (
     <div className="flex h-full w-full flex-col">
       <div
@@ -617,8 +609,7 @@ export default function InteractiveCanvas() {
         )}
       </div>
       <ViewportStatusBar
-        metrics={metrics}
-        zoomPercent={Math.round(view.scale * 100)}
+        metrics={getCanvasMetrics(resolution, itemRects.length)}
         shortcutsTitle="Canvas shortcuts"
         shortcuts={CANVAS_SHORTCUTS}
       />

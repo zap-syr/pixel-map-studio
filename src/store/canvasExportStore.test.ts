@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DONE_VISIBLE_MS, getCanvasExportState, runCanvasExport } from './canvasExportStore';
+import { DONE_VISIBLE_MS, dismissCanvasExportError, getCanvasExportState, runCanvasExport } from './canvasExportStore';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -41,6 +41,14 @@ describe('runCanvasExport', () => {
     });
     expect(getCanvasExportState()).toEqual({ job: null, progress: null, error: 'Canvas is too large' });
     await runCanvasExport('single', async () => {});
+    expect(getCanvasExportState()).toEqual({ job: null, progress: null, error: null });
+  });
+
+  it('clears a dismissed error', async () => {
+    await runCanvasExport('single', async () => {
+      throw new Error('Canvas is too large');
+    });
+    dismissCanvasExportError();
     expect(getCanvasExportState()).toEqual({ job: null, progress: null, error: null });
   });
 });

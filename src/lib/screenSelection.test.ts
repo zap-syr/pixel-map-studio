@@ -138,8 +138,8 @@ describe('group helpers', () => {
     expect(toggleMany(ALL, ['a', 'c', 'd'], 'c', ['c', 'd'])).toEqual({ selected: ['a'], activeId: 'a', anchorId: 'a' });
   });
 
-  it('toggleMany keeps a selection that consists of the members only', () => {
-    expect(toggleMany(ALL, ['c', 'd'], 'c', ['c', 'd'])?.selected).toEqual(['c', 'd']);
+  it('toggleMany leaves only the active screen when nothing but the members is selected', () => {
+    expect(toggleMany(ALL, ['c', 'd'], 'd', ['c', 'd'])).toEqual({ selected: ['d'], activeId: 'd', anchorId: 'd' });
   });
 });
 

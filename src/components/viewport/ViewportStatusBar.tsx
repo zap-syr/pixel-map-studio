@@ -19,8 +19,6 @@ interface ViewportStatusBarProps {
   notices?: ReadonlyArray<StatusNotice>;
   /** A one-line hint for the gesture in progress; the line is always reserved, so a hint never moves anything. */
   hint?: string;
-  /** Zoom of the viewport in percent; left out when there is nothing to zoom. */
-  zoomPercent?: number;
   shortcutsTitle: string;
   shortcuts: ReadonlyArray<ShortcutRow>;
   /** Extra classes for the bar (the Screens view lets it bleed over the padding of its stage). */
@@ -28,8 +26,9 @@ interface ViewportStatusBarProps {
 }
 
 /**
- * One-line status bar under a viewport (28 px): metrics on the left, then notices and the hint, zoom percent and
- * the "?" shortcuts popover on the right. The same component serves the Screens preview and the Canvas.
+ * One-line status bar under a viewport (28 px): metrics on the left, then notices and the hint, the "?" shortcuts
+ * popover on the right. It is the only place for the summary of a screen or canvas: the zoom percent is in the zoom
+ * toolbar and the selection in the sidebar. The same component serves the Screens preview and the Canvas.
  * Everything is one line with tabular numbers; the metrics shrink first and truncate, chips keep their width and
  * the hint has a reserved minimum width.
  */
@@ -37,7 +36,6 @@ export default function ViewportStatusBar({
   metrics,
   notices = [],
   hint,
-  zoomPercent,
   shortcutsTitle,
   shortcuts,
   className = '',
@@ -73,7 +71,6 @@ export default function ViewportStatusBar({
         <span className="w-full min-w-0 truncate text-fg-subtle">{hint}</span>
       </Tooltip>
 
-      {zoomPercent !== undefined && <span className="w-16 shrink-0 text-right whitespace-nowrap">Zoom {zoomPercent}%</span>}
       <ShortcutsPopover title={shortcutsTitle} rows={shortcuts} />
     </div>
   );

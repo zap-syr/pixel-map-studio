@@ -19,4 +19,8 @@ describe('nextNumberedName', () => {
     expect(nextNumberedName('Canvas', ['Canvas 2'])).toBe('Canvas 1');
     expect(nextNumberedName('Canvas', ['Canvas 1', 'Canvas 2'])).toBe('Canvas 3');
   });
+
+  it('counts a name in another letter case as taken', () => {
+    expect(nextNumberedName('SCREEN', ['screen 1'])).toBe('SCREEN 2');
+  });
 });

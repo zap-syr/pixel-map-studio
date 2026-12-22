@@ -31,4 +31,9 @@ describe('uniqueCanvasFileNames', () => {
     );
     expect(names).toEqual(['Grid-Wall-200x50.png', 'Grid-Wall-200x50-2.png', 'Grid-Other-200x50.png', 'Grid-Wall-200x50-3.png']);
   });
+
+  it('treats names that differ only in letter case as repeated', () => {
+    const names = uniqueCanvasFileNames([withScreen('a', 'Wall'), withScreen('b', 'WALL')], [pattern]);
+    expect(names).toEqual(['Grid-Wall-200x50.png', 'Grid-WALL-200x50-2.png']);
+  });
 });

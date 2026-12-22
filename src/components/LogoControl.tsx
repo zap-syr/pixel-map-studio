@@ -32,6 +32,8 @@ interface LogoControlProps {
 export default function LogoControl({ targets }: LogoControlProps) {
   const { updatePattern } = usePatterns();
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // Decoding a large image takes a moment: a later upload or Reset must win over it
+  const lastAction = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const summary = summarizeLogo(targets);
 
@@ -40,16 +42,20 @@ export default function LogoControl({ targets }: LogoControlProps) {
     // Reset the input so choosing the same file again fires another change event
     e.target.value = '';
     if (!file) return;
+    const action = ++lastAction.current;
     try {
       const url = await readImageAsDataUrl(file);
+      if (action !== lastAction.current) return;
       setError(null);
       for (const t of targets) updatePattern(t.id, logoUploadPatch(url, file.name));
     } catch (err) {
+      if (action !== lastAction.current) return;
       setError(err instanceof Error ? err.message : 'The image could not be loaded.');
     }
   };
 
   const reset = () => {
+    lastAction.current++;
     setError(null);
     for (const t of targets) updatePattern(t.id, LOGO_RESET_PATCH);
   };

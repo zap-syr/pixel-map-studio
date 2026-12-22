@@ -1,4 +1,5 @@
 import { getPhysicalSizeM, getTotalResolution } from './calc';
+import { formatCount } from './names';
 import { countActivePanels } from './panels';
 import type { PatternConfig } from '../types/pattern';
 
@@ -53,26 +54,8 @@ export function getScreenMetrics(p: PatternConfig): string[] {
   ];
 }
 
-/** Status bar metrics of a canvas: total resolution, screen count and what is selected. */
-export function getCanvasMetrics(input: {
-  resolution: { width: number; height: number };
-  screenCount: number;
-  selectedCount: number;
-  /** Name of the selected screen when exactly one is selected. */
-  selectedName?: string;
-  /** Size of the selection (one screen or the bounds of the group). */
-  selectionSize?: { width: number; height: number } | null;
-}): string[] {
-  const { resolution, screenCount, selectedCount } = input;
+/** Status bar metrics of a canvas: total resolution and screen count (the selection is described in the sidebar). */
+export function getCanvasMetrics(resolution: { width: number; height: number }, screenCount: number): string[] {
   if (screenCount === 0) return ['No screens on the canvas'];
-  const metrics = [`Total ${resolution.width} x ${resolution.height} px`, `${screenCount} ${screenCount === 1 ? 'screen' : 'screens'}`];
-  if (selectedCount > 0) {
-    const size = input.selectionSize ? `, ${input.selectionSize.width} x ${input.selectionSize.height} px` : '';
-    metrics.push(
-      selectedCount === 1
-        ? `Selected ${input.selectedName?.trim() || UNTITLED_SCREEN}${size}`
-        : `${selectedCount} selected${size}`,
-    );
-  }
-  return metrics;
+  return [`Total ${resolution.width} x ${resolution.height} px`, formatCount(screenCount, 'screen')];
 }

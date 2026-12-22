@@ -47,28 +47,11 @@ describe('getCanvasMetrics', () => {
   const resolution = { width: 4200, height: 2016 };
 
   it('says so for an empty canvas', () => {
-    expect(getCanvasMetrics({ resolution: { width: 0, height: 0 }, screenCount: 0, selectedCount: 0 })).toEqual([
-      'No screens on the canvas',
-    ]);
+    expect(getCanvasMetrics({ width: 0, height: 0 }, 0)).toEqual(['No screens on the canvas']);
   });
 
   it('shows the total and the screen count', () => {
-    expect(getCanvasMetrics({ resolution, screenCount: 3, selectedCount: 0 })).toEqual(['Total 4200 x 2016 px', '3 screens']);
-    expect(getCanvasMetrics({ resolution, screenCount: 1, selectedCount: 0 })[1]).toBe('1 screen');
-  });
-
-  it('describes a single selected screen and a multi-selection', () => {
-    expect(
-      getCanvasMetrics({
-        resolution,
-        screenCount: 3,
-        selectedCount: 1,
-        selectedName: 'CENTER',
-        selectionSize: { width: 1920, height: 1080 },
-      })[2],
-    ).toBe('Selected CENTER, 1920 x 1080 px');
-    expect(
-      getCanvasMetrics({ resolution, screenCount: 3, selectedCount: 2, selectionSize: { width: 3840, height: 1080 } })[2],
-    ).toBe('2 selected, 3840 x 1080 px');
+    expect(getCanvasMetrics(resolution, 3)).toEqual(['Total 4200 x 2016 px', '3 screens']);
+    expect(getCanvasMetrics(resolution, 1)[1]).toBe('1 screen');
   });
 });

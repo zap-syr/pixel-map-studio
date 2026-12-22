@@ -228,22 +228,23 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
-      <div
-        ref={containerRef}
-        className="relative min-h-0 flex-1 select-none overflow-hidden"
-        style={{ cursor: ctrlHeld && !error ? 'crosshair' : undefined }}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={() => setHover(null)}
-      >
-        {error ? (
-          <div className="flex h-full items-center justify-center">
-            <p className="max-w-md rounded-control border border-danger/40 bg-(--danger-bg) p-4 text-center text-body text-danger">
-              {error}
-            </p>
-          </div>
-        ) : (
-          (
+      {/* The gap above the status bar belongs to this box, so the toolbar sits at the same height as on the canvas */}
+      <div className="relative flex min-h-0 flex-1 flex-col pb-2">
+        <div
+          ref={containerRef}
+          className="relative min-h-0 flex-1 select-none overflow-hidden"
+          style={{ cursor: ctrlHeld && !error ? 'crosshair' : undefined }}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseLeave={() => setHover(null)}
+        >
+          {error ? (
+            <div className="flex h-full items-center justify-center">
+              <p className="max-w-md rounded-control border border-danger/40 bg-(--danger-bg) p-4 text-center text-body text-danger">
+                {error}
+              </p>
+            </div>
+          ) : (
             <div
               className="absolute left-0 top-0 shadow-lg shadow-black/50"
               style={{
@@ -277,8 +278,8 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
                 />
               )}
             </div>
-          )
-        )}
+          )}
+        </div>
 
         {!error && (
           <ZoomToolbar
@@ -296,11 +297,10 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       </div>
       {/* Full width: it bleeds over the padding that App puts around the preview */}
       <ViewportStatusBar
-        className="-mx-pad -mb-pad mt-2"
+        className="-mx-pad -mb-pad"
         metrics={getScreenMetrics(pattern)}
         notices={error ? [] : notices}
         hint={showHover ? `Panel ${panelKey(hover.row, hover.col)}: click to ${hoverRemoved ? 'restore' : 'remove'} it` : undefined}
-        zoomPercent={error ? undefined : Math.round(current.scale * 100)}
         shortcutsTitle="Preview shortcuts"
         shortcuts={SCREENS_SHORTCUTS}
       />

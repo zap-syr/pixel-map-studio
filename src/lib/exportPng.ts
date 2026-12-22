@@ -33,15 +33,23 @@ export function patternFileName(p: PatternConfig): string {
   return `${patternBaseName(p)}.png`;
 }
 
-/** File names for a batch; duplicates get a numeric suffix (-2, -3, ...). */
-export function uniqueFileNames(patterns: readonly PatternConfig[]): string[] {
+/**
+ * PNG file names for a batch of base names; duplicates get a numeric suffix (-2, -3, ...). Names that differ only
+ * in letter case are duplicates too: Windows and macOS treat them as the same file.
+ */
+export function uniquePngNames(baseNames: readonly string[]): string[] {
   const used = new Map<string, number>();
-  return patterns.map((p) => {
-    const base = patternBaseName(p);
-    const count = (used.get(base) ?? 0) + 1;
-    used.set(base, count);
+  return baseNames.map((base) => {
+    const key = base.toLowerCase();
+    const count = (used.get(key) ?? 0) + 1;
+    used.set(key, count);
     return count === 1 ? `${base}.png` : `${base}-${count}.png`;
   });
+}
+
+/** File names for a batch of screens. */
+export function uniqueFileNames(patterns: readonly PatternConfig[]): string[] {
+  return uniquePngNames(patterns.map(patternBaseName));
 }
 
 /** Renders the pattern at native resolution into an offscreen canvas and encodes it as PNG. */

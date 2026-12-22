@@ -1,14 +1,15 @@
 import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { downloadCanvasesPng, downloadCanvasPng } from '../lib/exportCanvas';
-import { runCanvasExport, useCanvasExportState } from '../store/canvasExportStore';
+import { dismissCanvasExportError, runCanvasExport, useCanvasExportState } from '../store/canvasExportStore';
 import { useCanvases } from '../store/useCanvases';
 import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
 import type { CanvasProject } from '../types/canvas';
-import CanvasFooter from './canvas/CanvasFooter';
 import CanvasListSection from './canvas/CanvasListSection';
 import ScreenLibrary from './canvas/ScreenLibrary';
 import SelectionSection from './canvas/SelectionSection';
+import ExportFooter from './ExportFooter';
+import Checkbox from './ui/Checkbox';
 
 /**
  * Left panel of the Canvas view: Canvases (list and batch export) and Project screens (fills the free height)
@@ -18,7 +19,7 @@ import SelectionSection from './canvas/SelectionSection';
 export default function CanvasSidebar() {
   const { patterns } = usePatterns();
   const { activeCanvas } = useCanvases();
-  const { resolution, itemRects } = useCanvasLayout();
+  const { itemRects } = useCanvasLayout();
 
   // Checked canvases and the transparency option live above this component, so they survive a view switch
   const { checkedIds, toggleChecked, toggleAllChecked, transparent, setTransparent } = useCanvasUi();
@@ -52,16 +53,17 @@ export default function CanvasSidebar() {
       </div>
       {/* Pinned with the footer: the Position fields are always in view */}
       <SelectionSection />
-      <CanvasFooter
-        resolution={resolution}
-        screenCount={itemRects.length}
-        transparent={transparent}
-        onTransparentChange={setTransparent}
+      <ExportFooter
         onExport={() => void runCanvasExport('single', () => downloadCanvasPng(activeCanvas, patterns, { transparent }))}
-        busy={job !== null}
-        rendering={job === 'single'}
+        loading={job === 'single'}
+        disabled={job !== null || itemRects.length === 0}
         error={error}
-      />
+        onDismissError={dismissCanvasExportError}
+      >
+        <Checkbox checked={transparent} onChange={setTransparent}>
+          Transparent background
+        </Checkbox>
+      </ExportFooter>
     </div>
   );
 }

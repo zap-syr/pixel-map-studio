@@ -4,7 +4,7 @@ import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from './
 import { getCanvasLimitError } from './calc';
 import { drawPattern } from './drawPattern';
 import { preloadPatternLogos } from './logoImage';
-import { DOWNLOAD_DELAY_MS, canvasToPngBlob, sanitizeFileNamePart, saveBlob, sleep } from './exportPng';
+import { DOWNLOAD_DELAY_MS, canvasToPngBlob, sanitizeFileNamePart, saveBlob, sleep, uniquePngNames } from './exportPng';
 
 export function canvasFileName(canvas: CanvasProject, width: number, height: number): string {
   return `Grid-${sanitizeFileNamePart(canvas.name, 'canvas')}-${width}x${height}.png`;
@@ -55,14 +55,12 @@ export function uniqueCanvasFileNames(
   canvases: readonly CanvasProject[],
   patterns: readonly PatternConfig[],
 ): string[] {
-  const used = new Map<string, number>();
-  return canvases.map((canvas) => {
-    const size = getCanvasExportSize(canvas, patterns);
-    const base = canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0).replace(/\.png$/, '');
-    const count = (used.get(base) ?? 0) + 1;
-    used.set(base, count);
-    return count === 1 ? `${base}.png` : `${base}-${count}.png`;
-  });
+  return uniquePngNames(
+    canvases.map((canvas) => {
+      const size = getCanvasExportSize(canvas, patterns);
+      return canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0).replace(/\.png$/, '');
+    }),
+  );
 }
 
 /** Renders the whole canvas layout at native resolution (not from the downscaled preview textures). */

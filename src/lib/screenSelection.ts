@@ -122,7 +122,7 @@ export function selectMany(allIds: readonly string[], ids: readonly string[]): S
 
 /**
  * Ctrl/Cmd+click on a group row or its checkbox: removes its screens from the selection when all of them are
- * in it (and something else stays selected), otherwise adds them all.
+ * in it, otherwise adds them all. When nothing else is selected, only the active screen stays (no box is ticked).
  */
 export function toggleMany(
   allIds: readonly string[],
@@ -140,7 +140,7 @@ export function toggleMany(
     return { selected: inListOrder(allIds, current), activeId: first, anchorId: first };
   }
   const outside = selected.filter((id) => !members.includes(id));
-  if (outside.length === 0) return { selected: [...selected], activeId, anchorId: activeId };
+  if (outside.length === 0) return selectOnly(activeId);
   const rest = inListOrder(allIds, new Set(outside));
   const nextActive = members.includes(activeId) ? (rest[0] ?? activeId) : activeId;
   return { selected: rest, activeId: nextActive, anchorId: nextActive };

@@ -1,14 +1,11 @@
 import { useState } from 'react';
-import { Download, X } from 'lucide-react';
 import { downloadPatternPng, downloadPatternsPng } from '../lib/exportPng';
 import { usePatterns } from '../store/usePatterns';
 import type { PatternConfig } from '../types/pattern';
+import ExportFooter from './ExportFooter';
 import PatternElements from './PatternElements';
 import PatternForm from './PatternForm';
 import PatternList from './PatternList';
-import SummaryInfo from './SummaryInfo';
-import Button from './ui/Button';
-import IconButton from './ui/IconButton';
 
 /** Full-bleed divider (up to the scrollbar gutter) centered in the gap between two sections. */
 function SectionDivider() {
@@ -16,9 +13,8 @@ function SectionDivider() {
 }
 
 /**
- * Screens sidebar: the scrolling sections (list, settings, pattern elements) and a footer that stays in view
- * with the summary and the primary export. Export progress and errors float above the footer, so they never
- * change the layout.
+ * Screens sidebar: the scrolling sections (list, settings, pattern elements) and the export footer that stays in
+ * view. The resolution and size of the screen are in the status bar under the preview.
  */
 export default function Sidebar() {
   const { activePattern } = usePatterns();
@@ -59,32 +55,13 @@ export default function Sidebar() {
         </div>
       </div>
 
-      <footer className="relative flex shrink-0 flex-col gap-2 border-t border-line bg-panel p-pad">
-        {(progress || exportError) && (
-          <div
-            role={exportError ? 'alert' : 'status'}
-            className={`absolute inset-x-pad bottom-full mb-2 flex items-start gap-2 rounded-control border py-1.5 pr-1 pl-3 text-caption shadow-popover ${
-              exportError ? 'border-danger/40 bg-(--danger-bg) text-danger' : 'border-popover bg-raised text-fg-muted'
-            }`}
-          >
-            <span className="min-w-0 flex-1 whitespace-pre-line">{exportError ?? progress}</span>
-            {exportError && (
-              <IconButton label="Dismiss" icon={<X size={16} aria-hidden />} onClick={() => setExportError(null)} />
-            )}
-          </div>
-        )}
-        <SummaryInfo pattern={activePattern} />
-        <Button
-          variant="primary"
-          size="lg"
-          icon={<Download size={16} aria-hidden />}
-          loading={exporting}
-          onClick={() => void runExport(() => downloadPatternPng(activePattern))}
-          className="w-full"
-        >
-          Export PNG
-        </Button>
-      </footer>
+      <ExportFooter
+        onExport={() => void runExport(() => downloadPatternPng(activePattern))}
+        loading={exporting}
+        progress={progress}
+        error={exportError}
+        onDismissError={() => setExportError(null)}
+      />
     </div>
   );
 }

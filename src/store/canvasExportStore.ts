@@ -11,7 +11,7 @@ export interface CanvasExportState {
   job: CanvasExportJob | null;
   /** Progress or summary text of a batch ("Saving 2 / 3...", then "Done" for a moment). */
   progress: string | null;
-  /** Error of the last export; stays until the next one starts. */
+  /** Error of the last export; stays until it is dismissed or the next one starts. */
   error: string | null;
 }
 
@@ -40,6 +40,11 @@ export function getCanvasExportState(): CanvasExportState {
 
 export function useCanvasExportState(): CanvasExportState {
   return useSyncExternalStore(subscribe, getCanvasExportState, getCanvasExportState);
+}
+
+/** Clears the error of the last export; a running export is not touched. */
+export function dismissCanvasExportError(): void {
+  if (state.error !== null) setState({ ...state, error: null });
 }
 
 /**
