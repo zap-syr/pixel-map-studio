@@ -12,7 +12,6 @@ import {
 } from '../../lib/projection';
 import { describeEditedScreen } from '../../lib/screenLabels';
 import {
-  getColorChoice,
   getOverlapBase,
   getResolutionChoice,
   manualOverlapPatch,
@@ -24,11 +23,11 @@ import { useSurfacesUi } from '../../store/useSurfacesUi';
 import type { ProjectorResolution, SurfaceConfig } from '../../types/surface';
 import NumberField from '../NumberField';
 import SidebarSectionHeader from '../SidebarSectionHeader';
-import ThemeSwatch from '../ThemeSwatch';
 import SegmentedControl, { type Segment } from '../ui/SegmentedControl';
 import Select, { type SelectOption } from '../ui/Select';
 import { labelClass } from '../ui/styles';
 import Tooltip from '../ui/Tooltip';
+import SurfaceChip from './SurfaceChip';
 import { useRevertibleEdit } from './useRevertibleEdit';
 
 const CHOICES: ReadonlyArray<Segment<ResolutionChoice>> = [
@@ -227,16 +226,11 @@ export default function SurfaceForm() {
       <SidebarSectionHeader
         title="Settings"
         note={
-          <Tooltip content={note.text} side="bottom" className="min-w-0" passThrough>
-            <span className={`inline-flex min-w-0 items-center gap-1.5 text-fg ${selectedCount >= 2 ? 'max-w-56' : 'max-w-40'}`}>
-              <ThemeSwatch theme={getColorChoice(s)} />
-              <span className="min-w-0 truncate">
-                {note.prefix && <span className="text-fg-muted">{note.prefix}</span>}
-                {note.name}
-                {note.suffix && <span className="text-fg-muted">{note.suffix}</span>}
-              </span>
-            </span>
-          </Tooltip>
+          <SurfaceChip surface={s} title={note.text} wide={selectedCount >= 2}>
+            {note.prefix && <span className="text-fg-muted">{note.prefix}</span>}
+            {note.name}
+            {note.suffix && <span className="text-fg-muted">{note.suffix}</span>}
+          </SurfaceChip>
         }
         collapse={{ collapsed: collapsed.settings, onToggle: () => toggleSection('settings'), bodyId: BODY_ID }}
       />

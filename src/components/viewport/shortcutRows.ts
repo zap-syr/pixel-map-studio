@@ -30,6 +30,15 @@ export const SURFACES_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   ...ZOOM_ROWS,
 ];
 
+/** Gestures and keys of the Projectors view. */
+export const PROJECTORS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
+  { keys: 'Click', action: 'Select a projector' },
+  { keys: 'F2', action: 'Rename the projector' },
+  { keys: 'Ctrl+A', action: 'Select all in the list' },
+  UNDO_ROW,
+  ...ZOOM_ROWS,
+];
+
 /** Gestures and keys of the Canvas. */
 export const CANVAS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Drag empty space', action: 'Select with a marquee' },

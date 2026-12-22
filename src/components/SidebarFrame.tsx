@@ -14,8 +14,7 @@ const SEGMENTS: Record<DomainId, ReadonlyArray<Segment<View>>> = {
   ],
   projection: [
     { value: 'surfaces', label: 'Surfaces', controls: WORKSPACE_PANEL_ID },
-    // The next work package: until then a disabled segment that says so
-    { value: 'projectors', label: 'Projectors', disabled: true, tooltip: 'Coming soon', ariaLabel: 'Projectors, coming soon' },
+    { value: 'projectors', label: 'Projectors', controls: WORKSPACE_PANEL_ID },
   ],
 };
 

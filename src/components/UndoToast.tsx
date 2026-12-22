@@ -18,13 +18,14 @@ import type { ScreenLayout } from '../types/screenGroup';
 
 const TOAST_MS = 8000;
 
-type ListKind = 'screens' | 'canvases' | 'surfaces';
+type ListKind = 'screens' | 'canvases' | 'surfaces' | 'projectors';
 
 /** The sidebar lists; only one is on screen at a time. */
 const LIST_SELECTORS: Record<ListKind, string> = {
   screens: '[aria-label="Screens list"]',
   canvases: '[aria-label="Canvases list"]',
   surfaces: '[aria-label="Surfaces list"]',
+  projectors: '[aria-label="Projectors list"]',
 };
 
 const LISTS_SELECTOR = Object.values(LIST_SELECTORS).join(', ');
@@ -38,7 +39,8 @@ interface ListState {
 /** The row of what an undo brought back into this list; null when it restored nothing that the list shows. */
 function findRestoredRow(list: HTMLElement, kind: ListKind, deletion: Deletion, state: ListState) {
   const { layout, activeId, activeSurfaceId } = state;
-  if (kind === 'surfaces') {
+  // In the Projectors list a restored surface is the header of its group
+  if (kind === 'surfaces' || kind === 'projectors') {
     if (deletion.kind !== 'surfaces') return null;
     const surface = deletion.surfaces.find((s) => s.id === activeSurfaceId) ?? deletion.surfaces[0];
     return surface ? list.querySelector<HTMLElement>(`[data-surface-id="${surface.id}"] [data-row-main]`) : null;

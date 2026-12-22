@@ -26,6 +26,7 @@ import Checkbox from '../ui/Checkbox';
 import IconButton from '../ui/IconButton';
 import ListRow from '../ui/ListRow';
 import type { MenuEntry } from '../ui/Menu';
+import { openRowMenu } from '../ui/openRowMenu';
 import { isMacPlatform } from '../ui/textHelpers';
 
 interface SurfaceListProps {
@@ -127,15 +128,7 @@ export default function SurfaceList({ exporting, onExport }: SurfaceListProps) {
     e.preventDefault();
   };
 
-  // Right click opens the menu of the row
-  const onContextMenu = (e: MouseEvent<HTMLUListElement>) => {
-    const target = e.target as HTMLElement;
-    const trigger = target.closest('[data-surface-id]')?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
-    // The rename field keeps the menu of the browser (copy, paste)
-    if (!trigger || isTextEntry(target)) return;
-    e.preventDefault();
-    if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
-  };
+  const onContextMenu = (e: MouseEvent<HTMLUListElement>) => openRowMenu(e, '[data-surface-id]');
 
   const menu = (s: SurfaceConfig): MenuEntry[] => {
     const targets = rowTargets(s.id);

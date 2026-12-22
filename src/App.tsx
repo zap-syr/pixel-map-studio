@@ -8,17 +8,18 @@ import UndoToast from './components/UndoToast';
 import { DEFAULT_DOMAIN, type DomainId } from './lib/domains';
 import { CanvasUiProvider } from './store/CanvasUiProvider';
 import { ProjectProvider } from './store/ProjectProvider';
+import { ProjectorsUiProvider } from './store/ProjectorsUiProvider';
 import { ScreensUiProvider } from './store/ScreensUiProvider';
 import { SurfacesUiProvider } from './store/SurfacesUiProvider';
 import { usePatterns } from './store/usePatterns';
-import type { AppMode } from './types/app';
+import type { AppMode, ProjectionView } from './types/app';
 
 // Konva is only downloaded when the Canvas view is opened
 const CanvasSidebar = lazy(() => import('./components/CanvasSidebar'));
 const InteractiveCanvas = lazy(() => import('./components/InteractiveCanvas'));
 // The projection code is only downloaded when its domain is opened
-const SurfaceSidebar = lazy(() => import('./components/projection/SurfaceSidebar'));
-const SurfaceStage = lazy(() => import('./components/projection/SurfaceStage'));
+const ProjectionSidebar = lazy(() => import('./components/projection/ProjectionSidebar'));
+const ProjectionStage = lazy(() => import('./components/projection/ProjectionStage'));
 
 const loading = <p className="p-pad text-body text-fg-muted">Loading canvas...</p>;
 const loadingSurfaces = <p className="p-pad text-body text-fg-muted">Loading surfaces...</p>;
@@ -30,8 +31,9 @@ function GeneratorPreview() {
 
 function Workspace() {
   const [domain, setDomain] = useState<DomainId>(DEFAULT_DOMAIN);
-  // The LED Wall view is kept while the Projection domain is shown
+  // Each domain keeps its view while the other one is shown
   const [mode, setMode] = useState<AppMode>('generator');
+  const [projectionView, setProjectionView] = useState<ProjectionView>('surfaces');
   const projection = domain === 'projection';
   const generator = !projection && mode === 'generator';
 
@@ -41,19 +43,22 @@ function Workspace() {
       <div
         id={WORKSPACE_PANEL_ID}
         role="tabpanel"
-        aria-label={projection ? 'Surfaces' : generator ? 'Screens' : 'Canvas'}
+        aria-label={
+          projection ? (projectionView === 'surfaces' ? 'Surfaces' : 'Projectors') : generator ? 'Screens' : 'Canvas'
+        }
         className="flex min-h-0 flex-1"
       >
         <SidebarFrame
           domain={domain}
-          view={projection ? 'surfaces' : mode}
+          view={projection ? projectionView : mode}
           onViewChange={(view) => {
             if (view === 'generator' || view === 'canvas') setMode(view);
+            else setProjectionView(view);
           }}
         >
           {projection ? (
             <Suspense fallback={loadingSurfaces}>
-              <SurfaceSidebar />
+              <ProjectionSidebar view={projectionView} onViewChange={setProjectionView} />
             </Suspense>
           ) : generator ? (
             <Sidebar />
@@ -66,7 +71,7 @@ function Workspace() {
         <main className={`relative min-w-0 flex-1 ${generator ? 'p-pad' : ''}`}>
           {projection ? (
             <Suspense fallback={null}>
-              <SurfaceStage />
+              <ProjectionStage view={projectionView} />
             </Suspense>
           ) : generator ? (
             <GeneratorPreview />
@@ -89,7 +94,9 @@ export default function App() {
       <ScreensUiProvider>
         <CanvasUiProvider>
           <SurfacesUiProvider>
-            <Workspace />
+            <ProjectorsUiProvider>
+              <Workspace />
+            </ProjectorsUiProvider>
           </SurfacesUiProvider>
         </CanvasUiProvider>
       </ScreensUiProvider>
