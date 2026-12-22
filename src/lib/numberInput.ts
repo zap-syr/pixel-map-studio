@@ -20,10 +20,24 @@ export type NumberCheck =
   | { kind: 'clamped'; value: number; limit: 'max' }
   | { kind: 'error'; message: string };
 
+const OVERFLOW_MESSAGE = 'Number too large';
+
+/**
+ * Reason for a number input whose text the browser rejected (its value is then an empty string, which must not
+ * be reported as "Required"). The rejected text is not readable, so it is judged from the text before it: after
+ * a long exponent such as "1e30" one more digit overflows ("1e309"), anything else is just not a number.
+ */
+export function describeBadInput(previousText: string): string {
+  return /[eE]\+?\d{2,}$/.test(previousText) ? OVERFLOW_MESSAGE : 'Not a number';
+}
+
 export function validateNumberInput(text: string, rules: NumberRules): NumberCheck {
   if (text.trim() === '') return { kind: 'error', message: 'Required' };
   const parsed = Number(text);
-  if (!Number.isFinite(parsed)) return { kind: 'error', message: 'Not a number' };
+  if (!Number.isFinite(parsed)) {
+    // "1e999" and a 400-digit number overflow to Infinity; the word "Infinity" and letters are not numbers
+    return { kind: 'error', message: Number.isNaN(parsed) || !/\d/.test(text) ? 'Not a number' : OVERFLOW_MESSAGE };
+  }
   const { min, max } = rules;
   if (min != null && parsed < min) return { kind: 'error', message: `min ${min}` };
   if (max != null && parsed > max) {

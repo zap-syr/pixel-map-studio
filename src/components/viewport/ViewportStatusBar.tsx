@@ -30,7 +30,8 @@ interface ViewportStatusBarProps {
 /**
  * One-line status bar under a viewport (28 px): metrics on the left, then notices and the hint, zoom percent and
  * the "?" shortcuts popover on the right. The same component serves the Screens preview and the Canvas.
- * Everything is one line with tabular numbers; the middle part shrinks first and truncates.
+ * Everything is one line with tabular numbers; the metrics shrink first and truncate, chips keep their width and
+ * the hint has a reserved minimum width.
  */
 export default function ViewportStatusBar({
   metrics,
@@ -43,8 +44,9 @@ export default function ViewportStatusBar({
 }: ViewportStatusBarProps) {
   return (
     <div
-      className={`box-content flex h-7 shrink-0 items-center gap-3 border-t border-line bg-panel px-pad text-caption text-fg-muted tabular ${className}`}
+      className={`box-border flex h-7 shrink-0 items-center gap-3 border-t border-line bg-panel px-pad text-caption text-fg-muted tabular ${className}`}
     >
+      {/* The only part that shrinks when the bar is narrow, so chips and the hint never move when the hint appears */}
       <p className="min-w-0 shrink truncate whitespace-nowrap">
         {metrics.map((metric, i) => (
           <Fragment key={metric}>
@@ -58,17 +60,18 @@ export default function ViewportStatusBar({
         ))}
       </p>
 
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        {notices.map((notice) => (
-          <Tooltip key={notice.id} content={notice.details} className="min-w-0 shrink">
-            <span tabIndex={0} className="inline-flex min-w-0 items-center gap-1.5 rounded-chip text-warning">
-              <TriangleAlert size={14} aria-hidden className="shrink-0" />
-              <span className="truncate">{notice.text}</span>
-            </span>
-          </Tooltip>
-        ))}
-        {hint && <span className="min-w-0 flex-1 truncate text-fg-subtle">{hint}</span>}
-      </div>
+      {notices.map((notice) => (
+        <Tooltip key={notice.id} content={notice.details} className="shrink-0">
+          <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded-chip whitespace-nowrap text-warning">
+            <TriangleAlert size={14} aria-hidden className="shrink-0" />
+            {notice.text}
+          </span>
+        </Tooltip>
+      ))}
+      {/* Always rendered with a minimum width: the space for the hint is reserved, so showing it moves nothing */}
+      <span className="min-w-24 flex-1 truncate text-fg-subtle" title={hint}>
+        {hint}
+      </span>
 
       {zoomPercent !== undefined && <span className="w-16 shrink-0 text-right whitespace-nowrap">Zoom {zoomPercent}%</span>}
       <ShortcutsPopover title={shortcutsTitle} rows={shortcuts} />

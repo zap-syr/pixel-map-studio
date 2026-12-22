@@ -25,6 +25,15 @@ describe('getZoomShortcut', () => {
     expect(getZoomShortcut(key('NumpadSubtract'))).toBe('out');
   });
 
+  it('maps plus and minus by the typed character on layouts where they sit elsewhere', () => {
+    expect(getZoomShortcut(key('BracketRight', { key: '+' }))).toBe('in');
+    expect(getZoomShortcut(key('Slash', { key: '-' }))).toBe('out');
+    expect(getZoomShortcut(key('Slash', { key: '-', shiftKey: false }))).toBe('out');
+    expect(getZoomShortcut(key('Minus', { key: '_', shiftKey: true }))).toBe('out');
+    // Shift+digit stays on the physical key even if the typed character is a plus or minus
+    expect(getZoomShortcut(key('Digit1', { key: '+', shiftKey: true }))).toBe('fit');
+  });
+
   it('ignores plain digits and other Shift combinations', () => {
     expect(getZoomShortcut(key('Digit1'))).toBeNull();
     expect(getZoomShortcut(key('Digit0'))).toBeNull();

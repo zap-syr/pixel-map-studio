@@ -58,6 +58,8 @@ export default function ShortcutsPopover({ title, rows }: ShortcutsPopoverProps)
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((o) => !o)}
         tooltipSide="top"
+        // 24 px so the button fits the 28 px status bar with its border (the default 28 px would overflow it)
+        className="size-6!"
       />
       {open && (
         <FloatingLayer

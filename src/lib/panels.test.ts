@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countActivePanels, getPanelAtPoint, pruneRemovedPanels, setPanelRemoved } from './panels';
+import { countActivePanels, getPanelAtPoint, hasSameGeometry, pruneRemovedPanels, setPanelRemoved } from './panels';
 
 const grid = { cols: 4, rows: 3 };
 
@@ -30,6 +30,19 @@ describe('pruneRemovedPanels / countActivePanels', () => {
 
   it('counts the panels that are still present', () => {
     expect(countActivePanels({ ...grid, removedPanels: ['1,1', '2,2', '9,9'] })).toBe(10);
+  });
+});
+
+describe('hasSameGeometry', () => {
+  const base = { id: 'a', cols: 4, rows: 3, panelResX: 100, panelResY: 200, physicalWidthMm: 500, physicalHeightMm: 500 };
+
+  it('is true for equal layouts and false when the grid, panel or screen differs', () => {
+    expect(hasSameGeometry(base, { ...base })).toBe(true);
+    expect(hasSameGeometry(base, { ...base, cols: 5 })).toBe(false);
+    expect(hasSameGeometry(base, { ...base, rows: 2 })).toBe(false);
+    expect(hasSameGeometry(base, { ...base, panelResX: 120 })).toBe(false);
+    expect(hasSameGeometry(base, { ...base, physicalHeightMm: 600 })).toBe(false);
+    expect(hasSameGeometry(base, { ...base, id: 'b' })).toBe(false);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampNotice, validateNumberInput } from './numberInput';
+import { clampNotice, describeBadInput, validateNumberInput } from './numberInput';
 
 const whole = { min: 1, max: 1000, integer: true };
 
@@ -16,6 +16,11 @@ describe('validateNumberInput', () => {
     expect(validateNumberInput('   ', whole)).toEqual({ kind: 'error', message: 'Required' });
     expect(validateNumberInput('abc', whole)).toEqual({ kind: 'error', message: 'Not a number' });
     expect(validateNumberInput('Infinity', whole)).toEqual({ kind: 'error', message: 'Not a number' });
+  });
+
+  it('says "Number too large" for an overflow', () => {
+    expect(validateNumberInput('1e999', whole)).toEqual({ kind: 'error', message: 'Number too large' });
+    expect(validateNumberInput('9'.repeat(400), whole)).toEqual({ kind: 'error', message: 'Number too large' });
   });
 
   it('treats a value below the minimum as an error, not a clamp', () => {
@@ -38,6 +43,16 @@ describe('validateNumberInput', () => {
   it('has no lower or upper bound when null or missing', () => {
     expect(validateNumberInput('-40', { min: null, integer: true })).toEqual({ kind: 'ok', value: -40 });
     expect(validateNumberInput('99999999', { integer: true })).toEqual({ kind: 'ok', value: 99999999 });
+  });
+});
+
+describe('describeBadInput', () => {
+  it('reports an overflow after a long exponent and a plain bad number otherwise', () => {
+    expect(describeBadInput('1e30')).toBe('Number too large');
+    expect(describeBadInput('2E+45')).toBe('Number too large');
+    expect(describeBadInput('1')).toBe('Not a number');
+    expect(describeBadInput('1e5')).toBe('Not a number');
+    expect(describeBadInput('')).toBe('Not a number');
   });
 });
 

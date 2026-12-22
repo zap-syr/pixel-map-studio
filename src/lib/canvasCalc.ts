@@ -121,6 +121,9 @@ export interface SnapTargets {
 /** The canvas origin (0, 0). */
 export const ORIGIN_TARGETS: SnapTargets = { x: [0], y: [0] };
 
+/** Largest X or Y typed into the Position fields (far beyond any real wall, well inside the project file limit). */
+export const MAX_POSITION_PX = 100_000;
+
 /** Edges and centers of rectangles. */
 export function getRectSnapTargets(rects: readonly Rect[]): SnapTargets {
   return {

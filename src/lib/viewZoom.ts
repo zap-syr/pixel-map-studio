@@ -14,7 +14,9 @@ export function clampScale(scale: number, min: number, max: number): number {
 
 /**
  * The view after multiplying the scale by `factor`, keeping the world point under `anchor` (a position in
- * viewport pixels) where it is. The result scale is limited to `min`..`max`.
+ * viewport pixels) where it is. The result scale is limited to `min`..`max`, widened to include the current
+ * scale: a view already past a limit (a tiny screen fitted at 5000%) is never pushed back by zooming further
+ * in that direction, so "zoom in" never zooms out.
  */
 export function zoomViewAround(
   view: ViewTransform,
@@ -24,7 +26,7 @@ export function zoomViewAround(
   max: number,
 ): ViewTransform {
   if (!(view.scale > 0)) return view;
-  const scale = clampScale(view.scale * factor, min, max);
+  const scale = clampScale(view.scale * factor, Math.min(min, view.scale), Math.max(max, view.scale));
   const worldX = (anchor.x - view.x) / view.scale;
   const worldY = (anchor.y - view.y) / view.scale;
   return { scale, x: anchor.x - worldX * scale, y: anchor.y - worldY * scale };

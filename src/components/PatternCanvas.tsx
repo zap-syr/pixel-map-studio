@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import type { PatternConfig } from '../types/pattern';
 import { formatResolution, getCanvasLimitError, getPreviewPanelRes, getTotalResolution } from '../lib/calc';
 import { drawPattern } from '../lib/drawPattern';
-import { getPanelAtPoint, isPanelRemoved, panelKey } from '../lib/panels';
+import { getPanelAtPoint, hasSameGeometry, isPanelRemoved, panelKey } from '../lib/panels';
 import { getScreenMetrics } from '../lib/screenLabels';
 import { BUTTON_ZOOM_STEP, setViewScaleAround, zoomViewAround } from '../lib/viewZoom';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -85,12 +85,14 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     [setPreviewView],
   );
   const current = manual && manual.key === viewKey ? manual.view : fitView;
+  // Fit is always reachable: a tiny screen fits above MAX_SCALE and a huge one below MIN_SCALE
   const minScale = Math.min(MIN_SCALE, fitScale || MIN_SCALE);
+  const maxScale = Math.max(MAX_SCALE, fitScale);
 
   // Latest values for the native/window listeners below
-  const latest = useRef({ current, viewKey, minScale });
+  const latest = useRef({ current, viewKey, minScale, maxScale });
   useEffect(() => {
-    latest.current = { current, viewKey, minScale };
+    latest.current = { current, viewKey, minScale, maxScale };
   });
 
   // Mouse wheel zooms around the cursor (native listener: it must be non-passive to prevent page scrolling)
@@ -99,11 +101,11 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     if (!container) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const { current: v, viewKey: key, minScale: min } = latest.current;
+      const { current: v, viewKey: key, minScale: min, maxScale: max } = latest.current;
       if (!(v.scale > 0)) return;
       const box = container.getBoundingClientRect();
       const anchor = { x: e.clientX - box.left, y: e.clientY - box.top };
-      setManual({ key, view: zoomViewAround(v, e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, anchor, min, MAX_SCALE) });
+      setManual({ key, view: zoomViewAround(v, e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, anchor, min, max) });
     };
     container.addEventListener('wheel', onWheel, { passive: false });
     return () => container.removeEventListener('wheel', onWheel);
@@ -147,6 +149,9 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
 
   /** Panel under a mouse position, using the real on-screen size of the canvas (so zoom and pan are included). */
   const getPanelAt = (clientX: number, clientY: number) => {
+    // The picture lags the form by the debounce: right after a grid change it still shows the old grid, and a
+    // click there would toggle a panel the user did not aim at
+    if (!hasSameGeometry(config, pattern)) return null;
     const box = canvasRef.current?.getBoundingClientRect();
     if (!box || box.width === 0 || box.height === 0) return null;
     return getPanelAtPoint(((clientX - box.left) / box.width) * view.width, ((clientY - box.top) / box.height) * view.height, {
@@ -193,12 +198,12 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
   const zoomBy = (factor: number) => {
     if (!(current.scale > 0)) return;
     const anchor = { x: containerSize.width / 2, y: containerSize.height / 2 };
-    setManual({ key: viewKey, view: zoomViewAround(current, factor, anchor, minScale, MAX_SCALE) });
+    setManual({ key: viewKey, view: zoomViewAround(current, factor, anchor, minScale, maxScale) });
   };
   const zoomTo100 = () => {
     if (!(current.scale > 0)) return;
     const anchor = { x: containerSize.width / 2, y: containerSize.height / 2 };
-    setManual({ key: viewKey, view: setViewScaleAround(current, 1, anchor, minScale, MAX_SCALE) });
+    setManual({ key: viewKey, view: setViewScaleAround(current, 1, anchor, minScale, maxScale) });
   };
   useZoomShortcuts({
     in: () => zoomBy(BUTTON_ZOOM_STEP),
@@ -281,7 +286,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
             onZoomOut={() => zoomBy(1 / BUTTON_ZOOM_STEP)}
             onFit={() => setManual(null)}
             onActualSize={zoomTo100}
-            canZoomIn={current.scale < MAX_SCALE}
+            canZoomIn={current.scale < maxScale}
             canZoomOut={current.scale > minScale}
             fitTooltip="Fit to window"
           />

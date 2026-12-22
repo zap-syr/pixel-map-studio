@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { clampNotice, validateNumberInput } from '../lib/numberInput';
+import { clampNotice, describeBadInput, validateNumberInput } from '../lib/numberInput';
 import { fieldClass, labelClass } from './ui/styles';
 
 interface NumberFieldProps {
@@ -54,7 +54,13 @@ export default function NumberField({
     return () => window.clearTimeout(timer);
   }, [notice, noticeTick]);
 
-  const handleChange = (next: string) => {
+  // The browser rejected the typed text (for example "1e999"): the input then reports an empty value, which is
+  // not "Required". Holds the reason until the text changes again.
+  const [badInput, setBadInput] = useState<string | null>(null);
+
+  const handleChange = (input: HTMLInputElement) => {
+    const next = input.value;
+    setBadInput(input.validity.badInput ? describeBadInput(text) : null);
     setText(next);
     const check = validateNumberInput(next, { min, max, integer });
     // Typing on makes an old clamp notice obsolete
@@ -71,8 +77,9 @@ export default function NumberField({
 
   // While not focused the field always mirrors the external value (it may change from elsewhere, e.g. dragging)
   const check = focused ? validateNumberInput(text, { min, max, integer }) : null;
+  const reason = badInput ?? (check?.kind === 'error' ? check.message : null);
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
-  const error = check?.kind === 'error' && text !== String(value) ? check.message : null;
+  const error = reason !== null && text !== String(value) ? reason : null;
   const message = error ?? notice;
 
   return (
@@ -91,9 +98,10 @@ export default function NumberField({
           max={max ?? undefined}
           step={integer ? 1 : 'any'}
           value={focused ? text : String(value)}
-          onChange={(e) => handleChange(e.target.value)}
+          onChange={(e) => handleChange(e.target)}
           onFocus={(e) => {
             setText(String(value));
+            setBadInput(null);
             setFocused(true);
             // Select the current value so it can be replaced right away
             e.currentTarget.select();

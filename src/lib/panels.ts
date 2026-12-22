@@ -46,6 +46,33 @@ export function countActivePanels(p: { cols: number; rows: number; removedPanels
   return p.cols * p.rows - pruneRemovedPanels(p.removedPanels, p).length;
 }
 
+interface PanelGeometry {
+  id: string;
+  cols: number;
+  rows: number;
+  panelResX: number;
+  panelResY: number;
+  physicalWidthMm: number;
+  physicalHeightMm: number;
+}
+
+/**
+ * True when two configs lay out the panels the same way (same screen, grid and cell proportions). The preview is
+ * drawn from a debounced config, so while this is false the picture on screen is not the grid the user just set
+ * and a click must not be mapped to a panel.
+ */
+export function hasSameGeometry(a: PanelGeometry, b: PanelGeometry): boolean {
+  return (
+    a.id === b.id &&
+    a.cols === b.cols &&
+    a.rows === b.rows &&
+    a.panelResX === b.panelResX &&
+    a.panelResY === b.panelResY &&
+    a.physicalWidthMm === b.physicalWidthMm &&
+    a.physicalHeightMm === b.physicalHeightMm
+  );
+}
+
 /**
  * Panel under a point given in pixels of the drawn pattern (top-left origin).
  * Returns 1-based row and column, or null outside the screen.

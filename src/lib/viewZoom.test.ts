@@ -18,6 +18,15 @@ describe('zoomViewAround', () => {
     expect(zoomViewAround(view, 0.001, { x: 0, y: 0 }, 0.1, 8).scale).toBe(0.1);
   });
 
+  it('never zooms out when zooming in from a scale above the limit (and the reverse)', () => {
+    const fitted = { x: 0, y: 0, scale: 50 };
+    expect(zoomViewAround(fitted, 1.25, { x: 0, y: 0 }, 0.05, 8).scale).toBe(50);
+    expect(zoomViewAround(fitted, 0.8, { x: 0, y: 0 }, 0.05, 8).scale).toBe(40);
+    const tiny = { x: 0, y: 0, scale: 0.01 };
+    expect(zoomViewAround(tiny, 0.8, { x: 0, y: 0 }, 0.05, 8).scale).toBe(0.01);
+    expect(zoomViewAround(tiny, 1.25, { x: 0, y: 0 }, 0.05, 8).scale).toBeCloseTo(0.0125);
+  });
+
   it('leaves a view without a valid scale alone', () => {
     const view = { x: 0, y: 0, scale: 0 };
     expect(zoomViewAround(view, 2, { x: 10, y: 10 }, 0.1, 8)).toBe(view);

@@ -24,9 +24,9 @@ export default function SidebarSectionHeader({ title, count, note, actions, coll
           className={`shrink-0 text-fg-muted transition-transform duration-(--dur-2) ${collapse.collapsed ? '-rotate-90' : ''}`}
         />
       )}
-      <h2 className="text-title font-semibold text-fg">{title}</h2>
+      <h2 className="shrink-0 text-title font-semibold whitespace-nowrap text-fg">{title}</h2>
       {count !== undefined && (
-        <span className="inline-flex h-[18px] min-w-5 items-center justify-center rounded-full bg-raised px-1.5 text-caption text-fg-muted tabular">
+        <span className="inline-flex h-[18px] min-w-5 shrink-0 items-center justify-center rounded-full bg-raised px-1.5 text-caption text-fg-muted tabular">
           {count}
         </span>
       )}

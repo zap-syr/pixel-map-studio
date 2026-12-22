@@ -95,6 +95,14 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   const [newGroupId, setNewGroupId] = useState<string | null>(null);
   // Spoken after a keyboard move (the new place is not otherwise announced)
   const [announcement, setAnnouncement] = useState('');
+  const announceFrame = useRef(0);
+  /** Clears the live region first, so the same text spoken twice in a row ("Already first") is announced again. */
+  const announce = (text: string) => {
+    cancelAnimationFrame(announceFrame.current);
+    setAnnouncement('');
+    announceFrame.current = requestAnimationFrame(() => setAnnouncement(text));
+  };
+  useEffect(() => () => cancelAnimationFrame(announceFrame.current), []);
 
   const layout = useMemo(() => ({ groups: screenGroups, order: screenOrder }), [screenGroups, screenOrder]);
   const byId = useMemo(() => new Map(patterns.map((p) => [p.id, p])), [patterns]);
@@ -144,6 +152,15 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   const focusGroupRow = (id: string) => {
     requestAnimationFrame(() => {
       listRef.current?.querySelector<HTMLElement>(`[data-group-id="${id}"] [data-row-main]`)?.focus();
+    });
+  };
+
+  /** Focus follows a screen moved by a menu action; inside a collapsed group the row is hidden, so the group header gets it. */
+  const focusMoved = (rowId: string, groupId?: string) => {
+    requestAnimationFrame(() => {
+      const list = listRef.current;
+      const row = list?.querySelector<HTMLElement>(`[data-screen-id="${rowId}"] [data-row-main]`);
+      (row ?? (groupId ? list?.querySelector<HTMLElement>(`[data-group-id="${groupId}"] [data-row-main]`) : null))?.focus();
     });
   };
 
@@ -201,19 +218,25 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   /** Moves the screens one row within their level and keeps the focus on the row that was used. */
   const stepScreens = (ids: readonly string[], rowId: string, direction: StepDirection) => {
     const move = stepScreensMove(ids, rowId, direction);
-    if (move?.kind !== 'screens') return;
+    if (move?.kind !== 'screens') {
+      announce(direction < 0 ? 'Already first' : 'Already last');
+      return;
+    }
     moveScreens(move.ids, move.target);
     focusRow(rowId);
     const name = move.ids.length > 1 ? `${move.ids.length} screens` : (byId.get(rowId)?.screenName || 'Untitled');
-    setAnnouncement(`${name} moved ${direction < 0 ? 'up' : 'down'}`);
+    announce(`${name} moved ${direction < 0 ? 'up' : 'down'}`);
   };
 
   const stepGroup = (groupId: string, direction: StepDirection) => {
     const move = getStepMove(layout, { kind: 'group', id: groupId }, direction);
-    if (move?.kind !== 'group') return;
+    if (move?.kind !== 'group') {
+      announce(direction < 0 ? 'Already first' : 'Already last');
+      return;
+    }
     moveGroup(move.id, move.target);
     focusGroupRow(groupId);
-    setAnnouncement(`${screenGroups.find((g) => g.id === groupId)?.name ?? 'Group'} moved ${direction < 0 ? 'up' : 'down'}`);
+    announce(`${screenGroups.find((g) => g.id === groupId)?.name ?? 'Group'} moved ${direction < 0 ? 'up' : 'down'}`);
   };
 
   // ---------- Selection gestures ----------
@@ -425,7 +448,10 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
             id: `move-to-${g.id}`,
             label: `Move to ${g.name}`,
             icon: <FolderInput size={16} aria-hidden />,
-            onSelect: () => moveScreens([...targets], { type: 'group', id: g.id, mode: 'into' }),
+            onSelect: () => {
+              moveScreens([...targets], { type: 'group', id: g.id, mode: 'into' });
+              focusMoved(p.id, g.id);
+            },
           }),
         ),
       ...(group
@@ -435,7 +461,10 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
               id: 'ungroup',
               label: 'Remove from group',
               icon: <FolderOutput size={16} aria-hidden />,
-              onSelect: () => moveScreens([...targets], { type: 'group', id: group.id, mode: 'after' }),
+              onSelect: () => {
+                moveScreens([...targets], { type: 'group', id: group.id, mode: 'after' });
+                focusMoved(p.id);
+              },
             },
           ]
         : []),
@@ -618,12 +647,9 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
         count={patterns.length}
         actions={
           <>
-            <Button variant="ghost" size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => groupScreens(selectedIds)}>
-              New group
-            </Button>
-            <Button variant="ghost" size="sm" icon={<Plus size={16} aria-hidden />} onClick={addPattern}>
-              New screen
-            </Button>
+            {/* Icon buttons: text labels did not fit next to the count pill in the 340 px sidebar */}
+            <IconButton label="New group" icon={<FolderPlus size={16} aria-hidden />} onClick={() => groupScreens(selectedIds)} />
+            <IconButton label="New screen" icon={<Plus size={16} aria-hidden />} onClick={addPattern} />
           </>
         }
       />
