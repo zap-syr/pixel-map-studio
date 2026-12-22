@@ -9,6 +9,7 @@ import SidebarSectionHeader from '../SidebarSectionHeader';
 import SegmentedControl from '../ui/SegmentedControl';
 import { labelClass } from '../ui/styles';
 import Switch from '../ui/Switch';
+import Tooltip from '../ui/Tooltip';
 import BlendChart from './BlendChart';
 import SurfaceChip from './SurfaceChip';
 
@@ -42,19 +43,29 @@ export default function BlendSection() {
       />
       {!collapsed.blend && (
         <div id={BODY_ID} className="flex flex-col gap-field">
-          <Switch
-            checked={s.blendRamps && !noSeam}
-            disabled={noSeam}
-            onChange={(blendRamps) => updateSurface(s.id, { blendRamps })}
-            className="min-h-control self-start"
+          <Tooltip
+            content="Fades each projector out across the overlap, so the shared strip is not twice as bright. Switch off if the media server or the projectors blend."
+            passThrough
+            className="self-start"
           >
-            Blend ramps
-          </Switch>
+            <Switch
+              checked={s.blendRamps && !noSeam}
+              disabled={noSeam}
+              onChange={(blendRamps) => updateSurface(s.id, { blendRamps })}
+              className="min-h-control"
+            >
+              Blend ramps
+            </Switch>
+          </Tooltip>
           <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-x-2">
             <div className="flex min-w-0 flex-col gap-1.5">
-              <span id={curveLabelId} className={labelClass}>
-                Curve
-              </span>
+              <div className="flex">
+                <Tooltip content="How quickly the fade runs across the overlap. Smooth suits most setups." passThrough>
+                  <span id={curveLabelId} className={labelClass}>
+                    Curve
+                  </span>
+                </Tooltip>
+              </div>
               <SegmentedControl<BlendCurve>
                 size="sm"
                 fullWidth
@@ -87,7 +98,7 @@ export default function BlendSection() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <i aria-hidden className="w-4 border-t-2 border-dotted border-fg-muted" />
-                Level in the PNG
+                Pixel level in the file
               </span>
             </div>
           </div>

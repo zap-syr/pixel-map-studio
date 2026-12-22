@@ -56,7 +56,12 @@ export default function BlendChart({ surface: s, metrics, selected }: BlendChart
     <svg
       viewBox={`0 0 ${CHART.width} ${CHART.height}`}
       role="img"
-      aria-label="Light of two neighboring projectors across the overlap"
+      // The role hides the texts inside, so the name has to say what they show
+      aria-label={
+        drawn
+          ? `Overlap of ${drawn.map((i) => getProjectorName(s, i)).join(' and ')}: light adds up to ${sum * 100}%`
+          : emptyText
+      }
       onPointerMove={onPointerMove}
       onPointerLeave={() => setProbeX(null)}
       className="h-auto w-full max-w-[420px] overflow-visible text-caption tabular"
@@ -100,7 +105,7 @@ export default function BlendChart({ surface: s, metrics, selected }: BlendChart
             textAnchor="middle"
             className={`font-medium ${s.blendRamps ? 'fill-fg' : 'fill-warning'}`}
           >
-            Sum {sum * 100}%
+            Total {sum * 100}%
           </text>
           {probe && probeX !== null ? (
             <>

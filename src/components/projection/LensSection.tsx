@@ -51,6 +51,7 @@ export default function LensSection() {
             />
             <NumberField
               label="Distance to the wall"
+              hint="Measured from the lens. Type it to get the throw ratio you need."
               suffix="m"
               integer={false}
               digits={2}

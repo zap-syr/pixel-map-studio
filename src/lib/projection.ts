@@ -216,6 +216,15 @@ export function modePatch(s: SurfaceConfig, choice: ResolutionFit | 'projectors'
   return { mode: 'projectors', gridChosen: true, ...(s.gridChosen ? {} : suggestGrid(s)) };
 }
 
+/**
+ * Patch of the "split between projectors" action. It has to give at least two of them, so a grid of 1 x 1,
+ * which is otherwise kept, is replaced by the suggested one.
+ */
+export function splitPatch(s: SurfaceConfig): SurfacePatch {
+  const single = s.across * s.down === 1;
+  return { ...modePatch(s, 'projectors'), ...(single ? suggestGrid(s) : {}) };
+}
+
 /** Patch for a new size in meters: the side named by the fit keeps its pixels, also while projectors are shown. */
 export function sizePatch(s: SurfaceConfig, patch: { widthM?: number; heightM?: number }): SurfacePatch {
   if (s.fit === 'density') return { ...patch };

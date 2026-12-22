@@ -27,13 +27,15 @@ export default function ProjectionStage({ view }: { view: ProjectionView }) {
       count: state.count + 1,
       slide: moves ? { from: state.view, surfaceId: activeSurface.id } : null,
     });
+  } else if (state.slide && state.slide.surfaceId !== activeSurface.id) {
+    // The slide unmounts without finishing; kept, it would replay when the surface is chosen again
+    setState({ ...state, slide: null });
   }
 
   // Both views draw from one raster, so it is only freed when the domain is left
   useEffect(() => releaseSurfaceRaster, []);
 
-  const slide =
-    state.slide && state.slide.surfaceId === activeSurface.id ? (
+  const slide = state.slide ? (
       <StageSlide
         key={state.count}
         from={state.slide.from}

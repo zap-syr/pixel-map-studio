@@ -34,7 +34,7 @@ interface NumberFieldProps {
   /** What one press of a stepper button or arrow key adds (default: 1). */
   step?: number;
   disabled?: boolean;
-  /** Shows no number, for a disabled field whose value means nothing at the moment. */
+  /** Shows a dash instead of the number, for a disabled field whose value means nothing at the moment. */
   blank?: boolean;
   /** Tooltip of the label. */
   hint?: string;
@@ -180,7 +180,9 @@ export default function NumberField({
           ref={inputRef}
           id={id}
           {...numberInputProps(Number(shown), rules)}
-          value={blank ? '' : focused ? text : shown}
+          value={blank ? '-' : focused ? text : shown}
+          // The number behind the dash means nothing, so it is not announced either
+          {...(blank && { 'aria-valuenow': undefined })}
           disabled={disabled}
           onChange={(e) => handleChange(e.target.value)}
           onFocus={(e) => {

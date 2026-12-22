@@ -1,6 +1,8 @@
-import { getProjectorColor, getProjectorName, type SurfaceMetrics } from '../../lib/projection';
+import { formatCount } from '../../lib/names';
+import { getProjectorColor, getProjectorName, getThrowDistance, type SurfaceMetrics } from '../../lib/projection';
 import { shortName } from '../../lib/projectorText';
 import { lighten } from '../../lib/surfaceStage';
+import { formatMetersShort } from '../../lib/surfaceText';
 import { THEMES } from '../../lib/themes';
 import { TOP_VIEW, getTopView } from '../../lib/topView';
 import type { SurfaceConfig } from '../../types/surface';
@@ -17,11 +19,14 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 /** Top view: the wall, the projectors of the chosen row and their beams, to scale. */
 export default function TopViewFigure({ surface: s, metrics, selected }: TopViewFigureProps) {
   const svgClass = 'h-auto w-full max-w-[420px] overflow-visible text-caption tabular';
-  const label = 'Top view: wall, projectors and beams';
-
   if (metrics.simple) {
     return (
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} className={svgClass}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Top view: no projectors on this surface"
+        className={svgClass}
+      >
         <line x1={24} x2={276} y1={wallY} y2={wallY} stroke="var(--border-control)" strokeWidth={3} />
         <text x={24} y={12} className="fill-fg-muted">
           Wall
@@ -36,6 +41,8 @@ export default function TopViewFigure({ surface: s, metrics, selected }: TopView
   const view = getTopView(s, metrics, selected);
   const { lensY, distanceX: dx } = view;
   const midY = (wallY + lensY) / 2;
+  // The role hides the texts inside, so the name has to say what they show
+  const label = `Top view: ${formatCount(view.beams.length, 'projector')}, ${formatMetersShort(getThrowDistance(s, metrics))} m from the wall`;
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} className={svgClass}>

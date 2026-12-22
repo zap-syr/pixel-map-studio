@@ -16,6 +16,7 @@ import {
   modePatch,
   renameProjector,
   sizePatch,
+  splitPatch,
   suggestGrid,
   SURFACE_LIMITS,
   throwRatioFor,
@@ -115,6 +116,14 @@ describe('projectors', () => {
     expect(suggestGrid(s)).toEqual({ across: 3, down: 1 });
     expect(modePatch(s, 'projectors')).toEqual({ mode: 'projectors', gridChosen: true, across: 3, down: 1 });
     expect(modePatch({ ...s, gridChosen: true }, 'projectors')).toEqual({ mode: 'projectors', gridChosen: true });
+  });
+
+  it('splits into at least two, also when a grid of 1 x 1 was chosen', () => {
+    const one = surface({ widthM: 18, heightM: 4.5, gridChosen: true, across: 1, down: 1 });
+    expect(splitPatch(one)).toEqual({ mode: 'projectors', gridChosen: true, across: 3, down: 1 });
+    expect(splitPatch({ ...one, down: 2 })).toEqual({ mode: 'projectors', gridChosen: true });
+    // Chosen by hand in Surfaces it stays
+    expect(modePatch(one, 'projectors')).toEqual({ mode: 'projectors', gridChosen: true });
   });
 
   it('names and colors the projectors', () => {
