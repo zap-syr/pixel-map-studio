@@ -39,7 +39,8 @@ export default function ZoomToolbar({
   canZoomOut,
   fitTooltip,
 }: ZoomToolbarProps) {
-  const percent = Math.round(scale * 100);
+  // A huge image fits below half a percent, which must not read as nothing
+  const percent = scale > 0 && scale < 0.005 ? '<1' : Math.round(scale * 100);
   const levels: MenuEntry[] = [
     { type: 'item', id: '200', label: '200%', onSelect: () => onZoomTo(2) },
     { type: 'item', id: '100', label: '100%', shortcut: 'Shift+0', onSelect: onActualSize },
