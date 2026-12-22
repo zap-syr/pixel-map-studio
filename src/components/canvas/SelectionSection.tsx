@@ -63,22 +63,27 @@ export default function SelectionSection() {
 
   return (
     <section aria-label="Selection" className="flex shrink-0 flex-col gap-2 border-t border-line px-pad py-3 short:gap-1 short:py-2">
-      <SidebarSectionHeader title="Selection" />
+      {/* In short windows the name joins the header line, which leaves the library one row more */}
+      <div className="flex flex-col gap-2 short:flex-row short:items-center short:gap-3">
+        <SidebarSectionHeader title="Selection" />
 
-      {/* One line, also with nothing selected: the pinned part of the sidebar stays as low as possible */}
-      <div className="flex items-baseline justify-between gap-2">
-        <Tooltip content={hasSelection ? title : ''} onlyWhenTruncated className="min-w-0">
-          <span className={`min-w-0 truncate text-body font-medium ${hasSelection ? 'text-fg' : 'text-fg-muted'}`}>
-            {hasSelection ? title : 'Nothing selected'}
-          </span>
-        </Tooltip>
-        <p className="shrink-0 text-caption text-fg-subtle tabular">
-          {selectionRect ? `${selectionRect.width} x ${selectionRect.height} px` : 'Click a screen'}
-        </p>
+        {/* One line, also with nothing selected: the pinned part of the sidebar stays as low as possible */}
+        <div className="flex min-w-0 items-baseline justify-between gap-2 short:flex-1">
+          <Tooltip content={hasSelection ? title : ''} onlyWhenTruncated className="min-w-0">
+            <span className={`min-w-0 truncate text-body font-medium ${hasSelection ? 'text-fg' : 'text-fg-muted'}`}>
+              {hasSelection ? title : 'Nothing selected'}
+            </span>
+          </Tooltip>
+          <p className="shrink-0 text-caption text-fg-subtle tabular">
+            {selectionRect ? `${selectionRect.width} x ${selectionRect.height} px` : 'Click a screen'}
+          </p>
+        </div>
       </div>
 
       <fieldset disabled={!editable} className="m-0 min-w-0 border-0 p-0">
-        <legend className="mb-1.5 p-0 text-caption font-medium text-fg-muted">Position (top-left)</legend>
+        <legend className={`mb-1.5 p-0 text-caption font-medium ${clamped ? 'text-warning' : 'text-fg-muted'}`}>
+          Position from the top-left of the canvas
+        </legend>
         {/* Keyed by the selection: a half-typed value never lands on another selection */}
         <div key={selectionKey} className="grid grid-cols-2 gap-field">
           <PositionField
@@ -101,10 +106,6 @@ export default function SelectionSection() {
           />
         </div>
       </fieldset>
-      {/* The line is always there, so the hint never shifts the layout */}
-      <p className={`text-caption ${clamped ? 'text-warning' : 'text-fg-subtle'}`}>
-        Position is measured from the top-left of the canvas
-      </p>
     </section>
   );
 }

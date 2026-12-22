@@ -131,11 +131,12 @@ export default function ListRow({
               }
             }}
             aria-current={active ? 'true' : undefined}
-            className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-body font-medium text-fg focus-visible:outline-offset-[-2px]"
+            // -mx-1 px-1: the inset focus ring stands clear of the text, which stays where it was
+            className="-mx-1 flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 text-left text-body font-medium text-fg focus-visible:outline-offset-[-2px]"
           >
             <span className="min-w-0 flex-1 truncate">{label}</span>
             {meta !== undefined && (
-              <span className={`shrink-0 text-caption tabular ${active ? 'text-fg-muted' : 'text-fg-subtle'}`}>{meta}</span>
+              <span className={`shrink-0 text-caption tabular ${active || selected ? 'text-fg-muted' : 'text-fg-subtle'}`}>{meta}</span>
             )}
           </button>
         </Tooltip>

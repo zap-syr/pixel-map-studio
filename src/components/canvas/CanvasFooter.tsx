@@ -33,15 +33,20 @@ export default function CanvasFooter({
 
   return (
     <div className="flex shrink-0 flex-col gap-field border-t border-line bg-panel p-pad short:gap-1.5 short:py-2">
+      {/* In short windows each label sits beside its value, in shorter words, so the summary takes one line */}
       <dl className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <dt className="text-caption text-fg-muted">Total resolution</dt>
+        <div className="min-w-0 short:flex short:items-baseline short:gap-1.5">
+          <dt className="text-caption text-fg-muted short:shrink-0">
+            Total<span className="short:sr-only"> resolution</span>
+          </dt>
           <dd className="truncate text-title font-semibold text-fg tabular">
             {resolution.width} x {resolution.height} px
           </dd>
         </div>
-        <div className="shrink-0 text-right">
-          <dt className="text-caption text-fg-muted">Screens placed</dt>
+        <div className="shrink-0 text-right short:flex short:items-baseline short:gap-1.5">
+          <dt className="text-caption text-fg-muted">
+            Screens<span className="short:sr-only"> placed</span>
+          </dt>
           <dd className="text-title font-semibold text-fg tabular">{screenCount}</dd>
         </div>
       </dl>

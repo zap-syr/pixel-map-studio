@@ -7,6 +7,7 @@ const ZOOM_ROWS: ReadonlyArray<ShortcutRow> = [
   { keys: '+ / -', action: 'Zoom in / out' },
   { keys: 'Shift+1', action: 'Fit' },
   { keys: 'Shift+0', action: 'Actual size (100%)' },
+  { keys: 'Up / Down', action: 'Step a number field (Shift: 10)' },
 ];
 
 /** Gestures of the Screens preview. */

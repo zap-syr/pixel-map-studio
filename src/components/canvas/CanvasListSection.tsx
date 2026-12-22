@@ -57,7 +57,8 @@ export default function CanvasListSection({
   const exportLabel = checked.length > 0 ? `Export selected (${checked.length})` : `Export all (${canvases.length})`;
 
   return (
-    <div className="pr-pad-gutter shrink-0 pt-pad pb-2 pl-pad">
+    // Half a section gap below, like the Screens sidebar: the divider does not move on a view switch
+    <div className="pr-pad-gutter shrink-0 pt-pad pb-[calc(var(--space-section)/2)] pl-pad">
       <ListSection
         title="Canvases"
         count={canvases.length}
