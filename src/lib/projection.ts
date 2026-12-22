@@ -244,7 +244,9 @@ function roundFactor(step: number, enough: number): number {
 
 /** How many cells the drawn grid step spans: 1, or a round multiple when the lines would run together. */
 export function getGridStep(s: SurfaceConfig, metrics: SurfaceMetrics): number {
-  return roundFactor(s.cellM / metrics.mPerPx, Math.max(4, Math.max(metrics.width, metrics.height) / 600));
+  // Measured against one projector, not the whole blended image: one output is what a person looks at
+  const output = metrics.simple ? metrics : getProjectorResolution(s);
+  return roundFactor(s.cellM / metrics.mPerPx, Math.max(4, Math.max(output.width, output.height) / 600));
 }
 
 /**

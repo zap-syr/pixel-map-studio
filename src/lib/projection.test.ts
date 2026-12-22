@@ -149,6 +149,18 @@ describe('grid step and ramps', () => {
     expect(getGridStep(surface(), getSurfaceMetrics(surface()))).toBe(1);
   });
 
+  it('measures the smallest cell against one projector, not the whole image', () => {
+    const cases = [
+      split(30, 6, 8, 1, { cellM: 0.05 }),
+      split(40, 8, 8, 1, { cellM: 0.05, projectorRes: 'uhd' }),
+      split(60, 15, 6, 2, { cellM: 0.1, projectorRes: 'uhd' }),
+    ];
+    for (const s of cases) {
+      expect(getGridStep(s, getSurfaceMetrics(s))).toBe(1);
+      expect(codes(s)).not.toContain('cellTooSmall');
+    }
+  });
+
   it('adds up to 1 with the fade of the neighbor', () => {
     for (const curve of ['linear', 'smooth', 'steep'] as const) {
       expect([blendRamp(curve, 0), blendRamp(curve, 1)]).toEqual([0, 1]);
