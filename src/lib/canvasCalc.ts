@@ -197,6 +197,15 @@ export function getMoveForPosition(
 }
 
 /**
+ * A stepper or arrow-key step of the Position fields: a relative move, like the arrow keys on the canvas. (Going
+ * through getMoveForPosition would jump the outermost screen next to the others.) Only the way up is limited, so
+ * the shown position never passes MAX_POSITION_PX; a step back always returns to the start.
+ */
+export function limitNudge(position: number, delta: number): number {
+  return delta > 0 ? Math.min(delta, Math.max(0, MAX_POSITION_PX - position)) : delta;
+}
+
+/**
  * Snaps a dragged rect (its start/center/end on each axis) to the given target lines.
  * Returns the corrected top-left position and the guide lines to display.
  */

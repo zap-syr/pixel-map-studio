@@ -1,5 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { clampNotice, describeBadInput, getKeyStep, getStepBase, stepNumber, validateNumberInput } from '../lib/numberInput';
+import {
+  clampNotice,
+  describeBadInput,
+  fitsBesideStepper,
+  getKeyStep,
+  getStepBase,
+  stepNumber,
+  validateNumberInput,
+} from '../lib/numberInput';
 import NumberStepper from './ui/NumberStepper';
 import { fieldClass, labelClass, noSpinnerClass } from './ui/styles';
 
@@ -18,6 +26,9 @@ interface NumberFieldProps {
   compact?: boolean;
   /** Full-size field whose visible label is provided by the caller (the label is used as aria-label). */
   labelHidden?: boolean;
+  /** Start and end of one edit (focus to blur). */
+  onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 /** How long the "max N" notice replaces the unit after a value was clamped. */
@@ -41,8 +52,11 @@ export default function NumberField({
   suffix,
   compact = false,
   labelHidden = false,
+  onFocus,
+  onBlur,
 }: NumberFieldProps) {
   const id = useId();
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const messageId = useId();
   const [text, setText] = useState(String(value));
   const [focused, setFocused] = useState(false);
@@ -114,6 +128,7 @@ export default function NumberField({
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
   const error = reason !== null && text !== String(value) ? reason : null;
   const message = error ?? notice;
+  const beside = error !== null && fitsBesideStepper(error);
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -124,6 +139,7 @@ export default function NumberField({
       )}
       <div className="group/number relative">
         <input
+          ref={inputRef}
           id={id}
           type="number"
           inputMode={integer ? 'numeric' : 'decimal'}
@@ -139,9 +155,15 @@ export default function NumberField({
             focusValue.current = value;
             // Select the current value so it can be replaced right away
             e.currentTarget.select();
+            onFocus?.();
           }}
-          onBlur={() => setFocused(false)}
+          onBlur={() => {
+            setFocused(false);
+            onBlur?.();
+          }}
           onKeyDown={onKeyDown}
+          // Scrolling the page must not change the value under the pointer
+          onWheel={(e) => e.currentTarget.blur()}
           aria-invalid={error !== null}
           aria-describedby={message ? messageId : undefined}
           aria-label={compact || labelHidden ? label : undefined}
@@ -154,14 +176,15 @@ export default function NumberField({
           onStep={step}
           canDecrease={min === null || stepBase !== min}
           canIncrease={max === null || stepBase !== max}
-          covered={message !== null}
+          covered={message !== null && !beside}
+          inputRef={inputRef}
         />
         {message ? (
           <span
             aria-hidden
-            className={`pointer-events-none absolute inset-y-1 right-1 flex items-center rounded-chip bg-field px-1.5 text-caption font-medium tabular ${
-              error ? 'text-danger' : 'text-warning'
-            }`}
+            className={`pointer-events-none absolute inset-y-1 flex items-center rounded-chip bg-field px-1.5 text-caption font-medium tabular ${
+              beside ? 'right-13' : 'right-1'
+            } ${error ? 'text-danger' : 'text-warning'}`}
           >
             {message}
           </span>

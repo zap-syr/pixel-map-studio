@@ -17,6 +17,8 @@ import {
   getNextItemPosition,
   getOffsetLabel,
   getSelectionBounds,
+  limitNudge,
+  MAX_POSITION_PX,
 } from './canvasCalc';
 
 const left: Rect = { x: 0, y: 0, width: 1680, height: 672 };
@@ -179,6 +181,20 @@ describe('getPositionOffset / getMoveForPosition', () => {
     expect(getMoveForPosition(middle, [left, right], -50, -5)).toEqual({ dx: -900, dy: -100 });
     expect(getMoveForPosition(middle, [], 10, 10)).toEqual({ dx: 0, dy: 0 });
     expect(getPositionOffset(middle, [])).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('limitNudge', () => {
+  it('passes a step through, so plus then minus returns to the start', () => {
+    const x = left.x + limitNudge(getPositionOffset(left, [right]).x, 1);
+    expect(x).toBe(1);
+    expect(x + limitNudge(getPositionOffset({ ...left, x }, [right]).x, -1)).toBe(left.x);
+  });
+
+  it('allows a step back at position 0 and stops at the maximum', () => {
+    expect(limitNudge(0, -10)).toBe(-10);
+    expect(limitNudge(MAX_POSITION_PX - 3, 10)).toBe(3);
+    expect(limitNudge(MAX_POSITION_PX + 5, 1)).toBe(0);
   });
 });
 

@@ -71,6 +71,14 @@ export function stepNumber(base: number, delta: number, rules: NumberRules): num
   return next;
 }
 
+/**
+ * True for an error short enough to stand left of the stepper buttons ("Required", "min 16"), so they stay
+ * usable while the text is empty or too small. Longer messages take the buttons' place.
+ */
+export function fitsBesideStepper(message: string): boolean {
+  return message.length <= 8;
+}
+
 /** Step of Shift + arrow key and Shift + click. */
 export const BIG_STEP = 10;
 

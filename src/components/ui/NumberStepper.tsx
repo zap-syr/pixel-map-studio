@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { BIG_STEP } from '../../lib/numberInput';
 
@@ -11,11 +11,13 @@ function StepButton({
   direction,
   disabled,
   onStep,
+  inputRef,
 }: {
   label: string;
   direction: 1 | -1;
   disabled: boolean;
   onStep: (delta: number) => void;
+  inputRef: RefObject<HTMLInputElement | null>;
 }) {
   // A repeat must call the handler of the latest render, which knows the value of the previous step
   const latest = useRef(onStep);
@@ -26,13 +28,17 @@ function StepButton({
   const stop = useCallback(() => stopRef.current?.(), []);
 
   useEffect(() => stop, [stop]);
-  // A disabled button gets no more pointer events, so the repeat ends here
+  // The bound was reached while the button was held
   useEffect(() => {
     if (disabled) stop();
   }, [disabled, stop]);
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || disabled) return;
+    if (e.button !== 0) return;
+    // The field being stepped takes the focus first: its focus handler records the value Escape goes back to
+    const input = inputRef.current;
+    if (input && document.activeElement !== input) input.focus({ preventScroll: true });
+    if (disabled) return;
     stop();
     const delta = direction * (e.shiftKey ? BIG_STEP : 1);
     latest.current(delta);
@@ -58,7 +64,8 @@ function StepButton({
     <button
       type="button"
       tabIndex={-1}
-      disabled={disabled}
+      // Not `disabled`: a press on a disabled button would take the focus away from the input
+      aria-disabled={disabled}
       aria-label={`${direction > 0 ? 'Increase' : 'Decrease'} ${label}`}
       // Keeps the focus (and the typed text) in the input
       onMouseDown={(e) => e.preventDefault()}
@@ -67,9 +74,9 @@ function StepButton({
       onPointerCancel={stop}
       // Only clicks without a pointer (assistive technology); a press was handled on pointer down
       onClick={(e) => {
-        if (e.detail === 0) onStep(direction);
+        if (e.detail === 0 && !disabled) onStep(direction);
       }}
-      className="flex w-6 cursor-pointer touch-none select-none items-center justify-center text-fg-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:text-fg-disabled disabled:hover:bg-transparent"
+      className="flex w-6 cursor-pointer touch-none select-none items-center justify-center text-fg-muted hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:text-fg-disabled aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-disabled"
     >
       <Icon size={14} aria-hidden />
     </button>
@@ -84,6 +91,8 @@ interface NumberStepperProps {
   canIncrease: boolean;
   /** A message is shown in the field and takes the place of the buttons. */
   covered?: boolean;
+  /** The input the buttons step. */
+  inputRef: RefObject<HTMLInputElement | null>;
 }
 
 /**
@@ -91,15 +100,15 @@ interface NumberStepperProps {
  * `group/number` class; the buttons show while it is hovered or holds the focus. The input reserves their width
  * permanently, so showing them moves nothing.
  */
-export default function NumberStepper({ label, onStep, canDecrease, canIncrease, covered = false }: NumberStepperProps) {
+export default function NumberStepper({ label, onStep, canDecrease, canIncrease, covered = false, inputRef }: NumberStepperProps) {
   return (
     <span
       className={`pointer-events-none absolute inset-y-px right-px flex overflow-hidden rounded-r-control-sm opacity-0 group-focus-within/number:pointer-events-auto group-focus-within/number:opacity-100 group-hover/number:pointer-events-auto group-hover/number:opacity-100 ${
         covered ? 'invisible' : ''
       }`}
     >
-      <StepButton label={label} direction={-1} disabled={!canDecrease} onStep={onStep} />
-      <StepButton label={label} direction={1} disabled={!canIncrease} onStep={onStep} />
+      <StepButton label={label} direction={-1} disabled={!canDecrease} onStep={onStep} inputRef={inputRef} />
+      <StepButton label={label} direction={1} disabled={!canIncrease} onStep={onStep} inputRef={inputRef} />
     </span>
   );
 }

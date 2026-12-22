@@ -40,14 +40,26 @@ export default function SelectionSection() {
   const clamped = clampedFor === selectionKey;
   const offset = selectionRect ? getPositionOffset(selectionRect, others) : { x: 0, y: 0 };
 
-  const setPosition = (x: number, y: number) => {
-    if (!selectionRect || !editable) return;
-    const { dx, dy } = getMoveForPosition(selectionRect, others, x, y);
+  const moveSelection = (dx: number, dy: number) => {
+    if (!editable) return;
     moveItems(
       selectedEntries.map((r) => r.item.id),
       dx,
       dy,
     );
+  };
+  // A typed position moves its own axis only and returns the coordinate the selection ends up at
+  const setX = (x: number): number => {
+    if (!selectionRect || !editable) return 0;
+    const { dx } = getMoveForPosition(selectionRect, others, x, offset.y);
+    moveSelection(dx, 0);
+    return selectionRect.x + dx;
+  };
+  const setY = (y: number): number => {
+    if (!selectionRect || !editable) return 0;
+    const { dy } = getMoveForPosition(selectionRect, others, offset.x, y);
+    moveSelection(0, dy);
+    return selectionRect.y + dy;
   };
 
   return (
@@ -80,15 +92,19 @@ export default function SelectionSection() {
           <PositionField
             label="X"
             value={offset.x}
+            position={selectionRect?.x ?? 0}
             disabled={!editable}
-            onCommit={(x) => setPosition(x, offset.y)}
+            onCommit={setX}
+            onNudge={(dx) => moveSelection(dx, 0)}
             onClamped={() => setClampedFor(selectionKey)}
           />
           <PositionField
             label="Y"
             value={offset.y}
+            position={selectionRect?.y ?? 0}
             disabled={!editable}
-            onCommit={(y) => setPosition(offset.x, y)}
+            onCommit={setY}
+            onNudge={(dy) => moveSelection(0, dy)}
             onClamped={() => setClampedFor(selectionKey)}
           />
         </div>

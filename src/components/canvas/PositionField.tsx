@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { MAX_POSITION_PX } from '../../lib/canvasCalc';
-import { clampNotice, describeBadInput, getKeyStep, getStepBase, stepNumber, validateNumberInput } from '../../lib/numberInput';
+import { limitNudge, MAX_POSITION_PX } from '../../lib/canvasCalc';
+import {
+  clampNotice,
+  describeBadInput,
+  fitsBesideStepper,
+  getKeyStep,
+  stepNumber,
+  validateNumberInput,
+} from '../../lib/numberInput';
 import NumberStepper from '../ui/NumberStepper';
 import { fieldClass, labelClass, noSpinnerClass } from '../ui/styles';
 
@@ -8,9 +15,16 @@ interface PositionFieldProps {
   label: string;
   /** Current position in px (never negative). */
   value: number;
+  /** Where the selection really is on this axis (canvas coordinate), for Escape to go back to. */
+  position: number;
   disabled?: boolean;
-  /** Called with a whole number from 0 to `MAX_POSITION_PX` that differs from `value`. */
-  onCommit: (value: number) => void;
+  /**
+   * Moves to a typed position, a whole number from 0 to `MAX_POSITION_PX` that differs from `value`. Returns the
+   * canvas coordinate after the move.
+   */
+  onCommit: (value: number) => number;
+  /** Moves the selection by `delta` px on this axis. */
+  onNudge: (delta: number) => void;
   /** Called when a negative number was typed (it is clamped to 0). */
   onClamped: () => void;
 }
@@ -23,14 +37,24 @@ const STEP_RULES = { min: 0, max: MAX_POSITION_PX, integer: true };
 type Message = { kind: 'error' | 'notice'; text: string };
 
 /**
- * Whole-number px field. Typed text commits once, on Enter or blur (typing "50" must not apply 5 and then 50);
- * stepper buttons and arrow keys commit at once. While focused it says what will happen to the text: a red reason
- * when it cannot be used (the text goes back on blur, Enter leaves it alone), amber "min 0" / "max N" when it will
- * be clamped. Escape reverts the text.
+ * Whole-number px field. Typed text commits once, on Enter or blur (typing "50" must not apply 5 and then 50) and
+ * is an absolute position. Stepper buttons and arrow keys nudge the selection at once. While focused it says what
+ * will happen to the text: a red reason when it cannot be used (the text goes back on blur, Enter leaves it
+ * alone), amber "min 0" / "max N" when it will be clamped. Escape reverts the text and the steps made since the
+ * focus or the last Enter.
  */
-export default function PositionField({ label, value, disabled = false, onCommit, onClamped }: PositionFieldProps) {
+export default function PositionField({
+  label,
+  value,
+  position,
+  disabled = false,
+  onCommit,
+  onNudge,
+  onClamped,
+}: PositionFieldProps) {
   const id = useId();
   const messageId = useId();
+  const inputRef = useRef<HTMLInputElement | null>(null);
   // Typed text that is not committed yet; null shows the current value (nothing left to commit)
   const [draft, setDraft] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
@@ -41,6 +65,8 @@ export default function PositionField({ label, value, disabled = false, onCommit
   const [noticeTick, setNoticeTick] = useState(0);
   // Set by Escape so the blur it causes does not commit
   const reverting = useRef(false);
+  // Canvas coordinate that Escape returns to
+  const origin = useRef(position);
 
   useEffect(() => {
     if (notice === null) return;
@@ -58,6 +84,7 @@ export default function PositionField({ label, value, disabled = false, onCommit
   // A text equal to the committed value is never flagged
   const message: Message | null = focused && text !== String(value) ? live : notice ? { kind: 'notice', text: notice } : null;
   const isError = message?.kind === 'error';
+  const beside = message?.kind === 'error' && fitsBesideStepper(message.text);
 
   /** Applies the typed text. Returns false when it cannot be used (nothing is changed then). */
   const commit = (): boolean => {
@@ -71,19 +98,27 @@ export default function PositionField({ label, value, disabled = false, onCommit
       onClamped();
     }
     setDraft(null);
-    if (next !== value) onCommit(next);
+    if (next !== value) origin.current = onCommit(next);
     return true;
   };
 
-  const stepBase = getStepBase(draft, value, STEP_RULES);
+  // A valid text that is not committed yet: a step then goes to that position plus or minus the step
+  const pending = draft !== null && draft !== String(value) && !badInput ? validateNumberInput(draft, STEP_RULES) : null;
+  const typed = pending?.kind === 'ok' ? pending.value : null;
+
   const step = (delta: number) => {
     if (disabled) return;
-    const next = stepNumber(stepBase, delta, STEP_RULES);
     // The draft is dropped, so the blur does not commit the step a second time
     setDraft(null);
     setBadInput(null);
     setNotice(null);
-    if (next !== value) onCommit(next);
+    if (typed !== null) {
+      const next = stepNumber(typed, delta, STEP_RULES);
+      if (next !== value) onCommit(next);
+    } else {
+      const nudge = limitNudge(value, delta);
+      if (nudge !== 0) onNudge(nudge);
+    }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -94,11 +129,16 @@ export default function PositionField({ label, value, disabled = false, onCommit
       step(delta);
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      const hadDraft = draft !== null;
       // An unusable text stays on screen with its reason, so it can be corrected
-      if (commit()) e.currentTarget.select();
+      if (!commit()) return;
+      // Enter accepts the steps made so far; a typed move has already set the new origin
+      if (!hadDraft || text === String(value)) origin.current = position;
+      e.currentTarget.select();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       reverting.current = true;
+      if (origin.current !== position) onNudge(origin.current - position);
       e.currentTarget.blur();
     }
   };
@@ -110,6 +150,7 @@ export default function PositionField({ label, value, disabled = false, onCommit
       </label>
       <div className="group/number relative">
         <input
+          ref={inputRef}
           id={id}
           type="number"
           inputMode="numeric"
@@ -126,6 +167,7 @@ export default function PositionField({ label, value, disabled = false, onCommit
             setDraft(null);
             setBadInput(null);
             setFocused(true);
+            origin.current = position;
             e.currentTarget.select();
           }}
           onBlur={() => {
@@ -136,6 +178,8 @@ export default function PositionField({ label, value, disabled = false, onCommit
             setFocused(false);
           }}
           onKeyDown={onKeyDown}
+          // Scrolling the page must not change the value under the pointer
+          onWheel={(e) => e.currentTarget.blur()}
           aria-invalid={isError}
           aria-describedby={message ? messageId : undefined}
           className={`${fieldClass} ${noSpinnerClass} h-control pr-14 ${
@@ -145,15 +189,17 @@ export default function PositionField({ label, value, disabled = false, onCommit
         <NumberStepper
           label={label}
           onStep={step}
-          canDecrease={!disabled && stepBase !== STEP_RULES.min}
-          canIncrease={!disabled && stepBase !== STEP_RULES.max}
-          covered={message !== null}
+          // A nudge back is allowed at 0: the outermost screen moves and the bounds grow
+          canDecrease={!disabled && typed !== STEP_RULES.min}
+          canIncrease={!disabled && (typed ?? value) < STEP_RULES.max}
+          covered={message !== null && !beside}
+          inputRef={inputRef}
         />
         <span
           aria-hidden
           className={`pointer-events-none absolute flex items-center text-caption tabular ${
             message
-              ? `inset-y-1 right-1 rounded-chip bg-field px-1.5 font-medium ${isError ? 'text-danger' : 'text-warning'}`
+              ? `inset-y-1 ${beside ? 'right-13' : 'right-1'} rounded-chip bg-field px-1.5 font-medium ${isError ? 'text-danger' : 'text-warning'}`
               : 'inset-y-0 right-2.5 text-fg-subtle group-focus-within/number:invisible group-hover/number:invisible'
           }`}
         >
