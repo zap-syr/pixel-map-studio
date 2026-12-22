@@ -103,19 +103,36 @@ describe('validateNumberInput', () => {
     expect(validateNumberInput('2,0', whole)).toEqual({ kind: 'error', message: 'Whole number' });
   });
 
-  it('never guesses at group separators', () => {
+  it('reads one separator as the decimal one, whatever the number of digits after it', () => {
+    const wide = { min: 0, integer: false };
+    for (const [text, value] of [
+      ['166.667', 166.667],
+      ['166,667', 166.667],
+      ['3.125', 3.125],
+      ['1,125', 1.125],
+      ['1.500', 1.5],
+      ['1.000', 1],
+      ['1,0000', 1],
+    ] as const) {
+      expect(validateNumberInput(text, wide)).toEqual({ kind: 'ok', value });
+    }
+    expect(validateNumberInput('1,125', whole)).toEqual({ kind: 'error', message: 'Whole number' });
+  });
+
+  it('rejects group separators', () => {
     for (const rules of [whole, decimal]) {
-      for (const text of ['1,000.5', '1.000,5', '1 000', '1,000,000', "1'000", '2..5', '2,,5', ',', '0x10']) {
+      for (const text of ['1,000', '25,000', '1,000.5', '1.000,5', '1 000', '1,000,000', "1'000"]) {
         expect(validateNumberInput(text, rules)).toEqual({ kind: 'error', message: 'Not a number' });
       }
-      expect(validateNumberInput('1,000', rules)).toEqual({ kind: 'error', message: '1000 or 1?' });
-      expect(validateNumberInput('1.500', rules)).toEqual({ kind: 'error', message: '1500 or 1.5?' });
+      for (const text of ['2..5', '2,,5', ',', '0x10']) {
+        expect(validateNumberInput(text, rules)).toEqual({ kind: 'error', message: 'Not a number' });
+      }
     }
   });
 
   it('knows a grouped number from other wrong text', () => {
-    for (const text of ['1,000', '1.500', '1,000.5', '1.000,5', '1 000', "1'000"]) expect(isGroupedText(text)).toBe(true);
-    for (const text of ['', '2,5', '1,', '2..5', 'abc', '12a']) expect(isGroupedText(text)).toBe(false);
+    for (const text of ['1,000', '25,000', '1,000.5', '1.000,5', '1 000', "1'000"]) expect(isGroupedText(text)).toBe(true);
+    for (const text of ['', '2,5', '1.500', '1,125', '1,', '2..5', 'abc', '12a']) expect(isGroupedText(text)).toBe(false);
   });
 
   it('has no lower or upper bound when null or missing', () => {

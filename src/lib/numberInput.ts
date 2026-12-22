@@ -22,8 +22,8 @@ export type NumberCheck =
 
 /** Digits with at most one decimal comma or point, and an optional sign and exponent. No group separators. */
 const NUMBER_TEXT = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)(e[+-]?\d+)?$/i;
-/** "1,000" and "1.500" may mean thousands or decimals, depending on where the writer comes from. */
-const GROUP_LIKE = /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/;
+/** A comma and exactly three zeros is a thousands group ("25,000"): nobody types a decimal that way. */
+const COMMA_THOUSANDS = /,000(?!\d)/;
 
 /**
  * Whether a text looks like one number written with group separators: "1,000", "1,000.5", "1 000". Typed key by
@@ -31,16 +31,17 @@ const GROUP_LIKE = /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/;
  */
 export function isGroupedText(text: string): boolean {
   const trimmed = text.trim();
-  return GROUP_LIKE.test(trimmed) || /\d[\s.,']\d+[\s.,']\d|\d\s+\d|\d'\d/.test(trimmed);
+  return COMMA_THOUSANDS.test(trimmed) || /\d[\s.,']\d+[\s.,']\d|\d\s+\d|\d'\d/.test(trimmed);
 }
 
 /**
- * The number a field text means: comma and point are both the decimal separator, whatever the locale of the
- * browser. NaN for anything else, so that "1,000.5" or "1 000" can never become a different number silently.
+ * The number a field text means: one comma or point is the decimal separator, whatever the locale of the browser.
+ * NaN for anything else, so that "25,000" or "1 000" can never become a different number silently.
  */
 export function parseNumberText(text: string): number {
   const trimmed = text.trim();
-  return NUMBER_TEXT.test(trimmed) ? Number(trimmed.replace(',', '.')) : Number.NaN;
+  if (!NUMBER_TEXT.test(trimmed) || COMMA_THOUSANDS.test(trimmed)) return Number.NaN;
+  return Number(trimmed.replace(',', '.'));
 }
 
 export function validateNumberInput(text: string, rules: NumberRules): NumberCheck {
@@ -48,8 +49,6 @@ export function validateNumberInput(text: string, rules: NumberRules): NumberChe
   if (trimmed === '') return { kind: 'error', message: 'Required' };
   const parsed = parseNumberText(trimmed);
   if (Number.isNaN(parsed)) return { kind: 'error', message: 'Not a number' };
-  // Never guessed: the message names both readings
-  if (GROUP_LIKE.test(trimmed)) return { kind: 'error', message: `${trimmed.replace(/[.,]/, '')} or ${parsed}?` };
   // "1e999" and a 400-digit number overflow to Infinity
   if (!Number.isFinite(parsed)) return { kind: 'error', message: 'Number too large' };
   const { min, max } = rules;
