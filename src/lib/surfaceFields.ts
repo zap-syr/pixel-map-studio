@@ -22,6 +22,11 @@ export function manualOverlapPatch(share: number): Partial<SurfaceConfig> {
   return { overlap: Math.min(max, Math.max(min, share)), autoOverlap: false };
 }
 
+/** The stored values of some settings, as a patch that puts them back. */
+export function pickFields<K extends keyof SurfaceConfig>(s: SurfaceConfig, keys: Iterable<K>): Partial<SurfaceConfig> {
+  return Object.fromEntries(Array.from(keys, (key) => [key, s[key]]));
+}
+
 /** What the color list shows: own colors of the projectors only mean something with projectors. */
 export function getColorChoice(s: SurfaceConfig): ColorChoice {
   return s.mode === 'projectors' && s.projectorColors ? 'projector' : s.colorTheme;

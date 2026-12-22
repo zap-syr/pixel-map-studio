@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultSurface } from './defaults';
-import { getSurfaceMetrics } from './projection';
-import { colorPatch, getColorChoice, getOverlapBase, getResolutionChoice, manualOverlapPatch } from './surfaceFields';
+import { fittedPxPatch, getSurfaceMetrics } from './projection';
+import {
+  colorPatch,
+  getColorChoice,
+  getOverlapBase,
+  getResolutionChoice,
+  manualOverlapPatch,
+  pickFields,
+} from './surfaceFields';
 
 const simple = createDefaultSurface();
 const split = createDefaultSurface({ mode: 'projectors' });
@@ -22,6 +29,14 @@ describe('surface form fields', () => {
     expect(manualOverlapPatch(0.2)).toEqual({ overlap: 0.2, autoOverlap: false });
     expect(manualOverlapPatch(9)).toEqual({ overlap: 0.5, autoOverlap: false });
     expect(manualOverlapPatch(-1)).toEqual({ overlap: 0, autoOverlap: false });
+  });
+
+  it('puts back exactly what an edit changed', () => {
+    // A resolution that is not a round number of pixels per meter
+    const s = createDefaultSurface({ pxPerM: 1000 / 3, widthM: 7, fit: 'width' });
+    const edited = { ...s, ...fittedPxPatch(s, 'width', 100), ...manualOverlapPatch(0.3) };
+    expect({ ...edited, ...pickFields(s, ['pxPerM', 'overlap', 'autoOverlap']) }).toEqual(s);
+    expect(pickFields(s, [])).toEqual({});
   });
 
   it('offers own projector colors only with projectors', () => {

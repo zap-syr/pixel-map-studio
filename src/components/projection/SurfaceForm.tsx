@@ -29,6 +29,7 @@ import SegmentedControl, { type Segment } from '../ui/SegmentedControl';
 import Select, { type SelectOption } from '../ui/Select';
 import { labelClass } from '../ui/styles';
 import Tooltip from '../ui/Tooltip';
+import { useRevertibleEdit } from './useRevertibleEdit';
 
 const CHOICES: ReadonlyArray<Segment<ResolutionChoice>> = [
   { value: 'width', label: 'Width' },
@@ -58,6 +59,7 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
   const single = metrics.count === 1;
   const base = getOverlapBase(metrics);
   const { max } = SURFACE_LIMITS.overlap;
+  const edit = useRevertibleEdit(surface, update);
   return (
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -76,8 +78,9 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
               // The pill keeps the height of the automatic one; the hit area is larger
               className="relative cursor-pointer rounded-full bg-raised px-2 text-caption text-fg-muted after:absolute after:-inset-y-1 after:inset-x-0 hover:bg-segment-thumb"
             >
-              Manual
-              <span className="ml-1.5 font-medium text-accent">Set to auto</span>
+              {/* The space is part of the name a screen reader says */}
+              Manual{' '}
+              <span className="ml-0.5 font-medium text-accent">Set to auto</span>
             </button>
           </Tooltip>
         )}
@@ -93,7 +96,8 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
           digits={1}
           disabled={single}
           value={metrics.overlap * 100}
-          onChange={(percent) => update(manualOverlapPatch(percent / 100))}
+          {...edit.field}
+          onChange={(percent) => edit.change(manualOverlapPatch(percent / 100))}
         />
         <NumberField
           labelHidden
@@ -103,7 +107,8 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
           max={Math.floor(base * max)}
           disabled={single}
           value={Math.round(metrics.overlap * base)}
-          onChange={(px) => update(manualOverlapPatch(px / base))}
+          {...edit.field}
+          onChange={(px) => edit.change(manualOverlapPatch(px / base))}
         />
       </div>
     </div>
@@ -184,6 +189,7 @@ export default function SurfaceForm() {
   const fitLabelId = useId();
   const metrics = getSurfaceMetrics(s);
   const update = (patch: Partial<SurfaceConfig>) => updateSurface(s.id, patch);
+  const edit = useRevertibleEdit(s, update);
   const choice = getResolutionChoice(s);
   const open = !collapsed.settings;
   const selectedCount = selectedIds.length;
@@ -196,7 +202,8 @@ export default function SurfaceForm() {
       suffix="px"
       max={SURFACE_LIMITS.sidePx.max}
       value={getFittedPx(s, side)}
-      onChange={(px) => update(fittedPxPatch(s, side, px))}
+      {...edit.field}
+      onChange={(px) => edit.change(fittedPxPatch(s, side, px))}
     />
   );
 
@@ -210,7 +217,8 @@ export default function SurfaceForm() {
       min={SURFACE_LIMITS.sizeM.min}
       max={SURFACE_LIMITS.sizeM.max}
       value={s[key]}
-      onChange={(value) => update(sizePatch(s, { [key]: value }))}
+      {...edit.field}
+      onChange={(value) => edit.change(sizePatch(s, { [key]: value }))}
     />
   );
 
