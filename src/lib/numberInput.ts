@@ -20,25 +20,34 @@ export type NumberCheck =
   | { kind: 'clamped'; value: number; limit: 'max' }
   | { kind: 'error'; message: string };
 
-const OVERFLOW_MESSAGE = 'Number too large';
+/** Digits with at most one decimal comma or point, and an optional sign and exponent. No group separators. */
+const NUMBER_TEXT = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)(e[+-]?\d+)?$/i;
+/** "1,000" and "1.500" may mean thousands or decimals, depending on where the writer comes from. */
+const GROUP_LIKE = /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/;
 
 /**
- * Reason for a number input whose text the browser rejected (its value is then an empty string, which must not
- * be reported as "Required"). The rejected text is not readable, so it is judged from the text before it: after
- * a long exponent such as "1e30" one more digit overflows ("1e309"), anything else is just not a number.
+ * The number a field text means: comma and point are both the decimal separator, whatever the locale of the
+ * browser. NaN for anything else, so that "1,000.5" or "1 000" can never become a different number silently.
  */
-export function describeBadInput(previousText: string): string {
-  return /[eE]\+?\d{2,}$/.test(previousText) ? OVERFLOW_MESSAGE : 'Not a number';
+export function parseNumberText(text: string): number {
+  const trimmed = text.trim();
+  return NUMBER_TEXT.test(trimmed) ? Number(trimmed.replace(',', '.')) : Number.NaN;
 }
 
 export function validateNumberInput(text: string, rules: NumberRules): NumberCheck {
-  if (text.trim() === '') return { kind: 'error', message: 'Required' };
-  const parsed = Number(text);
-  if (!Number.isFinite(parsed)) {
-    // "1e999" and a 400-digit number overflow to Infinity; the word "Infinity" and letters are not numbers
-    return { kind: 'error', message: Number.isNaN(parsed) || !/\d/.test(text) ? 'Not a number' : OVERFLOW_MESSAGE };
-  }
+  const trimmed = text.trim();
+  if (trimmed === '') return { kind: 'error', message: 'Required' };
+  const parsed = parseNumberText(trimmed);
+  if (Number.isNaN(parsed)) return { kind: 'error', message: 'Not a number' };
+  // Never guessed: the message names both readings
+  if (GROUP_LIKE.test(trimmed)) return { kind: 'error', message: `${trimmed.replace(/[.,]/, '')} or ${parsed}?` };
+  // "1e999" and a 400-digit number overflow to Infinity
+  if (!Number.isFinite(parsed)) return { kind: 'error', message: 'Number too large' };
   const { min, max } = rules;
+  // A whole-number field takes no separator at all, not even "2,0" (above the maximum it is clamped instead)
+  if (rules.integer && /[.,]/.test(trimmed) && !(max != null && parsed > max)) {
+    return { kind: 'error', message: 'Whole number' };
+  }
   if (min != null && parsed < min) return { kind: 'error', message: `min ${min}` };
   if (max != null && parsed > max) {
     // A fractional overshoot of a whole-number field is clamped to the whole maximum too

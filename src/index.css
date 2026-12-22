@@ -294,7 +294,7 @@ body {
   }
 
   /* Numbers line up in resolution and size readouts. */
-  input[type="number"],
+  input[role="spinbutton"],
   dd {
     font-variant-numeric: tabular-nums;
   }

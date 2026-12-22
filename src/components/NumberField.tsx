@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   clampNotice,
-  describeBadInput,
   fitsBesideStepper,
   getKeyStep,
   getStepBase,
@@ -11,7 +10,8 @@ import {
 import { leaveField } from '../lib/domFocus';
 import NumberStepper from './ui/NumberStepper';
 import Tooltip from './ui/Tooltip';
-import { fieldClass, labelClass, noSpinnerClass } from './ui/styles';
+import { numberInputProps } from './ui/numberInputProps';
+import { fieldClass, labelClass } from './ui/styles';
 
 interface NumberFieldProps {
   label: string;
@@ -38,6 +38,11 @@ interface NumberFieldProps {
   /** Start and end of one edit (focus to blur). */
   onFocus?: () => void;
   onBlur?: () => void;
+  /**
+   * For a field whose change touches more than the number it shows: Escape then calls this instead of writing
+   * the old number back.
+   */
+  onRevert?: () => void;
 }
 
 /** How long the "max N" notice replaces the unit after a value was clamped. */
@@ -67,6 +72,7 @@ export default function NumberField({
   hint,
   onFocus,
   onBlur,
+  onRevert,
 }: NumberFieldProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -85,22 +91,23 @@ export default function NumberField({
     return () => window.clearTimeout(timer);
   }, [notice, noticeTick]);
 
-  // The browser rejected the typed text (for example "1e999"): the input then reports an empty value, which is
-  // not "Required". Holds the reason until the text changes again.
-  const [badInput, setBadInput] = useState<string | null>(null);
+  // Whether this edit (focus to blur) has written anything
+  const dirty = useRef(false);
+  const commit = (next: number) => {
+    dirty.current = true;
+    onChange(next);
+  };
 
-  const handleChange = (input: HTMLInputElement) => {
-    const next = input.value;
-    setBadInput(input.validity.badInput ? describeBadInput(text) : null);
+  const handleChange = (next: string) => {
     setText(next);
     const check = validateNumberInput(next, { min, max, integer });
     // Typing on makes an old clamp notice obsolete
     if (check.kind !== 'clamped') setNotice(null);
     if (check.kind === 'ok') {
-      onChange(check.value);
+      commit(check.value);
     } else if (check.kind === 'clamped') {
       setText(String(check.value));
-      onChange(check.value);
+      commit(check.value);
       setNotice(clampNotice(check.value));
       setNoticeTick((n) => n + 1);
     }
@@ -111,9 +118,8 @@ export default function NumberField({
   const step = (delta: number) => {
     const next = stepNumber(stepBase, delta * stepSize, rules);
     setText(String(next));
-    setBadInput(null);
     setNotice(null);
-    if (next !== value) onChange(next);
+    if (next !== value) commit(next);
   };
 
   // Value at the moment of focus, restored by Escape (typing commits live)
@@ -121,7 +127,7 @@ export default function NumberField({
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const delta = getKeyStep(e);
     if (delta !== null) {
-      // Stops the native step of the number input
+      // The caret must not jump to an end of the text
       e.preventDefault();
       step(delta);
       return;
@@ -129,17 +135,21 @@ export default function NumberField({
     if (e.key !== 'Escape') return;
     const initial = focusValue.current;
     // Claimed only when there is something to revert, so a dialog around the field can close on Escape otherwise
-    if (value !== initial || text !== shown || badInput !== null) e.preventDefault();
-    if (value !== initial) onChange(initial);
+    const changed = onRevert ? dirty.current : value !== initial;
+    if (changed || text !== shown) e.preventDefault();
+    if (changed) {
+      if (onRevert) onRevert();
+      else onChange(initial);
+    }
+    dirty.current = false;
     setText(show(initial));
-    setBadInput(null);
     setNotice(null);
     leaveField(e.currentTarget);
   };
 
   // While not focused the field always mirrors the external value (it may change from elsewhere, e.g. dragging)
   const check = focused ? validateNumberInput(text, { min, max, integer }) : null;
-  const reason = badInput ?? (check?.kind === 'error' ? check.message : null);
+  const reason = check?.kind === 'error' ? check.message : null;
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
   const error = reason !== null && text !== shown ? reason : null;
   const message = error ?? notice;
@@ -161,17 +171,13 @@ export default function NumberField({
         <input
           ref={inputRef}
           id={id}
-          type="number"
-          inputMode={integer ? 'numeric' : 'decimal'}
-          min={min ?? undefined}
-          max={max ?? undefined}
-          step={integer ? 1 : 'any'}
+          {...numberInputProps(Number(shown), rules)}
           value={focused ? text : shown}
           disabled={disabled}
-          onChange={(e) => handleChange(e.target)}
+          onChange={(e) => handleChange(e.target.value)}
           onFocus={(e) => {
             setText(shown);
-            setBadInput(null);
+            dirty.current = false;
             setFocused(true);
             focusValue.current = value;
             // Select the current value so it can be replaced right away
@@ -191,7 +197,7 @@ export default function NumberField({
           aria-describedby={message ? messageId : undefined}
           aria-label={compact || labelHidden ? label : undefined}
           aria-description={hint}
-          className={`${fieldClass} ${noSpinnerClass} ${compact ? 'h-control-sm px-1.5 text-caption' : 'h-control'} ${
+          className={`${fieldClass} ${compact ? 'h-control-sm px-1.5 text-caption' : 'h-control'} ${
             error ? 'border-danger! focus:border-danger!' : notice ? 'border-warning! focus:border-warning!' : ''
           } ${suffix && suffix.length > 2 ? 'pr-16' : 'pr-14'}`}
         />

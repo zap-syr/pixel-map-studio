@@ -2,14 +2,14 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { limitNudge, MAX_POSITION_PX } from '../../lib/canvasCalc';
 import {
   clampNotice,
-  describeBadInput,
   fitsBesideStepper,
   getKeyStep,
   stepNumber,
   validateNumberInput,
 } from '../../lib/numberInput';
 import NumberStepper from '../ui/NumberStepper';
-import { fieldClass, labelClass, noSpinnerClass } from '../ui/styles';
+import { numberInputProps } from '../ui/numberInputProps';
+import { fieldClass, labelClass } from '../ui/styles';
 
 interface PositionFieldProps {
   label: string;
@@ -58,8 +58,6 @@ export default function PositionField({
   // Typed text that is not committed yet; null shows the current value (nothing left to commit)
   const [draft, setDraft] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
-  // The browser rejected the text (the input then reports an empty value): the reason for it
-  const [badInput, setBadInput] = useState<string | null>(null);
   // "max N" after a commit that was clamped, shown for a moment even after the field lost the focus
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeTick, setNoticeTick] = useState(0);
@@ -77,8 +75,7 @@ export default function PositionField({
   const text = draft ?? String(value);
   const check = validateNumberInput(text, { min: null, max: MAX_POSITION_PX, integer: true });
   let live: Message | null = null;
-  if (badInput) live = { kind: 'error', text: badInput };
-  else if (check.kind === 'error') live = { kind: 'error', text: check.message };
+  if (check.kind === 'error') live = { kind: 'error', text: check.message };
   else if (check.kind === 'clamped') live = { kind: 'notice', text: clampNotice(MAX_POSITION_PX) };
   else if (check.value < 0) live = { kind: 'notice', text: 'min 0' };
   // A text equal to the committed value is never flagged
@@ -93,7 +90,7 @@ export default function PositionField({
    */
   const commit = (): boolean => {
     if (draft === null) return true;
-    if (badInput || check.kind === 'error') return false;
+    if (check.kind === 'error') return false;
     const next = Math.max(0, check.value);
     if (check.kind === 'clamped') {
       setNotice(clampNotice(MAX_POSITION_PX));
@@ -107,14 +104,13 @@ export default function PositionField({
   };
 
   // A valid text that is not committed yet: a step then goes to that position plus or minus the step
-  const pending = draft !== null && !badInput ? validateNumberInput(draft, STEP_RULES) : null;
+  const pending = draft !== null ? validateNumberInput(draft, STEP_RULES) : null;
   const typed = pending?.kind === 'ok' ? pending.value : null;
 
   const step = (delta: number) => {
     if (disabled) return;
     // The draft is dropped, so the blur does not commit the step a second time
     setDraft(null);
-    setBadInput(null);
     setNotice(null);
     if (typed !== null) {
       onCommit(stepNumber(typed, delta, STEP_RULES));
@@ -127,7 +123,7 @@ export default function PositionField({
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const delta = getKeyStep(e);
     if (delta !== null) {
-      // Stops the native step of the number input
+      // The caret must not jump to an end of the text
       e.preventDefault();
       step(delta);
     } else if (e.key === 'Enter') {
@@ -155,21 +151,13 @@ export default function PositionField({
         <input
           ref={inputRef}
           id={id}
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={MAX_POSITION_PX}
-          step={1}
+          {...numberInputProps(value, STEP_RULES)}
           disabled={disabled}
           value={text}
           // Not onChange: React drops it when the typed text equals the shown one ("0" over a selected "0")
-          onInput={(e) => {
-            setDraft(e.currentTarget.value);
-            setBadInput(e.currentTarget.validity.badInput ? describeBadInput(text) : null);
-          }}
+          onInput={(e) => setDraft(e.currentTarget.value)}
           onFocus={(e) => {
             setDraft(null);
-            setBadInput(null);
             setFocused(true);
             origin.current = position;
             e.currentTarget.select();
@@ -178,7 +166,6 @@ export default function PositionField({
             if (reverting.current) reverting.current = false;
             else commit();
             setDraft(null);
-            setBadInput(null);
             setFocused(false);
           }}
           onKeyDown={onKeyDown}
@@ -190,7 +177,7 @@ export default function PositionField({
           }}
           aria-invalid={isError}
           aria-describedby={message ? messageId : undefined}
-          className={`${fieldClass} ${noSpinnerClass} h-control pr-14 ${
+          className={`${fieldClass} h-control pr-14 ${
             isError ? 'border-danger! focus:border-danger!' : message ? 'border-warning! focus:border-warning!' : ''
           }`}
         />

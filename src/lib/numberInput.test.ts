@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampNotice, describeBadInput, getKeyStep, getStepBase, stepNumber, validateNumberInput } from './numberInput';
+import { clampNotice, getKeyStep, getStepBase, stepNumber, validateNumberInput } from './numberInput';
 
 const whole = { min: 1, max: 1000, integer: true };
 const decimal = { min: 0, max: 100, integer: false };
@@ -92,19 +92,30 @@ describe('validateNumberInput', () => {
     expect(validateNumberInput('2.5', { min: 1, integer: false })).toEqual({ kind: 'ok', value: 2.5 });
   });
 
+  it('takes a comma and a point alike', () => {
+    for (const text of ['2,5', '2.5', ' 2,5 ']) {
+      expect(validateNumberInput(text, decimal)).toEqual({ kind: 'ok', value: 2.5 });
+      expect(validateNumberInput(text, whole)).toEqual({ kind: 'error', message: 'Whole number' });
+    }
+    expect(validateNumberInput(',5', decimal)).toEqual({ kind: 'ok', value: 0.5 });
+    expect(validateNumberInput('2,', decimal)).toEqual({ kind: 'ok', value: 2 });
+    expect(validateNumberInput('0,125', decimal)).toEqual({ kind: 'ok', value: 0.125 });
+    expect(validateNumberInput('2,0', whole)).toEqual({ kind: 'error', message: 'Whole number' });
+  });
+
+  it('never guesses at group separators', () => {
+    for (const rules of [whole, decimal]) {
+      for (const text of ['1,000.5', '1.000,5', '1 000', '1,000,000', "1'000", '2..5', '2,,5', ',', '0x10']) {
+        expect(validateNumberInput(text, rules)).toEqual({ kind: 'error', message: 'Not a number' });
+      }
+      expect(validateNumberInput('1,000', rules)).toEqual({ kind: 'error', message: '1000 or 1?' });
+      expect(validateNumberInput('1.500', rules)).toEqual({ kind: 'error', message: '1500 or 1.5?' });
+    }
+  });
+
   it('has no lower or upper bound when null or missing', () => {
     expect(validateNumberInput('-40', { min: null, integer: true })).toEqual({ kind: 'ok', value: -40 });
     expect(validateNumberInput('99999999', { integer: true })).toEqual({ kind: 'ok', value: 99999999 });
-  });
-});
-
-describe('describeBadInput', () => {
-  it('reports an overflow after a long exponent and a plain bad number otherwise', () => {
-    expect(describeBadInput('1e30')).toBe('Number too large');
-    expect(describeBadInput('2E+45')).toBe('Number too large');
-    expect(describeBadInput('1')).toBe('Not a number');
-    expect(describeBadInput('1e5')).toBe('Not a number');
-    expect(describeBadInput('')).toBe('Not a number');
   });
 });
 
