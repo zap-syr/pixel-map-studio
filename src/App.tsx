@@ -9,14 +9,19 @@ import { DEFAULT_DOMAIN, type DomainId } from './lib/domains';
 import { CanvasUiProvider } from './store/CanvasUiProvider';
 import { ProjectProvider } from './store/ProjectProvider';
 import { ScreensUiProvider } from './store/ScreensUiProvider';
+import { SurfacesUiProvider } from './store/SurfacesUiProvider';
 import { usePatterns } from './store/usePatterns';
 import type { AppMode } from './types/app';
 
 // Konva is only downloaded when the Canvas view is opened
 const CanvasSidebar = lazy(() => import('./components/CanvasSidebar'));
 const InteractiveCanvas = lazy(() => import('./components/InteractiveCanvas'));
+// The projection code is only downloaded when its domain is opened
+const SurfaceSidebar = lazy(() => import('./components/projection/SurfaceSidebar'));
+const SurfaceStage = lazy(() => import('./components/projection/SurfaceStage'));
 
 const loading = <p className="p-pad text-body text-fg-muted">Loading canvas...</p>;
+const loadingSurfaces = <p className="p-pad text-body text-fg-muted">Loading surfaces...</p>;
 
 function GeneratorPreview() {
   const { activePattern } = usePatterns();
@@ -25,8 +30,10 @@ function GeneratorPreview() {
 
 function Workspace() {
   const [domain, setDomain] = useState<DomainId>(DEFAULT_DOMAIN);
+  // The LED Wall view is kept while the Projection domain is shown
   const [mode, setMode] = useState<AppMode>('generator');
-  const generator = mode === 'generator';
+  const projection = domain === 'projection';
+  const generator = !projection && mode === 'generator';
 
   return (
     <div className="flex h-full flex-col">
@@ -34,11 +41,21 @@ function Workspace() {
       <div
         id={WORKSPACE_PANEL_ID}
         role="tabpanel"
-        aria-label={generator ? 'Screens' : 'Canvas'}
+        aria-label={projection ? 'Surfaces' : generator ? 'Screens' : 'Canvas'}
         className="flex min-h-0 flex-1"
       >
-        <SidebarFrame mode={mode} onModeChange={setMode}>
-          {generator ? (
+        <SidebarFrame
+          domain={domain}
+          view={projection ? 'surfaces' : mode}
+          onViewChange={(view) => {
+            if (view === 'generator' || view === 'canvas') setMode(view);
+          }}
+        >
+          {projection ? (
+            <Suspense fallback={loadingSurfaces}>
+              <SurfaceSidebar />
+            </Suspense>
+          ) : generator ? (
             <Sidebar />
           ) : (
             <Suspense fallback={loading}>
@@ -47,7 +64,11 @@ function Workspace() {
           )}
         </SidebarFrame>
         <main className={`relative min-w-0 flex-1 ${generator ? 'p-pad' : ''}`}>
-          {generator ? (
+          {projection ? (
+            <Suspense fallback={null}>
+              <SurfaceStage />
+            </Suspense>
+          ) : generator ? (
             <GeneratorPreview />
           ) : (
             <Suspense fallback={null}>
@@ -67,7 +88,9 @@ export default function App() {
       {/* Above the workspace so the list selection, the preview zoom and the checked canvases survive a view switch */}
       <ScreensUiProvider>
         <CanvasUiProvider>
-          <Workspace />
+          <SurfacesUiProvider>
+            <Workspace />
+          </SurfacesUiProvider>
         </CanvasUiProvider>
       </ScreensUiProvider>
       <AutosaveWarning />

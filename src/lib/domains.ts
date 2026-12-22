@@ -11,7 +11,7 @@ export interface DomainConfig {
 
 export const DOMAINS: ReadonlyArray<DomainConfig> = [
   { id: 'led', label: 'LED Wall', enabled: true },
-  { id: 'projection', label: 'Projection', enabled: false, hint: 'Coming soon' },
+  { id: 'projection', label: 'Projection', enabled: true },
 ];
 
 export const DEFAULT_DOMAIN: DomainId = 'led';
