@@ -17,7 +17,7 @@ interface SidebarFrameProps {
 
 /**
  * Left column shared by both modes: the Screens | Canvas switch is pinned on top (outside the scrolling
- * area) and the mode's sidebar scrolls below it. The frame is never remounted when the mode changes, so the
+ * area) and the mode's sidebar sits below it. The frame is never remounted when the mode changes, so the
  * switch stays exactly where it is.
  */
 export default function SidebarFrame({ mode, onModeChange, children }: SidebarFrameProps) {
@@ -33,7 +33,8 @@ export default function SidebarFrame({ mode, onModeChange, children }: SidebarFr
           aria-label="Workspace view"
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      {/* Each view owns its scroll area, so only one scrollbar gutter is ever reserved */}
+      <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
     </aside>
   );
 }

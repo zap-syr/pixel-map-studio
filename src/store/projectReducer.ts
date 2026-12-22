@@ -1,4 +1,5 @@
 import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
+import { nextCopyName } from '../lib/copyName';
 import {
   addScreenToLayout,
   createGroup,
@@ -33,7 +34,7 @@ export interface ProjectState {
 
 export type CanvasAction =
   | { type: 'canvas/add'; canvas: CanvasProject }
-  /** Inserts a ready-made copy right after its source canvas and makes it active. */
+  /** Inserts the copy right after its source canvas, names it ("{name} COPY", "{name} COPY 2") and makes it active. */
   | { type: 'canvas/duplicate'; sourceId: string; canvas: CanvasProject }
   | { type: 'canvas/remove'; id: string }
   | { type: 'canvas/rename'; id: string; name: string }
@@ -141,9 +142,14 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
 
     case 'canvas/duplicate': {
       const index = state.canvases.findIndex((c) => c.id === action.sourceId);
-      if (index === -1 || state.canvases.some((c) => c.id === action.canvas.id)) return state;
+      const source = state.canvases[index];
+      if (!source || state.canvases.some((c) => c.id === action.canvas.id)) return state;
       const canvases = [...state.canvases];
-      canvases.splice(index + 1, 0, action.canvas);
+      const name = nextCopyName(
+        source.name,
+        state.canvases.map((c) => c.name),
+      );
+      canvases.splice(index + 1, 0, { ...action.canvas, name });
       return { ...state, canvases, activeCanvasId: action.canvas.id, selectedItemIds: [] };
     }
 

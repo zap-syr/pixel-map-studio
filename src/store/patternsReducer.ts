@@ -1,3 +1,4 @@
+import { nextCopyName } from '../lib/copyName';
 import { pruneRemovedPanels, setPanelRemoved } from '../lib/panels';
 import type { PatternConfig } from '../types/pattern';
 
@@ -8,6 +9,7 @@ export interface PatternsState {
 
 export type PatternsAction =
   | { type: 'add'; pattern: PatternConfig }
+  /** `pattern` is the copy to insert; the reducer gives it its name ("{name} COPY", "{name} COPY 2"). */
   | { type: 'duplicate'; sourceId: string; pattern: PatternConfig }
   | { type: 'remove'; id: string }
   | { type: 'update'; id: string; patch: Partial<Omit<PatternConfig, 'id'>> }
@@ -22,9 +24,15 @@ export function patternsReducer(state: PatternsState, action: PatternsAction): P
 
     case 'duplicate': {
       const index = state.patterns.findIndex((p) => p.id === action.sourceId);
-      if (index === -1) return state;
+      const source = state.patterns[index];
+      if (!source) return state;
       const patterns = [...state.patterns];
-      patterns.splice(index + 1, 0, action.pattern);
+      // Named here, not by the caller: several duplicates dispatched in one go must see each other
+      const screenName = nextCopyName(
+        source.screenName,
+        state.patterns.map((p) => p.screenName),
+      );
+      patterns.splice(index + 1, 0, { ...action.pattern, screenName });
       return { patterns, activeId: action.pattern.id };
     }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Check, ChevronDown, ChevronRight, GripVertical, Minus, Plus } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, GripVertical, Plus, X } from 'lucide-react';
 import { formatResolution } from '../../lib/calc';
 import { buildLibraryRows, formatScreenCount } from '../../lib/canvasLibrary';
 import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../../lib/dnd';
@@ -10,7 +10,7 @@ import { usePatterns } from '../../store/usePatterns';
 import type { PatternConfig } from '../../types/pattern';
 import Button from '../ui/Button';
 import IconButton from '../ui/IconButton';
-import SectionHeader from './SectionHeader';
+import SidebarSectionHeader from '../SidebarSectionHeader';
 
 /** Fixed width of the action column, so the resolutions line up whatever the row shows. */
 const ACTION_SLOT = 'flex w-[5.5rem] shrink-0 items-center justify-end gap-1';
@@ -61,7 +61,7 @@ function ScreenRow({ pattern, placed, grouped, onAdd, onRemove }: ScreenRowProps
               <Check size={12} aria-hidden />
               Added
             </span>
-            <IconButton label={`Remove ${name} from canvas`} icon={<Minus size={16} aria-hidden />} onClick={onRemove} danger />
+            <IconButton label={`Remove ${name} from canvas`} icon={<X size={16} aria-hidden />} onClick={onRemove} danger />
           </>
         ) : (
           <Button size="sm" variant="secondary" icon={<Plus size={14} aria-hidden />} onClick={onAdd} aria-label={`Add ${name} to canvas`}>
@@ -101,12 +101,16 @@ export default function ScreenLibrary() {
   };
 
   return (
-    <section aria-label="Project screens" className="flex min-h-40 min-w-0 flex-1 flex-col gap-1 border-t border-line px-pad pt-pad">
-      <SectionHeader title="Project screens" count={patterns.length} />
+    // At least the header and 2.5 rows (the 5 px are the border and the gap)
+    <section
+      aria-label="Project screens"
+      className="pr-pad-gutter flex min-h-[calc(var(--space-pad)+var(--control-h-sm)+var(--row-h)*2.5+5px)] min-w-0 flex-1 flex-col gap-1 border-t border-line pt-pad pl-pad"
+    >
+      <SidebarSectionHeader title="Project screens" count={patterns.length} />
       <ul
         ref={listRef}
         onScroll={(e) => setLibraryScroll(e.currentTarget.scrollTop)}
-        className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto pb-2"
+        className="scroll-stable -mr-(--scrollbar-w) -ml-2 flex min-h-0 flex-1 flex-col pb-2"
       >
         {rows.map((row) => {
           if (row.kind === 'screen') {

@@ -3,7 +3,7 @@ import { pruneIds, toggleAllIds, toggleId } from '../lib/checkedIds';
 import { CanvasUiContext, type CanvasUiContextValue } from './CanvasUiContext';
 import { useCanvases } from './useCanvases';
 
-/** Keeps the Canvas sidebar UI state (checked canvases, export option, library scroll) alive across view switches. */
+/** Keeps the Canvas sidebar UI state (checked canvases, export option, list scrolls) alive across view switches. */
 export function CanvasUiProvider({ children }: { children: ReactNode }) {
   const { canvases } = useCanvases();
   const [storedChecked, setStoredChecked] = useState<ReadonlySet<string>>(new Set());
@@ -12,6 +12,11 @@ export function CanvasUiProvider({ children }: { children: ReactNode }) {
   const getLibraryScroll = useCallback(() => libraryScroll.current, []);
   const setLibraryScroll = useCallback((top: number) => {
     libraryScroll.current = top;
+  }, []);
+  const canvasListScroll = useRef(0);
+  const getCanvasListScroll = useCallback(() => canvasListScroll.current, []);
+  const setCanvasListScroll = useCallback((top: number) => {
+    canvasListScroll.current = top;
   }, []);
 
   // Ids of deleted canvases (and of a replaced project) are ignored: only existing canvases count as checked
@@ -27,8 +32,10 @@ export function CanvasUiProvider({ children }: { children: ReactNode }) {
       setTransparent,
       getLibraryScroll,
       setLibraryScroll,
+      getCanvasListScroll,
+      setCanvasListScroll,
     }),
-    [checkedIds, canvasIds, transparent, getLibraryScroll, setLibraryScroll],
+    [checkedIds, canvasIds, transparent, getLibraryScroll, setLibraryScroll, getCanvasListScroll, setCanvasListScroll],
   );
 
   return <CanvasUiContext.Provider value={value}>{children}</CanvasUiContext.Provider>;

@@ -25,7 +25,8 @@ export interface ScreensUiContextValue {
   selectionFor: string | null;
   setSelection: (selected: readonly string[], anchorId: string | null, activeId: string) => void;
   /** Scroll position of the screens list, restored when the list mounts again. */
-  getListScroll: () => number;
+  /** Null until the list was scrolled: there is nothing to restore then. */
+  getListScroll: () => number | null;
   setListScroll: (top: number) => void;
   /** Collapsed state of the sidebar sections. */
   collapsed: Readonly<Record<ScreensSectionId, boolean>>;
