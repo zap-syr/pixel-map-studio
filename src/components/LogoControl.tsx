@@ -1,9 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Upload } from 'lucide-react';
 import { readImageAsDataUrl } from '../lib/imageFile';
-import { LOGO_RESET_PATCH, logoUploadPatch, summarizeLogo } from '../lib/patternElements';
-import { usePatterns } from '../store/usePatterns';
-import type { PatternConfig } from '../types/pattern';
+import { LOGO_RESET_PATCH, logoUploadPatch, summarizeLogo, type LogoFields } from '../lib/patternElements';
 import Button from './ui/Button';
 import Tooltip from './ui/Tooltip';
 
@@ -20,8 +18,10 @@ function DefaultLogoMark() {
 }
 
 interface LogoControlProps {
-  /** Screens the logo applies to (the active screen, or the multi-selection). */
-  targets: readonly PatternConfig[];
+  /** What the logo applies to (the active screen or surface, or the multi-selection of screens). */
+  targets: readonly LogoFields[];
+  /** Applies an upload or a reset to every target. */
+  onChange: (patch: LogoFields) => void;
 }
 
 /**
@@ -29,8 +29,7 @@ interface LogoControlProps {
  * Reset (only offered when a custom logo is set). An upload error shows below the row, in the space the
  * section's bottom padding already provides, so nothing moves.
  */
-export default function LogoControl({ targets }: LogoControlProps) {
-  const { updatePattern } = usePatterns();
+export default function LogoControl({ targets, onChange }: LogoControlProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   // Decoding a large image takes a moment: a later upload or Reset must win over it
   const lastAction = useRef(0);
@@ -47,7 +46,7 @@ export default function LogoControl({ targets }: LogoControlProps) {
       const url = await readImageAsDataUrl(file);
       if (action !== lastAction.current) return;
       setError(null);
-      for (const t of targets) updatePattern(t.id, logoUploadPatch(url, file.name));
+      onChange(logoUploadPatch(url, file.name));
     } catch (err) {
       if (action !== lastAction.current) return;
       setError(err instanceof Error ? err.message : 'The image could not be loaded.');
@@ -57,7 +56,7 @@ export default function LogoControl({ targets }: LogoControlProps) {
   const reset = () => {
     lastAction.current++;
     setError(null);
-    for (const t of targets) updatePattern(t.id, LOGO_RESET_PATCH);
+    onChange(LOGO_RESET_PATCH);
   };
 
   return (

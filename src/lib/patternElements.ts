@@ -52,8 +52,11 @@ export interface LogoSummary {
 
 export const DEFAULT_LOGO_NAME = 'Default app logo';
 
-/** What the logo control shows for the screens being edited. */
-export function summarizeLogo(targets: readonly PatternConfig[]): LogoSummary {
+/** The logo fields that screens and projection surfaces share. */
+export type LogoFields = Pick<PatternConfig, 'customLogoUrl' | 'customLogoName'>;
+
+/** What the logo control shows for the screens or surfaces being edited. */
+export function summarizeLogo(targets: readonly LogoFields[]): LogoSummary {
   const first = targets[0];
   if (!first) return { kind: 'default', name: DEFAULT_LOGO_NAME };
   const sameLogo = targets.every((p) => p.customLogoUrl === first.customLogoUrl);

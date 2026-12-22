@@ -58,14 +58,19 @@ export default function ViewportStatusBar({
         ))}
       </p>
 
-      {notices.map((notice) => (
-        <Tooltip key={notice.id} content={notice.details} className="shrink-0">
-          <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded-chip whitespace-nowrap text-warning">
-            <TriangleAlert size={14} aria-hidden className="shrink-0" />
-            {notice.text}
-          </span>
-        </Tooltip>
-      ))}
+      {/* Gives way only when the metrics have nothing left to give, so the "?" button is never pushed out */}
+      {notices.length > 0 && (
+        <div className="-m-0.5 flex min-w-0 shrink-[0.001] gap-3 overflow-hidden p-0.5">
+          {notices.map((notice) => (
+            <Tooltip key={notice.id} content={notice.details} className="shrink-0">
+              <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded-chip whitespace-nowrap text-warning">
+                <TriangleAlert size={14} aria-hidden className="shrink-0" />
+                {notice.text}
+              </span>
+            </Tooltip>
+          ))}
+        </div>
+      )}
       {/* Always rendered with a minimum width: the space for the hint is reserved, so showing it moves nothing */}
       <Tooltip content={hint ?? ''} onlyWhenTruncated className="min-w-24 flex-1">
         <span className="w-full min-w-0 truncate text-fg-subtle">{hint}</span>

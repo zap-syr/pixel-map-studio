@@ -21,6 +21,15 @@ export const SCREENS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   ...ZOOM_ROWS,
 ];
 
+/** Keys of the surfaces list and the Surfaces stage. */
+export const SURFACES_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
+  { keys: 'F2', action: 'Rename the surface' },
+  { keys: 'Ctrl+D', action: 'Duplicate the surface' },
+  { keys: 'Delete', action: 'Delete the surface' },
+  UNDO_ROW,
+  ...ZOOM_ROWS,
+];
+
 /** Gestures and keys of the Canvas. */
 export const CANVAS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Drag empty space', action: 'Select with a marquee' },

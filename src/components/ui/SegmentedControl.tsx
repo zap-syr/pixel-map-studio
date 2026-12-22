@@ -26,6 +26,8 @@ interface SegmentedControlProps<T extends string> {
   fullWidth?: boolean;
   /** Content-sized control whose segments all share the width of the widest one. */
   equalWidth?: boolean;
+  /** Stretch to the container, every segment as wide as its label asks for; as high as a normal control. */
+  natural?: boolean;
   /** "radio" (default) for option toggles, "tab" for switching views. */
   semantics?: 'radio' | 'tab';
   'aria-label'?: string;
@@ -53,6 +55,7 @@ export default function SegmentedControl<T extends string>({
   size = 'md',
   fullWidth = false,
   equalWidth = false,
+  natural = false,
   semantics = 'radio',
   className = '',
   ...aria
@@ -121,7 +124,13 @@ export default function SegmentedControl<T extends string>({
     if (target >= 0) select(target);
   };
 
-  const layout = fullWidth ? 'grid w-full auto-cols-fr grid-flow-col' : equalWidth ? 'inline-grid auto-cols-fr grid-flow-col' : 'inline-flex';
+  const layout = natural
+    ? 'flex w-full min-h-control!'
+    : fullWidth
+      ? 'grid w-full auto-cols-fr grid-flow-col'
+      : equalWidth
+        ? 'inline-grid auto-cols-fr grid-flow-col'
+        : 'inline-flex';
   const isTab = semantics === 'tab';
 
   return (
@@ -163,7 +172,7 @@ export default function SegmentedControl<T extends string>({
             onClick={() => select(i)}
             className={`relative z-10 flex min-h-6 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-(--dur-1) disabled:cursor-not-allowed disabled:text-fg-disabled ${SEGMENT_PADDING[size]} ${
               active ? 'text-fg' : 'text-fg-muted hover:text-fg'
-            } ${wrapped ? 'w-full disabled:pointer-events-none' : ''}`}
+            } ${wrapped ? 'w-full disabled:pointer-events-none' : ''} ${natural ? 'flex-auto' : ''}`}
           >
             {o.icon}
             {/* The invisible bold copy reserves the width of the active (bold) label */}

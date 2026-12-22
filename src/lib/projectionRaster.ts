@@ -123,6 +123,17 @@ let cached: { key: string; raster: SurfaceRaster } | null = null;
 /** The raster of the surface; the last one is kept, so repainting while panning costs nothing. */
 export function getSurfaceRaster(s: SurfaceConfig): SurfaceRaster {
   const key = getSurfaceRasterKey(s);
-  if (cached?.key !== key) cached = { key, raster: renderSurfaceRaster(s) };
+  if (cached?.key !== key) {
+    // Freed before the next one is drawn: canvas memory is limited and the collector is slow to give it back
+    releaseSurfaceRaster();
+    cached = { key, raster: renderSurfaceRaster(s) };
+  }
   return cached.raster;
+}
+
+export function releaseSurfaceRaster(): void {
+  if (!cached) return;
+  const { wall, output, light } = cached.raster;
+  for (const canvas of new Set([wall, ...output, ...light])) releaseCanvas(canvas);
+  cached = null;
 }

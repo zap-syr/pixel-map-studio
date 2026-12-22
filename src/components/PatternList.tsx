@@ -26,7 +26,8 @@ import {
   toggleMany,
   toggleSelection,
 } from '../lib/screenSelection';
-import { matchesModShortcut } from '../lib/shortcuts';
+import { getListKeyAction, isRowTarget } from '../lib/listKeys';
+import { useListScroll } from '../hooks/useListScroll';
 import { useScreenSelection } from '../hooks/useScreenSelection';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
@@ -129,22 +130,13 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     latest.current = { activeId, layout };
   }, [activeId, layout]);
 
-  // The list was scrolled before a Screens/Canvas switch: put it back where it was
-  useEffect(() => {
-    const top = getListScroll();
-    if (top !== null && listRef.current) listRef.current.scrollTop = top;
-  }, [getListScroll]);
-
-  // The screen that was active when a restored position was applied: scrolling to it would undo the restore
-  const restoredFor = useRef(getListScroll() === null ? null : activeId);
-
-  // Keep the active screen in view (arrow keys, new screens, duplicates)
-  useEffect(() => {
-    if (restoredFor.current === activeId) return;
-    restoredFor.current = null;
-    const list = listRef.current;
-    if (list) revealInList(list, list.querySelector(`[data-screen-id="${activeId}"]`));
-  }, [activeId]);
+  const onScroll = useListScroll({
+    listRef,
+    getScroll: getListScroll,
+    setScroll: setListScroll,
+    activeId,
+    rowAttribute: 'data-screen-id',
+  });
 
   /**
    * Screens an action on this row applies to: the whole multi-selection when the row is part of it. The
@@ -285,9 +277,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     const target = e.target as HTMLElement;
     // Portals (menus) bubble through React; only keys pressed inside the list are ours
     if (!e.currentTarget.contains(target) || e.defaultPrevented || isTextInput(target)) return;
-    // Arrow keys, Delete and the shortcuts apply to a row (or its checkbox), not to the buttons next to it
-    const onRow = target.hasAttribute('data-row-main') || (target instanceof HTMLInputElement && target.type === 'checkbox');
-    if (!onRow) return;
+    if (!isRowTarget(target)) return;
     const screenId = target.closest<HTMLElement>('[data-screen-id]')?.dataset.screenId;
     const mod = e.ctrlKey || e.metaKey;
 
@@ -305,21 +295,22 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     // A group header is not a screen: the screen shortcuts do nothing there (groups have their own menu)
     if (screenId === undefined) return;
 
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod && !e.altKey) {
-      const next = stepActive(visibleIds, activeId, e.key === 'ArrowDown' ? 1 : -1);
+    const action = getListKeyAction(e, isMacPlatform());
+    if (action === 'previous' || action === 'next') {
+      const next = stepActive(visibleIds, activeId, action === 'next' ? 1 : -1);
       if (next !== null && next !== activeId) {
         apply(selectOnly(next));
         focusRow(next);
       }
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+    } else if (action === 'delete') {
       // A held key must not delete screen after screen: only the last deletion can be undone
       if (!e.repeat) removeScreens(rowTargets(screenId));
-    } else if (matchesModShortcut(e, 'd', isMacPlatform())) {
+    } else if (action === 'duplicate') {
       duplicateScreens(rowTargets(screenId));
-    } else if (matchesModShortcut(e, 'a', isMacPlatform())) {
+    } else if (action === 'selectAll') {
       const change = selectAllVisible();
       if (change) apply(change);
-    } else if (e.key === 'Escape' && multi) {
+    } else if (action === 'collapse' && multi) {
       apply(selectOnly(activeId));
     } else {
       return;
@@ -686,7 +677,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
           onDragLeave,
           onDrop,
           onDragEnd: endDrag,
-          onScroll: (e) => setListScroll(e.currentTarget.scrollTop),
+          onScroll,
         }}
       >
         {screenOrder.map((entry) => {

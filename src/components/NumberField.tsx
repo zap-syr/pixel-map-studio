@@ -10,6 +10,7 @@ import {
 } from '../lib/numberInput';
 import { leaveField } from '../lib/domFocus';
 import NumberStepper from './ui/NumberStepper';
+import Tooltip from './ui/Tooltip';
 import { fieldClass, labelClass, noSpinnerClass } from './ui/styles';
 
 interface NumberFieldProps {
@@ -27,6 +28,13 @@ interface NumberFieldProps {
   compact?: boolean;
   /** Full-size field whose visible label is provided by the caller (the label is used as aria-label). */
   labelHidden?: boolean;
+  /** Decimals shown for a value that is not typed in (a calculated one); the value itself is not rounded. */
+  digits?: number;
+  /** What one press of a stepper button or arrow key adds (default: 1). */
+  step?: number;
+  disabled?: boolean;
+  /** Tooltip of the label. */
+  hint?: string;
   /** Start and end of one edit (focus to blur). */
   onFocus?: () => void;
   onBlur?: () => void;
@@ -53,13 +61,19 @@ export default function NumberField({
   suffix,
   compact = false,
   labelHidden = false,
+  digits,
+  step: stepSize = 1,
+  disabled = false,
+  hint,
   onFocus,
   onBlur,
 }: NumberFieldProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const messageId = useId();
-  const [text, setText] = useState(String(value));
+  const show = (n: number) => String(digits === undefined ? n : +n.toFixed(digits));
+  const shown = show(value);
+  const [text, setText] = useState(shown);
   const [focused, setFocused] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -93,9 +107,9 @@ export default function NumberField({
   };
 
   const rules = { min, max, integer };
-  const stepBase = getStepBase(focused ? text : null, value, rules);
+  const stepBase = getStepBase(focused ? text : null, Number(shown), rules);
   const step = (delta: number) => {
-    const next = stepNumber(stepBase, delta, rules);
+    const next = stepNumber(stepBase, delta * stepSize, rules);
     setText(String(next));
     setBadInput(null);
     setNotice(null);
@@ -115,9 +129,9 @@ export default function NumberField({
     if (e.key !== 'Escape') return;
     const initial = focusValue.current;
     // Claimed only when there is something to revert, so a dialog around the field can close on Escape otherwise
-    if (value !== initial || text !== String(value) || badInput !== null) e.preventDefault();
+    if (value !== initial || text !== shown || badInput !== null) e.preventDefault();
     if (value !== initial) onChange(initial);
-    setText(String(initial));
+    setText(show(initial));
     setBadInput(null);
     setNotice(null);
     leaveField(e.currentTarget);
@@ -127,16 +141,21 @@ export default function NumberField({
   const check = focused ? validateNumberInput(text, { min, max, integer }) : null;
   const reason = badInput ?? (check?.kind === 'error' ? check.message : null);
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
-  const error = reason !== null && text !== String(value) ? reason : null;
+  const error = reason !== null && text !== shown ? reason : null;
   const message = error ?? notice;
   const beside = error !== null && fitsBesideStepper(error);
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {!compact && !labelHidden && (
-        <label htmlFor={id} className={labelClass}>
-          {label}
-        </label>
+        // The wrapper keeps the label a line of its own, with or without a tooltip
+        <div className="flex">
+          <Tooltip content={hint ?? ''} passThrough>
+            <label htmlFor={id} className={labelClass}>
+              {label}
+            </label>
+          </Tooltip>
+        </div>
       )}
       <div className="group/number relative">
         <input
@@ -147,10 +166,11 @@ export default function NumberField({
           min={min ?? undefined}
           max={max ?? undefined}
           step={integer ? 1 : 'any'}
-          value={focused ? text : String(value)}
+          value={focused ? text : shown}
+          disabled={disabled}
           onChange={(e) => handleChange(e.target)}
           onFocus={(e) => {
-            setText(String(value));
+            setText(shown);
             setBadInput(null);
             setFocused(true);
             focusValue.current = value;
@@ -170,18 +190,21 @@ export default function NumberField({
           aria-invalid={error !== null}
           aria-describedby={message ? messageId : undefined}
           aria-label={compact || labelHidden ? label : undefined}
+          aria-description={hint}
           className={`${fieldClass} ${noSpinnerClass} ${compact ? 'h-control-sm px-1.5 text-caption' : 'h-control'} ${
             error ? 'border-danger! focus:border-danger!' : notice ? 'border-warning! focus:border-warning!' : ''
           } ${suffix && suffix.length > 2 ? 'pr-16' : 'pr-14'}`}
         />
-        <NumberStepper
-          label={label}
-          onStep={step}
-          canDecrease={min === null || stepBase !== min}
-          canIncrease={max === null || stepBase !== max}
-          covered={message !== null && !beside}
-          inputRef={inputRef}
-        />
+        {!disabled && (
+          <NumberStepper
+            label={label}
+            onStep={step}
+            canDecrease={min === null || stepBase !== min}
+            canIncrease={max === null || stepBase !== max}
+            covered={message !== null && !beside}
+            inputRef={inputRef}
+          />
+        )}
         {message ? (
           <span
             aria-hidden
@@ -193,7 +216,11 @@ export default function NumberField({
           </span>
         ) : (
           suffix && (
-            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle group-focus-within/number:invisible group-hover/number:invisible">
+            <span
+              className={`pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle ${
+                disabled ? '' : 'group-focus-within/number:invisible group-hover/number:invisible'
+              }`}
+            >
               {suffix}
             </span>
           )

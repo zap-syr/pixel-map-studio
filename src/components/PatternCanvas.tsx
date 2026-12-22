@@ -1,34 +1,24 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import type { PatternConfig } from '../types/pattern';
 import { formatResolution, getCanvasLimitError, getPreviewPanelRes, getTotalResolution } from '../lib/calc';
 import { drawPattern } from '../lib/drawPattern';
 import { getPanelAtPoint, hasSameGeometry, isPanelRemoved, panelKey } from '../lib/panels';
 import { getScreenMetrics } from '../lib/screenLabels';
-import { BUTTON_ZOOM_STEP, setViewScaleAround, zoomViewAround } from '../lib/viewZoom';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
-import { useZoomShortcuts } from '../hooks/useZoomShortcuts';
-import type { ManualPreviewView, PreviewViewState } from '../store/ScreensUiContext';
+import { useViewportZoom } from '../hooks/useViewportZoom';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
 import { SCREENS_SHORTCUTS } from './viewport/shortcutRows';
 import ViewportStatusBar, { type StatusNotice } from './viewport/ViewportStatusBar';
 import ZoomToolbar from './viewport/ZoomToolbar';
 
-const MIN_SCALE = 0.05;
-const MAX_SCALE = 8;
-const WHEEL_STEP = 1.1;
-
-type View = PreviewViewState;
-
-/** Zoom/pan chosen by the user; only valid while `key` matches the current pattern and grid size. */
-type ManualView = ManualPreviewView;
-
-type PointerGesture =
-  | { kind: 'pan'; startX: number; startY: number; view: View; key: string }
-  /** Ctrl + drag: every panel under the cursor is forced into the same state as the first one. */
-  | { kind: 'paint'; removed: boolean; last: string };
+/** Ctrl + drag: every panel under the cursor is forced into the same state as the first one. */
+interface PaintGesture {
+  removed: boolean;
+  last: string;
+}
 
 interface PatternCanvasProps {
   config: PatternConfig;
@@ -68,50 +58,26 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     !error && containerSize.width > 0 && containerSize.height > 0
       ? Math.min(containerSize.width / view.width, containerSize.height / view.height)
       : 0;
-  const fitView: View = {
-    scale: fitScale,
-    x: (containerSize.width - view.width * fitScale) / 2,
-    y: (containerSize.height - view.height * fitScale) / 2,
-  };
-  const viewKey = `${pattern.id}|${view.width}x${view.height}`;
   // The manual view is mirrored above this component, so a round trip to the Canvas view keeps it
   const { getPreviewView, setPreviewView } = useScreensUi();
-  const [manual, setManualState] = useState<ManualView | null>(getPreviewView);
-  const setManual = useCallback(
-    (next: ManualView | null) => {
-      setPreviewView(next);
-      setManualState(next);
+  const {
+    view: current,
+    startPan,
+    toolbar,
+  } = useViewportZoom({
+    containerRef,
+    containerSize,
+    viewKey: `${pattern.id}|${view.width}x${view.height}`,
+    fitView: {
+      scale: fitScale,
+      x: (containerSize.width - view.width * fitScale) / 2,
+      y: (containerSize.height - view.height * fitScale) / 2,
     },
-    [setPreviewView],
-  );
-  const current = manual && manual.key === viewKey ? manual.view : fitView;
-  // Fit is always reachable: a tiny screen fits above MAX_SCALE and a huge one below MIN_SCALE
-  const minScale = Math.min(MIN_SCALE, fitScale || MIN_SCALE);
-  const maxScale = Math.max(MAX_SCALE, fitScale);
-
-  // Latest values for the native/window listeners below
-  const latest = useRef({ current, viewKey, minScale, maxScale });
-  useEffect(() => {
-    latest.current = { current, viewKey, minScale, maxScale };
+    getStored: getPreviewView,
+    setStored: setPreviewView,
   });
 
-  // Mouse wheel zooms around the cursor (native listener: it must be non-passive to prevent page scrolling)
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const { current: v, viewKey: key, minScale: min, maxScale: max } = latest.current;
-      if (!(v.scale > 0)) return;
-      const box = container.getBoundingClientRect();
-      const anchor = { x: e.clientX - box.left, y: e.clientY - box.top };
-      setManual({ key, view: zoomViewAround(v, e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, anchor, min, max) });
-    };
-    container.addEventListener('wheel', onWheel, { passive: false });
-    return () => container.removeEventListener('wheel', onWheel);
-  }, [containerRef, setManual]);
-
-  const gestureRef = useRef<PointerGesture | null>(null);
+  const gestureRef = useRef<PaintGesture | null>(null);
   const [ctrlHeld, setCtrlHeld] = useState(false);
   const [hover, setHover] = useState<{ row: number; col: number } | null>(null);
 
@@ -121,31 +87,20 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       if (e.key === 'Control') setCtrlHeld(e.type === 'keydown');
     };
     const onBlur = () => setCtrlHeld(false);
-    const onMove = (e: MouseEvent) => {
-      const g = gestureRef.current;
-      if (g?.kind !== 'pan') return;
-      setManual({
-        key: g.key,
-        view: { ...g.view, x: g.view.x + e.clientX - g.startX, y: g.view.y + e.clientY - g.startY },
-      });
-    };
     const onUp = () => {
       gestureRef.current = null;
-      if (containerRef.current) containerRef.current.style.cursor = '';
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
     window.addEventListener('blur', onBlur);
-    window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
       window.removeEventListener('blur', onBlur);
-      window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [containerRef, setManual]);
+  }, []);
 
   /** Panel under a mouse position, using the real on-screen size of the canvas (so zoom and pan are included). */
   const getPanelAt = (clientX: number, clientY: number) => {
@@ -163,20 +118,13 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
   };
 
   const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (error) return;
-    if (e.button === 1) {
-      // Middle button: pan
-      e.preventDefault();
-      gestureRef.current = { kind: 'pan', startX: e.clientX, startY: e.clientY, view: current, key: viewKey };
-      e.currentTarget.style.cursor = 'grabbing';
-      return;
-    }
+    if (error || startPan(e)) return;
     if (e.button === 0 && (e.ctrlKey || e.metaKey)) {
       // Ctrl + click: remove or restore a panel; dragging paints the same state over more panels
       const panel = getPanelAt(e.clientX, e.clientY);
       if (!panel) return;
       const removed = !isPanelRemoved(pattern.removedPanels, panel.row, panel.col);
-      gestureRef.current = { kind: 'paint', removed, last: panelKey(panel.row, panel.col) };
+      gestureRef.current = { removed, last: panelKey(panel.row, panel.col) };
       togglePanel(pattern.id, panel.row, panel.col, removed);
     }
   };
@@ -187,31 +135,12 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     setHover((prev) => (prev?.row === panel?.row && prev?.col === panel?.col ? prev : panel));
 
     const g = gestureRef.current;
-    if (g?.kind !== 'paint' || !panel || (e.buttons & 1) === 0) return;
+    if (!g || !panel || (e.buttons & 1) === 0) return;
     const key = panelKey(panel.row, panel.col);
     if (key === g.last) return;
     g.last = key;
     togglePanel(pattern.id, panel.row, panel.col, g.removed);
   };
-
-  // Toolbar buttons and keys zoom around the center of the preview area
-  const zoomBy = (factor: number) => {
-    if (!(current.scale > 0)) return;
-    const anchor = { x: containerSize.width / 2, y: containerSize.height / 2 };
-    setManual({ key: viewKey, view: zoomViewAround(current, factor, anchor, minScale, maxScale) });
-  };
-  const zoomTo = (scale: number) => {
-    if (!(current.scale > 0)) return;
-    const anchor = { x: containerSize.width / 2, y: containerSize.height / 2 };
-    setManual({ key: viewKey, view: setViewScaleAround(current, scale, anchor, minScale, maxScale) });
-  };
-  const zoomTo100 = () => zoomTo(1);
-  useZoomShortcuts({
-    in: () => zoomBy(BUTTON_ZOOM_STEP),
-    out: () => zoomBy(1 / BUTTON_ZOOM_STEP),
-    fit: () => setManual(null),
-    actual: zoomTo100,
-  });
 
   const pixelAspectDiffers = pattern.panelResX * pattern.physicalHeightMm !== pattern.panelResY * pattern.physicalWidthMm;
   const showHover = ctrlHeld && hover && current.scale > 0;
@@ -281,19 +210,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
           )}
         </div>
 
-        {!error && (
-          <ZoomToolbar
-            scale={current.scale}
-            onZoomIn={() => zoomBy(BUTTON_ZOOM_STEP)}
-            onZoomOut={() => zoomBy(1 / BUTTON_ZOOM_STEP)}
-            onFit={() => setManual(null)}
-            onActualSize={zoomTo100}
-            onZoomTo={zoomTo}
-            canZoomIn={current.scale < maxScale}
-            canZoomOut={current.scale > minScale}
-            fitTooltip="Fit to window"
-          />
-        )}
+        {!error && <ZoomToolbar {...toolbar} />}
       </div>
       {/* Full width: it bleeds over the padding that App puts around the preview */}
       <ViewportStatusBar

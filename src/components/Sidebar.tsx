@@ -6,11 +6,7 @@ import ExportFooter from './ExportFooter';
 import PatternElements from './PatternElements';
 import PatternForm from './PatternForm';
 import PatternList from './PatternList';
-
-/** Full-bleed divider (up to the scrollbar gutter) centered in the gap between two sections. */
-function SectionDivider() {
-  return <div aria-hidden className="-mr-[calc(var(--space-pad)-var(--scrollbar-w))] -ml-pad h-px shrink-0 bg-line" />;
-}
+import SectionedSidebar from './SectionedSidebar';
 
 /**
  * Screens sidebar: the scrolling sections (list, settings, pattern elements) and the export footer that stays in
@@ -43,25 +39,22 @@ export default function Sidebar() {
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="scroll-stable min-h-0 flex-1">
-        <div className="pr-pad-gutter flex flex-col gap-[calc(var(--space-section)/2)] py-pad pl-pad">
-          <PatternList exporting={exporting} onExport={(list) => void downloadMany(list)} />
-          <SectionDivider />
-          {/* Re-mount the form (and its input drafts) when another screen is selected */}
-          <PatternForm key={activePattern.id} />
-          <SectionDivider />
-          <PatternElements />
-        </div>
-      </div>
-
-      <ExportFooter
-        onExport={() => void runExport(() => downloadPatternPng(activePattern))}
-        loading={exporting}
-        progress={progress}
-        error={exportError}
-        onDismissError={() => setExportError(null)}
-      />
-    </div>
+    <SectionedSidebar
+      sections={[
+        { key: 'list', node: <PatternList exporting={exporting} onExport={(list) => void downloadMany(list)} /> },
+        // Re-mount the form (and its input drafts) when another screen is selected
+        { key: 'settings', node: <PatternForm key={activePattern.id} /> },
+        { key: 'elements', node: <PatternElements /> },
+      ]}
+      footer={
+        <ExportFooter
+          onExport={() => void runExport(() => downloadPatternPng(activePattern))}
+          loading={exporting}
+          progress={progress}
+          error={exportError}
+          onDismissError={() => setExportError(null)}
+        />
+      }
+    />
   );
 }

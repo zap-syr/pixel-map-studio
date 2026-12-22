@@ -8,6 +8,8 @@ interface SwitchProps {
   /** Visible label; the whole row is the hit target. Without it pass aria-label. */
   children?: ReactNode;
   'aria-label'?: string;
+  /** Set by a Tooltip around the switch. */
+  'aria-describedby'?: string;
   disabled?: boolean;
   className?: string;
 }
@@ -28,6 +30,7 @@ export default function Switch({
       role="switch"
       aria-checked={mixed ? 'mixed' : checked}
       aria-label={aria['aria-label']}
+      aria-describedby={aria['aria-describedby']}
       disabled={disabled}
       onClick={() => onChange(mixed ? true : !checked)}
       className={`group inline-flex min-h-6 cursor-pointer items-center gap-2 text-left text-body disabled:cursor-not-allowed disabled:opacity-60 ${className}`}

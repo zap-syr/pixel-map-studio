@@ -62,7 +62,15 @@ export default function PatternElements() {
             })}
           </div>
           {/* Keyed by the targets so an upload error does not follow the user to other screens */}
-          {logoState !== 'off' && <LogoControl key={targets.map((t) => t.id).join(',')} targets={targets} />}
+          {logoState !== 'off' && (
+            <LogoControl
+              key={targets.map((t) => t.id).join(',')}
+              targets={targets}
+              onChange={(patch) => {
+                for (const t of targets) updatePattern(t.id, patch);
+              }}
+            />
+          )}
         </div>
       )}
     </section>
