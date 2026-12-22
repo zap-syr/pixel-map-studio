@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { PROJECT_NAME_FIELD_ATTRIBUTE } from './projectNameDom';
 import { resolveRename } from './ui/textHelpers';
 
 interface ProjectNameFieldProps {
@@ -13,12 +14,14 @@ interface ProjectNameFieldProps {
 export default function ProjectNameField({ name, onRename }: ProjectNameFieldProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const cancelled = useRef(false);
-  // null while not editing: the field then always shows the current project name (also after an import)
-  const [draft, setDraft] = useState<string | null>(null);
+  // The draft remembers the name it was started from; when the project name changes meanwhile (an import, or a
+  // commit through Save) the draft is stale and ignored, so the field shows the real name again.
+  const [draft, setDraft] = useState<{ text: string; base: string } | null>(null);
+  const live = draft && draft.base === name ? draft : null;
 
   const finish = (commit: boolean) => {
-    if (commit && draft !== null) {
-      const next = resolveRename(name, draft);
+    if (commit && live) {
+      const next = resolveRename(name, live.text);
       if (next) onRename(next);
     }
     setDraft(null);
@@ -26,20 +29,23 @@ export default function ProjectNameField({ name, onRename }: ProjectNameFieldPro
 
   return (
     <input
+      {...{ [PROJECT_NAME_FIELD_ATTRIBUTE]: '' }}
       ref={inputRef}
       type="text"
-      value={draft ?? name}
+      value={live?.text ?? name}
       maxLength={100}
       spellCheck={false}
       aria-label="Project name"
       title="Project name (used as the file name when saving)"
       onFocus={(e) => {
         cancelled.current = false;
-        setDraft(name);
+        setDraft({ text: name, base: name });
         e.target.select();
       }}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => setDraft({ text: e.target.value, base: name })}
       onKeyDown={(e) => {
+        // Enter and Escape belong to the IME while a composition is in progress
+        if (e.nativeEvent.isComposing) return;
         if (e.key === 'Enter') {
           e.preventDefault();
           inputRef.current?.blur();

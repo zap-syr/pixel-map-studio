@@ -69,8 +69,13 @@ function getGridStep(scale: number): number {
   return Math.max(1, mantissa * pow);
 }
 
+// Widgets that own their keys (arrows, Delete, Ctrl+A): form controls and the roles of popovers and menus
+const OWN_KEYS_SELECTOR =
+  '[role="radio"],[role="checkbox"],[role="switch"],[role="tab"],[role="slider"],[role="combobox"],[role="listbox"],[role="option"],[role="menu"],[role="menuitem"],[role="dialog"],[role="tooltip"],[aria-modal="true"]';
+
 function isTextInput(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+  if (!(target instanceof HTMLElement)) return false;
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable || target.closest(OWN_KEYS_SELECTOR) !== null;
 }
 
 /** Pointer gesture in progress on the empty canvas space. */

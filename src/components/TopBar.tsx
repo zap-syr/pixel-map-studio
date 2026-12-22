@@ -45,7 +45,6 @@ export default function TopBar({ domain, onDomainChange }: TopBarProps) {
       </div>
 
       <SegmentedControl
-        semantics="tab"
         size="sm"
         value={domain}
         options={DOMAIN_SEGMENTS}

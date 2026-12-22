@@ -35,6 +35,14 @@ describe('matchesModShortcut', () => {
     expect(matchesModShortcut(event({ ctrlKey: true, key: '\u0449', code: 'KeyO' }), 'o', false)).toBe(true);
   });
 
+  it('follows the printed letter on Dvorak and Colemak', () => {
+    // Dvorak: the S letter sits on the physical O key
+    expect(matchesModShortcut(event({ ctrlKey: true, key: 's', code: 'KeyO' }), 's', false)).toBe(true);
+    expect(matchesModShortcut(event({ ctrlKey: true, key: 's', code: 'KeyO' }), 'o', false)).toBe(false);
+    // Colemak: Ctrl+R (reload) is typed on the physical S key and must not save
+    expect(matchesModShortcut(event({ ctrlKey: true, key: 'r', code: 'KeyS' }), 's', false)).toBe(false);
+  });
+
   it('does not match another letter', () => {
     expect(matchesModShortcut(event({ ctrlKey: true, key: 'o', code: 'KeyO' }), 's', false)).toBe(false);
   });

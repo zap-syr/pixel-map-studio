@@ -5,6 +5,7 @@ import { createProjectFile, parseProjectFile, projectFileName } from '../lib/pro
 import { matchesModShortcut } from '../lib/shortcuts';
 import { useProject } from '../store/useProject';
 import { PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
+import { readPendingProjectName } from './projectNameDom';
 import Button from './ui/Button';
 import IconButton from './ui/IconButton';
 import Tooltip from './ui/Tooltip';
@@ -33,7 +34,7 @@ function hasFiles(e: DragEvent): boolean {
  * import dialog, drag-and-drop of project files and the status messages.
  */
 export default function ProjectMenu() {
-  const { getProjectData, replaceProject, addProject } = useProject();
+  const { projectName, setProjectName, getProjectData, replaceProject, addProject } = useProject();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
@@ -64,7 +65,10 @@ export default function ProjectMenu() {
   const openPicker = () => inputRef.current?.click();
 
   const handleExport = () => {
-    const data = getProjectData();
+    // A name still being typed counts: commit it and save under the visible name
+    const typedName = readPendingProjectName(projectName);
+    if (typedName) setProjectName(typedName);
+    const data = { ...getProjectData(), ...(typedName ? { name: typedName } : {}) };
     const fileName = projectFileName(data.name);
     saveBlob(new Blob([JSON.stringify(createProjectFile(data), null, 2)], { type: 'application/json' }), fileName);
     setMessage({ kind: 'info', text: `Project saved as ${fileName}.` });

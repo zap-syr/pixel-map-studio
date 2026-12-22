@@ -10,12 +10,14 @@ export interface ShortcutKeyEvent {
 }
 
 /**
- * True when the event is "Ctrl+<letter>" (Cmd on macOS) with no other modifiers. The letter is matched by the
- * physical key (`code`) as well as by `key`, so shortcuts keep working on a non-Latin keyboard layout.
+ * True when the event is "Ctrl+<letter>" (Cmd on macOS) with no other modifiers. The letter is matched by `key`
+ * (so Dvorak and Colemak follow the printed letter). Only when `key` is not a Latin letter (a Cyrillic layout, for
+ * example) does the physical key (`code`) decide, so shortcuts still work there.
  */
 export function matchesModShortcut(e: ShortcutKeyEvent, letter: string, mac: boolean): boolean {
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (!mod || e.shiftKey || e.altKey) return false;
   const wanted = letter.toLowerCase();
-  return e.key.toLowerCase() === wanted || e.code === `Key${wanted.toUpperCase()}`;
+  if (/^[a-z]$/i.test(e.key)) return e.key.toLowerCase() === wanted;
+  return e.code === `Key${wanted.toUpperCase()}`;
 }

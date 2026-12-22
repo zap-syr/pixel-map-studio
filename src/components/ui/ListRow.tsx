@@ -78,6 +78,8 @@ export default function ListRow({
   };
 
   const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Enter and Escape belong to the IME while a composition is in progress
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       finish(true, true);
