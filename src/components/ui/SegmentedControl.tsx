@@ -8,6 +8,8 @@ export interface Segment<T extends string = string> {
   disabled?: boolean;
   /** Native tooltip, useful when the label is short. */
   title?: string;
+  /** Accessible name when the visible label is terse (for example "2" for "2 screens per page"). */
+  ariaLabel?: string;
   /** Id of the panel this segment controls (tab semantics only). */
   controls?: string;
 }
@@ -31,9 +33,10 @@ interface SegmentedControlProps<T extends string> {
 }
 
 const SIZE_CLASS: Record<Size, string> = {
-  sm: 'h-control-sm text-caption',
-  md: 'h-control text-body',
-  lg: 'h-control-lg text-title',
+  // min-h: in compact density a segment still keeps a 24 px hit height (track grows if needed)
+  sm: 'min-h-control-sm text-caption',
+  md: 'min-h-control text-body',
+  lg: 'min-h-control-lg text-title',
 };
 
 const SEGMENT_PADDING: Record<Size, string> = { sm: 'px-2.5', md: 'px-3.5', lg: 'px-4' };
@@ -132,7 +135,7 @@ export default function SegmentedControl<T extends string>({
       {thumb && (
         <span
           aria-hidden
-          className={`pointer-events-none absolute inset-y-[3px] left-0 rounded-full bg-[#34343c] shadow-[0_1px_2px_rgb(0_0_0/0.4),inset_0_1px_0_rgb(255_255_255/0.06)] ${
+          className={`pointer-events-none absolute inset-y-[3px] left-0 rounded-full bg-segment-thumb shadow-segment-thumb ${
             animate ? 'transition-[translate,width] duration-(--dur-2) ease-(--ease-out)' : ''
           }`}
           style={{ width: thumb.width, translate: `${thumb.x}px 0` }}
@@ -153,9 +156,10 @@ export default function SegmentedControl<T extends string>({
             aria-controls={isTab ? o.controls : undefined}
             disabled={o.disabled}
             title={o.title}
+            aria-label={o.ariaLabel}
             tabIndex={i === tabStop ? 0 : -1}
             onClick={() => select(i)}
-            className={`relative z-10 flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-(--dur-1) disabled:cursor-not-allowed disabled:text-fg-disabled ${SEGMENT_PADDING[size]} ${
+            className={`relative z-10 flex min-h-6 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-(--dur-1) disabled:cursor-not-allowed disabled:text-fg-disabled ${SEGMENT_PADDING[size]} ${
               active ? 'text-fg' : 'text-fg-muted hover:text-fg'
             }`}
           >

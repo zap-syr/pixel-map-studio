@@ -49,6 +49,8 @@
   --bg-raised: #26262c;
   --bg-hover: rgb(255 255 255 / 0.06);
   --bg-selected: rgb(59 130 246 / 0.18);
+  --bg-segment-thumb: #34343c;
+  --segment-thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.06);
 
   /* Text */
   --text-1: #f2f2f4;
@@ -135,6 +137,7 @@
   --color-raised: var(--bg-raised);
   --color-hover: var(--bg-hover);
   --color-selected: var(--bg-selected);
+  --color-segment-thumb: var(--bg-segment-thumb);
 
   --color-fg: var(--text-1);
   --color-fg-muted: var(--text-2);
@@ -181,6 +184,7 @@
   --spacing-section: var(--space-section);
   --spacing-pad: var(--space-pad);
 
+  --shadow-segment-thumb: var(--segment-thumb-shadow);
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
 }
 

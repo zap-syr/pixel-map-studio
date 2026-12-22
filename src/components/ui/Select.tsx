@@ -205,6 +205,12 @@ export default function Select<T extends string>({
         title={!open ? selected?.label : undefined}
         onClick={() => (open ? close(false) : openAt(selectedIndex >= 0 ? selectedIndex : firstEnabledIndex(disabledFlags)))}
         onKeyDown={onKeyDown}
+        // Focus leaving the trigger for anything but the list closes it (list clicks keep the focus here anyway)
+        onBlur={(e) => {
+          const next = e.relatedTarget;
+          if (next instanceof Node && listRef.current?.contains(next)) return;
+          setOpen(false);
+        }}
         className={`flex h-control cursor-pointer items-center gap-2 pr-2 text-left ${fieldClass} ${
           open ? 'border-accent!' : ''
         } ${className}`}

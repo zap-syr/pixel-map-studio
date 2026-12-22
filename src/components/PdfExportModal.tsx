@@ -20,10 +20,10 @@ import { fieldClass, labelClass } from './ui/styles';
 type LayoutChoice = 'single' | 'multi-2' | 'multi-3' | 'multi-4';
 
 const LAYOUT_CHOICES: ReadonlyArray<Segment<LayoutChoice>> = [
-  { value: 'single', label: '1', title: '1 screen per page' },
-  { value: 'multi-2', label: '2', title: '2 screens per page' },
-  { value: 'multi-3', label: '3', title: '3 screens per page' },
-  { value: 'multi-4', label: '4', title: '4 screens per page' },
+  { value: 'single', label: '1', title: '1 screen per page', ariaLabel: '1 screen per page' },
+  { value: 'multi-2', label: '2', title: '2 screens per page', ariaLabel: '2 screens per page' },
+  { value: 'multi-3', label: '3', title: '3 screens per page', ariaLabel: '3 screens per page' },
+  { value: 'multi-4', label: '4', title: '4 screens per page', ariaLabel: '4 screens per page' },
 ];
 
 const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
@@ -315,6 +315,14 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     },
     [options, patterns, canvases],
   );
+
+  // Give the focus back to the element that opened the dialog (declared first: it reads the focus before the dialog takes it)
+  useEffect(() => {
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
 
   // Esc closes the dialog, Tab stays inside it
   useEffect(() => {

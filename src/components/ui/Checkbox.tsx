@@ -36,9 +36,11 @@ export default function Checkbox({
 
   return (
     <label
-      className={`group relative inline-flex min-h-6 min-w-0 items-center gap-2 text-body text-fg ${
-        disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
-      } ${className}`}
+      // w-fit: in a column flex container the label must not stretch (empty space would toggle it);
+      // a textless box still gets a 24 x 24 hit area
+      className={`group relative inline-flex min-h-6 w-fit max-w-full items-center gap-2 text-body text-fg ${
+        children === undefined ? 'min-w-6 justify-center' : 'min-w-0'
+      } ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${className}`}
     >
       <input
         ref={inputRef}
