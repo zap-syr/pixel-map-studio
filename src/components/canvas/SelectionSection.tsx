@@ -49,14 +49,15 @@ export default function SelectionSection() {
   };
 
   return (
-    <section aria-label="Selection" className="pr-pad-gutter flex shrink-0 flex-col gap-field border-t border-line py-pad pl-pad">
+    <section aria-label="Selection" className="flex shrink-0 flex-col gap-2 border-t border-line px-pad py-3">
       <SidebarSectionHeader title="Selection" />
 
-      <div className="min-w-0">
-        <p className={`truncate text-body font-medium ${hasSelection ? 'text-fg' : 'text-fg-muted'}`} title={hasSelection ? title : undefined}>
+      {/* One line, also with nothing selected: the pinned part of the sidebar stays as low as possible */}
+      <div className="flex items-baseline justify-between gap-2">
+        <p className={`min-w-0 truncate text-body font-medium ${hasSelection ? 'text-fg' : 'text-fg-muted'}`} title={hasSelection ? title : undefined}>
           {hasSelection ? title : 'Nothing selected'}
         </p>
-        <p className="truncate text-caption text-fg-subtle tabular">
+        <p className="shrink-0 text-caption text-fg-subtle tabular">
           {selectionRect ? `${selectionRect.width} x ${selectionRect.height} px` : 'Click a screen'}
         </p>
       </div>

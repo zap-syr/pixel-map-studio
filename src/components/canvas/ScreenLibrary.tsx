@@ -101,7 +101,11 @@ export default function ScreenLibrary() {
   };
 
   return (
-    <section aria-label="Project screens" className="pr-pad-gutter flex min-h-40 min-w-0 flex-1 flex-col gap-1 border-t border-line pt-pad pl-pad">
+    // At least the header and 2.5 rows (the 5 px are the border and the gap)
+    <section
+      aria-label="Project screens"
+      className="pr-pad-gutter flex min-h-[calc(var(--space-pad)+var(--control-h-sm)+var(--row-h)*2.5+5px)] min-w-0 flex-1 flex-col gap-1 border-t border-line pt-pad pl-pad"
+    >
       <SidebarSectionHeader title="Project screens" count={patterns.length} />
       <ul
         ref={listRef}

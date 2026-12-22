@@ -11,8 +11,9 @@ import ScreenLibrary from './canvas/ScreenLibrary';
 import SelectionSection from './canvas/SelectionSection';
 
 /**
- * Left panel of the Canvas view: Canvases (list and batch export), Project screens (fills the free height),
- * Selection (position of the selected screens) and the footer with the export of the active canvas.
+ * Left panel of the Canvas view: Canvases (list and batch export) and Project screens (fills the free height)
+ * in the scrolling part; below it, always in view, Selection (position of the selected screens) and the footer
+ * with the export of the active canvas.
  */
 export default function CanvasSidebar() {
   const { patterns } = usePatterns();
@@ -35,7 +36,7 @@ export default function CanvasSidebar() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* Scrolls only in short windows, when the library is at its minimum height; the footer stays in view */}
+      {/* Scrolls only in short windows, when the library is at its minimum height */}
       <div className="scroll-stable min-h-0 flex-1">
         <div className="flex h-full flex-col">
           <CanvasListSection
@@ -47,9 +48,10 @@ export default function CanvasSidebar() {
             progress={progress}
           />
           <ScreenLibrary />
-          <SelectionSection />
         </div>
       </div>
+      {/* Pinned with the footer: the Position fields are always in view */}
+      <SelectionSection />
       <CanvasFooter
         resolution={resolution}
         screenCount={itemRects.length}
