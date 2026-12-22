@@ -11,6 +11,12 @@ const LEAVE_GRACE_MS = 120;
 
 let lastClosedAt = 0;
 
+function hasTruncatedText(root: HTMLElement): boolean {
+  return Array.from(root.querySelectorAll('*')).some(
+    (el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis',
+  );
+}
+
 interface TooltipProps {
   content: string;
   /** Shortcut hint shown as a key chip, for example "F2" or "Ctrl+D". */
@@ -18,6 +24,8 @@ interface TooltipProps {
   side?: Side;
   /** Layout classes for the wrapper span (for example "w-full" or "shrink-0") when the default inline-flex does not fit. */
   className?: string;
+  /** Show only while text inside the trigger is cut off with an ellipsis (the content repeats that text). */
+  onlyWhenTruncated?: boolean;
   /** The trigger: one focusable element (it receives aria-describedby while the tooltip is open). */
   children: ReactElement<{ 'aria-describedby'?: string }>;
 }
@@ -27,7 +35,14 @@ interface TooltipProps {
  * press or scroll, and stays open while the pointer is over it (WCAG 1.4.13). Placement flips like the Select.
  * The trigger is wrapped in an inline-flex span that carries the listeners and serves as the anchor.
  */
-export default function Tooltip({ content, shortcut, side = 'top', className = '', children }: TooltipProps) {
+export default function Tooltip({
+  content,
+  shortcut,
+  side = 'top',
+  className = '',
+  onlyWhenTruncated = false,
+  children,
+}: TooltipProps) {
   const id = useId();
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const showTimer = useRef<number | undefined>(undefined);
@@ -51,11 +66,18 @@ export default function Tooltip({ content, shortcut, side = 'top', className = '
     (immediate: boolean) => {
       clearTimers();
       const delay = immediate || Date.now() - lastClosedAt < GROUP_WINDOW_MS ? 0 : SHOW_DELAY_MS;
-      if (delay === 0) setOpen(true);
-      else showTimer.current = window.setTimeout(() => setOpen(true), delay);
+      // Measured when it opens: the width of the trigger may have changed since the last time
+      const openNow = () => {
+        const anchor = anchorRef.current;
+        if (!onlyWhenTruncated || (anchor && hasTruncatedText(anchor))) setOpen(true);
+      };
+      if (delay === 0) openNow();
+      else showTimer.current = window.setTimeout(openNow, delay);
     },
-    [clearTimers],
+    [clearTimers, onlyWhenTruncated],
   );
+
+  const visible = open && content !== '';
 
   useEffect(() => clearTimers, [clearTimers]);
 
@@ -67,9 +89,9 @@ export default function Tooltip({ content, shortcut, side = 'top', className = '
   }, [open, hide]);
 
   // Escape closes an open tooltip wherever the focus is (hover-opened ones included). Registered only while
-  // open, in the capture phase, so the key is consumed only when a tooltip was actually showing.
+  // visible, in the capture phase, so the key is consumed only when a tooltip was actually showing.
   useEffect(() => {
-    if (!open) return;
+    if (!visible) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
@@ -77,9 +99,8 @@ export default function Tooltip({ content, shortcut, side = 'top', className = '
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [open, hide]);
+  }, [visible, hide]);
 
-  const visible = open && content !== '';
   const trigger = visible ? cloneElement(children, { 'aria-describedby': id }) : children;
 
   // The wrapper is always rendered (also while the content is empty) so the trigger is never remounted
@@ -118,7 +139,7 @@ export default function Tooltip({ content, shortcut, side = 'top', className = '
           className="rounded-control-sm border border-popover bg-raised px-2 py-1.5 text-caption text-fg shadow-popover"
         >
           <span className="flex items-center gap-2">
-            <span>{content}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{content}</span>
             {shortcut && (
               <kbd className="rounded-chip bg-panel px-1.5 py-px font-sans text-caption text-fg-muted">
                 {formatShortcut(shortcut, isMacPlatform())}

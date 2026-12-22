@@ -69,9 +69,9 @@ export default function ViewportStatusBar({
         </Tooltip>
       ))}
       {/* Always rendered with a minimum width: the space for the hint is reserved, so showing it moves nothing */}
-      <span className="min-w-24 flex-1 truncate text-fg-subtle" title={hint}>
-        {hint}
-      </span>
+      <Tooltip content={hint ?? ''} onlyWhenTruncated className="min-w-24 flex-1">
+        <span className="w-full min-w-0 truncate text-fg-subtle">{hint}</span>
+      </Tooltip>
 
       {zoomPercent !== undefined && <span className="w-16 shrink-0 text-right whitespace-nowrap">Zoom {zoomPercent}%</span>}
       <ShortcutsPopover title={shortcutsTitle} rows={shortcuts} />

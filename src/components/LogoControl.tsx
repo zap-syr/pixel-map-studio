@@ -5,6 +5,7 @@ import { LOGO_RESET_PATCH, logoUploadPatch, summarizeLogo } from '../lib/pattern
 import { usePatterns } from '../store/usePatterns';
 import type { PatternConfig } from '../types/pattern';
 import Button from './ui/Button';
+import Tooltip from './ui/Tooltip';
 
 /** The placeholder logo drawn into patterns until an image is uploaded (four squares, like the app mark). */
 function DefaultLogoMark() {
@@ -59,9 +60,9 @@ export default function LogoControl({ targets }: LogoControlProps) {
         <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-raised">
           {summary.url ? <img src={summary.url} alt="" className="size-full object-contain" /> : <DefaultLogoMark />}
         </span>
-        <span className="min-w-0 flex-1 truncate text-caption text-fg-muted" title={summary.name}>
-          {summary.name}
-        </span>
+        <Tooltip content={summary.name} onlyWhenTruncated className="min-w-0 flex-1">
+          <span className="w-full min-w-0 truncate text-caption text-fg-muted">{summary.name}</span>
+        </Tooltip>
         <input
           ref={fileRef}
           type="file"

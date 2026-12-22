@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type 
 import { Pencil } from 'lucide-react';
 import Menu, { type MenuEntry } from './Menu';
 import { resolveRename } from './textHelpers';
+import Tooltip from './Tooltip';
 
 interface ListRowProps {
   label: string;
@@ -116,28 +117,28 @@ export default function ListRow({
           className="h-control-sm min-w-0 flex-1 rounded-control-sm border border-accent bg-field px-2 text-body font-medium text-fg"
         />
       ) : (
-        <button
-          ref={mainRef}
-          type="button"
-          data-row-main=""
-          onClick={onSelect}
-          onDoubleClick={startRename}
-          onKeyDown={(e) => {
-            if (e.key === 'F2' && onRename) {
-              e.preventDefault();
-              startRename();
-            }
-          }}
-          aria-current={active ? 'true' : undefined}
-          className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left text-body font-medium text-fg focus-visible:outline-offset-[-2px]"
-        >
-          <span className="min-w-0 flex-1 truncate" title={label}>
-            {label}
-          </span>
-          {meta !== undefined && (
-            <span className={`shrink-0 text-caption tabular ${active ? 'text-fg-muted' : 'text-fg-subtle'}`}>{meta}</span>
-          )}
-        </button>
+        <Tooltip content={label} onlyWhenTruncated className="min-w-0 flex-1 self-stretch">
+          <button
+            ref={mainRef}
+            type="button"
+            data-row-main=""
+            onClick={onSelect}
+            onDoubleClick={startRename}
+            onKeyDown={(e) => {
+              if (e.key === 'F2' && onRename) {
+                e.preventDefault();
+                startRename();
+              }
+            }}
+            aria-current={active ? 'true' : undefined}
+            className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-body font-medium text-fg focus-visible:outline-offset-[-2px]"
+          >
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {meta !== undefined && (
+              <span className={`shrink-0 text-caption tabular ${active ? 'text-fg-muted' : 'text-fg-subtle'}`}>{meta}</span>
+            )}
+          </button>
+        </Tooltip>
       )}
       {trailing}
       {entries.length > 0 && <Menu items={entries} label={menuLabel ?? `Actions for ${label}`} />}

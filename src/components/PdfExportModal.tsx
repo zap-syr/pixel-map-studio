@@ -4,7 +4,7 @@ import { saveBlob } from '../lib/exportPng';
 import { readImageAsDataUrl } from '../lib/imageFile';
 import { createDefaultDeliverySpec, createDeliverySpecField } from '../services/deliverySpec';
 import { generatePdf } from '../services/PdfGenerator';
-import { pdfFileName, planPdfPages, validatePdfOptions } from '../services/pdfLayout';
+import { getMissingMetadata, pdfFileName, planPdfPages, validatePdfOptions, type RequiredMetadata } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
@@ -20,10 +20,10 @@ import { fieldClass, labelClass } from './ui/styles';
 type LayoutChoice = 'single' | 'multi-2' | 'multi-3' | 'multi-4';
 
 const LAYOUT_CHOICES: ReadonlyArray<Segment<LayoutChoice>> = [
-  { value: 'single', label: '1', title: '1 screen per page', ariaLabel: '1 screen per page' },
-  { value: 'multi-2', label: '2', title: '2 screens per page', ariaLabel: '2 screens per page' },
-  { value: 'multi-3', label: '3', title: '3 screens per page', ariaLabel: '3 screens per page' },
-  { value: 'multi-4', label: '4', title: '4 screens per page', ariaLabel: '4 screens per page' },
+  { value: 'single', label: '1', tooltip: '1 screen per page', ariaLabel: '1 screen per page' },
+  { value: 'multi-2', label: '2', tooltip: '2 screens per page', ariaLabel: '2 screens per page' },
+  { value: 'multi-3', label: '3', tooltip: '3 screens per page', ariaLabel: '3 screens per page' },
+  { value: 'multi-4', label: '4', tooltip: '4 screens per page', ariaLabel: '4 screens per page' },
 ];
 
 const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
@@ -275,6 +275,9 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     [settings, screenIds, canvasIds],
   );
   const problems = validatePdfOptions(options, patterns, canvases);
+  // Short text under the field itself; the footer keeps the full sentences
+  const missing = getMissingMetadata(meta);
+  const requiredError = (field: RequiredMetadata) => (missing.includes(field) ? 'Required' : '');
   const pageCount = planPdfPages(options, patterns, canvases).length;
 
   // Remember the settings between exports (debounced, the logo can be large)
@@ -424,15 +427,30 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
             </Section>
 
             <Section title="Title block">
-              <TextField label="Project Name" value={meta.projectName} onChange={(projectName) => setMeta({ projectName })} />
+              <TextField
+                label="Project Name"
+                value={meta.projectName}
+                onChange={(projectName) => setMeta({ projectName })}
+                error={requiredError('projectName')}
+              />
               <TextField
                 label="Venue (printed as Description)"
                 value={meta.venue ?? ''}
                 onChange={(venue) => setMeta({ venue })}
               />
               <div className="grid grid-cols-2 gap-3">
-                <TextField label="Drawn By" value={meta.drawnBy} onChange={(drawnBy) => setMeta({ drawnBy })} />
-                <TextField label="Version" value={meta.version} onChange={(version) => setMeta({ version })} />
+                <TextField
+                  label="Drawn By"
+                  value={meta.drawnBy}
+                  onChange={(drawnBy) => setMeta({ drawnBy })}
+                  error={requiredError('drawnBy')}
+                />
+                <TextField
+                  label="Version"
+                  value={meta.version}
+                  onChange={(version) => setMeta({ version })}
+                  error={requiredError('version')}
+                />
                 <TextField
                   label="Company Name"
                   value={meta.companyName ?? ''}

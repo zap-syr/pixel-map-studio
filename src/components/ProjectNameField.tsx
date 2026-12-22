@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { PROJECT_NAME_FIELD_ATTRIBUTE } from './projectNameDom';
 import { resolveRename } from './ui/textHelpers';
+import Tooltip from './ui/Tooltip';
 
 interface ProjectNameFieldProps {
   name: string;
@@ -28,35 +29,41 @@ export default function ProjectNameField({ name, onRename }: ProjectNameFieldPro
   };
 
   return (
-    <input
-      {...{ [PROJECT_NAME_FIELD_ATTRIBUTE]: '' }}
-      ref={inputRef}
-      type="text"
-      value={live?.text ?? name}
-      maxLength={100}
-      spellCheck={false}
-      aria-label="Project name"
-      title="Project name (used as the file name when saving)"
-      onFocus={(e) => {
-        cancelled.current = false;
-        setDraft({ text: name, base: name });
-        e.target.select();
-      }}
-      onChange={(e) => setDraft({ text: e.target.value, base: name })}
-      onKeyDown={(e) => {
-        // Enter and Escape belong to the IME while a composition is in progress
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          inputRef.current?.blur();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          cancelled.current = true;
-          inputRef.current?.blur();
-        }
-      }}
-      onBlur={() => finish(!cancelled.current)}
-      className="h-control-sm w-48 min-w-16 shrink cursor-text truncate rounded-control-sm border border-transparent bg-transparent px-2 text-body font-medium text-fg-muted transition-colors duration-(--dur-1) hover:bg-hover hover:text-fg focus:border-accent focus:bg-field focus:text-fg"
-    />
+    // No tooltip while editing: it would cover the text and take the Escape that cancels the edit
+    <Tooltip
+      content={draft ? '' : 'Project name (used as the file name when saving)'}
+      side="bottom"
+      className="w-48 min-w-16 shrink [-webkit-app-region:no-drag]"
+    >
+      <input
+        {...{ [PROJECT_NAME_FIELD_ATTRIBUTE]: '' }}
+        ref={inputRef}
+        type="text"
+        value={live?.text ?? name}
+        maxLength={100}
+        spellCheck={false}
+        aria-label="Project name"
+        onFocus={(e) => {
+          cancelled.current = false;
+          setDraft({ text: name, base: name });
+          e.target.select();
+        }}
+        onChange={(e) => setDraft({ text: e.target.value, base: name })}
+        onKeyDown={(e) => {
+          // Enter and Escape belong to the IME while a composition is in progress
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            inputRef.current?.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelled.current = true;
+            inputRef.current?.blur();
+          }
+        }}
+        onBlur={() => finish(!cancelled.current)}
+        className="h-control-sm w-full min-w-0 cursor-text truncate rounded-control-sm border border-transparent bg-transparent px-2 text-body font-medium text-fg-muted transition-colors duration-(--dur-1) hover:bg-hover hover:text-fg focus:border-accent focus:bg-field focus:text-fg"
+      />
+    </Tooltip>
   );
 }

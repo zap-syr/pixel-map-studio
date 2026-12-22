@@ -7,9 +7,7 @@ export interface Segment<T extends string = string> {
   label: string;
   icon?: ReactNode;
   disabled?: boolean;
-  /** Native tooltip, useful when the label is short. */
-  title?: string;
-  /** Custom tooltip (also on a disabled segment, for example "Coming soon"). */
+  /** Tooltip, useful when the label is short (also on a disabled segment, for example "Coming soon"). */
   tooltip?: string;
   /** Accessible name when the visible label is terse (for example "2" for "2 screens per page"). */
   ariaLabel?: string;
@@ -160,7 +158,6 @@ export default function SegmentedControl<T extends string>({
             aria-selected={isTab ? active : undefined}
             aria-controls={isTab ? o.controls : undefined}
             disabled={o.disabled}
-            title={o.title}
             aria-label={o.ariaLabel}
             tabIndex={i === tabStop ? 0 : -1}
             onClick={() => select(i)}

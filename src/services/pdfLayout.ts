@@ -108,17 +108,26 @@ export function planPdfPages(
   return pages;
 }
 
+const REQUIRED_METADATA = {
+  projectName: 'Enter the project name.',
+  drawnBy: 'Enter who drew the document (Drawn By).',
+  version: 'Enter the version.',
+} as const;
+
+export type RequiredMetadata = keyof typeof REQUIRED_METADATA;
+
+/** Title block fields that must be filled in and are still blank. */
+export function getMissingMetadata(meta: PdfExportOptions['metadata']): RequiredMetadata[] {
+  return (Object.keys(REQUIRED_METADATA) as RequiredMetadata[]).filter((key) => !meta[key].trim());
+}
+
 /** Problems that prevent the export, as messages for the user. */
 export function validatePdfOptions(
   options: PdfExportOptions,
   patterns: readonly PatternConfig[],
   canvases: readonly CanvasProject[],
 ): string[] {
-  const errors: string[] = [];
-  const meta = options.metadata;
-  if (!meta.projectName.trim()) errors.push('Enter the project name.');
-  if (!meta.drawnBy.trim()) errors.push('Enter who drew the document (Drawn By).');
-  if (!meta.version.trim()) errors.push('Enter the version.');
+  const errors: string[] = getMissingMetadata(options.metadata).map((key) => REQUIRED_METADATA[key]);
 
   const content = planPdfPages({ ...options, includeDeliverySpec: false }, patterns, canvases);
   if (content.length === 0) errors.push('Select at least one screen or canvas.');

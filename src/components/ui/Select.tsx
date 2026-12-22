@@ -11,6 +11,7 @@ import {
   nextEnabledIndex,
 } from './listNav';
 import { fieldClass, popoverClass } from './styles';
+import Tooltip from './Tooltip';
 
 export interface SelectOption<T extends string = string> {
   value: T;
@@ -190,35 +191,36 @@ export default function Select<T extends string>({
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        role="combobox"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        aria-activedescendant={open && highlight >= 0 ? optionId(highlight) : undefined}
-        aria-label={aria['aria-label']}
-        aria-labelledby={aria['aria-labelledby']}
-        disabled={disabled}
-        title={!open ? selected?.label : undefined}
-        onClick={() => (open ? close(false) : openAt(selectedIndex >= 0 ? selectedIndex : firstEnabledIndex(disabledFlags)))}
-        onKeyDown={onKeyDown}
-        // Focus leaving the trigger for anything but the list closes it (list clicks keep the focus here anyway)
-        onBlur={(e) => {
-          const next = e.relatedTarget;
-          if (next instanceof Node && listRef.current?.contains(next)) return;
-          setOpen(false);
-        }}
-        className={`flex h-control cursor-pointer items-center gap-2 pr-2 text-left ${fieldClass} ${
-          open ? 'border-accent!' : ''
-        } ${className}`}
-      >
-        {selected?.leading}
-        <span className={`min-w-0 flex-1 truncate ${selected ? '' : 'text-fg-subtle'}`}>{selected?.label ?? placeholder}</span>
-        <ChevronDown size={16} aria-hidden className={`shrink-0 text-fg-muted transition-transform duration-(--dur-2) ${open ? 'rotate-180' : ''}`} />
-      </button>
+      <Tooltip content={open ? '' : (selected?.label ?? '')} onlyWhenTruncated className="w-full min-w-0">
+        <button
+          ref={triggerRef}
+          id={id}
+          type="button"
+          role="combobox"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          aria-activedescendant={open && highlight >= 0 ? optionId(highlight) : undefined}
+          aria-label={aria['aria-label']}
+          aria-labelledby={aria['aria-labelledby']}
+          disabled={disabled}
+          onClick={() => (open ? close(false) : openAt(selectedIndex >= 0 ? selectedIndex : firstEnabledIndex(disabledFlags)))}
+          onKeyDown={onKeyDown}
+          // Focus leaving the trigger for anything but the list closes it (list clicks keep the focus here anyway)
+          onBlur={(e) => {
+            const next = e.relatedTarget;
+            if (next instanceof Node && listRef.current?.contains(next)) return;
+            setOpen(false);
+          }}
+          className={`flex h-control min-w-0 cursor-pointer items-center gap-2 pr-2 text-left ${fieldClass} ${
+            open ? 'border-accent!' : ''
+          } ${className}`}
+        >
+          {selected?.leading}
+          <span className={`min-w-0 flex-1 truncate ${selected ? '' : 'text-fg-subtle'}`}>{selected?.label ?? placeholder}</span>
+          <ChevronDown size={16} aria-hidden className={`shrink-0 text-fg-muted transition-transform duration-(--dur-2) ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </Tooltip>
 
       {open && (
         <FloatingLayer
