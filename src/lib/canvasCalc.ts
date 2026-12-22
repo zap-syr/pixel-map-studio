@@ -157,6 +157,17 @@ export function getPositionForOffset(bounds: Bounds, offsetX: number, offsetY: n
   return { x: bounds.minX + offsetX, y: bounds.minY + offsetY };
 }
 
+/** Shift that gives a screen (or the bounding rect of a selection) the requested offset relative to the bounds. */
+export function getMoveForOffset(
+  bounds: Bounds,
+  selection: Rect,
+  offsetX: number,
+  offsetY: number,
+): { dx: number; dy: number } {
+  const target = getPositionForOffset(bounds, offsetX, offsetY);
+  return { dx: target.x - selection.x, dy: target.y - selection.y };
+}
+
 /**
  * Snaps a dragged rect (its start/center/end on each axis) to the given target lines.
  * Returns the corrected top-left position and the guide lines to display.

@@ -7,6 +7,7 @@ import {
   computeSnapToTargets,
   getBounds,
   getPanelLineTargets,
+  getMoveForOffset,
   getPositionForOffset,
   mergeSnapTargets,
   getCanvasResolution,
@@ -142,6 +143,22 @@ describe('getPositionForOffset', () => {
     if (!bounds) throw new Error('bounds expected');
     expect(getPositionForOffset(bounds, 1680, 0)).toEqual({ x: 1680, y: 0 });
     expect(getPositionForOffset({ minX: -100, minY: 50, maxX: 0, maxY: 0 }, 40, 10)).toEqual({ x: -60, y: 60 });
+  });
+});
+
+describe('getMoveForOffset', () => {
+  it('gives the shift that puts a selection at the requested offset', () => {
+    const bounds = getBounds([left, right]);
+    if (!bounds) throw new Error('bounds expected');
+    expect(getMoveForOffset(bounds, right, 1700, 30)).toEqual({ dx: 20, dy: 30 });
+    expect(getMoveForOffset(bounds, right, 1680, 0)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  it('moves a group by its bounding rect', () => {
+    const bounds = getBounds([left, right]);
+    const group = getSelectionBounds([left, right]);
+    if (!bounds || !group) throw new Error('bounds expected');
+    expect(getMoveForOffset(bounds, group, -10, 5)).toEqual({ dx: -10, dy: 5 });
   });
 });
 
