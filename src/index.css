@@ -79,6 +79,18 @@
   --danger-bg: #2a1417;
   --success-bg: #11291c;
 
+  /* Interactive canvas: Konva cannot use Tailwind classes, lib/canvasColors.ts reads these at runtime */
+  --canvas-bg: var(--bg-app);
+  --canvas-grid-minor: var(--bg-field);
+  --canvas-grid-major: var(--bg-raised);
+  --canvas-axis: var(--border-field);
+  --canvas-outline: var(--text-1);
+  --canvas-selection: var(--focus);
+  --canvas-selection-fill: rgb(110 168 255 / 0.14);
+  --canvas-caption: var(--text-2);
+  --canvas-total: var(--warning);
+  --canvas-guide: #f472b6;
+
   /* Radius */
   --r-1: 4px;
   --r-2: 6px;
