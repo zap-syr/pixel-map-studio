@@ -17,6 +17,10 @@ export default function ProjectionSidebar({ view, onViewChange }: ProjectionSide
       onEditSurface={(surfaceId) => {
         select(surfaceId);
         onViewChange('surfaces');
+        // The menu and its row go away with the view: the surface's new row takes the focus
+        requestAnimationFrame(() => {
+          document.querySelector<HTMLElement>(`[aria-label="Surfaces list"] [data-surface-id="${surfaceId}"] [data-row-main]`)?.focus();
+        });
       }}
     />
   );

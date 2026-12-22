@@ -16,7 +16,7 @@ export interface SharpOutput {
 }
 
 /** Changes with everything that changes the picture of one projector. */
-export function getSharpKey(s: SurfaceConfig, index: number, contentStamp: string): string {
+function getSharpKey(s: SurfaceConfig, index: number, contentStamp: string): string {
   return `${getSurfaceRasterKey(s)}|${index}|${contentStamp}`;
 }
 
@@ -37,8 +37,9 @@ export function useSharpOutput(
   const sharp = useRef<SharpOutput | null>(null);
   const [version, setVersion] = useState(0);
   const key = getSharpKey(s, index, contentStamp);
-  // A raster at native resolution is already as sharp as it gets
-  const scale = !metrics.simple && getRasterScale(metrics) < 1 && need > 0 ? Math.min(1, +need.toFixed(4)) : 0;
+  // The shared raster is sharp enough up to its own scale, and at native resolution as sharp as it gets
+  const raster = metrics.simple ? 1 : getRasterScale(metrics);
+  const scale = raster < 1 && need > raster ? Math.min(1, +need.toFixed(4)) : 0;
 
   const latest = useRef({ s, metrics });
   useEffect(() => {

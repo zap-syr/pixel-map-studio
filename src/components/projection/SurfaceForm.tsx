@@ -59,6 +59,14 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
   const base = getOverlapBase(metrics);
   const { max } = SURFACE_LIMITS.overlap;
   const edit = useRevertibleEdit(surface, update);
+  const fieldsRef = useRef<HTMLDivElement | null>(null);
+  // "Set to auto" goes away with the click: the percent field takes the focus, not the body
+  const focusPercent = useRef(false);
+  useEffect(() => {
+    if (!focusPercent.current) return;
+    focusPercent.current = false;
+    fieldsRef.current?.querySelector('input')?.focus();
+  }, [surface.autoOverlap]);
   return (
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -73,7 +81,10 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
           <Tooltip content="Calculate the overlap from the surface again" passThrough>
             <button
               type="button"
-              onClick={() => update({ autoOverlap: true })}
+              onClick={() => {
+                focusPercent.current = true;
+                update({ autoOverlap: true });
+              }}
               // The pill keeps the height of the automatic one; the hit area is larger
               className="relative cursor-pointer rounded-full bg-raised px-2 text-caption text-fg-muted after:absolute after:-inset-y-1 after:inset-x-0 hover:bg-segment-thumb"
             >
@@ -84,7 +95,7 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
           </Tooltip>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-x-2">
+      <div ref={fieldsRef} className="grid grid-cols-2 gap-x-2">
         <NumberField
           labelHidden
           label="Overlap, percent"
