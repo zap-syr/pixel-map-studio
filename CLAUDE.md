@@ -2,21 +2,23 @@
 
 Web app that generates procedural LED-screen test patterns on an HTML5 Canvas, exports them as PNG at native resolution, and composes several screens on an interactive canvas. An Electron desktop build (Windows, macOS) is planned.
 
+This file holds only what rarely changes: rules, workflow, domain model, conventions. Progress is not recorded here: the current state is in `agent_docs/HANDOVER.md`, stages, decisions and checklists are in `agent_docs/PLAN.md`.
+
 ## Agent docs and workflow
 
-- `agent_docs/` (gitignored) is the knowledge base: `PLAN.md` (development plan, decisions, stage checklists - read it before starting a task and keep it up to date: tick checklists, record new decisions), `design-research.md`, `design-audit.md`, `frontend-design-guide.md`, `react-best-practices.md`, `electron-packaging-guide.md`, `agent-orchestration.md`.
+- `agent_docs/` (gitignored) is the knowledge base: `HANDOVER.md` (current state and next steps, read it first in a new session), `PLAN.md` (development plan, decisions, stage checklists - read it before starting a task and keep it up to date: tick checklists, record new decisions), `design-research.md`, `design-audit.md`, `frontend-design-guide.md`, `react-best-practices.md`, `electron-packaging-guide.md`, `agent-orchestration.md`.
 - `mockup/index.html` is the approved single-file interactive mockup for Stage 6 (and the Projection draft for Stage 7). It is a visual reference only: implement in `src/`, do not develop the mockup further. Serve it with `npx vite mockup --port 5174 --host` (without `--host` Vite binds only to `::1` and the browser extension cannot reach it).
 - The main agent is the orchestrator: plans, delegates to subagents (usually `sonnet`, effort chosen by task complexity), verifies, updates `agent_docs/PLAN.md` and reports. Subagents get a complete brief (files, rules from this file, acceptance criteria); two subagents never edit the same file at once.
 - Pipeline for every work package:
   1. **Coder** subagents work in separate git worktrees, each on its own branch (`feat/...`, `fix/...`). Worktrees do not contain the gitignored `agent_docs/` and `mockup/`: pass their absolute paths in the main checkout.
   2. **Tester** subagent after each coder: reviews the diff for bugs and rule violations, runs `tsc`, lint, tests and build, exercises the app in the browser with unusual user behavior (odd input, fast repeated actions, undo of half-done gestures, extreme sizes, empty states, keyboard only) and reports findings. Findings go back to the coder; repeat until clean.
   3. **Merge** verified branches into `main`, then rerun the checks on `main`.
-  4. **Designer** subagent checks UI quality: it ran the mockup audit (`agent_docs/design-audit.md`); next run is the final review of the implemented UI in `src/` at the end of Stage 6. `agent_docs/agent-orchestration.md` was written for Gemini model tiers; where it differs on commits, the commit rule below wins.
+  4. **Designer** subagent reviews every larger UI change in `src/`. `agent_docs/agent-orchestration.md` was written for Gemini model tiers; where it differs on commits, the commit rule below wins.
      **Constancy of elements is a mandatory check:** an element that exists in several views or states (export button, zoom toolbar, status bar, section headers, list rows) keeps the same position and size when switching Screens / Canvas, selecting, exporting or showing a message. The designer measures every such element with `getBoundingClientRect` in each view, both densities, normal and short windows, and reports any difference, even 1 px, as a must-fix defect. The brief of every designer run must include this rule.
 
 ## Stack
 
-React 19, Vite, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS 4 (dark UI), lucide-react, konva + react-konva (interactive canvas, lazy-loaded), vitest, oxlint. No state library: `useReducer` plus React contexts.
+React 19, Vite, TypeScript (strict, `noUncheckedIndexedAccess`), Tailwind CSS 4 (dark UI), lucide-react, konva + react-konva (interactive canvas), pdfmake (PDF export), pdfjs-dist (PDF preview), vitest, oxlint. No state library: `useReducer` plus React contexts.
 
 ## Commands
 
@@ -47,26 +49,20 @@ Before finishing a task run `npx tsc -b`, `npm run lint`, `npm test` (and `npm r
 
 ## Structure
 
-- `src/lib/` - pure logic, covered by tests: `calc`, `canvasCalc` (bounds, snapping, marquee hit test, position offsets), `canvasColors` (Konva colors read from the `--canvas-*` tokens), `canvasLibrary` (rows of the Canvas screens library), `copyName` (names of duplicated screens and canvases), `listScroll` (scrolls a row into view inside its list only), `panels`, `drawPattern` (layered drawing), `patternTexture` (cached textures, key must include every field that affects drawing), `exportPng`, `exportCanvas`, `renderImages` (print-size images for the PDF), `imageFile` (logo and frame uploads), `projectFile`, `themes`, `defaults`, `dnd`, `presets` (panel size and pixel pitch), `patternGeometry` (corner circles, center stack, color bars, logo box), `logoImage` (decoded custom logo cache), `screenGroups` (group and order operations), `screenReorder` (Alt+Arrow one-row moves), `screenLabels` (status bar metrics, Settings note), `numberInput` (number field validation and clamping), `viewZoom` and `zoomShortcuts` (zoom math and keys), `domFocus` (`isTextInput`), `density`, `shortcuts`, `domains`.
-- `src/services/` - PDF export: `PdfGenerator` (pdfmake document), `pdfLayout`, `deliverySpec`, `pdfSettings` (`localStorage`).
-- `src/store/` - `projectReducer` (canvas and project actions, delegates pattern actions to `patternsReducer`), contexts `PatternsContext`, `CanvasesContext`, `ProjectContext`, all provided by `ProjectProvider`; hooks `usePatterns`, `useCanvases`, `useProject`; `canvasExportStore` (module-level state of canvas PNG exports, survives the sidebar unmounting).
-- `src/components/` - UI. Generator: `Sidebar`, `PatternList`, `PatternForm`, `PatternCanvas` (zoom, pan, Ctrl+click panel removal). Canvas view (lazy): `CanvasSidebar` (sections in `components/canvas/`: canvases list with batch export and project screens library scroll, Selection with Position fields and the footer are pinned below), `InteractiveCanvas` (react-konva; marquee selection, group move, snapping; Konva colors come from `--canvas-*` tokens via `useCanvasColors`). `SidebarFrame` holds the pinned Screens | Canvas switch above both sidebars. `ListSection` (header, Select all row, fixed-height list) is shared by the Screens and Canvases lists, so both sit at identical positions. `ExportFooter` (primary export at the very bottom, messages float above it) is shared by both sidebars for the same reason. Top bar: `TopBar` (domain switcher from `lib/domains.ts`), `ProjectNameField`, `ProjectMenu` (Open/Save, Ctrl+O/S, import dialog), `PdfExportButton` (opens the lazy `PdfExportModal`), `SettingsMenu` (density). Shared fields: `NumberField`, `TextField`.
-- `src/components/ui/` - shared controls built on the design tokens in `src/index.css`: `Select`, `SegmentedControl`, `Tooltip`, `Button`, `IconButton`, `Switch`, `Checkbox`, `Menu`, `ListRow`, `FloatingLayer` (portal positioning with flip/shift). Use them instead of native selects or ad hoc controls; all UI uses the token classes; Tailwind's default palette colors (gray, sky, red and so on) are not used.
-- `src/components/viewport/` - shared by both views: `ViewportStatusBar` (one-line metrics and notices, the only place for the resolution summary), `ZoomToolbar` (floating zoom pill), `ShortcutsPopover` ("?" gestures list, rows in `shortcutRows`). Both views keep their status bar inside `PatternCanvas` / `InteractiveCanvas`.
-- `src/hooks/` (`useZoomShortcuts`: Shift+1, Shift+0, + and -; `useCanvasLayout`: bounds, resolution and selection geometry of the active canvas; `useCanvasColors`: Konva colors from the tokens), `src/types/`.
+Only the folders and what is not obvious from the code; do not list single files here.
+
+- `src/lib/` - pure logic, covered by tests. `src/types/` - shared types.
+- `src/services/` - PDF export: document definition, images, pdfmake in a web worker, pages of the live preview.
+- `src/store/` - `projectReducer` delegates pattern actions to `patternsReducer`; the contexts are provided by `ProjectProvider`. UI state that must survive a Screens / Canvas switch lives in the UI providers or at module level, because the sidebars unmount.
+- `src/components/` - Screens view and shared parts at the top level, Canvas view (lazy) in `canvas/`, both viewports' status bar and zoom toolbar in `viewport/`, shared controls in `ui/`.
+- `ListSection` and `ExportFooter` are shared by both sidebars on purpose: this keeps lists, headers and the export button at identical positions. Do not fork them per view.
 
 ## Conventions
 
 - Keep drawing and calculation logic in `lib/` as pure functions with unit tests; components stay thin.
 - State changes go through reducer actions; add a reducer test for every new action.
 - When a new field changes how a pattern is drawn, update `patternTexture` cache key, the project file validation and the tests.
+- Use the controls from `components/ui/` instead of native selects, native `title` tooltips or ad hoc controls. All UI uses the design tokens from `src/index.css`; Tailwind's default palette colors (gray, sky, red and so on) are not used. Konva colors come from the `--canvas-*` tokens.
+- One place per fact: do not show the same value twice in one view.
 - Mouse gestures: wheel zooms, middle button pans (both the preview and the interactive canvas), left drag on empty canvas space draws the marquee, `Alt` disables snapping, `Ctrl+click` removes or restores a panel in the generator preview.
-- Heavy optional dependencies (konva, pdfmake and its fonts) must be lazy-loaded so they stay out of the initial bundle.
-
-## Status
-
-Stages 1-5 and sections 3.8, 3.9 are implemented. Stage 5 (engineering PDF export): `services/PdfGenerator.ts` builds the pdfmake document, pdfmake is lazy-loaded, the dialog is `components/PdfExportModal.tsx`, settings are remembered in `localStorage`. Open items for the maintainer (manual checks, footer wording) are listed in `agent_docs/PLAN.md`.
-
-Stage 6 (studio UI redesign and LED Wall enhancements, from `mockup/index.html` and `agent_docs/design-audit.md`) is implemented; the maintainer's manual check is open.
-
-Next: Undo for deleting screens and canvases (see `agent_docs/PLAN.md`), then Stage 7 (Projection), which is in mockup/design discovery only.
+- Heavy optional dependencies (konva, pdfmake and its fonts, pdfjs-dist) must be lazy-loaded so they stay out of the initial bundle.
