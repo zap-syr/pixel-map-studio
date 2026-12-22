@@ -15,7 +15,9 @@ const DOMAIN_SEGMENTS: ReadonlyArray<Segment<DomainId>> = DOMAINS.map((d) => ({
   value: d.id,
   label: d.label,
   disabled: !d.enabled,
-  title: d.enabled ? undefined : d.hint,
+  tooltip: d.enabled ? undefined : d.hint,
+  // The visible label stays in the accessible name; the reason is read out with it
+  ariaLabel: d.enabled || !d.hint ? undefined : `${d.label}, ${d.hint.toLowerCase()}`,
 }));
 
 function AppMark() {

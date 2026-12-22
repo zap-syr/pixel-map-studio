@@ -7,10 +7,11 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react';
-import { ChevronDown, Copy, FolderOutput, FolderPlus, Plus, Trash2, Ungroup } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Copy, FolderInput, FolderOutput, FolderPlus, Plus, Trash2, Ungroup } from 'lucide-react';
 import { getTotalResolution } from '../lib/calc';
 import { getDropIndicator, resolveDropTarget, type DragSource, type DropHit, type DropIndicator } from '../lib/screenDrop';
 import { findGroupOf } from '../lib/screenGroups';
+import { getStepMove, type StepDirection } from '../lib/screenReorder';
 import {
   collapseSelection,
   getDeletionIds,
@@ -92,6 +93,8 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   const [dragging, setDragging] = useState<ReadonlySet<string>>(new Set());
   const [drop, setDrop] = useState<DropState | null>(null);
   const [newGroupId, setNewGroupId] = useState<string | null>(null);
+  // Spoken after a keyboard move (the new place is not otherwise announced)
+  const [announcement, setAnnouncement] = useState('');
 
   const layout = useMemo(() => ({ groups: screenGroups, order: screenOrder }), [screenGroups, screenOrder]);
   const byId = useMemo(() => new Map(patterns.map((p) => [p.id, p])), [patterns]);
@@ -135,6 +138,12 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   const focusRow = (id: string) => {
     requestAnimationFrame(() => {
       listRef.current?.querySelector<HTMLElement>(`[data-screen-id="${id}"] [data-row-main]`)?.focus();
+    });
+  };
+
+  const focusGroupRow = (id: string) => {
+    requestAnimationFrame(() => {
+      listRef.current?.querySelector<HTMLElement>(`[data-group-id="${id}"] [data-row-main]`)?.focus();
     });
   };
 
@@ -184,6 +193,29 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     if (ids.length > 0) setNewGroupId(createGroup([...ids]));
   };
 
+  // ---------- Keyboard reordering (Alt+Arrow and the menu items) ----------
+
+  const stepScreensMove = (ids: readonly string[], rowId: string, direction: StepDirection) =>
+    getStepMove(layout, { kind: 'screens', ids, rowId }, direction);
+
+  /** Moves the screens one row within their level and keeps the focus on the row that was used. */
+  const stepScreens = (ids: readonly string[], rowId: string, direction: StepDirection) => {
+    const move = stepScreensMove(ids, rowId, direction);
+    if (move?.kind !== 'screens') return;
+    moveScreens(move.ids, move.target);
+    focusRow(rowId);
+    const name = move.ids.length > 1 ? `${move.ids.length} screens` : (byId.get(rowId)?.screenName || 'Untitled');
+    setAnnouncement(`${name} moved ${direction < 0 ? 'up' : 'down'}`);
+  };
+
+  const stepGroup = (groupId: string, direction: StepDirection) => {
+    const move = getStepMove(layout, { kind: 'group', id: groupId }, direction);
+    if (move?.kind !== 'group') return;
+    moveGroup(move.id, move.target);
+    focusGroupRow(groupId);
+    setAnnouncement(`${screenGroups.find((g) => g.id === groupId)?.name ?? 'Group'} moved ${direction < 0 ? 'up' : 'down'}`);
+  };
+
   // ---------- Selection gestures ----------
 
   const onScreenClick = (id: string) => (e: MouseEvent<HTMLButtonElement>) => {
@@ -222,10 +254,22 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     // Arrow keys, Delete and the shortcuts apply to a row (or its checkbox), not to the buttons next to it
     const onRow = target.hasAttribute('data-row-main') || (target instanceof HTMLInputElement && target.type === 'checkbox');
     if (!onRow) return;
-    // A group header is not a screen: the screen shortcuts do nothing there (groups have their own menu)
     const screenId = target.closest<HTMLElement>('[data-screen-id]')?.dataset.screenId;
-    if (screenId === undefined) return;
     const mod = e.ctrlKey || e.metaKey;
+
+    // Alt+Arrow moves the selected screens, or the focused group, one row (the keyboard alternative to dragging)
+    if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const direction: StepDirection = e.key === 'ArrowUp' ? -1 : 1;
+      const groupId = target.closest<HTMLElement>('[data-group-id]')?.dataset.groupId;
+      if (screenId !== undefined) stepScreens(rowTargets(screenId), screenId, direction);
+      else if (groupId !== undefined) stepGroup(groupId, direction);
+      else return;
+      e.preventDefault();
+      return;
+    }
+
+    // A group header is not a screen: the screen shortcuts do nothing there (groups have their own menu)
+    if (screenId === undefined) return;
 
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod && !e.altKey) {
       const next = stepActive(visibleIds, activeId, e.key === 'ArrowDown' ? 1 : -1);
@@ -353,6 +397,37 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
         icon: <FolderPlus size={16} aria-hidden />,
         onSelect: () => groupScreens(targets),
       },
+      { type: 'separator', id: 'sep-move' },
+      {
+        type: 'item',
+        id: 'move-up',
+        label: 'Move up',
+        icon: <ArrowUp size={16} aria-hidden />,
+        shortcut: 'Alt+Up',
+        disabled: stepScreensMove(targets, p.id, -1) === null,
+        onSelect: () => stepScreens(targets, p.id, -1),
+      },
+      {
+        type: 'item',
+        id: 'move-down',
+        label: 'Move down',
+        icon: <ArrowDown size={16} aria-hidden />,
+        shortcut: 'Alt+Down',
+        disabled: stepScreensMove(targets, p.id, 1) === null,
+        onSelect: () => stepScreens(targets, p.id, 1),
+      },
+      // One item per other group: the keyboard way into a group (dragging is the pointer way)
+      ...screenGroups
+        .filter((g) => g.id !== group?.id)
+        .map(
+          (g): MenuEntry => ({
+            type: 'item',
+            id: `move-to-${g.id}`,
+            label: `Move to ${g.name}`,
+            icon: <FolderInput size={16} aria-hidden />,
+            onSelect: () => moveScreens([...targets], { type: 'group', id: g.id, mode: 'into' }),
+          }),
+        ),
       ...(group
         ? [
             {
@@ -480,6 +555,25 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
             menuItems={[
               {
                 type: 'item',
+                id: 'move-up',
+                label: 'Move up',
+                icon: <ArrowUp size={16} aria-hidden />,
+                shortcut: 'Alt+Up',
+                disabled: getStepMove(layout, { kind: 'group', id: group.id }, -1) === null,
+                onSelect: () => stepGroup(group.id, -1),
+              },
+              {
+                type: 'item',
+                id: 'move-down',
+                label: 'Move down',
+                icon: <ArrowDown size={16} aria-hidden />,
+                shortcut: 'Alt+Down',
+                disabled: getStepMove(layout, { kind: 'group', id: group.id }, 1) === null,
+                onSelect: () => stepGroup(group.id, 1),
+              },
+              { type: 'separator', id: 'sep-ungroup' },
+              {
+                type: 'item',
                 id: 'ungroup',
                 label: `Ungroup ${group.name}`,
                 icon: <Ungroup size={16} aria-hidden />,
@@ -509,6 +603,9 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     );
   };
 
+  const lastEntry = screenOrder[screenOrder.length - 1];
+  const trailingOpenGroup = lastEntry?.type === 'group' && screenGroups.some((g) => g.id === lastEntry.id && !g.collapsed);
+
   // Fixed text (the longest label) keeps the button width the same for "all" and "selected"
   const exportAllLabel = `Export all (${patterns.length})`;
   const exportSelectedLabel = `Export selected (${selectedIds.length})`;
@@ -522,10 +619,10 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
         actions={
           <>
             <Button variant="ghost" size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => groupScreens(selectedIds)}>
-              Group
+              New group
             </Button>
             <Button variant="ghost" size="sm" icon={<Plus size={16} aria-hidden />} onClick={addPattern}>
-              Screen
+              New screen
             </Button>
           </>
         }
@@ -538,6 +635,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
             checked={selectAllState === 'all'}
             indeterminate={selectAllState === 'some'}
             onChange={onSelectAll}
+            disabled={visibleIds.length === 0}
             aria-label="Select all screens"
             className="pl-1"
           >
@@ -576,9 +674,20 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
           const p = byId.get(entry.id);
           return p ? renderScreen(p) : null;
         })}
-        {/* While dragging: room below the last row, so a drop after a trailing open group is reachable */}
-        {dragging.size > 0 && <li aria-hidden data-hit="end" className="min-h-row shrink-0" />}
+        {visibleIds.length === 0 && (
+          <li className="flex min-h-row items-center justify-center rounded-control border border-dashed border-line px-2 text-center text-caption text-fg-subtle">
+            The remaining screens are in collapsed groups. Expand a group to see them.
+          </li>
+        )}
+        {/*
+          Room below an open trailing group, so a drop after the group (not inside it) is reachable. The strip is
+          always there, so starting a drag never changes the height of the list or moves what is below it.
+        */}
+        {trailingOpenGroup && <li aria-hidden data-hit="end" className="h-6 shrink-0" />}
       </ul>
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
     </section>
   );
 }

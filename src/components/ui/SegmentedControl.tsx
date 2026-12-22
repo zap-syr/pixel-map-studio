@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { firstEnabledIndex, lastEnabledIndex, nextEnabledIndex } from './listNav';
+import Tooltip from './Tooltip';
 
 export interface Segment<T extends string = string> {
   value: T;
@@ -8,6 +9,8 @@ export interface Segment<T extends string = string> {
   disabled?: boolean;
   /** Native tooltip, useful when the label is short. */
   title?: string;
+  /** Custom tooltip (also on a disabled segment, for example "Coming soon"). */
+  tooltip?: string;
   /** Accessible name when the visible label is terse (for example "2" for "2 screens per page"). */
   ariaLabel?: string;
   /** Id of the panel this segment controls (tab semantics only). */
@@ -143,7 +146,9 @@ export default function SegmentedControl<T extends string>({
       )}
       {options.map((o, i) => {
         const active = i === activeIndex;
-        return (
+        // A disabled button receives no pointer events, so with a tooltip the wrapper takes them instead
+        const wrapped = o.tooltip !== undefined;
+        const button = (
           <button
             key={o.value}
             ref={(node) => {
@@ -161,7 +166,7 @@ export default function SegmentedControl<T extends string>({
             onClick={() => select(i)}
             className={`relative z-10 flex min-h-6 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-(--dur-1) disabled:cursor-not-allowed disabled:text-fg-disabled ${SEGMENT_PADDING[size]} ${
               active ? 'text-fg' : 'text-fg-muted hover:text-fg'
-            }`}
+            } ${wrapped ? 'w-full disabled:pointer-events-none' : ''}`}
           >
             {o.icon}
             {/* The invisible bold copy reserves the width of the active (bold) label */}
@@ -172,6 +177,19 @@ export default function SegmentedControl<T extends string>({
               </span>
             </span>
           </button>
+        );
+        return o.tooltip === undefined ? (
+          button
+        ) : (
+          // no-drag: inside the Electron title bar the wrapper must receive the pointer for the tooltip
+          <Tooltip
+            key={o.value}
+            content={o.tooltip}
+            side="bottom"
+            className={`min-w-0 [-webkit-app-region:no-drag] ${o.disabled ? 'cursor-not-allowed' : ''}`}
+          >
+            {button}
+          </Tooltip>
         );
       })}
     </div>
