@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import { BUTTON_ZOOM_STEP, setViewScaleAround, zoomViewAround, type ViewTransform } from '../lib/viewZoom';
 import { useZoomShortcuts } from './useZoomShortcuts';
-import type { Size } from './useElementSize';
+import type { Size } from '../types/canvas';
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;

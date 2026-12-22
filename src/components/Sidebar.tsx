@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { downloadPatternPng, downloadPatternsPng } from '../lib/exportPng';
+import { RENDERING, reportSaving } from '../lib/exportProgress';
 import { usePatterns } from '../store/usePatterns';
 import type { PatternConfig } from '../types/pattern';
 import ExportFooter from './ExportFooter';
@@ -21,7 +22,7 @@ export default function Sidebar() {
 
   const runExport = async (job: () => Promise<void>) => {
     setExportError(null);
-    setProgress('Rendering...');
+    setProgress(RENDERING);
     try {
       await job();
     } catch (err) {
@@ -32,11 +33,7 @@ export default function Sidebar() {
   };
 
   const downloadMany = (list: PatternConfig[]) =>
-    runExport(() =>
-      downloadPatternsPng(list, (done, total) =>
-        setProgress(done < total ? `Saving ${done + 1} / ${total}...` : 'Done'),
-      ),
-    );
+    runExport(() => downloadPatternsPng(list, reportSaving(setProgress, 'Done')));
 
   return (
     <SectionedSidebar

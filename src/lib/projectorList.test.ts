@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SurfaceConfig } from '../types/surface';
 import { createDefaultSurface } from './defaults';
 import { getProjectorKeys, getSelectedProjector } from './projectorKeys';
-import { getBatchTargets, getProjectorGroups } from './projectorList';
+import { getProjectorBatch, getProjectorGroups } from './projectorList';
 
 const split = (id: string, across: number, down: number, extra: Partial<SurfaceConfig> = {}) =>
   createDefaultSurface({ id, mode: 'projectors', gridChosen: true, across, down, widthM: 18, heightM: 4.5, ...extra });
@@ -34,7 +34,7 @@ describe('projectors list', () => {
   it('exports the checked projectors, or all of them when none is', () => {
     const surfaces = [split('a', 2, 1), split('b', 2, 1)];
     const keys = (checked: string[]) =>
-      getBatchTargets(surfaces, new Set(checked)).map((t) => `${t.surface.id}:${t.index}`);
+      getProjectorBatch(surfaces, new Set(checked)).map((t) => `${t.surface.id}:${t.index}`);
     expect(keys([])).toEqual(['a:0', 'a:1', 'b:0', 'b:1']);
     expect(keys(['b:1', 'a:0'])).toEqual(['a:0', 'b:1']);
     expect(keys(['gone:0'])).toEqual(['a:0', 'a:1', 'b:0', 'b:1']);

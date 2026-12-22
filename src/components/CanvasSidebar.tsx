@@ -1,5 +1,6 @@
 import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { downloadCanvasesPng, downloadCanvasPng } from '../lib/exportCanvas';
+import { reportSaving, savingText } from '../lib/exportProgress';
 import { dismissCanvasExportError, runCanvasExport, useCanvasExportState } from '../store/canvasExportStore';
 import { useCanvases } from '../store/useCanvases';
 import { useCanvasUi } from '../store/useCanvasUi';
@@ -29,10 +30,8 @@ export default function CanvasSidebar() {
   const exportBatch = (list: CanvasProject[]) =>
     void runCanvasExport('batch', (setProgress) => {
       // Shown before the first canvas is rendered
-      setProgress(`Saving 1 / ${list.length}...`);
-      return downloadCanvasesPng(list, patterns, { transparent }, (done, total) => {
-        if (done < total) setProgress(`Saving ${done + 1} / ${total}...`);
-      });
+      setProgress(savingText(1, list.length));
+      return downloadCanvasesPng(list, patterns, { transparent }, reportSaving(setProgress));
     });
 
   return (

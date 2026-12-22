@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-
-export interface Size {
-  width: number;
-  height: number;
-}
+import type { Size } from '../types/canvas';
 
 /** Tracks an element size via ResizeObserver. */
 export function useElementSize<T extends HTMLElement>() {

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { downloadSurfacePng, downloadSurfacesPng } from '../../lib/exportProjection';
+import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
 import { surfaceExports } from '../../store/surfaceExportStore';
 import { useSurfaces } from '../../store/useSurfaces';
 import { useSurfacesUi } from '../../store/useSurfacesUi';
@@ -28,17 +29,15 @@ export default function SurfaceSidebar() {
 
   const exportOne = () =>
     void surfaceExports.run('single', async (setProgress) => {
-      setProgress('Rendering...');
+      setProgress(RENDERING);
       await downloadSurfacePng(activeSurface);
     });
 
   const exportMany = (list: SurfaceConfig[]) =>
     void surfaceExports.run('batch', (setProgress) => {
       // Shown before the first surface is rendered
-      setProgress(`Saving 1 / ${list.length}...`);
-      return downloadSurfacesPng(list, (done, total) => {
-        if (done < total) setProgress(`Saving ${done + 1} / ${total}...`);
-      });
+      setProgress(savingText(1, list.length));
+      return downloadSurfacesPng(list, reportSaving(setProgress));
     });
 
   // Re-mounted per surface, so input drafts and an upload error do not follow to another one

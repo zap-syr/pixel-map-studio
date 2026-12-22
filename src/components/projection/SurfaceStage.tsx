@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { useElementSize, type Size } from '../../hooks/useElementSize';
+import { useElementSize } from '../../hooks/useElementSize';
+import type { Size } from '../../types/canvas';
 import { useLogoImagesVersion } from '../../hooks/useLogoImagesVersion';
 import { useViewportZoom } from '../../hooks/useViewportZoom';
 import { STAGE_FONT, drawSurfaceOverlay } from '../../lib/drawStageOverlay';

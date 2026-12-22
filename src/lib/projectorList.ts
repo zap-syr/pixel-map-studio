@@ -37,7 +37,7 @@ export function getProjectorGroups(surfaces: readonly SurfaceConfig[]): Projecto
 }
 
 /** What "Export all / selected" saves: the checked projectors, or all of them when none is checked. */
-export function getBatchTargets(surfaces: readonly SurfaceConfig[], checked: ReadonlySet<string>): ProjectorTarget[] {
+export function getProjectorBatch(surfaces: readonly SurfaceConfig[], checked: ReadonlySet<string>): ProjectorTarget[] {
   const all = getProjectorTargets(surfaces);
   const picked = all.filter((t) => checked.has(getProjectorKey(t.surface.id, t.index)));
   return picked.length > 0 ? picked : all;

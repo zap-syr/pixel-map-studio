@@ -2,7 +2,7 @@
  * Layout of the Projectors stage (no canvas): the outputs in their grid, apart by a gap that keeps its size on
  * screen while they are fitted. World units are px of the outputs.
  */
-import type { Size } from '../hooks/useElementSize';
+import type { Size } from '../types/canvas';
 import type { ProjectionView } from '../types/app';
 import type { Rect } from '../types/canvas';
 import type { SurfaceMetrics } from './projection';

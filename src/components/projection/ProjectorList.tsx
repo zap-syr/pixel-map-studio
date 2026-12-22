@@ -10,7 +10,7 @@ import { revealInList } from '../../lib/listScroll';
 import { formatCount } from '../../lib/names';
 import { renameProjector } from '../../lib/projection';
 import { getProjectorKey, getSelectedProjector } from '../../lib/projectorKeys';
-import { getBatchTargets, getProjectorGroups, type ProjectorGroup, type ProjectorRow } from '../../lib/projectorList';
+import { getProjectorBatch, getProjectorGroups, type ProjectorGroup, type ProjectorRow } from '../../lib/projectorList';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
 import { useSurfaces } from '../../store/useSurfaces';
 import ListSection from '../ListSection';
@@ -223,7 +223,7 @@ export default function ProjectorList({ exporting, onExportMany, onExportOne, on
         widestLabel: `Export selected (${total})`,
         loading: exporting,
         disabled: total === 0,
-        onClick: () => onExportMany(getBatchTargets(surfaces, checked)),
+        onClick: () => onExportMany(getProjectorBatch(surfaces, checked)),
       }}
       listProps={{ ref: listRef, 'aria-label': 'Projectors list', onKeyDown, onContextMenu, onScroll }}
     >

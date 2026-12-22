@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { downloadProjectorPng, downloadProjectorsPng, type ProjectorTarget } from '../../lib/exportProjection';
+import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
 import { getSelectedProjector } from '../../lib/projectorKeys';
 import { projectorExports } from '../../store/projectorExportStore';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
@@ -28,17 +29,15 @@ export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProp
 
   const exportOne = (target: ProjectorTarget) =>
     void projectorExports.run('single', async (setProgress) => {
-      setProgress('Rendering...');
+      setProgress(RENDERING);
       await downloadProjectorPng(target);
     });
 
   const exportMany = (targets: ProjectorTarget[]) =>
     void projectorExports.run('batch', (setProgress) => {
       // Shown before the first projector is rendered
-      setProgress(`Saving 1 / ${targets.length}...`);
-      return downloadProjectorsPng(targets, (done, total) => {
-        if (done < total) setProgress(`Saving ${done + 1} / ${total}...`);
-      });
+      setProgress(savingText(1, targets.length));
+      return downloadProjectorsPng(targets, reportSaving(setProgress));
     });
 
   // Re-mounted per surface, so input drafts do not follow to another one
