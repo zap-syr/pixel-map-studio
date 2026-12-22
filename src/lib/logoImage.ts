@@ -3,6 +3,9 @@ import type { PatternConfig } from '../types/pattern';
 /** An already decoded logo image, as far as the drawing code needs it. */
 export type LogoImage = HTMLImageElement;
 
+/** The logo settings, which screens and projection surfaces both have. */
+export type LogoSource = Pick<PatternConfig, 'showLogo' | 'customLogoUrl'>;
+
 export type LogoImageState = 'loading' | 'ready' | 'failed';
 
 type Loader = (url: string) => Promise<LogoImage | null>;
@@ -128,24 +131,24 @@ export function createLogoImageCache(load: Loader = loadInBrowser) {
 const logoImages = createLogoImageCache();
 
 /** Decoded custom logo of the pattern, or null (no custom logo, still loading, or failed). */
-export function getPatternLogoImage(p: Pick<PatternConfig, 'showLogo' | 'customLogoUrl'>): LogoImage | null {
+export function getPatternLogoImage(p: LogoSource): LogoImage | null {
   return p.showLogo && p.customLogoUrl ? logoImages.get(p.customLogoUrl) : null;
 }
 
 /** Whether the custom logo of the pattern is still being decoded. */
-export function isPatternLogoLoading(p: Pick<PatternConfig, 'showLogo' | 'customLogoUrl'>): boolean {
+export function isPatternLogoLoading(p: LogoSource): boolean {
   return Boolean(p.showLogo && p.customLogoUrl && logoImages.getState(p.customLogoUrl) === 'loading');
 }
 
 /** Part of a texture cache key that tells logos (and their loading state) apart. */
-export function getPatternLogoKey(p: Pick<PatternConfig, 'showLogo' | 'customLogoUrl'>): string {
+export function getPatternLogoKey(p: LogoSource): string {
   if (!p.showLogo) return 'off';
   if (!p.customLogoUrl) return 'default';
   return `${logoImages.keyOf(p.customLogoUrl)}:${logoImages.getState(p.customLogoUrl)}`;
 }
 
 /** Waits until the custom logos of all patterns are decoded; call before an export that draws them. */
-export async function preloadPatternLogos(patterns: readonly Pick<PatternConfig, 'showLogo' | 'customLogoUrl'>[]): Promise<void> {
+export async function preloadPatternLogos(patterns: readonly LogoSource[]): Promise<void> {
   const urls = new Set<string>();
   for (const p of patterns) if (p.showLogo && p.customLogoUrl) urls.add(p.customLogoUrl);
   await Promise.all([...urls].map((url) => logoImages.load(url)));
