@@ -27,6 +27,14 @@ describe('nextCopyName', () => {
     expect(nextCopyName('Wall COPY A', ['Wall COPY A'])).toBe('Wall COPY A COPY');
   });
 
+  it('treats only 2 to 99 as a copy index', () => {
+    expect(nextCopyName('Backup COPY 2019', ['Backup COPY 2019'])).toBe('Backup COPY 2019 COPY');
+    expect(nextCopyName('Wall COPY 100', ['Wall COPY 100'])).toBe('Wall COPY 100 COPY');
+    expect(nextCopyName('Wall COPY 1', ['Wall COPY 1'])).toBe('Wall COPY 1 COPY');
+    expect(nextCopyName('Wall COPY 99', ['Wall COPY 99'])).toBe('Wall COPY');
+    expect(nextCopyName('Wall COPY 10', ['Wall COPY', 'Wall COPY 10'])).toBe('Wall COPY 2');
+  });
+
   it('handles an empty name', () => {
     expect(nextCopyName('', [''])).toBe('COPY');
     expect(nextCopyName('', ['', 'COPY'])).toBe('COPY 2');

@@ -1,4 +1,5 @@
-const COPY_SUFFIX = /(^| )COPY( \d+)?$/;
+// Only 2 to 99 counts as a copy index: a larger number is part of the name ("Backup COPY 2019")
+const COPY_SUFFIX = /(^| )COPY( ([2-9]|[1-9]\d))?$/;
 
 /**
  * Name for a duplicate of a screen or canvas: "NAME COPY", then "NAME COPY 2", "NAME COPY 3". A suffix the
