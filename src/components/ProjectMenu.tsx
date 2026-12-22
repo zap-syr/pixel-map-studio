@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { isModalOpen } from '../lib/domFocus';
+import { isModalOpen, trapTabKey } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { matchesModShortcut } from '../lib/shortcuts';
@@ -134,12 +134,13 @@ export default function ProjectMenu() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Focus the import dialog and let Esc close it
+  // Focus the import dialog, keep Tab inside it and let Esc close it
   useEffect(() => {
     if (!pending) return;
     dialogRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeDialog();
+      else if (dialogRef.current) trapTabKey(e, dialogRef.current);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

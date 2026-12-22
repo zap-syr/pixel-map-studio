@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Download, Eye, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { trapTabKey } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
 import { readImageAsDataUrl } from '../lib/imageFile';
 import { createDefaultDeliverySpec, createDeliverySpecField } from '../services/deliverySpec';
@@ -330,9 +331,11 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  // The focus starts in the dialog and comes back to it when a render leaves it outside
+  // The focus starts in the dialog and comes back to it when the focused button gets disabled (the export that
+  // was just started): the browser would drop it to the body later. A field being used keeps it.
   useEffect(() => {
-    if (!dialogRef.current?.contains(document.activeElement)) dialogRef.current?.focus();
+    const active = document.activeElement;
+    if (!dialogRef.current?.contains(active) || active?.matches(':disabled')) dialogRef.current?.focus();
   }, [busy]);
 
   // The key listener reads these through a ref: it stays the same for the life of the dialog, so a re-render in
@@ -350,22 +353,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
         latest.current.onClose();
         return;
       }
-      if (e.key !== 'Tab' || !dialogRef.current) return;
-      const focusable = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), textarea, a[href], iframe',
-        ),
-      );
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (!first || !last) return;
-      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
+      if (dialogRef.current) trapTabKey(e, dialogRef.current);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

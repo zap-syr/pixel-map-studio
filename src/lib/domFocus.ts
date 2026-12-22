@@ -28,6 +28,26 @@ export function isModalOpen(): boolean {
   return document.querySelector('[aria-modal="true"]') !== null;
 }
 
+const TAB_STOP_SELECTOR = 'button:not([disabled]), input:not([disabled]), textarea, a[href], iframe';
+
+/**
+ * Keeps Tab inside a modal dialog: wraps at both ends, and brings the focus back in when it is on the dialog
+ * itself or has fallen outside (the browser drops it to the body when the focused button becomes disabled).
+ */
+export function trapTabKey(e: KeyboardEvent, dialog: HTMLElement): void {
+  if (e.key !== 'Tab') return;
+  const stops = Array.from(dialog.querySelectorAll<HTMLElement>(TAB_STOP_SELECTOR)).filter(
+    (el) => el.tabIndex >= 0 && el.getClientRects().length > 0,
+  );
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const active = document.activeElement;
+  const outside = active === dialog || !dialog.contains(active);
+  if (!outside && active !== (e.shiftKey ? first : last)) return;
+  e.preventDefault();
+  ((e.shiftKey ? last : first) ?? dialog).focus();
+}
+
 /** Ends the editing of a field. Inside a dialog the focus stays in the dialog instead of falling to the body. */
 export function leaveField(field: HTMLElement): void {
   const dialog = field.closest<HTMLElement>('[role="dialog"]');
