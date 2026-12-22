@@ -35,7 +35,7 @@ export function formatResolution(p: SizeFields): string {
 }
 
 /** Practical canvas limits in browsers (Chrome/Firefox). */
-const MAX_CANVAS_SIDE = 16384;
+export const MAX_CANVAS_SIDE = 16384;
 const MAX_CANVAS_AREA = 268_435_456;
 
 /** Returns an error message if a canvas of this size cannot be created, otherwise null. */
