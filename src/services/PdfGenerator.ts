@@ -1,5 +1,6 @@
 import type { Content, ContentTable, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces';
 import { getBounds, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
+import { preloadPatternLogos } from '../lib/logoImage';
 import { renderCanvasImage, renderPatternImage, type RenderedImage } from '../lib/renderImages';
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
@@ -397,6 +398,9 @@ export async function generatePdf(input: PdfGenerationInput): Promise<Blob> {
     onProgress?.(++done, total);
     await yieldToUi();
   };
+
+  // Custom logos are decoded asynchronously; drawing needs them ready
+  await preloadPatternLogos(patterns);
 
   const images: Images = new Map();
   for (const page of plan) {

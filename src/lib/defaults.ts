@@ -12,6 +12,13 @@ export function createDefaultPattern(overrides: Partial<PatternConfig> = {}): Pa
     physicalHeightMm: 500,
     colorTheme: 'green',
     removedPanels: [],
+    showDiagonals: true,
+    showCornerCircles: true,
+    showCenterCircle: true,
+    showPanelNumbers: true,
+    showScreenName: true,
+    showColorBars: true,
+    showLogo: true,
     ...overrides,
   };
 }

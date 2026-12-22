@@ -24,6 +24,7 @@ import { PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { getPatternTexture } from '../lib/patternTexture';
 import { useElementSize } from '../hooks/useElementSize';
+import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import type { Bounds, Rect as CanvasRect } from '../types/canvas';
@@ -89,6 +90,8 @@ interface DragState {
 }
 
 export default function InteractiveCanvas() {
+  // Re-render when a custom logo has been decoded, so the textures are rebuilt with it
+  useLogoImagesVersion();
   const { patterns } = usePatterns();
   const {
     activeCanvas,

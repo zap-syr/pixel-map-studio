@@ -1,12 +1,29 @@
 import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
+import {
+  addScreenToLayout,
+  createGroup,
+  moveGroup,
+  moveScreens,
+  normalizeLayout,
+  renameGroup,
+  setGroupCollapsed,
+  sortByLayout,
+  ungroup,
+} from '../lib/screenGroups';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import { patternsReducer, type PatternsAction } from './patternsReducer';
 import type { PatternConfig } from '../types/pattern';
 import type { ProjectData } from '../types/project';
+import type { DropTarget, ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 
 export interface ProjectState {
   projectName: string;
+  /** Screens, always kept in the order of the screens list (groups flattened). */
   patterns: PatternConfig[];
+  /** Groups of the screens list. */
+  screenGroups: ScreenGroup[];
+  /** Top-level rows of the screens list: screens that are in no group, and groups. */
+  screenOrder: ScreenOrderEntry[];
   activeId: string;
   canvases: CanvasProject[];
   activeCanvasId: string;
@@ -32,14 +49,54 @@ export type CanvasAction =
   | { type: 'canvas/toggleSelection'; itemId: string }
   | { type: 'canvas/selectAll' };
 
+/** Groups and ordering of the screens list. Multi-selection of rows is UI state, not handled here. */
+export type ScreenListAction =
+  /** Groups the screens (in list order); the group takes the place of the first of them. */
+  | { type: 'group/create'; groupId: string; name: string; screenIds: string[] }
+  /** A blank name is ignored. */
+  | { type: 'group/rename'; id: string; name: string }
+  /** Toggles the collapsed flag, or sets it when `collapsed` is given. */
+  | { type: 'group/toggle'; id: string; collapsed?: boolean }
+  /** Dissolves the group; its screens stay in the list. */
+  | { type: 'group/ungroup'; id: string }
+  /** Moves a group row before or after another row. */
+  | { type: 'group/move'; id: string; target: DropTarget }
+  /** Moves screens into a group or before/after a screen or group row. */
+  | { type: 'screens/move'; screenIds: string[]; target: DropTarget };
+
 export type ProjectIoAction =
   | { type: 'project/rename'; name: string }
   /** Replaces the whole project (import in "Replace" mode). */
   | { type: 'project/replace'; project: ProjectData }
-  /** Appends imported screens and canvases (their ids must already be unique). */
-  | { type: 'project/append'; patterns: PatternConfig[]; canvases: CanvasProject[] };
+  /** Appends imported screens, their groups and canvases (their ids must already be unique). */
+  | {
+      type: 'project/append';
+      patterns: PatternConfig[];
+      screenGroups: ScreenGroup[];
+      screenOrder: ScreenOrderEntry[];
+      canvases: CanvasProject[];
+    };
 
-export type ProjectAction = PatternsAction | CanvasAction | ProjectIoAction;
+export type ProjectAction = PatternsAction | CanvasAction | ScreenListAction | ProjectIoAction;
+
+function getLayout(state: ProjectState): ScreenLayout {
+  return { groups: state.screenGroups, order: state.screenOrder };
+}
+
+/** Stores a layout and puts `patterns` into its order. */
+function withLayout(state: ProjectState, layout: ScreenLayout, patterns: PatternConfig[] = state.patterns): ProjectState {
+  return {
+    ...state,
+    screenGroups: layout.groups,
+    screenOrder: layout.order,
+    patterns: sortByLayout(patterns, layout),
+  };
+}
+
+/** Layout repaired against the given patterns, with the patterns sorted to match. */
+function applyNormalizedLayout(state: ProjectState, layout: ScreenLayout, patterns: PatternConfig[]): ProjectState {
+  return withLayout(state, normalizeLayout(patterns.map((p) => p.id), layout), patterns);
+}
 
 function mapActiveCanvas(state: ProjectState, fn: (canvas: CanvasProject) => CanvasProject): CanvasProject[] {
   return state.canvases.map((c) => (c.id === state.activeCanvasId ? fn(c) : c));
@@ -175,25 +232,52 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
       return { ...state, selectedItemIds: canvas ? canvas.items.map((i) => i.id) : [] };
     }
 
+    case 'group/create':
+      return withLayout(state, createGroup(getLayout(state), action.groupId, action.name, action.screenIds));
+
+    case 'group/rename':
+      return withLayout(state, renameGroup(getLayout(state), action.id, action.name));
+
+    case 'group/toggle':
+      return withLayout(state, setGroupCollapsed(getLayout(state), action.id, action.collapsed));
+
+    case 'group/ungroup':
+      return withLayout(state, ungroup(getLayout(state), action.id));
+
+    case 'group/move':
+      return withLayout(state, moveGroup(getLayout(state), action.id, action.target));
+
+    case 'screens/move':
+      return withLayout(state, moveScreens(getLayout(state), action.screenIds, action.target));
+
     case 'project/rename':
       return { ...state, projectName: action.name };
 
-    case 'project/replace':
-      return {
-        projectName: action.project.name,
-        patterns: action.project.patterns,
-        activeId: action.project.activePatternId,
-        canvases: action.project.canvases,
-        activeCanvasId: action.project.activeCanvasId,
-        selectedItemIds: [],
-      };
+    case 'project/replace': {
+      const { project } = action;
+      return applyNormalizedLayout(
+        {
+          ...state,
+          projectName: project.name,
+          activeId: project.activePatternId,
+          canvases: project.canvases,
+          activeCanvasId: project.activeCanvasId,
+          selectedItemIds: [],
+        },
+        { groups: project.screenGroups, order: project.screenOrder },
+        project.patterns,
+      );
+    }
 
     case 'project/append':
-      return {
-        ...state,
-        patterns: [...state.patterns, ...action.patterns],
-        canvases: [...state.canvases, ...action.canvases],
-      };
+      return applyNormalizedLayout(
+        { ...state, canvases: [...state.canvases, ...action.canvases] },
+        {
+          groups: [...state.screenGroups, ...action.screenGroups],
+          order: [...state.screenOrder, ...action.screenOrder],
+        },
+        [...state.patterns, ...action.patterns],
+      );
 
     default: {
       // Pattern actions are delegated to the patterns reducer
@@ -206,7 +290,27 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
         const active = canvases.find((c) => c.id === state.activeCanvasId);
         selectedItemIds = filterToCanvas(active, selectedItemIds);
       }
-      return { ...state, patterns: next.patterns, activeId: next.activeId, canvases, selectedItemIds };
+      const updated = { ...state, patterns: next.patterns, activeId: next.activeId, canvases, selectedItemIds };
+
+      // Keep the list layout in step with added, duplicated and removed screens
+      const grew = next.patterns.length > state.patterns.length;
+      switch (action.type) {
+        case 'add':
+          // A new screen goes right after the active one (inside its group)
+          return grew
+            ? withLayout(updated, addScreenToLayout(getLayout(state), action.pattern.id, state.activeId))
+            : updated;
+        case 'duplicate':
+          return grew
+            ? withLayout(updated, addScreenToLayout(getLayout(state), action.pattern.id, action.sourceId))
+            : updated;
+        case 'remove':
+          return next.patterns.length < state.patterns.length
+            ? applyNormalizedLayout(updated, getLayout(state), next.patterns)
+            : updated;
+        default:
+          return updated;
+      }
     }
   }
 }

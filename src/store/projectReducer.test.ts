@@ -8,7 +8,16 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
   const b = createDefaultPattern({ screenName: 'B', cols: 1, rows: 1, panelResX: 50, panelResY: 100 });
   const canvas: CanvasProject = { id: 'c1', name: 'Canvas 1', items: [] };
   return {
-    state: { projectName: 'Test', patterns: [a, b], activeId: a.id, canvases: [canvas], activeCanvasId: 'c1', selectedItemIds: [] },
+    state: {
+      projectName: 'Test',
+      patterns: [a, b],
+      screenGroups: [],
+      screenOrder: [{ type: 'screen', id: a.id }, { type: 'screen', id: b.id }],
+      activeId: a.id,
+      canvases: [canvas],
+      activeCanvasId: 'c1',
+      selectedItemIds: [],
+    },
     aId: a.id,
     bId: b.id,
   };
@@ -61,6 +70,8 @@ describe('projectReducer: project import', () => {
       project: {
         name: 'Imported',
         patterns: [imported],
+        screenGroups: [],
+        screenOrder: [{ type: 'screen', id: 'x' }],
         canvases: [{ id: 'cx', name: 'CX', items: [] }],
         activePatternId: 'x',
         activeCanvasId: 'cx',
@@ -79,6 +90,8 @@ describe('projectReducer: project import', () => {
     const s = projectReducer(state, {
       type: 'project/append',
       patterns: [extra],
+      screenGroups: [],
+      screenOrder: [{ type: 'screen', id: 'x' }],
       canvases: [{ id: 'cx', name: 'CX', items: [] }],
     });
     expect(s.patterns).toHaveLength(3);
@@ -179,5 +192,146 @@ describe('projectReducer: canvases', () => {
     expect(s.activeCanvasId).toBe('c2');
     s = projectReducer(s, { type: 'canvas/remove', id: 'c2' });
     expect(s.activeCanvasId).toBe('c1');
+  });
+});
+
+describe('projectReducer: screen groups and list order', () => {
+  /** Four screens a, b, c, d in a flat list, named by the first letter. */
+  function listSetup(): ProjectState {
+    const make = (id: string) => createDefaultPattern({ id, screenName: id.toUpperCase() });
+    const patterns = ['a', 'b', 'c', 'd'].map(make);
+    return {
+      projectName: 'Test',
+      patterns,
+      screenGroups: [],
+      screenOrder: patterns.map((p) => ({ type: 'screen' as const, id: p.id })),
+      activeId: 'a',
+      canvases: [{ id: 'c1', name: 'Canvas 1', items: [] }],
+      activeCanvasId: 'c1',
+      selectedItemIds: [],
+    };
+  }
+
+  const names = (s: ProjectState) => s.patterns.map((p) => p.id).join('');
+
+  it('creates a group, takes the place of the first screen and keeps patterns in list order', () => {
+    const s = projectReducer(listSetup(), { type: 'group/create', groupId: 'g1', name: 'Group 1', screenIds: ['d', 'b'] });
+    expect(s.screenGroups).toEqual([{ id: 'g1', name: 'Group 1', collapsed: false, screenIds: ['b', 'd'] }]);
+    expect(s.screenOrder).toEqual([
+      { type: 'screen', id: 'a' },
+      { type: 'group', id: 'g1' },
+      { type: 'screen', id: 'c' },
+    ]);
+    expect(names(s)).toBe('abdc');
+  });
+
+  it('renames, toggles collapsed and ungroups', () => {
+    let s = projectReducer(listSetup(), { type: 'group/create', groupId: 'g1', name: 'Group 1', screenIds: ['b', 'c'] });
+    s = projectReducer(s, { type: 'group/rename', id: 'g1', name: 'Wings' });
+    expect(s.screenGroups[0]?.name).toBe('Wings');
+    s = projectReducer(s, { type: 'group/rename', id: 'g1', name: '  ' });
+    expect(s.screenGroups[0]?.name).toBe('Wings');
+
+    s = projectReducer(s, { type: 'group/toggle', id: 'g1' });
+    expect(s.screenGroups[0]?.collapsed).toBe(true);
+    s = projectReducer(s, { type: 'group/toggle', id: 'g1', collapsed: false });
+    expect(s.screenGroups[0]?.collapsed).toBe(false);
+
+    s = projectReducer(s, { type: 'group/ungroup', id: 'g1' });
+    expect(s.screenGroups).toEqual([]);
+    expect(s.screenOrder.map((e) => e.id).join('')).toBe('abcd');
+    expect(names(s)).toBe('abcd');
+  });
+
+  it('moves screens into and out of groups and reorders them', () => {
+    let s = projectReducer(listSetup(), { type: 'group/create', groupId: 'g1', name: 'G', screenIds: ['b'] });
+    s = projectReducer(s, { type: 'screens/move', screenIds: ['d'], target: { type: 'group', id: 'g1', mode: 'into' } });
+    expect(s.screenGroups[0]?.screenIds).toEqual(['b', 'd']);
+    expect(names(s)).toBe('abdc');
+
+    s = projectReducer(s, { type: 'screens/move', screenIds: ['d'], target: { type: 'screen', id: 'a', mode: 'before' } });
+    expect(s.screenGroups[0]?.screenIds).toEqual(['b']);
+    expect(names(s)).toBe('dabc');
+
+    s = projectReducer(s, { type: 'screens/move', screenIds: ['a'], target: { type: 'screen', id: 'b', mode: 'after' } });
+    expect(s.screenGroups[0]?.screenIds).toEqual(['b', 'a']);
+    expect(names(s)).toBe('dbac');
+  });
+
+  it('reorders groups', () => {
+    let s = projectReducer(listSetup(), { type: 'group/create', groupId: 'g1', name: 'G', screenIds: ['a', 'b'] });
+    s = projectReducer(s, { type: 'group/move', id: 'g1', target: { type: 'screen', id: 'd', mode: 'after' } });
+    expect(s.screenOrder).toEqual([
+      { type: 'screen', id: 'c' },
+      { type: 'screen', id: 'd' },
+      { type: 'group', id: 'g1' },
+    ]);
+    expect(names(s)).toBe('cdab');
+  });
+
+  it('keeps the active screen and the canvases when the list is reordered', () => {
+    let s = projectReducer(listSetup(), { type: 'canvas/addItem', itemId: 'i1', patternId: 'a' });
+    s = projectReducer(s, { type: 'screens/move', screenIds: ['a'], target: { type: 'screen', id: 'd', mode: 'after' } });
+    expect(s.activeId).toBe('a');
+    expect(s.canvases[0]?.items).toHaveLength(1);
+  });
+
+  it('returns the same patterns array when nothing changes order', () => {
+    const state = listSetup();
+    const s = projectReducer(state, { type: 'group/rename', id: 'nope', name: 'X' });
+    expect(s.patterns).toBe(state.patterns);
+  });
+
+  it('removing a screen prunes it from its group and keeps an empty group', () => {
+    let s = projectReducer(listSetup(), { type: 'group/create', groupId: 'g1', name: 'G', screenIds: ['b'] });
+    s = projectReducer(s, { type: 'remove', id: 'b' });
+    expect(s.screenGroups).toEqual([{ id: 'g1', name: 'G', collapsed: false, screenIds: [] }]);
+    expect(s.screenOrder).toContainEqual({ type: 'group', id: 'g1' });
+    expect(names(s)).toBe('acd');
+    // The neighbor in list order becomes active when the active screen is removed
+    s = projectReducer(s, { type: 'remove', id: 'a' });
+    expect(s.activeId).toBe('c');
+  });
+
+  it('adds a new screen after the active one, inside its group, and duplicates next to the source', () => {
+    let s = projectReducer(listSetup(), { type: 'group/create', groupId: 'g1', name: 'G', screenIds: ['b', 'c'] });
+    s = projectReducer(s, { type: 'select', id: 'b' });
+    s = projectReducer(s, { type: 'add', pattern: createDefaultPattern({ id: 'n' }) });
+    expect(s.screenGroups[0]?.screenIds).toEqual(['b', 'n', 'c']);
+    expect(names(s)).toBe('abncd');
+    expect(s.activeId).toBe('n');
+
+    s = projectReducer(s, { type: 'duplicate', sourceId: 'd', pattern: createDefaultPattern({ id: 'd2' }) });
+    expect(names(s)).toBe('abncdd2');
+    expect(s.screenOrder[s.screenOrder.length - 1]).toEqual({ type: 'screen', id: 'd2' });
+  });
+
+  it('replace restores the imported groups and order; append merges them', () => {
+    const imported = ['x', 'y'].map((id) => createDefaultPattern({ id }));
+    let s = projectReducer(listSetup(), {
+      type: 'project/replace',
+      project: {
+        name: 'P',
+        patterns: imported,
+        screenGroups: [{ id: 'gx', name: 'GX', collapsed: true, screenIds: ['y'] }],
+        screenOrder: [{ type: 'group', id: 'gx' }, { type: 'screen', id: 'x' }],
+        canvases: [{ id: 'cx', name: 'CX', items: [] }],
+        activePatternId: 'x',
+        activeCanvasId: 'cx',
+      },
+    });
+    expect(names(s)).toBe('yx');
+    expect(s.screenGroups[0]?.collapsed).toBe(true);
+
+    s = projectReducer(s, {
+      type: 'project/append',
+      patterns: [createDefaultPattern({ id: 'z' })],
+      screenGroups: [{ id: 'gz', name: 'GZ', collapsed: false, screenIds: ['z'] }],
+      screenOrder: [{ type: 'group', id: 'gz' }],
+      canvases: [],
+    });
+    expect(names(s)).toBe('yxz');
+    expect(s.screenGroups.map((g) => g.id)).toEqual(['gx', 'gz']);
+    expect(s.screenOrder[s.screenOrder.length - 1]).toEqual({ type: 'group', id: 'gz' });
   });
 });
