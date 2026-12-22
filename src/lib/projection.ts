@@ -236,7 +236,7 @@ export function fittedPxPatch(s: SurfaceConfig, side: 'width' | 'height', px: nu
 }
 
 /** 1, 2, 5, 10, ...: the first factor from which `step * factor` reaches `enough`. */
-function roundFactor(step: number, enough: number): number {
+export function roundFactor(step: number, enough: number): number {
   for (let decade = 1; ; decade *= 10) {
     for (const f of [1, 2, 5]) if (step * f * decade >= enough) return f * decade;
   }

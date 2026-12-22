@@ -1,31 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultPattern } from './defaults';
 import { drawPattern } from './drawPattern';
+import { recordingContext } from './testCanvas';
 import { PATTERN_ELEMENT_KEYS, type PatternConfig } from '../types/pattern';
-
-/** A canvas context stand-in that records the calls the drawing code makes. */
-function recordingContext() {
-  const calls: Array<{ name: string; args: unknown[] }> = [];
-  const state: Record<string, unknown> = {};
-  const gradient = { addColorStop: () => undefined };
-  const ctx = new Proxy(state, {
-    get(target, prop: string) {
-      if (prop in target) return target[prop];
-      if (prop === 'measureText') return (text: string) => ({ width: text.length * 10 });
-      if (prop === 'createLinearGradient') return () => gradient;
-      return (...args: unknown[]) => {
-        calls.push({ name: prop, args });
-      };
-    },
-    set(target, prop: string, value: unknown) {
-      target[prop] = value;
-      return true;
-    },
-  }) as unknown as CanvasRenderingContext2D;
-  const count = (name: string) => calls.filter((c) => c.name === name).length;
-  const texts = () => calls.filter((c) => c.name === 'fillText').map((c) => String(c.args[0]));
-  return { ctx, calls, count, texts };
-}
 
 function draw(overrides: Partial<PatternConfig>) {
   const rec = recordingContext();

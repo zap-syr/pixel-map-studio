@@ -1,0 +1,268 @@
+import { describe, expect, it } from 'vitest';
+import type { SurfaceConfig } from '../types/surface';
+import { createDefaultSurface } from './defaults';
+import { blendRamp, getSurfaceMetrics } from './projection';
+import {
+  fitText,
+  getCenterLayout,
+  getCrossColor,
+  getCrossLines,
+  getGridAxes,
+  getOverlapZones,
+  getProjectionLogoBox,
+  getProjectorLabel,
+  getRampStops,
+  getScaleLayout,
+  getSeamZones,
+  projectorsDiffer,
+  type Measure,
+} from './projectionLayout';
+
+const measure: Measure = (text, size) => text.length * size * 0.6;
+
+const surface = (overrides: Partial<SurfaceConfig> = {}) => createDefaultSurface({ id: 's', ...overrides });
+/** 25 x 6 m at a height of 1000 px. */
+const stage = (overrides: Partial<SurfaceConfig> = {}) =>
+  surface({ name: 'STAGE', widthM: 25, heightM: 6, pxPerM: 1000 / 6, ...overrides });
+/** 3 x 1 WUXGA with 480 px overlaps, 4800 x 1200. */
+const cyc = (overrides: Partial<SurfaceConfig> = {}) =>
+  surface({ widthM: 18, heightM: 4.5, mode: 'projectors', gridChosen: true, cellM: 0.5, ...overrides });
+
+const scaleNumbers = (s: SurfaceConfig) => {
+  const metrics = getSurfaceMetrics(s);
+  const { labels, fontSize } = getScaleLayout(s, metrics, measure);
+  return { metrics, labels, fontSize };
+};
+
+describe('grid axes', () => {
+  const rect = { x: 10, y: 20, width: 100, height: 50 };
+
+  it('counts into the surface from a corner, right and up from the center', () => {
+    expect(getGridAxes('tl', rect)).toEqual({ x: 10, y: 20, dx: 1, dy: 1 });
+    expect(getGridAxes('br', rect)).toEqual({ x: 110, y: 70, dx: -1, dy: -1 });
+    expect(getGridAxes('c', rect)).toEqual({ x: 60, y: 45, dx: 1, dy: -1 });
+  });
+});
+
+describe('meter scale', () => {
+  it('counts from the center with negative numbers to the left and below', () => {
+    const texts = scaleNumbers(stage()).labels.map((l) => l.text);
+    expect(texts).toEqual(expect.arrayContaining(['-11', '0', '11', '2', '-2']));
+    // 12.5 m is the edge; a number there would not fit
+    expect(texts).not.toContain('-12');
+  });
+
+  it('never goes negative from a corner', () => {
+    for (const origin of ['tl', 'tr', 'bl', 'br'] as const) {
+      expect(scaleNumbers(stage({ origin })).labels.every((l) => !l.text.startsWith('-'))).toBe(true);
+    }
+  });
+
+  it('skips numbers so that they never overlap, whatever the shape', () => {
+    const shapes: Array<Partial<SurfaceConfig>> = [
+      {},
+      { cellM: 0.05 },
+      { widthM: 50, heightM: 1, pxPerM: 200 },
+      { widthM: 1, heightM: 20, pxPerM: 200 },
+      { widthM: 0.3, heightM: 0.3, pxPerM: 3000, cellM: 0.05 },
+      { widthM: 500, heightM: 100, pxPerM: 10, origin: 'br' },
+    ];
+    for (const shape of shapes) {
+      const { labels, fontSize } = scaleNumbers(stage(shape));
+      for (const [i, a] of labels.entries()) {
+        for (const b of labels.slice(i + 1)) {
+          const apartX = Math.abs(a.x - b.x) >= (a.width + b.width) / 2;
+          const apartY = Math.abs(a.y - b.y) >= fontSize * 1.2 - 1e-6;
+          expect(apartX || apartY, `${JSON.stringify(shape)}: ${a.text} and ${b.text}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('leaves the numbers out on a side they would fill', () => {
+    // 10 x 1000 px: far too narrow for numbers, only the ticks remain there
+    const s = stage({ widthM: 0.1, heightM: 10, pxPerM: 100 });
+    const { band, labels, fontSize } = getScaleLayout(s, getSurfaceMetrics(s), measure);
+    expect(labels).toEqual([]);
+    expect(band.x).toBeCloseTo(fontSize * 0.55);
+  });
+
+  it('puts ticks on every edge', () => {
+    const s = stage();
+    const metrics = getSurfaceMetrics(s);
+    const { ticks } = getScaleLayout(s, metrics, measure);
+    expect(ticks.some((t) => t.x1 === 0)).toBe(true);
+    expect(ticks.some((t) => t.y1 === 0)).toBe(true);
+    expect(ticks.some((t) => t.y1 === metrics.height)).toBe(true);
+    expect(ticks.some((t) => Math.abs(t.x1 - metrics.width) < 1e-6)).toBe(true);
+  });
+});
+
+describe('center of the surface', () => {
+  const layout = (overrides: Partial<SurfaceConfig> = {}) => {
+    const s = stage({ showColorBars: true, ...overrides });
+    return { metrics: getSurfaceMetrics(s), center: getCenterLayout(s, getSurfaceMetrics(s), { x: 40, y: 40 }, measure) };
+  };
+
+  it('keeps the middle point free: text above, bars below', () => {
+    const { metrics, center } = layout();
+    const middle = metrics.height / 2;
+    const ring = center.cross!.ring;
+    for (const text of [center.name!, ...center.info]) expect(text.y + text.size / 2).toBeLessThan(middle - ring);
+    expect(center.bars!.y).toBeGreaterThan(middle + ring);
+  });
+
+  it('centers the text when there is neither cross nor bars', () => {
+    const { metrics, center } = layout({ showCenterCross: false, showColorBars: false });
+    const first = center.name!;
+    const last = center.info.at(-1)!;
+    const middle = (first.y - first.size * 0.52 + last.y + last.size * 0.65) / 2;
+    expect(middle).toBeCloseTo(metrics.height / 2, -1);
+    expect(center.cross).toBeNull();
+    expect(center.bars).toBeNull();
+  });
+
+  it('writes the size in meters and pixels, decimals with a point', () => {
+    expect(layout({ widthM: 25.5, pxPerM: 1000 / 6 }).center.info.map((t) => t.text)).toEqual([
+      '25.5 x 6 m',
+      '4250 x 1000 px',
+    ]);
+  });
+
+  it('follows the toggles and skips a blank name', () => {
+    const { center } = layout({ name: '  ', showSizeInfo: false });
+    expect(center.name).toBeNull();
+    expect(center.info).toEqual([]);
+  });
+
+  it('fits long names and drops text that would be unreadable', () => {
+    const long = layout({ name: 'A'.repeat(200) }).center.name!;
+    expect(measure('A'.repeat(200), long.size)).toBeLessThanOrEqual(4167);
+    expect(fitText(measure, 'ABCDEFGHIJ', 100, 20)).toBe(0);
+  });
+
+  it('interrupts the upper arm of the cross where the text is', () => {
+    const rect = { x: 0, y: 0, width: 200, height: 100 };
+    expect(getCrossLines(rect, 1, null)).toHaveLength(2);
+    const lines = getCrossLines(rect, 1, [20, 40]);
+    expect(lines.slice(1)).toEqual([
+      { x1: 100, y1: 0, x2: 100, y2: 15 },
+      { x1: 100, y1: 45, x2: 100, y2: 100 },
+    ]);
+  });
+});
+
+describe('cross color', () => {
+  it('is green where red squares would hide it, red otherwise', () => {
+    for (const colorTheme of ['red', 'orange', 'magenta'] as const) {
+      expect(getCrossColor(surface({ colorTheme }))).toBe('#76ff03');
+    }
+    expect(getCrossColor(surface({ colorTheme: 'blue' }))).toBe('#ff1744');
+    // Per projector colors only count while there are projectors
+    expect(getCrossColor(surface({ projectorColors: true }))).toBe('#ff1744');
+    expect(getCrossColor(cyc({ projectorColors: true }))).toBe('#76ff03');
+    expect(getCrossColor(cyc({ projectorColors: false }))).toBe('#ff1744');
+  });
+});
+
+describe('projectors', () => {
+  it('differ by their colors, circles or diagonals only', () => {
+    const differ = (s: SurfaceConfig) => projectorsDiffer(s, getSurfaceMetrics(s));
+    expect(differ(cyc())).toBe(true);
+    expect(differ(cyc({ projectorColors: false }))).toBe(false);
+    expect(differ(cyc({ projectorColors: false, showDiagonals: true }))).toBe(true);
+    expect(differ(cyc({ projectorColors: false, showCenterCircle: true }))).toBe(true);
+    const plain = { showCheckerboard: false, showVerticalLines: false, showHorizontalLines: false };
+    expect(differ(cyc(plain))).toBe(false);
+    expect(differ(stage({ showDiagonals: true }))).toBe(false);
+  });
+
+  it('list their overlap zones, and every seam once for the whole surface', () => {
+    const s = surface({ widthM: 12, heightM: 7.5, mode: 'projectors', across: 2, down: 2 });
+    const metrics = getSurfaceMetrics(s);
+    expect(getOverlapZones(metrics, metrics.crops[0]!)).toHaveLength(2);
+    expect(getSeamZones(metrics)).toEqual([
+      { x: metrics.crops[1]!.x, y: 0, width: metrics.overlapX, height: metrics.height },
+      { x: 0, y: metrics.crops[2]!.y, width: metrics.width, height: metrics.overlapY },
+    ]);
+    expect(getSeamZones(getSurfaceMetrics(stage()))).toEqual([]);
+  });
+
+  it('get their names outside the seams, in the upper half or, in lower rows, the lower one', () => {
+    const s = surface({ widthM: 12, heightM: 7.5, mode: 'projectors', across: 2, down: 2 });
+    const metrics = getSurfaceMetrics(s);
+    for (const crop of metrics.crops) {
+      const label = getProjectorLabel(s, metrics, crop, measure);
+      expect(label.text).toBe(`PJ ${crop.index + 1}`);
+      const seamLeft = metrics.crops[1]!.x;
+      const half = measure(label.text, label.size) / 2;
+      expect(label.x + half <= seamLeft || label.x - half >= seamLeft + metrics.overlapX).toBe(true);
+      expect(label.y < metrics.height / 2).toBe(crop.row === 0);
+    }
+  });
+});
+
+describe('logo box', () => {
+  it('sits in the bottom-right corner of the surface, inside the scale', () => {
+    const metrics = getSurfaceMetrics(cyc({ autoOverlap: false, overlap: 0.15 }));
+    const band = { x: 50, y: 40 };
+    for (const image of [null, { width: 100, height: 100 }]) {
+      const box = getProjectionLogoBox(metrics, band, image);
+      expect(box.x + box.w).toBeLessThanOrEqual(metrics.surface.x + metrics.surface.width - band.x);
+      expect(box.y + box.h).toBeLessThanOrEqual(metrics.surface.y + metrics.surface.height - band.y);
+    }
+    const square = getProjectionLogoBox(metrics, band, { width: 100, height: 100 });
+    expect(square.w).toBeCloseTo(square.h);
+  });
+});
+
+/** The value of a gradient at `at`, from its stops. */
+function sample(stops: Array<[number, number]>, at: number): number {
+  const sorted = [...stops].sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < sorted.length; i++) {
+    const [from, a] = sorted[i - 1]!;
+    const [to, b] = sorted[i]!;
+    if (at >= from && at <= to) return to === from ? b : a + ((b - a) * (at - from)) / (to - from);
+  }
+  return sorted.at(-1)?.[1] ?? 1;
+}
+
+describe('blend ramps', () => {
+  const share = 0.25;
+  const curves = ['linear', 'smooth', 'steep'] as const;
+
+  it('add up to 1 across a seam, in light', () => {
+    for (const curve of curves) {
+      const level = (t: number) => blendRamp(curve, t);
+      const left = getRampStops(share, false, true, level);
+      const right = getRampStops(share, true, false, level);
+      for (let i = 0; i <= 100; i++) {
+        const at = (share * i) / 100;
+        expect(sample(left, 1 - share + at) + sample(right, at)).toBeCloseTo(1, 6);
+      }
+    }
+  });
+
+  it('add up to 1 across a seam also from the gamma corrected pixel values', () => {
+    const gamma = 2.2;
+    for (const curve of curves) {
+      const level = (t: number) => blendRamp(curve, t) ** (1 / gamma);
+      const left = getRampStops(share, false, true, level);
+      const right = getRampStops(share, true, false, level);
+      for (let i = 0; i <= 100; i++) {
+        const at = (share * i) / 100;
+        // Rounding can leave the interpolation a hair below 0, which has no power
+        const value = (stops: Array<[number, number]>, x: number) => Math.max(0, sample(stops, x));
+        const light = value(left, 1 - share + at) ** gamma + value(right, at) ** gamma;
+        expect(Math.abs(light - 1)).toBeLessThan(0.02);
+      }
+    }
+  });
+
+  it('leave edges without a neighbor and the middle untouched', () => {
+    const stops = getRampStops(share, false, true, (t) => t);
+    expect(sample(stops, 0)).toBe(1);
+    expect(sample(stops, 0.5)).toBe(1);
+    expect(sample(stops, 1)).toBe(0);
+  });
+});
