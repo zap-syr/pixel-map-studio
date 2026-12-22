@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Copy, FolderInput, FolderOutput, FolderPlus, Plus, Trash2, Ungroup } from 'lucide-react';
 import { getTotalResolution } from '../lib/calc';
+import { revealInList } from '../lib/listScroll';
 import { getDropIndicator, resolveDropTarget, type DragSource, type DropHit, type DropIndicator } from '../lib/screenDrop';
 import { findGroupOf } from '../lib/screenGroups';
 import { getStepMove, type StepDirection } from '../lib/screenReorder';
@@ -128,12 +129,19 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
 
   // The list was scrolled before a Screens/Canvas switch: put it back where it was
   useEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = getListScroll();
+    const top = getListScroll();
+    if (top !== null && listRef.current) listRef.current.scrollTop = top;
   }, [getListScroll]);
+
+  // The screen that was active when a restored position was applied: scrolling to it would undo the restore
+  const restoredFor = useRef(getListScroll() === null ? null : activeId);
 
   // Keep the active screen in view (arrow keys, new screens, duplicates)
   useEffect(() => {
-    listRef.current?.querySelector(`[data-screen-id="${activeId}"]`)?.scrollIntoView({ block: 'nearest' });
+    if (restoredFor.current === activeId) return;
+    restoredFor.current = null;
+    const list = listRef.current;
+    if (list) revealInList(list, list.querySelector(`[data-screen-id="${activeId}"]`));
   }, [activeId]);
 
   /**
@@ -142,15 +150,24 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
    */
   const rowTargets = (id: string): string[] => getRowTargets(selectedIds, id);
 
+  /**
+   * Focuses the main button of a row and shows it. A row moved with the keyboard keeps its focus, so focus()
+   * alone would not scroll to its new place.
+   */
+  const focusAndReveal = (row: HTMLElement | null | undefined) => {
+    row?.focus();
+    if (row && listRef.current) revealInList(listRef.current, row);
+  };
+
   const focusRow = (id: string) => {
     requestAnimationFrame(() => {
-      listRef.current?.querySelector<HTMLElement>(`[data-screen-id="${id}"] [data-row-main]`)?.focus();
+      focusAndReveal(listRef.current?.querySelector<HTMLElement>(`[data-screen-id="${id}"] [data-row-main]`));
     });
   };
 
   const focusGroupRow = (id: string) => {
     requestAnimationFrame(() => {
-      listRef.current?.querySelector<HTMLElement>(`[data-group-id="${id}"] [data-row-main]`)?.focus();
+      focusAndReveal(listRef.current?.querySelector<HTMLElement>(`[data-group-id="${id}"] [data-row-main]`));
     });
   };
 
@@ -159,7 +176,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     requestAnimationFrame(() => {
       const list = listRef.current;
       const row = list?.querySelector<HTMLElement>(`[data-screen-id="${rowId}"] [data-row-main]`);
-      (row ?? (groupId ? list?.querySelector<HTMLElement>(`[data-group-id="${groupId}"] [data-row-main]`) : null))?.focus();
+      focusAndReveal(row ?? (groupId ? list?.querySelector<HTMLElement>(`[data-group-id="${groupId}"] [data-row-main]`) : null));
     });
   };
 

@@ -17,7 +17,7 @@ export function ScreensUiProvider({ children }: { children: ReactNode }) {
   const setPreviewView = useCallback((view: ManualPreviewView | null) => {
     previewView.current = view;
   }, []);
-  const listScroll = useRef(0);
+  const listScroll = useRef<number | null>(null);
   const getListScroll = useCallback(() => listScroll.current, []);
   const setListScroll = useCallback((top: number) => {
     listScroll.current = top;

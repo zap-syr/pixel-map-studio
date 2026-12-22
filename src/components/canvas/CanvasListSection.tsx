@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { Copy, Plus, Trash2 } from 'lucide-react';
 import { formatScreenCount } from '../../lib/canvasLibrary';
-import { getScrollIntoList } from '../../lib/listScroll';
+import { revealInList } from '../../lib/listScroll';
 import { useCanvases } from '../../store/useCanvases';
+import { useCanvasUi } from '../../store/useCanvasUi';
 import type { CanvasProject } from '../../types/canvas';
 import ListSection from '../ListSection';
 import Checkbox from '../ui/Checkbox';
@@ -33,6 +34,12 @@ export default function CanvasListSection({
   const { canvases, activeCanvas, addCanvas, duplicateCanvas, removeCanvas, renameCanvas, selectCanvas } = useCanvases();
   const listRef = useRef<HTMLUListElement | null>(null);
   const knownIds = useRef(new Set(canvases.map((c) => c.id)));
+  const { getCanvasListScroll, setCanvasListScroll } = useCanvasUi();
+
+  // The list was scrolled before a Screens/Canvas switch: put it back where it was
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = getCanvasListScroll();
+  }, [getCanvasListScroll]);
 
   // A new or duplicated canvas becomes active and may be below the fold. Only the list is scrolled
   // (scrollIntoView would move the sidebar too), and a click on an existing row never scrolls.
@@ -40,9 +47,7 @@ export default function CanvasListSection({
     const isNew = !knownIds.current.has(activeCanvas.id);
     knownIds.current = new Set(canvases.map((c) => c.id));
     const list = listRef.current;
-    const row = list?.querySelector(`[data-canvas-id="${activeCanvas.id}"]`);
-    if (!isNew || !list || !row) return;
-    list.scrollTop += getScrollIntoList(list.getBoundingClientRect(), row.getBoundingClientRect());
+    if (isNew && list) revealInList(list, list.querySelector(`[data-canvas-id="${activeCanvas.id}"]`));
   }, [canvases, activeCanvas.id]);
 
   const checked = canvases.filter((c) => checkedIds.has(c.id));
@@ -52,7 +57,7 @@ export default function CanvasListSection({
   const exportLabel = checked.length > 0 ? `Export selected (${checked.length})` : `Export all (${canvases.length})`;
 
   return (
-    <div className="pr-pad-gutter shrink-0 py-pad pl-pad">
+    <div className="pr-pad-gutter shrink-0 pt-pad pb-2 pl-pad">
       <ListSection
         title="Canvases"
         count={canvases.length}
@@ -69,7 +74,11 @@ export default function CanvasListSection({
           disabled: exporting || canvases.length === 0,
           onClick: () => onExport(checked.length > 0 ? checked : canvases),
         }}
-        listProps={{ ref: listRef, 'aria-label': 'Canvases list' }}
+        listProps={{
+          ref: listRef,
+          'aria-label': 'Canvases list',
+          onScroll: (e) => setCanvasListScroll(e.currentTarget.scrollTop),
+        }}
       >
         {canvases.map((c) => (
           <li key={c.id} data-canvas-id={c.id}>

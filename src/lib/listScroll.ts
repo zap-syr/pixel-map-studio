@@ -10,3 +10,12 @@ export function getScrollIntoList(
   if (row.bottom > list.bottom) return row.bottom - list.bottom;
   return 0;
 }
+
+interface Box {
+  getBoundingClientRect: () => { top: number; bottom: number };
+}
+
+/** Scrolls the list (never its ancestors) just enough to show the row; does nothing without a row. */
+export function revealInList(list: Box & { scrollTop: number }, row: Box | null): void {
+  if (row) list.scrollTop += getScrollIntoList(list.getBoundingClientRect(), row.getBoundingClientRect());
+}

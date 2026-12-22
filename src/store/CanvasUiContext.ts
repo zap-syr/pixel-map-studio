@@ -11,6 +11,9 @@ export interface CanvasUiContextValue {
   /** Scroll position of the "Project screens" library, restored when it mounts again. */
   getLibraryScroll: () => number;
   setLibraryScroll: (top: number) => void;
+  /** The same for the Canvases list. */
+  getCanvasListScroll: () => number;
+  setCanvasListScroll: (top: number) => void;
 }
 
 /**

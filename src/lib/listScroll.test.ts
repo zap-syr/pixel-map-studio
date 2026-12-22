@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { getScrollIntoList } from './listScroll';
+import { getScrollIntoList, revealInList } from './listScroll';
 
 const list = { top: 100, bottom: 300 };
+
+const box = (top: number, bottom: number) => ({ getBoundingClientRect: () => ({ top, bottom }) });
+
+describe('revealInList', () => {
+  it('adds the needed distance to scrollTop', () => {
+    const el = { ...box(100, 300), scrollTop: 50 };
+    revealInList(el, box(290, 326));
+    expect(el.scrollTop).toBe(76);
+  });
+
+  it('ignores a missing row', () => {
+    const el = { ...box(100, 300), scrollTop: 50 };
+    revealInList(el, null);
+    expect(el.scrollTop).toBe(50);
+  });
+});
 
 describe('getScrollIntoList', () => {
   it('does not scroll to a row that is visible', () => {
