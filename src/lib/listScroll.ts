@@ -1,3 +1,14 @@
+import type { ScreenLayout } from '../types/screenGroup';
+import { findGroupOf } from './screenGroups';
+
+/** The row that stands for the active screen: its own, or the header of the collapsed group that hides it. */
+export function findActiveScreenRow(list: HTMLElement, layout: ScreenLayout, activeId: string): HTMLElement | null {
+  const row = list.querySelector<HTMLElement>('[aria-current="true"][data-row-main]');
+  if (row) return row;
+  const groupId = findGroupOf(layout, activeId)?.id;
+  return groupId ? list.querySelector<HTMLElement>(`[data-group-id="${groupId}"] [data-row-main]`) : null;
+}
+
 /**
  * How much to add to a list's scrollTop so that a row is fully visible, moving as little as possible
  * (like scrollIntoView with block "nearest", but for one container only). 0 when it is visible already.

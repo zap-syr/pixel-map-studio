@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { describeDeletion, type Deletion } from '../lib/deletion';
 import { isModalOpen, isTextEntry } from '../lib/domFocus';
-import { revealInList } from '../lib/listScroll';
+import { findActiveScreenRow, revealInList } from '../lib/listScroll';
 import { matchesModShortcut } from '../lib/shortcuts';
 import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
@@ -12,40 +12,59 @@ import Button from './ui/Button';
 import IconButton from './ui/IconButton';
 import Tooltip from './ui/Tooltip';
 import { isMacPlatform } from './ui/textHelpers';
+import type { ScreenLayout } from '../types/screenGroup';
 
 const TOAST_MS = 8000;
 
 const LISTS_SELECTOR = '[aria-label="Screens list"], [aria-label="Canvases list"]';
 
+interface RowTarget {
+  layout: ScreenLayout;
+  activeId: string;
+  /** A restored canvas, shown in the canvases list even when it is not the active one. */
+  canvasId: string | null;
+}
+
 /**
- * Focuses the row of the restored (or active) object in whichever list is on screen: the Screens view has the
- * screens list, the Canvas view the canvases list.
+ * Scrolls the row of the restored (or active) object into view, and with `takeFocus` focuses it, in whichever
+ * list is on screen: the Screens view has the screens list, the Canvas view the canvases list.
  */
-function focusListRow(canvasId: string | null) {
+function showListRow({ layout, activeId, canvasId }: RowTarget, takeFocus: boolean) {
   const screens = document.querySelector<HTMLElement>('[aria-label="Screens list"]');
-  const canvases = document.querySelector<HTMLElement>('[aria-label="Canvases list"]');
-  const list = screens ?? canvases;
+  const list = screens ?? document.querySelector<HTMLElement>('[aria-label="Canvases list"]');
   if (!list) return;
   const row = screens
-    ? // The active screen can be hidden in a collapsed group: the first row then
-      (screens.querySelector<HTMLElement>('[aria-current="true"][data-row-main]') ??
-      screens.querySelector<HTMLElement>('[data-row-main]'))
+    ? findActiveScreenRow(screens, layout, activeId)
     : ((canvasId ? list.querySelector<HTMLElement>(`[data-canvas-id="${canvasId}"] [data-row-main]`) : null) ??
       list.querySelector<HTMLElement>('[aria-current="true"][data-row-main]'));
   if (!row) return;
-  row.focus({ preventScroll: true });
+  if (takeFocus) row.focus({ preventScroll: true });
   revealInList(list, row);
+}
+
+/** A click made with Enter or Space has no click count. */
+const fromKeyboard = (e: MouseEvent) => e.detail === 0;
+
+/**
+ * A pointer press on the toast leaves the focus where it is, so a later key press acts on the same thing as
+ * before. A text field is the exception: it must still lose the focus, which commits what was typed.
+ */
+function keepFocus(e: MouseEvent) {
+  const focus = document.activeElement;
+  if (!(focus instanceof HTMLElement && isTextEntry(focus))) e.preventDefault();
 }
 
 interface ToastProps {
   deletion: Deletion;
-  onUndo: () => void;
+  onUndo: (keyboard: boolean) => void;
   onDismiss: () => void;
   onTimeout: () => void;
+  /** Hands the focus to the active list row (a keyboard dismiss with nowhere to return to). */
+  onFocusActiveRow: () => void;
 }
 
 /** The floating box. It stays mounted while deletions replace each other, so a hover or focus keeps counting. */
-function Toast({ deletion, onUndo, onDismiss, onTimeout }: ToastProps) {
+function Toast({ deletion, onUndo, onDismiss, onTimeout, onFocusActiveRow }: ToastProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
@@ -74,11 +93,13 @@ function Toast({ deletion, onUndo, onDismiss, onTimeout }: ToastProps) {
     if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
   };
 
-  const dismiss = () => {
+  // Only a keyboard dismiss moves the focus; a pointer one leaves focus and scroll alone
+  const dismiss = (e: MouseEvent) => {
     const back = cameFrom.current;
     onDismiss();
+    if (!fromKeyboard(e)) return;
     if (back?.isConnected) back.focus();
-    else focusListRow(null);
+    else onFocusActiveRow();
   };
 
   const text = describeDeletion(deletion);
@@ -87,9 +108,11 @@ function Toast({ deletion, onUndo, onDismiss, onTimeout }: ToastProps) {
     <div
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
+      onMouseDown={keepFocus}
       onFocus={(e) => {
-        if (e.relatedTarget instanceof HTMLElement && !e.currentTarget.contains(e.relatedTarget)) {
-          cameFrom.current = e.relatedTarget;
+        // Every entry replaces the return target, also when there is none
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          cameFrom.current = e.relatedTarget instanceof HTMLElement ? e.relatedTarget : null;
         }
         setFocused(true);
       }}
@@ -97,17 +120,17 @@ function Toast({ deletion, onUndo, onDismiss, onTimeout }: ToastProps) {
       className="pointer-events-auto flex max-w-md min-w-0 items-center gap-2 rounded-panel border border-popover bg-raised py-1.5 pr-1.5 pl-3 text-body text-fg shadow-popover"
     >
       <p className="flex min-w-0 overflow-hidden whitespace-pre">
-        {/* The name gives way first; in a very narrow work area the words around it are cut off too */}
-        <span className="min-w-0 truncate">{text.before}</span>
+        {/* Only the name shrinks */}
+        <span className="shrink-0">{text.before}</span>
         {text.name && (
-          <Tooltip content={text.name} onlyWhenTruncated className="min-w-0 shrink-[1000]">
+          <Tooltip content={text.name} onlyWhenTruncated className="min-w-0">
             <span className="min-w-0 truncate">{text.name}</span>
           </Tooltip>
         )}
-        <span className="min-w-0 truncate">{text.after}</span>
+        <span className="shrink-0">{text.after}</span>
       </p>
       <Tooltip content="Restore" shortcut="Ctrl+Z" passThrough className="shrink-0">
-        <Button variant="ghost" size="sm" className="text-accent! hover:text-accent!" onClick={onUndo}>
+        <Button variant="ghost" size="sm" className="text-accent! hover:text-accent!" onClick={(e) => onUndo(fromKeyboard(e))}>
           Undo
         </Button>
       </Tooltip>
@@ -122,11 +145,17 @@ function Toast({ deletion, onUndo, onDismiss, onTimeout }: ToastProps) {
  */
 export default function UndoToast() {
   const { lastDeletion, undoDeletion, dismissDeletion } = useProject();
-  const { activePattern } = usePatterns();
+  const { activePattern, screenGroups, screenOrder } = usePatterns();
   const { setSelection } = useScreensUi();
   const { check } = useCanvasUi();
 
-  const undo = useCallback(() => {
+  // The state after the next render, for the row lookup that runs then
+  const latest = useRef({ activeId: activePattern.id, layout: { groups: screenGroups, order: screenOrder } });
+  useEffect(() => {
+    latest.current = { activeId: activePattern.id, layout: { groups: screenGroups, order: screenOrder } };
+  }, [activePattern.id, screenGroups, screenOrder]);
+
+  const undo = useCallback((keyboard: boolean) => {
     if (!lastDeletion) return;
     if (lastDeletion.kind === 'screens' && lastDeletion.listSelection) {
       const { selected, anchorId } = lastDeletion.listSelection;
@@ -136,13 +165,19 @@ export default function UndoToast() {
     }
     if (lastDeletion.kind === 'canvas' && lastDeletion.checked) check(lastDeletion.canvas.id);
 
-    // Focus moves to the restored row unless the user is busy with some other control
+    /*
+     * The restored row is scrolled into view. It takes the focus when the focus is in a list, so that the list
+     * keys act on the highlighted row. With the keyboard it also takes it from the toast or the body; a pointer
+     * user with no focus keeps none, so a following Delete cannot remove what has just come back.
+     */
     const focus = document.activeElement;
-    const moveFocus =
-      !(focus instanceof HTMLElement) || focus === document.body || focus.closest(`[data-undo-toast], ${LISTS_SELECTOR}`);
+    const takeFocus =
+      focus instanceof HTMLElement &&
+      (focus.closest(LISTS_SELECTOR) !== null ||
+        (keyboard && (focus === document.body || focus.closest('[data-undo-toast]') !== null)));
     const canvasId = lastDeletion.kind === 'canvas' ? lastDeletion.canvas.id : null;
     undoDeletion(lastDeletion.id);
-    if (moveFocus) requestAnimationFrame(() => focusListRow(canvasId));
+    requestAnimationFrame(() => showListRow({ ...latest.current, canvasId }, takeFocus));
   }, [lastDeletion, activePattern.id, setSelection, check, undoDeletion]);
 
   // Ctrl/Cmd+Z, only while there is something to undo; text fields keep their own undo
@@ -153,7 +188,7 @@ export default function UndoToast() {
       if (e.defaultPrevented || !matchesModShortcut(e, 'z', mac) || isModalOpen()) return;
       if (e.target instanceof HTMLElement && isTextEntry(e.target)) return;
       e.preventDefault();
-      if (!e.repeat) undo();
+      if (!e.repeat) undo(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -181,6 +216,7 @@ export default function UndoToast() {
             onUndo={undo}
             onDismiss={() => dismissDeletion(lastDeletion.id)}
             onTimeout={() => dismissDeletion(lastDeletion.id)}
+            onFocusActiveRow={() => showListRow({ ...latest.current, canvasId: null }, true)}
           />
         </div>
       )}

@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Copy, FolderInput, FolderOutput, FolderPlus, Plus, Trash2, Ungroup } from 'lucide-react';
 import { getTotalResolution } from '../lib/calc';
-import { revealInList } from '../lib/listScroll';
+import { findActiveScreenRow, revealInList } from '../lib/listScroll';
 import { getDropIndicator, resolveDropTarget, type DragSource, type DropHit, type DropIndicator } from '../lib/screenDrop';
 import { findGroupOf } from '../lib/screenGroups';
 import { getStepMove, type StepDirection } from '../lib/screenReorder';
@@ -186,14 +186,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     // The row that had the focus is gone; when the new active screen sits in a collapsed group, its header gets the focus
     requestAnimationFrame(() => {
       const list = listRef.current;
-      const row = list?.querySelector<HTMLElement>('[aria-current="true"][data-row-main]');
-      if (row) {
-        row.focus();
-        return;
-      }
-      const { activeId: nowActive, layout: nowLayout } = latest.current;
-      const groupId = findGroupOf(nowLayout, nowActive)?.id;
-      if (groupId) list?.querySelector<HTMLElement>(`[data-group-id="${groupId}"] [data-row-main]`)?.focus();
+      if (list) findActiveScreenRow(list, latest.current.layout, latest.current.activeId)?.focus();
     });
   };
 
