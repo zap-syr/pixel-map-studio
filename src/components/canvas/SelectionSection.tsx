@@ -4,6 +4,7 @@ import { getMoveForPosition, getPositionOffset } from '../../lib/canvasCalc';
 import { useCanvases } from '../../store/useCanvases';
 import { usePatterns } from '../../store/usePatterns';
 import SidebarSectionHeader from '../SidebarSectionHeader';
+import Tooltip from '../ui/Tooltip';
 import PositionField from './PositionField';
 
 /**
@@ -66,9 +67,11 @@ export default function SelectionSection() {
 
       {/* One line, also with nothing selected: the pinned part of the sidebar stays as low as possible */}
       <div className="flex items-baseline justify-between gap-2">
-        <p className={`min-w-0 truncate text-body font-medium ${hasSelection ? 'text-fg' : 'text-fg-muted'}`} title={hasSelection ? title : undefined}>
-          {hasSelection ? title : 'Nothing selected'}
-        </p>
+        <Tooltip content={hasSelection ? title : ''} onlyWhenTruncated className="min-w-0">
+          <span className={`min-w-0 truncate text-body font-medium ${hasSelection ? 'text-fg' : 'text-fg-muted'}`}>
+            {hasSelection ? title : 'Nothing selected'}
+          </span>
+        </Tooltip>
         <p className="shrink-0 text-caption text-fg-subtle tabular">
           {selectionRect ? `${selectionRect.width} x ${selectionRect.height} px` : 'Click a screen'}
         </p>

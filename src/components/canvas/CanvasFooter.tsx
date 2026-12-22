@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react';
 import Button from '../ui/Button';
 import Checkbox from '../ui/Checkbox';
+import Tooltip from '../ui/Tooltip';
 
 interface CanvasFooterProps {
   resolution: { width: number; height: number };
@@ -54,9 +55,11 @@ export default function CanvasFooter({
           Export PNG
         </Button>
         {/* Exactly one line is reserved (truncated if longer), so an error never moves anything */}
-        <p role="alert" title={error ?? undefined} className="h-4 truncate text-caption text-danger">
-          {errorText}
-        </p>
+        <Tooltip content={errorText ?? ''} onlyWhenTruncated className="w-full min-w-0">
+          <span role="alert" className="block h-4 w-full truncate text-caption text-danger">
+            {errorText}
+          </span>
+        </Tooltip>
       </div>
     </div>
   );

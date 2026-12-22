@@ -10,6 +10,7 @@ import { usePatterns } from '../../store/usePatterns';
 import type { PatternConfig } from '../../types/pattern';
 import Button from '../ui/Button';
 import IconButton from '../ui/IconButton';
+import Tooltip from '../ui/Tooltip';
 import SidebarSectionHeader from '../SidebarSectionHeader';
 
 /** Fixed width of the action column, so the resolutions line up whatever the row shows. */
@@ -35,7 +36,6 @@ function ScreenRow({ pattern, placed, grouped, onAdd, onRemove }: ScreenRowProps
         e.dataTransfer.setData(PATTERN_DRAG_TYPE, pattern.id);
         e.dataTransfer.effectAllowed = 'copy';
       }}
-      title={placed ? undefined : 'Drag onto the canvas or press Add'}
       className={`flex min-h-row items-center gap-2 rounded-control pr-1 pl-2 transition-colors duration-(--dur-1) hover:bg-hover ${
         placed ? '' : 'cursor-grab active:cursor-grabbing'
       } ${grouped ? 'ml-4 rounded-l-none border-l border-line' : ''}`}
@@ -44,15 +44,12 @@ function ScreenRow({ pattern, placed, grouped, onAdd, onRemove }: ScreenRowProps
       <span aria-hidden className="flex w-3.5 shrink-0 items-center justify-center text-fg-subtle">
         {!placed && <GripVertical size={14} />}
       </span>
-      <span
-        aria-hidden
-        className="size-3 shrink-0 rounded-chip border border-white/20"
-        style={{ backgroundColor: theme.main }}
-        title={`${theme.label} theme`}
-      />
-      <span className="min-w-0 flex-1 truncate text-body font-medium text-fg" title={name}>
-        {name}
-      </span>
+      <Tooltip content={`${theme.label} theme`} className="shrink-0">
+        <span aria-hidden className="size-3 shrink-0 rounded-chip border border-white/20" style={{ backgroundColor: theme.main }} />
+      </Tooltip>
+      <Tooltip content={name} onlyWhenTruncated className="min-w-0 flex-1">
+        <span className="w-full min-w-0 truncate text-body font-medium text-fg">{name}</span>
+      </Tooltip>
       <span className="shrink-0 text-caption text-fg-subtle tabular">{formatResolution(pattern).replace('x', ' x ')}</span>
       <span className={ACTION_SLOT}>
         {placed ? (
@@ -142,41 +139,43 @@ export default function ScreenLibrary() {
                 e.dataTransfer.setData(GROUP_DRAG_TYPE, group.id);
                 e.dataTransfer.effectAllowed = 'copy';
               }}
-              title={draggable ? 'Drag onto the canvas to place the screens not added yet' : undefined}
               className={`flex min-h-row items-center gap-2 rounded-control pr-1 pl-1 hover:bg-hover ${
                 draggable ? 'cursor-grab active:cursor-grabbing' : ''
               }`}
             >
-              <button
-                type="button"
-                onClick={() => toggleGroup(group.id)}
-                aria-expanded={!group.collapsed}
-                aria-label={`${group.name || 'Group'}, ${formatScreenCount(memberCount)}`}
-                className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left focus-visible:outline-offset-[-2px]"
-              >
-                {group.collapsed ? (
-                  <ChevronRight size={16} aria-hidden className="shrink-0 text-fg-muted" />
-                ) : (
-                  <ChevronDown size={16} aria-hidden className="shrink-0 text-fg-muted" />
-                )}
-                <span className="min-w-0 truncate text-body font-semibold text-fg" title={group.name}>
-                  {group.name || 'Group'}
-                </span>
-                <span className="shrink-0 text-caption text-fg-subtle tabular">{memberCount}</span>
-              </button>
+              <Tooltip content={group.name} onlyWhenTruncated className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.id)}
+                  aria-expanded={!group.collapsed}
+                  aria-label={`${group.name || 'Group'}, ${formatScreenCount(memberCount)}`}
+                  className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left focus-visible:outline-offset-[-2px]"
+                >
+                  {group.collapsed ? (
+                    <ChevronRight size={16} aria-hidden className="shrink-0 text-fg-muted" />
+                  ) : (
+                    <ChevronDown size={16} aria-hidden className="shrink-0 text-fg-muted" />
+                  )}
+                  <span className="min-w-0 truncate text-body font-semibold text-fg">{group.name || 'Group'}</span>
+                  <span className="shrink-0 text-caption text-fg-subtle tabular">{memberCount}</span>
+                </button>
+              </Tooltip>
               <span className={ACTION_SLOT}>
                 {memberCount === 0 ? (
                   <span className="text-caption text-fg-subtle">Empty</span>
                 ) : unplacedIds.length > 0 ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={<Plus size={14} aria-hidden />}
-                    onClick={() => unplacedIds.forEach((id) => addItem(id))}
-                    aria-label={`Add all ${formatScreenCount(unplacedIds.length)} of ${group.name || 'Group'} to canvas`}
-                  >
-                    Add all
-                  </Button>
+                  // The group row has no grip, so the hint about dragging it lives here
+                  <Tooltip content="Or drag the group row onto the canvas">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<Plus size={14} aria-hidden />}
+                      onClick={() => unplacedIds.forEach((id) => addItem(id))}
+                      aria-label={`Add all ${formatScreenCount(unplacedIds.length)} of ${group.name || 'Group'} to canvas`}
+                    >
+                      Add all
+                    </Button>
+                  </Tooltip>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-caption text-fg-muted">
                     <Check size={12} aria-hidden />
