@@ -61,10 +61,14 @@ export function describeSurfaceNotice(notice: SurfaceNotice): { id: string; text
   }
 }
 
+/** Size of one pixel on the wall. */
+export function formatMmPerPx(mPerPx: number): string {
+  return `${+(mPerPx * 1000).toFixed(mPerPx < 0.001 ? 3 : 2)} mm per px`;
+}
+
 /** Facts of the status bar: resolution of the whole image, size of one pixel, number of projectors. */
 export function getSurfaceStatus(metrics: SurfaceMetrics): string[] {
-  const mm = +(metrics.mPerPx * 1000).toFixed(metrics.mPerPx < 0.001 ? 3 : 2);
-  const facts = [`${metrics.width} x ${metrics.height} px`, `${mm} mm per px`];
+  const facts = [`${metrics.width} x ${metrics.height} px`, formatMmPerPx(metrics.mPerPx)];
   return metrics.simple ? facts : [...facts, formatCount(metrics.count, 'projector')];
 }
 

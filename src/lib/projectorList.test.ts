@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import type { SurfaceConfig } from '../types/surface';
+import { createDefaultSurface } from './defaults';
+import { getProjectorKeys, getSelectedProjector } from './projectorKeys';
+import { getBatchTargets, getProjectorGroups } from './projectorList';
+
+const split = (id: string, across: number, down: number, extra: Partial<SurfaceConfig> = {}) =>
+  createDefaultSurface({ id, mode: 'projectors', gridChosen: true, across, down, widthM: 18, heightM: 4.5, ...extra });
+const whole = createDefaultSurface({ id: 'w' });
+
+describe('projectors list', () => {
+  it('groups only the surfaces split between projectors, in list order', () => {
+    const groups = getProjectorGroups([split('a', 3, 1), whole, split('b', 2, 2, { projectorNames: { 1: 'Left' } })]);
+    expect(groups.map((g) => [g.surface.id, g.rows.length])).toEqual([
+      ['a', 3],
+      ['b', 4],
+    ]);
+    expect(groups[0]?.rows.map((r) => r.position)).toEqual(['x 0, y 0', 'x 1440, y 0', 'x 2880, y 0']);
+    expect(groups[1]?.rows.map((r) => r.name)).toEqual(['PJ 1', 'Left', 'PJ 3', 'PJ 4']);
+    expect(groups[1]?.rows.map((r) => r.key)).toEqual(['b:0', 'b:1', 'b:2', 'b:3']);
+  });
+
+  it('lists the same keys without doing the math of the surfaces', () => {
+    const surfaces = [split('a', 3, 1), whole, split('b', 1, 1)];
+    expect(getProjectorKeys(surfaces)).toEqual(getProjectorGroups(surfaces).flatMap((g) => g.rows.map((r) => r.key)));
+  });
+
+  it('falls back to the last projector when the grid became smaller', () => {
+    expect(getSelectedProjector(split('a', 3, 1), {})).toBe(0);
+    expect(getSelectedProjector(split('a', 2, 2), { a: 3 })).toBe(3);
+    expect(getSelectedProjector(split('a', 2, 1), { a: 3 })).toBe(1);
+  });
+
+  it('exports the checked projectors, or all of them when none is', () => {
+    const surfaces = [split('a', 2, 1), split('b', 2, 1)];
+    const keys = (checked: string[]) =>
+      getBatchTargets(surfaces, new Set(checked)).map((t) => `${t.surface.id}:${t.index}`);
+    expect(keys([])).toEqual(['a:0', 'a:1', 'b:0', 'b:1']);
+    expect(keys(['b:1', 'a:0'])).toEqual(['a:0', 'b:1']);
+    expect(keys(['gone:0'])).toEqual(['a:0', 'a:1', 'b:0', 'b:1']);
+  });
+});
