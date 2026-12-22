@@ -157,15 +157,40 @@ export function getPositionForOffset(bounds: Bounds, offsetX: number, offsetY: n
   return { x: bounds.minX + offsetX, y: bounds.minY + offsetY };
 }
 
-/** Shift that gives a screen (or the bounding rect of a selection) the requested offset relative to the bounds. */
-export function getMoveForOffset(
-  bounds: Bounds,
+/** Smallest x and y over the rectangles (null for an empty list). */
+function getMinCorner(rects: readonly Rect[]): { x: number; y: number } | null {
+  const bounds = getBounds(rects);
+  return bounds ? { x: bounds.minX, y: bounds.minY } : null;
+}
+
+/**
+ * Position of a selection (a screen or the bounding rect of several) measured from the top-left of the canvas
+ * bounds, i.e. what the `TL:x,y` label shows. `others` are the screens that are not selected.
+ */
+export function getPositionOffset(selection: Rect, others: readonly Rect[]): { x: number; y: number } {
+  const min = getMinCorner(others);
+  if (!min) return { x: 0, y: 0 };
+  return { x: Math.max(0, selection.x - min.x), y: Math.max(0, selection.y - min.y) };
+}
+
+/**
+ * Shift that puts the selection at the requested position. The target is solved against the screens that stay
+ * where they are (the bounds themselves move with the selection), so with m the smallest x of `others` the
+ * selection gets x = m + offset. Negative offsets are clamped to 0; without other screens nothing moves
+ * (the position is always 0,0).
+ */
+export function getMoveForPosition(
   selection: Rect,
+  others: readonly Rect[],
   offsetX: number,
   offsetY: number,
 ): { dx: number; dy: number } {
-  const target = getPositionForOffset(bounds, offsetX, offsetY);
-  return { dx: target.x - selection.x, dy: target.y - selection.y };
+  const min = getMinCorner(others);
+  if (!min) return { dx: 0, dy: 0 };
+  return {
+    dx: min.x + Math.max(0, offsetX) - selection.x,
+    dy: min.y + Math.max(0, offsetY) - selection.y,
+  };
 }
 
 /**

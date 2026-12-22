@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { formatScreenCount } from '../../lib/canvasLibrary';
 import { useCanvases } from '../../store/useCanvases';
 import type { CanvasProject } from '../../types/canvas';
 import Button from '../ui/Button';
@@ -75,7 +76,7 @@ export default function CanvasListSection({
               <ListRow
                 label={c.name || 'Untitled'}
                 active={c.id === activeCanvas.id}
-                meta={`${count} ${count === 1 ? 'screen' : 'screens'}`}
+                meta={formatScreenCount(count)}
                 leading={
                   <Checkbox
                     checked={checkedIds.has(c.id)}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { downloadCanvasesPng, downloadCanvasPng } from '../lib/exportCanvas';
+import { runCanvasExport, useCanvasExportState } from '../store/canvasExportStore';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import type { CanvasProject } from '../types/canvas';
@@ -8,8 +9,6 @@ import CanvasFooter from './canvas/CanvasFooter';
 import CanvasListSection from './canvas/CanvasListSection';
 import ScreenLibrary from './canvas/ScreenLibrary';
 import SelectionSection from './canvas/SelectionSection';
-
-type ExportJob = 'single' | 'batch';
 
 /**
  * Left panel of the Canvas view: Canvases (list and batch export), Project screens (fills the free height),
@@ -22,9 +21,8 @@ export default function CanvasSidebar() {
 
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(new Set());
   const [transparent, setTransparent] = useState(false);
-  const [job, setJob] = useState<ExportJob | null>(null);
-  const [progress, setProgress] = useState<string | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
+  // The export state outlives this component, so a running export survives a switch to Screens and back
+  const { job, progress, error } = useCanvasExportState();
 
   const toggleChecked = (id: string) =>
     setCheckedIds((prev) => {
@@ -39,32 +37,14 @@ export default function CanvasSidebar() {
       canvases.every((c) => prev.has(c.id)) ? new Set() : new Set(canvases.map((c) => c.id)),
     );
 
-  const runExport = async (kind: ExportJob, work: () => Promise<void>) => {
-    setExportError(null);
-    setProgress(null);
-    setJob(kind);
-    try {
-      await work();
-    } catch (err) {
-      setExportError(err instanceof Error ? err.message : 'Export failed');
-    } finally {
-      setJob(null);
-      setProgress(null);
-    }
-  };
-
   const exportBatch = (list: CanvasProject[]) =>
-    runExport('batch', () =>
-      downloadCanvasesPng(list, patterns, { transparent }, (done, total) =>
-        setProgress(done < total ? `Saving ${done + 1} / ${total}...` : 'Done'),
-      ),
-    );
-
-  const status = exportError
-    ? { kind: 'error' as const, text: exportError }
-    : job === 'batch' && progress
-      ? { kind: 'progress' as const, text: progress }
-      : null;
+    void runCanvasExport('batch', (setProgress) => {
+      // Shown before the first canvas is rendered
+      setProgress(`Saving 1 / ${list.length}...`);
+      return downloadCanvasesPng(list, patterns, { transparent }, (done, total) => {
+        if (done < total) setProgress(`Saving ${done + 1} / ${total}...`);
+      });
+    });
 
   return (
     // The frame scrolls this column only when the window is too short for the minimum height
@@ -75,7 +55,7 @@ export default function CanvasSidebar() {
         onToggleAllChecked={toggleAllChecked}
         onExport={exportBatch}
         exporting={job !== null}
-        progress={job === 'batch' ? progress : null}
+        progress={progress}
       />
       <ScreenLibrary />
       <SelectionSection />
@@ -84,10 +64,10 @@ export default function CanvasSidebar() {
         screenCount={itemRects.length}
         transparent={transparent}
         onTransparentChange={setTransparent}
-        onExport={() => runExport('single', () => downloadCanvasPng(activeCanvas, patterns, { transparent }))}
+        onExport={() => void runCanvasExport('single', () => downloadCanvasPng(activeCanvas, patterns, { transparent }))}
         busy={job !== null}
         rendering={job === 'single'}
-        status={status}
+        error={error}
       />
     </div>
   );

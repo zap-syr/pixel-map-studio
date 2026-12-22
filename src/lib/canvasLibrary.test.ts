@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScreenGroup, ScreenOrderEntry } from '../types/screenGroup';
-import { buildLibraryRows, type LibraryRow } from './canvasLibrary';
+import { buildLibraryRows, formatScreenCount, type LibraryRow } from './canvasLibrary';
 import { createDefaultPattern } from './defaults';
 
 const a = createDefaultPattern({ id: 'a', screenName: 'A' });
@@ -33,6 +33,14 @@ function show(rows: LibraryRow[]): string {
     })
     .join(' ');
 }
+
+describe('formatScreenCount', () => {
+  it('pluralizes', () => {
+    expect(formatScreenCount(0)).toBe('0 screens');
+    expect(formatScreenCount(1)).toBe('1 screen');
+    expect(formatScreenCount(2)).toBe('2 screens');
+  });
+});
 
 describe('buildLibraryRows', () => {
   it('lists top-level screens and groups with their members in list order', () => {

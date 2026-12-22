@@ -12,8 +12,8 @@ interface CanvasFooterProps {
   busy: boolean;
   /** The single export is the one running (shows the spinner on the button). */
   rendering: boolean;
-  /** Message of the last export: progress text or an error. */
-  status: { kind: 'progress' | 'error'; text: string } | null;
+  /** Error of the last export (progress is shown on the buttons, not here). */
+  error: string | null;
 }
 
 /** Sticky footer: compact summary, transparent background option and the primary export button. */
@@ -25,8 +25,11 @@ export default function CanvasFooter({
   onExport,
   busy,
   rendering,
-  status,
+  error,
 }: CanvasFooterProps) {
+  // Multi-line (batch) errors are folded into one line; the full text is in the tooltip
+  const errorText = error?.replace(/\s*\n\s*/g, ' ');
+
   return (
     <div className="sticky bottom-0 z-10 flex shrink-0 flex-col gap-field border-t border-line bg-panel p-pad">
       <dl className="flex items-end justify-between gap-3">
@@ -50,12 +53,9 @@ export default function CanvasFooter({
         <Button variant="primary" size="lg" icon={<Download size={16} aria-hidden />} loading={rendering} disabled={busy || screenCount === 0} onClick={onExport}>
           Export canvas PNG
         </Button>
-        {/* One line is always reserved, so a message does not move anything */}
-        <p
-          role={status?.kind === 'error' ? 'alert' : 'status'}
-          className={`min-h-4 whitespace-pre-line text-caption ${status?.kind === 'error' ? 'text-danger' : 'text-fg-muted'}`}
-        >
-          {status?.text}
+        {/* Exactly one line is reserved (truncated if longer), so an error never moves anything */}
+        <p role="alert" title={error ?? undefined} className="h-4 truncate text-caption text-danger">
+          {errorText}
         </p>
       </div>
     </div>

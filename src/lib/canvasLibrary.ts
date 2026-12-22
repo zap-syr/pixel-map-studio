@@ -1,6 +1,11 @@
 import type { PatternConfig } from '../types/pattern';
 import type { ScreenGroup, ScreenOrderEntry } from '../types/screenGroup';
 
+/** "1 screen", "2 screens". */
+export function formatScreenCount(count: number): string {
+  return `${count} ${count === 1 ? 'screen' : 'screens'}`;
+}
+
 /** One row of the "Project screens" library of the Canvas view. */
 export type LibraryRow =
   | { kind: 'screen'; pattern: PatternConfig; placed: boolean; grouped: boolean }

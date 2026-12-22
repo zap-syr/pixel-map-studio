@@ -1,36 +1,48 @@
+import { useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useCanvasLayout } from '../../hooks/useCanvasLayout';
-import { getMoveForOffset } from '../../lib/canvasCalc';
+import { getMoveForPosition, getPositionOffset } from '../../lib/canvasCalc';
 import { useCanvases } from '../../store/useCanvases';
 import { usePatterns } from '../../store/usePatterns';
-import NumberField from '../NumberField';
 import Button from '../ui/Button';
+import PositionField from './PositionField';
 import SectionHeader from './SectionHeader';
 
 /**
- * Selection section: what is selected, its Position (top-left, relative to the top-left of the canvas bounds)
- * and "Remove from canvas". With several screens the position is that of the whole selection and editing it
- * moves the group. Always rendered (fields disabled when nothing is selected), so the sidebar never jumps.
+ * Selection section: what is selected, its Position (top-left, measured from the top-left of the canvas, as in
+ * the `TL:x,y` label) and "Remove from canvas". With several screens the position is that of the whole selection
+ * and editing it moves the group. The target is solved against the screens that are not selected, because the
+ * canvas bounds move with the selection. Always rendered (fields disabled when there is nothing to edit), so the
+ * sidebar never jumps.
  */
 export default function SelectionSection() {
   const { patterns } = usePatterns();
   const { moveItems, removeItems } = useCanvases();
-  const { bounds, selectedEntries, selectionRect } = useCanvasLayout();
+  const { itemRects, selectedSet, selectedEntries, selectionRect } = useCanvasLayout();
+  // Negative input was clamped: the hint is emphasized until the selection changes
+  const [clampedFor, setClampedFor] = useState<string | null>(null);
 
   const first = selectedEntries[0];
-  const hasSelection = selectedEntries.length > 0 && selectionRect !== null && bounds !== null;
+  const hasSelection = selectedEntries.length > 0 && selectionRect !== null;
   const title =
     selectedEntries.length === 1 && first
       ? patterns.find((p) => p.id === first.item.patternId)?.screenName || 'Untitled'
       : `${selectedEntries.length} screens`;
 
-  const offsetX = selectionRect && bounds ? selectionRect.x - bounds.minX : 0;
-  const offsetY = selectionRect && bounds ? selectionRect.y - bounds.minY : 0;
+  const others = useMemo(
+    () => itemRects.filter((r) => !selectedSet.has(r.item.id)).map((r) => r.rect),
+    [itemRects, selectedSet],
+  );
+  // With every screen selected (or only one on the canvas) the position is always 0,0
+  const editable = hasSelection && others.length > 0;
 
-  /** Moves the selection so that its top-left gets the requested offset (relative to the canvas bounds). */
-  const setOffset = (x: number, y: number) => {
-    if (!selectionRect || !bounds) return;
-    const { dx, dy } = getMoveForOffset(bounds, selectionRect, x, y);
+  const selectionKey = selectedEntries.map((r) => r.item.id).join(',');
+  const clamped = clampedFor === selectionKey;
+  const offset = selectionRect ? getPositionOffset(selectionRect, others) : { x: 0, y: 0 };
+
+  const setPosition = (x: number, y: number) => {
+    if (!selectionRect || !editable) return;
+    const { dx, dy } = getMoveForPosition(selectionRect, others, x, y);
     moveItems(
       selectedEntries.map((r) => r.item.id),
       dx,
@@ -61,13 +73,30 @@ export default function SelectionSection() {
         </Button>
       </div>
 
-      <fieldset disabled={!hasSelection} className="m-0 min-w-0 border-0 p-0">
+      <fieldset disabled={!editable} className="m-0 min-w-0 border-0 p-0">
         <legend className="mb-1.5 p-0 text-caption font-medium text-fg-muted">Position (top-left)</legend>
-        <div className="grid grid-cols-2 gap-field">
-          <NumberField label="X" suffix="px" min={null} value={offsetX} onChange={(x) => setOffset(x, offsetY)} />
-          <NumberField label="Y" suffix="px" min={null} value={offsetY} onChange={(y) => setOffset(offsetX, y)} />
+        {/* Keyed by the selection: a half-typed value never lands on another selection */}
+        <div key={selectionKey} className="grid grid-cols-2 gap-field">
+          <PositionField
+            label="X"
+            value={offset.x}
+            disabled={!editable}
+            onCommit={(x) => setPosition(x, offset.y)}
+            onClamped={() => setClampedFor(selectionKey)}
+          />
+          <PositionField
+            label="Y"
+            value={offset.y}
+            disabled={!editable}
+            onCommit={(y) => setPosition(offset.x, y)}
+            onClamped={() => setClampedFor(selectionKey)}
+          />
         </div>
       </fieldset>
+      {/* The line is always there, so the hint never shifts the layout */}
+      <p className={`text-caption ${clamped ? 'text-warning' : 'text-fg-subtle'}`}>
+        Position is measured from the top-left of the canvas
+      </p>
     </section>
   );
 }

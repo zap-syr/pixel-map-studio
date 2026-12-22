@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Check, ChevronDown, ChevronRight, GripVertical, Minus, Plus } from 'lucide-react';
 import { formatResolution } from '../../lib/calc';
-import { buildLibraryRows } from '../../lib/canvasLibrary';
+import { buildLibraryRows, formatScreenCount } from '../../lib/canvasLibrary';
 import { PATTERN_DRAG_TYPE } from '../../lib/dnd';
 import { THEMES } from '../../lib/themes';
 import { useCanvases } from '../../store/useCanvases';
@@ -60,7 +60,7 @@ function ScreenRow({ pattern, placed, grouped, onAdd, onRemove }: ScreenRowProps
               <Check size={12} aria-hidden />
               Added
             </span>
-            <IconButton label="Remove from canvas" icon={<Minus size={16} aria-hidden />} onClick={onRemove} danger />
+            <IconButton label={`Remove ${name} from canvas`} icon={<Minus size={16} aria-hidden />} onClick={onRemove} danger />
           </>
         ) : (
           <Button size="sm" variant="secondary" icon={<Plus size={14} aria-hidden />} onClick={onAdd} aria-label={`Add ${name} to canvas`}>
@@ -123,6 +123,7 @@ export default function ScreenLibrary() {
                 type="button"
                 onClick={() => toggleGroup(group.id)}
                 aria-expanded={!group.collapsed}
+                aria-label={`${group.name || 'Group'}, ${formatScreenCount(memberCount)}`}
                 className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left focus-visible:outline-offset-[-2px]"
               >
                 {group.collapsed ? (
@@ -144,7 +145,7 @@ export default function ScreenLibrary() {
                     variant="secondary"
                     icon={<Plus size={14} aria-hidden />}
                     onClick={() => unplacedIds.forEach((id) => addItem(id))}
-                    aria-label={`Add all ${unplacedIds.length} screens of ${group.name} to canvas`}
+                    aria-label={`Add all ${formatScreenCount(unplacedIds.length)} of ${group.name || 'Group'} to canvas`}
                   >
                     Add all
                   </Button>
