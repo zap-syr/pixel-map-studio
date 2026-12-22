@@ -3,6 +3,12 @@ export function formatCount(count: number, singular: string, plural = `${singula
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+/** "a", "a and b", "a, b and c". */
+export function joinList(parts: readonly string[]): string {
+  if (parts.length < 2) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+}
+
 /**
  * "{prefix} N" with the smallest N from 1 that is not used yet, so names do not repeat after deletions. Letter
  * case is ignored: "screen 8" and "SCREEN 8" would export to the same file on Windows and macOS.

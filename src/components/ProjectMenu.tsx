@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen, trapTabKey } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
-import { formatCount } from '../lib/names';
+import { formatCount, joinList } from '../lib/names';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { matchesModShortcut } from '../lib/shortcuts';
 import { useProject } from '../store/useProject';
@@ -162,10 +162,13 @@ export default function ProjectMenu() {
     if (!pending) return;
     if (mode === 'replace') replaceProject(pending.project);
     else addProject(pending.project);
-    const { patterns, canvases } = pending.project;
+    const { patterns, canvases, surfaces } = pending.project;
+    const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
+    // An opened project always has a surface, so they are only worth a word when they are added to the others
+    if (mode === 'add' && surfaces.length > 0) added.push(formatCount(surfaces.length, 'surface'));
     setMessage({
       kind: 'info',
-      text: `${mode === 'replace' ? 'Opened' : 'Added'} ${formatScreenCount(patterns.length)} and ${formatCount(canvases.length, 'canvas', 'canvases')} from "${pending.fileName}".`,
+      text: `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${pending.fileName}".`,
     });
     closeDialog();
   };

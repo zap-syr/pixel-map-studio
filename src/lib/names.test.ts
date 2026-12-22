@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { formatCount, nextNumberedName } from './names';
+import { formatCount, joinList, nextNumberedName } from './names';
+
+describe('joinList', () => {
+  it('uses commas and a final "and"', () => {
+    expect(joinList(['1 screen'])).toBe('1 screen');
+    expect(joinList(['1 screen', '2 canvases'])).toBe('1 screen and 2 canvases');
+    expect(joinList(['1 screen', '2 canvases', '3 surfaces'])).toBe('1 screen, 2 canvases and 3 surfaces');
+  });
+});
 
 describe('formatCount', () => {
   it('picks the noun by the count', () => {

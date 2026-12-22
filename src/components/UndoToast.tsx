@@ -8,6 +8,8 @@ import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import { useScreensUi } from '../store/useScreensUi';
+import { useSurfaces } from '../store/useSurfaces';
+import { useSurfacesUi } from '../store/useSurfacesUi';
 import Button from './ui/Button';
 import IconButton from './ui/IconButton';
 import Tooltip from './ui/Tooltip';
@@ -16,16 +18,32 @@ import type { ScreenLayout } from '../types/screenGroup';
 
 const TOAST_MS = 8000;
 
-const LISTS_SELECTOR = '[aria-label="Screens list"], [aria-label="Canvases list"]';
+type ListKind = 'screens' | 'canvases' | 'surfaces';
+
+/** The sidebar lists; only one is on screen at a time. */
+const LIST_SELECTORS: Record<ListKind, string> = {
+  screens: '[aria-label="Screens list"]',
+  canvases: '[aria-label="Canvases list"]',
+  surfaces: '[aria-label="Surfaces list"]',
+};
+
+const LISTS_SELECTOR = Object.values(LIST_SELECTORS).join(', ');
 
 interface ListState {
   layout: ScreenLayout;
   activeId: string;
+  activeSurfaceId: string;
 }
 
 /** The row of what an undo brought back into this list; null when it restored nothing that the list shows. */
-function findRestoredRow(list: HTMLElement, isScreens: boolean, deletion: Deletion, { layout, activeId }: ListState) {
-  if (isScreens) {
+function findRestoredRow(list: HTMLElement, kind: ListKind, deletion: Deletion, state: ListState) {
+  const { layout, activeId, activeSurfaceId } = state;
+  if (kind === 'surfaces') {
+    if (deletion.kind !== 'surfaces') return null;
+    const surface = deletion.surfaces.find((s) => s.id === activeSurfaceId) ?? deletion.surfaces[0];
+    return surface ? list.querySelector<HTMLElement>(`[data-surface-id="${surface.id}"] [data-row-main]`) : null;
+  }
+  if (kind === 'screens') {
     if (deletion.kind !== 'screens') return null;
     // The active screen when it is among the restored ones, else the first of them in list order
     const screen = deletion.screens.find((p) => p.id === activeId) ?? deletion.screens[0];
@@ -38,18 +56,18 @@ function findRestoredRow(list: HTMLElement, isScreens: boolean, deletion: Deleti
 
 /**
  * After an undo (`deletion`) or a keyboard dismiss (null): scrolls the restored row into view and focuses it
- * with `takeFocus`, in whichever list is on screen (Screens view: screens, Canvas view: canvases). When
- * nothing in that list was restored, the active row only stands in for a lost focus: the list does not
- * scroll, and a focus that is already on one of its rows stays there.
+ * with `takeFocus`, in whichever list is on screen (that of the current view). When nothing in that list was
+ * restored, the active row only stands in for a lost focus: the list does not scroll, and a focus that is
+ * already on one of its rows stays there.
  */
 function showListRow(deletion: Deletion | null, state: ListState, takeFocus: boolean) {
-  const screens = document.querySelector<HTMLElement>('[aria-label="Screens list"]');
-  const list = screens ?? document.querySelector<HTMLElement>('[aria-label="Canvases list"]');
-  if (!list) return;
-  const restored = deletion && findRestoredRow(list, screens !== null, deletion, state);
+  const kind = (Object.keys(LIST_SELECTORS) as ListKind[]).find((k) => document.querySelector(LIST_SELECTORS[k]));
+  const list = kind && document.querySelector<HTMLElement>(LIST_SELECTORS[kind]);
+  if (!kind || !list) return;
+  const restored = deletion && findRestoredRow(list, kind, deletion, state);
   const row =
     restored ??
-    (screens
+    (kind === 'screens'
       ? findScreenRow(list, state.layout, state.activeId)
       : list.querySelector<HTMLElement>('[aria-current="true"][data-row-main]'));
   if (!row) return;
@@ -164,12 +182,19 @@ export default function UndoToast() {
   const { activePattern, screenGroups, screenOrder } = usePatterns();
   const { setSelection } = useScreensUi();
   const { check } = useCanvasUi();
+  const { activeSurface } = useSurfaces();
+  const { setSelection: setSurfaceSelection } = useSurfacesUi();
 
   // The state after the next render, for the row lookup that runs then
-  const latest = useRef({ activeId: activePattern.id, layout: { groups: screenGroups, order: screenOrder } });
+  const listState: ListState = {
+    activeId: activePattern.id,
+    layout: { groups: screenGroups, order: screenOrder },
+    activeSurfaceId: activeSurface.id,
+  };
+  const latest = useRef(listState);
   useEffect(() => {
-    latest.current = { activeId: activePattern.id, layout: { groups: screenGroups, order: screenOrder } };
-  }, [activePattern.id, screenGroups, screenOrder]);
+    latest.current = listState;
+  });
 
   const undo = useCallback((keyboard: boolean) => {
     if (!lastDeletion) return;
@@ -178,6 +203,11 @@ export default function UndoToast() {
       // Stored for the screen that is active after the undo, otherwise the list would drop it
       const activeId = lastDeletion.activeId ?? activePattern.id;
       if (selected.includes(activeId)) setSelection(selected, anchorId, activeId);
+    }
+    if (lastDeletion.kind === 'surfaces' && lastDeletion.listSelection) {
+      const { selected, anchorId } = lastDeletion.listSelection;
+      const activeId = lastDeletion.activeSurfaceId ?? activeSurface.id;
+      if (selected.includes(activeId)) setSurfaceSelection(selected, anchorId, activeId);
     }
     if (lastDeletion.kind === 'canvas' && lastDeletion.checked) check(lastDeletion.canvas.id);
 
@@ -193,7 +223,7 @@ export default function UndoToast() {
         (keyboard && (focus === document.body || focus.closest('[data-undo-toast]') !== null)));
     undoDeletion(lastDeletion.id);
     requestAnimationFrame(() => showListRow(lastDeletion, latest.current, takeFocus));
-  }, [lastDeletion, activePattern.id, setSelection, check, undoDeletion]);
+  }, [lastDeletion, activePattern.id, activeSurface.id, setSelection, setSurfaceSelection, check, undoDeletion]);
 
   // Ctrl/Cmd+Z, only while there is something to undo; text fields keep their own undo
   useEffect(() => {
