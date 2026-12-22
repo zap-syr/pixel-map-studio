@@ -33,11 +33,18 @@ export interface ProjectState {
 
 export type CanvasAction =
   | { type: 'canvas/add'; canvas: CanvasProject }
+  /** Inserts a ready-made copy right after its source canvas and makes it active. */
+  | { type: 'canvas/duplicate'; sourceId: string; canvas: CanvasProject }
   | { type: 'canvas/remove'; id: string }
   | { type: 'canvas/rename'; id: string; name: string }
   | { type: 'canvas/select'; id: string }
   /** Places a screen on the active canvas; without a position it is docked to the right of the others. */
   | { type: 'canvas/addItem'; itemId: string; patternId: string; position?: { x: number; y: number } }
+  /**
+   * Places several screens at the given positions (a dropped group) and selects the ones that were added;
+   * screens already on the canvas, unknown screens and repeated ids are skipped.
+   */
+  | { type: 'canvas/addItems'; entries: { itemId: string; patternId: string; x: number; y: number }[] }
   | { type: 'canvas/moveItem'; itemId: string; x: number; y: number }
   /** Moves several screens by the same delta (rounded to integer pixels). */
   | { type: 'canvas/moveItems'; itemIds: string[]; dx: number; dy: number }
@@ -132,6 +139,14 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
         selectedItemIds: [],
       };
 
+    case 'canvas/duplicate': {
+      const index = state.canvases.findIndex((c) => c.id === action.sourceId);
+      if (index === -1 || state.canvases.some((c) => c.id === action.canvas.id)) return state;
+      const canvases = [...state.canvases];
+      canvases.splice(index + 1, 0, action.canvas);
+      return { ...state, canvases, activeCanvasId: action.canvas.id, selectedItemIds: [] };
+    }
+
     case 'canvas/remove': {
       // The last remaining canvas cannot be removed
       if (state.canvases.length <= 1) return state;
@@ -173,6 +188,24 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
         ...state,
         canvases: mapActiveCanvas(state, (c) => ({ ...c, items: [...c.items, item] })),
         selectedItemIds: [item.id],
+      };
+    }
+
+    case 'canvas/addItems': {
+      const canvas = getActiveCanvas(state);
+      if (!canvas) return state;
+      const taken = new Set(canvas.items.map((i) => i.patternId));
+      const added: CanvasItem[] = [];
+      for (const entry of action.entries) {
+        if (taken.has(entry.patternId) || !state.patterns.some((p) => p.id === entry.patternId)) continue;
+        taken.add(entry.patternId);
+        added.push({ id: entry.itemId, patternId: entry.patternId, x: Math.round(entry.x), y: Math.round(entry.y) });
+      }
+      if (added.length === 0) return state;
+      return {
+        ...state,
+        canvases: mapActiveCanvas(state, (c) => ({ ...c, items: [...c.items, ...added] })),
+        selectedItemIds: added.map((i) => i.id),
       };
     }
 

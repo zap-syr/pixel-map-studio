@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Copy, Plus, Trash2 } from 'lucide-react';
 import { formatScreenCount } from '../../lib/canvasLibrary';
 import { useCanvases } from '../../store/useCanvases';
 import type { CanvasProject } from '../../types/canvas';
@@ -28,9 +28,8 @@ export default function CanvasListSection({
   exporting,
   progress,
 }: CanvasListSectionProps) {
-  const { canvases, activeCanvas, addCanvas, removeCanvas, renameCanvas, selectCanvas } = useCanvases();
+  const { canvases, activeCanvas, addCanvas, duplicateCanvas, removeCanvas, renameCanvas, selectCanvas } = useCanvases();
 
-  // Derived from the live list, so ids of deleted canvases are ignored automatically
   const checked = canvases.filter((c) => checkedIds.has(c.id));
   const allChecked = canvases.length > 0 && checked.length === canvases.length;
   const canDelete = canvases.length > 1;
@@ -89,6 +88,13 @@ export default function CanvasListSection({
                 onRename={(name) => renameCanvas(c.id, name)}
                 menuLabel={`Actions for canvas ${c.name || 'Untitled'}`}
                 menuItems={[
+                  {
+                    type: 'item',
+                    id: 'duplicate',
+                    label: 'Duplicate',
+                    icon: <Copy size={16} aria-hidden />,
+                    onSelect: () => duplicateCanvas(c.id),
+                  },
                   {
                     type: 'item',
                     id: 'delete',
