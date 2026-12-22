@@ -219,6 +219,27 @@ describe('projectReducer: canvases', () => {
     expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i1', 'i2']);
   });
 
+  it('numbers the names of repeated canvas duplicates, also of a copy', () => {
+    const { state } = setup();
+    let s = state;
+    for (const [id, sourceId] of [['d1', 'c1'], ['d2', 'c1'], ['d3', 'd1']] as const) {
+      s = projectReducer(s, { type: 'canvas/duplicate', sourceId, canvas: { id, name: 'ignored', items: [] } });
+    }
+    const nameOf = (id: string) => s.canvases.find((c) => c.id === id)?.name;
+    expect([nameOf('d1'), nameOf('d2'), nameOf('d3')]).toEqual(['Canvas 1 COPY', 'Canvas 1 COPY 2', 'Canvas 1 COPY 3']);
+  });
+
+  it('numbers the names of screens duplicated one after another', () => {
+    const { state, aId } = setup();
+    const source = state.patterns.find((p) => p.id === aId);
+    if (!source) throw new Error('missing screen');
+    let s = projectReducer(state, { type: 'duplicate', sourceId: aId, pattern: { ...source, id: 'x1' } });
+    s = projectReducer(s, { type: 'duplicate', sourceId: 'x1', pattern: { ...source, id: 'x2' } });
+    const nameOf = (id: string) => s.patterns.find((p) => p.id === id)?.screenName;
+    expect(nameOf('x1')).toBe(`${source.screenName} COPY`);
+    expect(nameOf('x2')).toBe(`${source.screenName} COPY 2`);
+  });
+
   it('ignores a duplicate of an unknown canvas or with a taken id', () => {
     const { state } = setup();
     const copy: CanvasProject = { id: 'c9', name: 'X', items: [] };

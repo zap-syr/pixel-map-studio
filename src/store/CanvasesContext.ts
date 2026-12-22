@@ -6,7 +6,7 @@ export interface CanvasesContextValue {
   activeCanvas: CanvasProject;
   selectedItemIds: string[];
   addCanvas: () => void;
-  /** Copies the canvas (new item ids, "{name} COPY") right after it and makes the copy active. */
+  /** Copies the canvas (new item ids, numbered "COPY" name) right after it and makes the copy active. */
   duplicateCanvas: (id: string) => void;
   removeCanvas: (id: string) => void;
   renameCanvas: (id: string, name: string) => void;

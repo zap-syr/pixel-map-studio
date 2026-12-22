@@ -112,7 +112,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         dispatch({
           type: 'duplicate',
           sourceId: id,
-          pattern: { ...source, id: copyId, screenName: `${source.screenName} COPY` },
+          pattern: { ...source, id: copyId },
         });
         return copyId;
       },
@@ -150,7 +150,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           sourceId: id,
           canvas: {
             id: crypto.randomUUID(),
-            name: `${source.name} COPY`,
+            name: source.name,
             items: source.items.map((i) => ({ ...i, id: crypto.randomUUID() })),
           },
         });
