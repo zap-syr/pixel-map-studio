@@ -1,23 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Trash2 } from 'lucide-react';
 import { useCanvasLayout } from '../../hooks/useCanvasLayout';
 import { getMoveForPosition, getPositionOffset } from '../../lib/canvasCalc';
 import { useCanvases } from '../../store/useCanvases';
 import { usePatterns } from '../../store/usePatterns';
-import Button from '../ui/Button';
+import SidebarSectionHeader from '../SidebarSectionHeader';
 import PositionField from './PositionField';
-import SectionHeader from './SectionHeader';
 
 /**
- * Selection section: what is selected, its Position (top-left, measured from the top-left of the canvas, as in
- * the `TL:x,y` label) and "Remove from canvas". With several screens the position is that of the whole selection
- * and editing it moves the group. The target is solved against the screens that are not selected, because the
- * canvas bounds move with the selection. Always rendered (fields disabled when there is nothing to edit), so the
- * sidebar never jumps.
+ * Selection section: what is selected and its Position (top-left, measured from the top-left of the canvas, as
+ * in the `TL:x,y` label). With several screens the position is that of the whole selection and editing it moves
+ * the group. The target is solved against the screens that are not selected, because the canvas bounds move with
+ * the selection. Removing is done in the Project screens library. Always rendered (fields disabled when there is
+ * nothing to edit), so the sidebar never jumps.
  */
 export default function SelectionSection() {
   const { patterns } = usePatterns();
-  const { moveItems, removeItems } = useCanvases();
+  const { moveItems } = useCanvases();
   const { itemRects, selectedSet, selectedEntries, selectionRect } = useCanvasLayout();
   // Negative input was clamped: the hint is emphasized until the selection changes
   const [clampedFor, setClampedFor] = useState<string | null>(null);
@@ -51,26 +49,16 @@ export default function SelectionSection() {
   };
 
   return (
-    <section aria-label="Selection" className="flex shrink-0 flex-col gap-field border-t border-line px-pad py-pad">
-      <SectionHeader title="Selection" />
+    <section aria-label="Selection" className="pr-pad-gutter flex shrink-0 flex-col gap-field border-t border-line py-pad pl-pad">
+      <SidebarSectionHeader title="Selection" />
 
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <p className={`truncate text-body font-medium ${hasSelection ? 'text-fg' : 'text-fg-muted'}`} title={hasSelection ? title : undefined}>
-            {hasSelection ? title : 'Nothing selected'}
-          </p>
-          <p className="truncate text-caption text-fg-subtle tabular">
-            {selectionRect ? `${selectionRect.width} x ${selectionRect.height} px` : 'Click a screen'}
-          </p>
-        </div>
-        <Button
-          size="sm"
-          icon={<Trash2 size={16} aria-hidden />}
-          disabled={!hasSelection}
-          onClick={() => removeItems(selectedEntries.map((r) => r.item.id))}
-        >
-          Remove from canvas
-        </Button>
+      <div className="min-w-0">
+        <p className={`truncate text-body font-medium ${hasSelection ? 'text-fg' : 'text-fg-muted'}`} title={hasSelection ? title : undefined}>
+          {hasSelection ? title : 'Nothing selected'}
+        </p>
+        <p className="truncate text-caption text-fg-subtle tabular">
+          {selectionRect ? `${selectionRect.width} x ${selectionRect.height} px` : 'Click a screen'}
+        </p>
       </div>
 
       <fieldset disabled={!editable} className="m-0 min-w-0 border-0 p-0">

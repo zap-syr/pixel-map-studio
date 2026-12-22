@@ -122,6 +122,10 @@
   --space-field: 12px;
   --space-section: 24px;
   --space-pad: 16px;
+
+  /* The screens and canvases lists: fixed height, the cut sixth row hints at scrolling (rows have a 2 px gap) */
+  --list-h: calc(var(--row-h) * 5.5 + 5 * 2px);
+  --scrollbar-w: 8px;
 }
 
 /* Density: compact (rows 28, body 12, controls 28, tighter spacing). Caption stays 12 (type floor). */
@@ -195,6 +199,7 @@
   --spacing-field: var(--space-field);
   --spacing-section: var(--space-section);
   --spacing-pad: var(--space-pad);
+  --spacing-list: var(--list-h);
 
   --shadow-segment-thumb: var(--segment-thumb-shadow);
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
@@ -202,6 +207,30 @@
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Vertical scroll area whose content keeps its width when it starts to scroll. The scrollbar has a fixed width
+ * (Chromium), so layouts can give the gutter back from their padding or margin and line up with areas that
+ * do not scroll.
+ */
+@utility scroll-stable {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+
+  &::-webkit-scrollbar {
+    width: var(--scrollbar-w);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: var(--border-field);
+  }
+}
+
+/* Right padding of sidebar content inside a `scroll-stable` area: together with the gutter it equals p-pad. */
+@utility pr-pad-gutter {
+  padding-right: calc(var(--space-pad) - var(--scrollbar-w));
 }
 
 /*

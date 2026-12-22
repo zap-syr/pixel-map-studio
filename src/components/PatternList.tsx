@@ -30,9 +30,8 @@ import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
 import type { PatternConfig } from '../types/pattern';
 import type { DropTarget } from '../types/screenGroup';
-import SidebarSectionHeader from './SidebarSectionHeader';
+import ListSection from './ListSection';
 import ThemeSwatch from './ThemeSwatch';
-import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 import IconButton from './ui/IconButton';
 import ListRow from './ui/ListRow';
@@ -641,8 +640,8 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   const exportSizer = `Export selected (${patterns.length})`;
 
   return (
-    <section aria-label="Screens" className="flex flex-col gap-2">
-      <SidebarSectionHeader
+    <>
+      <ListSection
         title="Screens"
         count={patterns.length}
         actions={
@@ -652,48 +651,30 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
             <IconButton label="New screen" icon={<Plus size={16} aria-hidden />} onClick={addPattern} />
           </>
         }
-      />
-
-      <div className="flex min-h-control-sm items-center justify-between gap-2 pr-1">
-        {/* pl-1 puts the 16 px box where the row checkboxes (centered in a 24 px slot) have theirs */}
-        <div className="ml-2 flex">
-          <Checkbox
-            checked={selectAllState === 'all'}
-            indeterminate={selectAllState === 'some'}
-            onChange={onSelectAll}
-            disabled={visibleIds.length === 0}
-            aria-label="Select all screens"
-            className="pl-1"
-          >
-            Select all
-          </Checkbox>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          loading={exporting}
-          onClick={() => onExport(multi ? patterns.filter((p) => selectedSet.has(p.id)) : patterns)}
-        >
-          <span className="grid justify-items-center">
-            <span aria-hidden className="invisible col-start-1 row-start-1 tabular">
-              {exportSizer}
-            </span>
-            <span className="col-start-1 row-start-1 tabular">{multi ? exportSelectedLabel : exportAllLabel}</span>
-          </span>
-        </Button>
-      </div>
-
-      <ul
-        ref={listRef}
-        aria-label="Screens list"
-        onKeyDown={onKeyDown}
-        onDragStart={onDragStart}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-        onDragEnd={endDrag}
-        onScroll={(e) => setListScroll(e.currentTarget.scrollTop)}
-        className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto pb-1"
+        selectAll={{
+          checked: selectAllState === 'all',
+          indeterminate: selectAllState === 'some',
+          disabled: visibleIds.length === 0,
+          onChange: onSelectAll,
+          label: 'Select all screens',
+        }}
+        exportButton={{
+          label: multi ? exportSelectedLabel : exportAllLabel,
+          widestLabel: exportSizer,
+          loading: exporting,
+          onClick: () => onExport(multi ? patterns.filter((p) => selectedSet.has(p.id)) : patterns),
+        }}
+        listProps={{
+          ref: listRef,
+          'aria-label': 'Screens list',
+          onKeyDown,
+          onDragStart,
+          onDragOver,
+          onDragLeave,
+          onDrop,
+          onDragEnd: endDrag,
+          onScroll: (e) => setListScroll(e.currentTarget.scrollTop),
+        }}
       >
         {screenOrder.map((entry) => {
           if (entry.type === 'group') return renderGroup(entry.id);
@@ -710,10 +691,10 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
           always there, so starting a drag never changes the height of the list or moves what is below it.
         */}
         {trailingOpenGroup && <li aria-hidden data-hit="end" className="h-6 shrink-0" />}
-      </ul>
+      </ListSection>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-    </section>
+    </>
   );
 }

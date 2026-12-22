@@ -10,9 +10,9 @@ import SummaryInfo from './SummaryInfo';
 import Button from './ui/Button';
 import IconButton from './ui/IconButton';
 
-/** Full-bleed divider centered in the gap between two sections. */
+/** Full-bleed divider (up to the scrollbar gutter) centered in the gap between two sections. */
 function SectionDivider() {
-  return <div aria-hidden className="-mx-pad h-px shrink-0 bg-line" />;
+  return <div aria-hidden className="-mr-[calc(var(--space-pad)-var(--scrollbar-w))] -ml-pad h-px shrink-0 bg-line" />;
 }
 
 /**
@@ -48,8 +48,8 @@ export default function Sidebar() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-[calc(var(--space-section)/2)] p-pad">
+      <div className="scroll-stable min-h-0 flex-1">
+        <div className="pr-pad-gutter flex flex-col gap-[calc(var(--space-section)/2)] py-pad pl-pad">
           <PatternList exporting={exporting} onExport={(list) => void downloadMany(list)} />
           <SectionDivider />
           {/* Re-mount the form (and its input drafts) when another screen is selected */}
