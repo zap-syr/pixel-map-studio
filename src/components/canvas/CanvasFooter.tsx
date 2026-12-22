@@ -51,7 +51,7 @@ export default function CanvasFooter({
 
       <div className="flex flex-col gap-1">
         <Button variant="primary" size="lg" icon={<Download size={16} aria-hidden />} loading={rendering} disabled={busy || screenCount === 0} onClick={onExport}>
-          Export canvas PNG
+          Export PNG
         </Button>
         {/* Exactly one line is reserved (truncated if longer), so an error never moves anything */}
         <p role="alert" title={error ?? undefined} className="h-4 truncate text-caption text-danger">
