@@ -84,7 +84,7 @@ export default function PdfPreview({ file, building, error, empty }: PdfPreviewP
 
   // The arrows, Page Up/Down, Home, End and Space scroll natively; only the zoom keys are added
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const shortcut = getZoomShortcut(e);
+    const shortcut = hasPages ? getZoomShortcut(e) : null;
     if (!shortcut) return;
     e.preventDefault();
     if (shortcut === 'in') zoomIn();
@@ -100,12 +100,13 @@ export default function PdfPreview({ file, building, error, empty }: PdfPreviewP
         className="grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-line bg-panel px-3"
       >
         <div className="flex min-w-0 items-center gap-4 overflow-hidden text-caption whitespace-nowrap">
-          <span className="min-w-24 text-fg-muted tabular">
-            {hasPages ? `Page ${view.page} of ${view.pageCount}` : 'No pages'}
+          <span className="h-4 min-w-24 text-fg-muted tabular">
+            {hasPages ? `Page ${view.page} of ${view.pageCount}` : ''}
           </span>
           {/* Always mounted: the place is reserved and the change is announced */}
           <span role="status" className="text-accent">
-            {updating ? 'Updating...' : ''}
+            {/* Without pages the message in their place says enough */}
+            {updating && hasPages ? 'Updating...' : ''}
           </span>
         </div>
         <div className="flex items-center gap-0.5">
@@ -127,7 +128,8 @@ export default function PdfPreview({ file, building, error, empty }: PdfPreviewP
                   {...props}
                   type="button"
                   aria-label={`Zoom level ${percent}%`}
-                  className="h-control-sm w-12 cursor-pointer rounded-control-sm text-center text-caption font-medium text-fg tabular hover:bg-hover aria-expanded:bg-hover"
+                  disabled={!hasPages}
+                  className="h-control-sm w-12 cursor-pointer rounded-control-sm text-center text-caption font-medium text-fg tabular hover:bg-hover aria-expanded:bg-hover disabled:cursor-not-allowed disabled:text-fg-disabled disabled:hover:bg-transparent"
                 >
                   {percent}%
                 </button>
@@ -144,7 +146,14 @@ export default function PdfPreview({ file, building, error, empty }: PdfPreviewP
           />
         </div>
         <Tooltip content="Fit the page width" shortcut="Shift+1" className="justify-self-end">
-          <Button variant="ghost" size="sm" aria-pressed={view.fit} className="aria-pressed:bg-selected aria-pressed:text-fg" onClick={() => zoomTo('fit')}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!hasPages}
+            aria-pressed={hasPages && view.fit}
+            className="aria-pressed:bg-selected aria-pressed:text-fg"
+            onClick={() => zoomTo('fit')}
+          >
             Fit width
           </Button>
         </Tooltip>

@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Download, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { Download, Loader2, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { usePdfPreview } from '../hooks/usePdfPreview';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { trapTabKey } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
 import { readImageAsDataUrl } from '../lib/imageFile';
-import { formatCount } from '../lib/names';
 import { createDefaultDeliverySpec, createDeliverySpecField } from '../services/deliverySpec';
-import { getMissingMetadata, pdfFileName, planPdfPages, validatePdfOptions, type RequiredMetadata } from '../services/pdfLayout';
+import { getMissingMetadata, pdfFileName, validatePdfOptions, type RequiredMetadata } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
@@ -15,12 +14,15 @@ import { useProject } from '../store/useProject';
 import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfLayoutMode } from '../types/pdf';
 import NumberField from './NumberField';
 import PdfPreview from './PdfPreview';
+import SidebarSectionHeader from './SidebarSectionHeader';
 import TextField from './TextField';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 import IconButton from './ui/IconButton';
 import SegmentedControl, { type Segment } from './ui/SegmentedControl';
+import StableLabel from './ui/StableLabel';
 import { fieldClass, labelClass } from './ui/styles';
+import Tooltip from './ui/Tooltip';
 
 type LayoutChoice = 'single' | 'multi-2' | 'multi-3' | 'multi-4';
 
@@ -39,7 +41,6 @@ const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
 const SAVE_DELAY_MS = 400;
 
 const inputClass = `min-h-control py-1 ${fieldClass}`;
-const sectionTitle = 'text-caption font-semibold uppercase tracking-wider text-fg-muted';
 /** Grouped block (selection lists, delivery spec editor): field surface inside the dialog panel. */
 const boxClass = 'rounded-control border border-line bg-field';
 
@@ -56,7 +57,7 @@ function applyLayoutChoice(choice: LayoutChoice): { layoutMode: PdfLayoutMode; s
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2.5">
-      <h3 className={sectionTitle}>{title}</h3>
+      <SidebarSectionHeader title={title} />
       {children}
     </section>
   );
@@ -69,8 +70,11 @@ function SelectionList({
   selected,
   onToggle,
   onSetAll,
+  heightClass,
 }: {
   title: string;
+  /** Maximum height of the list; longer lists scroll inside. */
+  heightClass: string;
   items: ReadonlyArray<{ id: string; label: string }>;
   selected: readonly string[];
   onToggle: (id: string, on: boolean) => void;
@@ -81,17 +85,19 @@ function SelectionList({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
         <span className={labelClass}>{title}</span>
-        {/* Width of the longer label: the button keeps its place when the text changes */}
-        <Button variant="ghost" size="sm" className="min-w-24" onClick={() => onSetAll(!allSelected)}>
-          {allSelected ? 'Select none' : 'Select all'}
+        <Button variant="ghost" size="sm" onClick={() => onSetAll(!allSelected)}>
+          <StableLabel label={allSelected ? 'Select none' : 'Select all'} options={['Select none', 'Select all']} />
         </Button>
       </div>
-      <ul className={`scroll-stable flex max-h-32 flex-col gap-1.5 p-2 ${boxClass}`}>
+      <ul className={`scroll-stable flex flex-col gap-1.5 p-2 ${heightClass} ${boxClass}`}>
         {items.map((item) => (
-          <li key={item.id}>
-            <Checkbox checked={selected.includes(item.id)} onChange={(on) => onToggle(item.id, on)}>
-              {item.label}
-            </Checkbox>
+          // flex: in a line box the row height would follow the baseline, which differs with the tick
+          <li key={item.id} className="flex min-w-0">
+            <Tooltip content={item.label} onlyWhenTruncated className="max-w-full min-w-0">
+              <Checkbox checked={selected.includes(item.id)} onChange={(on) => onToggle(item.id, on)}>
+                {item.label}
+              </Checkbox>
+            </Tooltip>
           </li>
         ))}
       </ul>
@@ -104,17 +110,24 @@ function ImageUpload({
   label,
   value,
   onChange,
-  onError,
+  revision,
 }: {
   label: string;
   value?: string;
   onChange: (dataUrl: string | undefined) => void;
-  /** Null clears the message of an earlier upload. */
-  onError: (message: string | null) => void;
+  /** Changes with every change of the export settings; the message of a failed upload then disappears. */
+  revision: unknown;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [seen, setSeen] = useState(revision);
+  if (seen !== revision) {
+    setSeen(revision);
+    setError(null);
+  }
+  const noun = label.toLowerCase();
   return (
-    <div className="flex items-center gap-3">
+    <div className="relative flex items-center gap-3">
       <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-control-sm border border-field-line bg-white">
         {value ? (
           <img src={value} alt={`${label} preview`} className="max-h-full max-w-full object-contain" />
@@ -133,20 +146,30 @@ function ImageUpload({
           if (!file) return;
           readImageAsDataUrl(file).then(
             (url) => {
-              onError(null);
+              setError(null);
               onChange(url);
             },
-            (err: unknown) => onError(err instanceof Error ? err.message : 'The image could not be loaded.'),
+            (err: unknown) => setError(err instanceof Error ? err.message : 'The image could not be loaded.'),
           );
         }}
       />
       <Button size="sm" icon={<Upload size={16} aria-hidden />} onClick={() => inputRef.current?.click()}>
-        {value ? 'Replace' : 'Upload'} {label.toLowerCase()}
+        <StableLabel label={`${value ? 'Replace' : 'Upload'} ${noun}`} options={[`Replace ${noun}`, `Upload ${noun}`]} />
       </Button>
       {value && (
         <Button size="sm" icon={<Trash2 size={16} aria-hidden />} onClick={() => onChange(undefined)}>
           Remove
         </Button>
+      )}
+      {error && (
+        // Floats over what follows, so nothing moves, and lets clicks through
+        <p
+          role="alert"
+          ref={(node) => node?.scrollIntoView({ block: 'nearest' })}
+          className="pointer-events-none absolute inset-x-0 top-full z-10 mt-1 rounded-control-sm border border-danger/40 bg-(--danger-bg) px-2 py-1 text-caption text-danger shadow-popover"
+        >
+          {error}
+        </p>
       )}
     </div>
   );
@@ -263,7 +286,6 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
   const [canvasIds, setCanvasIds] = useState<string[]>(() =>
     canvases.filter((c) => c.items.length > 0).map((c) => c.id),
   );
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const downloadingRef = useRef(false);
   const [specOpen, setSpecOpen] = useState(false);
@@ -289,15 +311,18 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
   // Short text under the field itself; the footer keeps the full sentences
   const missing = getMissingMetadata(meta);
   const requiredError = (field: RequiredMetadata) => (missing.includes(field) ? 'Required' : '');
-  const pageCount = planPdfPages(options, patterns, canvases).length;
 
-  // Remember the settings between exports (debounced, the logo can be large)
+  // Remember the settings between exports (debounced, the logo can be large); closing saves at once
+  const settingsRef = useRef(settings);
   useEffect(() => {
+    settingsRef.current = settings;
     const timer = setTimeout(() => savePdfSettings(settings), SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [settings]);
+  useEffect(() => () => savePdfSettings(settingsRef.current), []);
 
   const preview = usePdfPreview({ options, patterns, canvases });
+  const buildFailed = preview.error !== null && !preview.building;
 
   const setMeta = (patch: Partial<PdfSettings['metadata']>) =>
     setSettings((s) => ({ ...s, metadata: { ...s.metadata, ...patch } }));
@@ -369,10 +394,12 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
         </header>
 
         <div className="grid min-h-0 flex-1 grid-cols-[400px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
-          <div className="scroll-stable flex flex-col gap-6 p-5">
+          {/* The right padding plus the scrollbar gutter equal the left padding */}
+          <div className="scroll-stable flex flex-col gap-6 py-5 pr-[calc(1.25rem-var(--scrollbar-w))] pl-5">
             <Section title="Content">
               <SelectionList
                 title="Screens"
+                heightClass="max-h-64"
                 items={patterns.map((p) => ({ id: p.id, label: p.screenName || 'Untitled' }))}
                 selected={screenIds}
                 onToggle={(id, on) => setScreenIds((ids) => toggle(ids, id, on))}
@@ -380,6 +407,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
               />
               <SelectionList
                 title="Canvases (one page each)"
+                heightClass="max-h-32"
                 items={canvases.map((c) => ({ id: c.id, label: `${c.name || 'Untitled'} (${formatScreenCount(c.items.length)})` }))}
                 selected={canvasIds}
                 onToggle={(id, on) => setCanvasIds((ids) => toggle(ids, id, on))}
@@ -446,13 +474,13 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                   value={meta.companyName ?? ''}
                   onChange={(companyName) => setMeta({ companyName })}
                 />
-                <label className={`flex min-w-0 flex-col gap-1 ${labelClass}`}>
+                <label className={`flex min-w-0 flex-col gap-1.5 ${labelClass}`}>
                   Date
                   <input
                     type="date"
                     value={meta.date}
                     onChange={(e) => setMeta({ date: e.target.value })}
-                    className={inputClass}
+                    className={`h-control ${fieldClass}`}
                   />
                 </label>
               </div>
@@ -460,7 +488,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                 label="Logo"
                 value={meta.companyLogoUrl}
                 onChange={(companyLogoUrl) => setMeta({ companyLogoUrl })}
-                onError={setUploadError}
+                revision={options}
               />
             </Section>
 
@@ -473,7 +501,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                 label="Frame"
                 value={settings.customFrameDataUrl}
                 onChange={(customFrameDataUrl) => setSettings((s) => ({ ...s, customFrameDataUrl }))}
-                onError={setUploadError}
+                revision={options}
               />
               {settings.customFrameDataUrl && (
                 <div className="w-40">
@@ -497,12 +525,15 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                   if (includeDeliverySpec) setSpecOpen(true);
                 }}
               >
-                Add the file delivery specification page (Delivery Spec)
+                Add delivery specification page
               </Checkbox>
               {settings.includeDeliverySpec && (
                 <>
                   <Button size="sm" className="self-start" onClick={() => setSpecOpen((o) => !o)}>
-                    {specOpen ? 'Hide' : 'Edit'} specification
+                    <StableLabel
+                      label={`${specOpen ? 'Hide' : 'Edit'} specification`}
+                      options={['Hide specification', 'Edit specification']}
+                    />
                   </Button>
                   {specOpen && (
                     <DeliverySpecEditor
@@ -526,23 +557,32 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
         {/* Fixed height: two lines of messages fit, so nothing moves when they change */}
         <footer className="flex h-16 shrink-0 items-center gap-3 border-t border-line px-5">
           <div className="min-w-0 flex-1 text-caption" role="status">
-            {uploadError ? (
-              <p className="line-clamp-2 text-danger">{uploadError}</p>
-            ) : problems.length > 0 ? (
+            {problems.length > 0 ? (
               <p className="line-clamp-2 text-warning">{problems.join(' ')}</p>
+            ) : buildFailed ? (
+              <p className="line-clamp-2 text-danger">
+                The PDF could not be built, see the message above the pages. Change a setting to try again.
+              </p>
             ) : (
               <p className="line-clamp-2 text-fg-muted">
                 {downloading && preview.building
                   ? 'The download starts when the preview is updated...'
-                  : `${formatCount(pageCount, 'page')} as ${pdfFileName(meta)}`}
+                  : pdfFileName(meta)}
               </p>
             )}
           </div>
+          {/* Not `loading`: that disables the button and drops the keyboard focus */}
           <Button
             variant="primary"
-            icon={<Download size={16} aria-hidden />}
+            icon={
+              downloading ? (
+                <Loader2 size={16} aria-hidden className="animate-spin" />
+              ) : (
+                <Download size={16} aria-hidden />
+              )
+            }
             onClick={() => void download()}
-            disabled={problems.length > 0}
+            disabled={problems.length > 0 || buildFailed}
           >
             Download PDF
           </Button>

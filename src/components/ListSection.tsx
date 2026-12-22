@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef, ReactNode } from 'react';
 import SidebarSectionHeader from './SidebarSectionHeader';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
+import StableLabel from './ui/StableLabel';
 
 interface ListSectionProps {
   title: string;
@@ -67,12 +68,7 @@ export default function ListSection({
           disabled={exportButton.disabled}
           onClick={exportButton.onClick}
         >
-          <span className="grid justify-items-center">
-            <span aria-hidden className="invisible col-start-1 row-start-1 tabular">
-              {exportButton.widestLabel}
-            </span>
-            <span className="col-start-1 row-start-1 tabular">{exportButton.label}</span>
-          </span>
+          <StableLabel label={exportButton.label} options={[exportButton.widestLabel]} />
         </Button>
       </div>
 
