@@ -125,6 +125,11 @@ function ImageUpload({
     setSeen(revision);
     setError(null);
   }
+  // Once per message: the user may scroll away while it is shown
+  const alertRef = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    if (error !== null) alertRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   const noun = label.toLowerCase();
   return (
     <div className="relative flex items-center gap-3">
@@ -165,7 +170,7 @@ function ImageUpload({
         // Floats over what follows, so nothing moves, and lets clicks through
         <p
           role="alert"
-          ref={(node) => node?.scrollIntoView({ block: 'nearest' })}
+          ref={alertRef}
           className="pointer-events-none absolute inset-x-0 top-full z-10 mt-1 rounded-control-sm border border-danger/40 bg-(--danger-bg) px-2 py-1 text-caption text-danger shadow-popover"
         >
           {error}
@@ -354,6 +359,14 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     dialogRef.current?.focus();
   }, []);
+
+  // A download that waits for a build which then fails: the focused button gets disabled, and the browser would
+  // drop the focus to the body
+  const downloadDisabled = problems.length > 0 || buildFailed;
+  useEffect(() => {
+    const active = document.activeElement;
+    if (downloadDisabled && (active === document.body || active?.matches(':disabled'))) dialogRef.current?.focus();
+  }, [downloadDisabled]);
 
   // The key listener reads onClose through a ref: it stays the same for the life of the dialog, so a re-render in
   // the middle of a key press (onClose is a new function each time) does not replace it
@@ -582,7 +595,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
               )
             }
             onClick={() => void download()}
-            disabled={problems.length > 0 || buildFailed}
+            disabled={downloadDisabled}
           >
             Download PDF
           </Button>
