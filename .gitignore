@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Agents
+.claude
+.agenst
+agent_docs
+GEMINI.md
+mockup
