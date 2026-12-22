@@ -12,6 +12,8 @@ interface NumberFieldProps {
   suffix?: string;
   /** Small label-less variant for overlays (the label is used as aria-label). */
   compact?: boolean;
+  /** Full-size field whose visible label is provided by the caller (the label is used as aria-label). */
+  labelHidden?: boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ export default function NumberField({
   integer = true,
   suffix,
   compact = false,
+  labelHidden = false,
 }: NumberFieldProps) {
   const id = useId();
   const [text, setText] = useState(String(value));
@@ -44,7 +47,7 @@ export default function NumberField({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      {!compact && (
+      {!compact && !labelHidden && (
         <label htmlFor={id} className={labelClass}>
           {label}
         </label>
@@ -66,10 +69,10 @@ export default function NumberField({
           }}
           onBlur={() => setFocused(false)}
           aria-invalid={invalid}
-          aria-label={compact ? label : undefined}
+          aria-label={compact || labelHidden ? label : undefined}
           className={`${fieldClass} ${compact ? 'h-control-sm px-1.5 text-caption' : 'h-control'} ${
             invalid ? 'border-warning!' : ''
-          } ${suffix ? 'pr-9' : ''}`}
+          } ${suffix ? (suffix.length > 2 ? 'pr-16' : 'pr-9') : ''}`}
         />
         {suffix && (
           <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle">

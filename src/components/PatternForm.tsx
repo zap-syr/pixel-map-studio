@@ -1,9 +1,22 @@
-import { useId } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { formatPitchResolution, getPanelSizeValue, getPitchValue, getResolutionHint } from '../lib/presetSelection';
+import {
+  CUSTOM_PRESET,
+  PANEL_SIZE_PRESETS,
+  PITCH_PRESETS,
+  applyPanelSizePreset,
+  applyPitchPreset,
+  type Custom,
+  type PanelSizeKey,
+  type PitchKey,
+} from '../lib/presets';
 import { THEMES, THEME_KEYS } from '../lib/themes';
 import { usePatterns } from '../store/usePatterns';
+import { useScreensUi } from '../store/useScreensUi';
 import type { ColorTheme } from '../types/pattern';
 import NumberField from './NumberField';
-import TextField from './TextField';
+import SidebarSectionHeader from './SidebarSectionHeader';
+import ThemeSwatch from './ThemeSwatch';
 import Button from './ui/Button';
 import Select, { type SelectOption } from './ui/Select';
 import { labelClass } from './ui/styles';
@@ -12,74 +25,171 @@ import { labelClass } from './ui/styles';
 const THEME_OPTIONS: ReadonlyArray<SelectOption<ColorTheme>> = THEME_KEYS.map((key) => ({
   value: key,
   label: THEMES[key].label,
-  leading: (
-    <span
-      aria-hidden
-      className="size-3 shrink-0 rounded-chip ring-1 ring-white/20 ring-inset"
-      style={{ backgroundColor: THEMES[key].main }}
-    />
-  ),
+  leading: <ThemeSwatch theme={key} />,
 }));
+
+const CUSTOM_OPTION: SelectOption<Custom> = { value: CUSTOM_PRESET, label: 'Custom' };
+
+const PANEL_SIZE_OPTIONS: ReadonlyArray<SelectOption<PanelSizeKey | Custom>> = [
+  ...PANEL_SIZE_PRESETS.map((p) => ({ value: p.key, label: p.label })),
+  CUSTOM_OPTION,
+];
+
+const BODY_ID = 'screen-settings-body';
 
 export default function PatternForm() {
   const { activePattern: p, updatePattern } = usePatterns();
+  const { collapsed, toggleSection } = useScreensUi();
+  const sizeId = useId();
+  const pitchId = useId();
   const themeId = useId();
+  const resolutionLabelId = useId();
+  const customSizeRef = useRef<HTMLDivElement | null>(null);
+
+  // "Custom" can be chosen while the numbers still match a preset; the form is re-mounted per screen, so
+  // these choices are forgotten when another screen is selected (the numbers decide again)
+  const [forceCustomSize, setForceCustomSize] = useState(false);
+  const [forceCustomPitch, setForceCustomPitch] = useState(false);
+
+  const sizeValue = getPanelSizeValue(p, forceCustomSize);
+  const pitchValue = getPitchValue(p, forceCustomPitch);
+
+  // The pitch options show the resolution they give at the current panel size
+  const pitchOptions = useMemo<ReadonlyArray<SelectOption<PitchKey | Custom>>>(
+    () => [
+      ...PITCH_PRESETS.map((preset) => ({
+        value: preset.key,
+        label: preset.label,
+        secondary: formatPitchResolution(preset, { physicalWidthMm: p.physicalWidthMm, physicalHeightMm: p.physicalHeightMm }),
+      })),
+      CUSTOM_OPTION,
+    ],
+    [p.physicalWidthMm, p.physicalHeightMm],
+  );
+
+  // After choosing Custom the freshly shown width field takes the focus
+  useEffect(() => {
+    if (forceCustomSize) customSizeRef.current?.querySelector('input')?.focus();
+  }, [forceCustomSize]);
+
+  const chooseSize = (value: PanelSizeKey | Custom) => {
+    setForceCustomSize(value === CUSTOM_PRESET);
+    if (value !== CUSTOM_PRESET) updatePattern(p.id, applyPanelSizePreset(p, value));
+  };
+
+  const choosePitch = (value: PitchKey | Custom) => {
+    setForceCustomPitch(value === CUSTOM_PRESET);
+    if (value !== CUSTOM_PRESET) updatePattern(p.id, applyPitchPreset(p, value));
+  };
+
+  const open = !collapsed.settings;
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Settings</h2>
+    <section aria-label="Screen settings" className="flex flex-col gap-field">
+      <SidebarSectionHeader
+        title="Settings"
+        note={
+          <span className="inline-flex max-w-40 min-w-0 items-center gap-1.5 text-fg">
+            <ThemeSwatch theme={p.colorTheme} />
+            <span className="truncate">{p.screenName || 'Untitled'}</span>
+          </span>
+        }
+        collapse={{ collapsed: collapsed.settings, onToggle: () => toggleSection('settings'), bodyId: BODY_ID }}
+      />
 
-      <TextField label="Screen name" value={p.screenName} onChange={(screenName) => updatePattern(p.id, { screenName })} />
+      {open && (
+        <div id={BODY_ID} className="flex flex-col gap-field">
+          <div className="grid grid-cols-2 gap-x-2 gap-y-field">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor={sizeId} className={labelClass}>
+                Panel size
+              </label>
+              <Select<PanelSizeKey | Custom> id={sizeId} value={sizeValue} options={PANEL_SIZE_OPTIONS} onChange={chooseSize} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor={pitchId} className={labelClass}>
+                Pixel pitch
+              </label>
+              <Select<PitchKey | Custom> id={pitchId} value={pitchValue} options={pitchOptions} onChange={choosePitch} />
+            </div>
+          </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <NumberField label="Panels W (cols)" value={p.cols} onChange={(cols) => updatePattern(p.id, { cols })} />
-        <NumberField label="Panels H (rows)" value={p.rows} onChange={(rows) => updatePattern(p.id, { rows })} />
-        <NumberField
-          label="Panel resolution W"
-          suffix="px"
-          value={p.panelResX}
-          onChange={(panelResX) => updatePattern(p.id, { panelResX })}
-        />
-        <NumberField
-          label="Panel resolution H"
-          suffix="px"
-          value={p.panelResY}
-          onChange={(panelResY) => updatePattern(p.id, { panelResY })}
-        />
-        <NumberField
-          label="Panel size W"
-          suffix="mm"
-          integer={false}
-          value={p.physicalWidthMm}
-          onChange={(physicalWidthMm) => updatePattern(p.id, { physicalWidthMm })}
-        />
-        <NumberField
-          label="Panel size H"
-          suffix="mm"
-          integer={false}
-          value={p.physicalHeightMm}
-          onChange={(physicalHeightMm) => updatePattern(p.id, { physicalHeightMm })}
-        />
-      </div>
+          {sizeValue === CUSTOM_PRESET && (
+            <div ref={customSizeRef} className="grid grid-cols-2 gap-x-2">
+              <NumberField
+                label="Panel width"
+                suffix="mm"
+                integer={false}
+                value={p.physicalWidthMm}
+                onChange={(physicalWidthMm) => updatePattern(p.id, { physicalWidthMm })}
+              />
+              <NumberField
+                label="Panel height"
+                suffix="mm"
+                integer={false}
+                value={p.physicalHeightMm}
+                onChange={(physicalHeightMm) => updatePattern(p.id, { physicalHeightMm })}
+              />
+            </div>
+          )}
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={themeId} className={labelClass}>
-          Color theme
-        </label>
-        <Select<ColorTheme>
-          id={themeId}
-          value={p.colorTheme}
-          options={THEME_OPTIONS}
-          onChange={(colorTheme) => updatePattern(p.id, { colorTheme })}
-        />
-      </div>
+          <div role="group" aria-labelledby={resolutionLabelId} className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span id={resolutionLabelId} className={labelClass}>
+                Panel resolution
+              </span>
+              <span className="rounded-full bg-raised px-2 text-caption text-fg-muted tabular">
+                {getResolutionHint(pitchValue)}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-2">
+              <NumberField
+                labelHidden
+                label="Panel resolution width"
+                suffix="px"
+                value={p.panelResX}
+                onChange={(panelResX) => updatePattern(p.id, { panelResX })}
+              />
+              <NumberField
+                labelHidden
+                label="Panel resolution height"
+                suffix="px"
+                value={p.panelResY}
+                onChange={(panelResY) => updatePattern(p.id, { panelResY })}
+              />
+            </div>
+          </div>
 
-      {p.removedPanels.length > 0 && (
-        <div className="flex flex-col gap-1.5 rounded-md border border-gray-800 bg-gray-900 p-2">
-          <p className="text-xs text-gray-400">
-            {p.removedPanels.length} panel(s) removed. They are transparent in the exported PNG.
-          </p>
-          <Button onClick={() => updatePattern(p.id, { removedPanels: [] })}>Restore all panels</Button>
+          <div className="grid grid-cols-2 gap-x-2">
+            <NumberField label="Columns" suffix="panels" value={p.cols} onChange={(cols) => updatePattern(p.id, { cols })} />
+            <NumberField label="Rows" suffix="panels" value={p.rows} onChange={(rows) => updatePattern(p.id, { rows })} />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={themeId} className={labelClass}>
+              Color theme
+            </label>
+            <Select<ColorTheme>
+              id={themeId}
+              value={p.colorTheme}
+              options={THEME_OPTIONS}
+              onChange={(colorTheme) => updatePattern(p.id, { colorTheme })}
+            />
+          </div>
+
+          {p.removedPanels.length > 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-field py-1.5 pr-1.5 pl-3">
+              <div className="min-w-0">
+                <p className="text-body text-fg tabular">
+                  {p.removedPanels.length} {p.removedPanels.length === 1 ? 'panel' : 'panels'} removed
+                </p>
+                <p className="text-caption text-fg-subtle">They are transparent in the exported PNG.</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => updatePattern(p.id, { removedPanels: [] })}>
+                Restore all
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </section>

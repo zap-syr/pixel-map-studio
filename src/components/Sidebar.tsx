@@ -1,32 +1,31 @@
 import { useState } from 'react';
-import { Download, Files } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { downloadPatternPng, downloadPatternsPng } from '../lib/exportPng';
 import { usePatterns } from '../store/usePatterns';
 import type { PatternConfig } from '../types/pattern';
+import PatternElements from './PatternElements';
 import PatternForm from './PatternForm';
 import PatternList from './PatternList';
 import SummaryInfo from './SummaryInfo';
+import Button from './ui/Button';
+import IconButton from './ui/IconButton';
 
+/** Full-bleed divider centered in the gap between two sections. */
+function SectionDivider() {
+  return <div aria-hidden className="-mx-pad h-px shrink-0 bg-line" />;
+}
+
+/**
+ * Screens sidebar: the scrolling sections (list, settings, pattern elements) and a footer that stays in view
+ * with the summary and the primary export. Export progress and errors float above the footer, so they never
+ * change the layout.
+ */
 export default function Sidebar() {
-  const { patterns, activePattern } = usePatterns();
-  const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(new Set());
+  const { activePattern } = usePatterns();
   const [exportError, setExportError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
 
   const exporting = progress !== null;
-  // Derived from the live list, so ids of deleted screens are ignored automatically
-  const checkedPatterns = patterns.filter((p) => checkedIds.has(p.id));
-
-  const toggleChecked = (id: string) =>
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  const toggleAllChecked = () =>
-    setCheckedIds(checkedPatterns.length === patterns.length ? new Set() : new Set(patterns.map((p) => p.id)));
 
   const runExport = async (job: () => Promise<void>) => {
     setExportError(null);
@@ -40,76 +39,52 @@ export default function Sidebar() {
     }
   };
 
-  const downloadMany = (list: readonly PatternConfig[]) =>
+  const downloadMany = (list: PatternConfig[]) =>
     runExport(() =>
       downloadPatternsPng(list, (done, total) =>
         setProgress(done < total ? `Saving ${done + 1} / ${total}...` : 'Done'),
       ),
     );
 
-  const secondaryButton =
-    'flex flex-1 items-center justify-center gap-2 rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm font-medium text-gray-100 hover:border-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-gray-700';
-
   return (
-    <div className="flex flex-col gap-6 p-4">
-      <PatternList
-        checkedIds={checkedIds}
-        onToggleChecked={toggleChecked}
-        onToggleAllChecked={toggleAllChecked}
-      />
-
-      {/* Re-mount the form (and its input drafts) when another screen is selected */}
-      <PatternForm key={activePattern.id} />
-
-      <SummaryInfo pattern={activePattern} />
-
-      <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => runExport(() => downloadPatternPng(activePattern))}
-          disabled={exporting}
-          className="flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover active:bg-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
-        >
-          <Download size={16} aria-hidden />
-          Download PNG (Hi-Res)
-        </button>
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => downloadMany(checkedPatterns)}
-            disabled={exporting || checkedPatterns.length === 0}
-            className={secondaryButton}
-          >
-            <Files size={16} aria-hidden />
-            Selected ({checkedPatterns.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadMany(patterns)}
-            disabled={exporting}
-            className={secondaryButton}
-          >
-            <Files size={16} aria-hidden />
-            All ({patterns.length})
-          </button>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-[calc(var(--space-section)/2)] p-pad">
+          <PatternList exporting={exporting} onExport={(list) => void downloadMany(list)} />
+          <SectionDivider />
+          {/* Re-mount the form (and its input drafts) when another screen is selected */}
+          <PatternForm key={activePattern.id} />
+          <SectionDivider />
+          <PatternElements />
         </div>
-        <p className="text-xs text-gray-500">Multiple screens are saved as separate PNG files.</p>
-
-        {progress && (
-          <p role="status" className="text-xs text-gray-300">
-            {progress}
-          </p>
-        )}
-        {exportError && (
-          <p
-            role="alert"
-            className="whitespace-pre-line rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300"
-          >
-            {exportError}
-          </p>
-        )}
       </div>
+
+      <footer className="relative flex shrink-0 flex-col gap-2 border-t border-line bg-panel p-pad">
+        {(progress || exportError) && (
+          <div
+            role={exportError ? 'alert' : 'status'}
+            className={`absolute inset-x-pad bottom-full mb-2 flex items-start gap-2 rounded-control border py-1.5 pr-1 pl-3 text-caption shadow-popover ${
+              exportError ? 'border-danger/40 bg-(--danger-bg) text-danger' : 'border-popover bg-raised text-fg-muted'
+            }`}
+          >
+            <span className="min-w-0 flex-1 whitespace-pre-line">{exportError ?? progress}</span>
+            {exportError && (
+              <IconButton label="Dismiss" icon={<X size={16} aria-hidden />} onClick={() => setExportError(null)} />
+            )}
+          </div>
+        )}
+        <SummaryInfo pattern={activePattern} />
+        <Button
+          variant="primary"
+          size="lg"
+          icon={<Download size={16} aria-hidden />}
+          loading={exporting}
+          onClick={() => void runExport(() => downloadPatternPng(activePattern))}
+          className="w-full"
+        >
+          Download PNG
+        </Button>
+      </footer>
     </div>
   );
 }

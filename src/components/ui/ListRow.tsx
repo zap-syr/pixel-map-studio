@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
 import Menu, { type MenuEntry } from './Menu';
 import { resolveRename } from './textHelpers';
@@ -15,12 +15,15 @@ interface ListRowProps {
   active?: boolean;
   /** Part of a multi-selection. */
   selected?: boolean;
-  onSelect?: () => void;
+  /** Row click; the event is passed so callers can read Ctrl/Cmd and Shift. */
+  onSelect?: (e: MouseEvent<HTMLButtonElement>) => void;
   /** Enables inline rename (double-click, F2 or the menu item). */
   onRename?: (name: string) => void;
   /** Items of the "..." menu; a Rename item is added in front when onRename is set. */
   menuItems?: ReadonlyArray<MenuEntry>;
   menuLabel?: string;
+  /** Opens the row in rename mode when it mounts (a freshly created item). */
+  renameOnMount?: boolean;
   className?: string;
 }
 
@@ -39,9 +42,10 @@ export default function ListRow({
   onRename,
   menuItems = [],
   menuLabel,
+  renameOnMount = false,
   className = '',
 }: ListRowProps) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(renameOnMount && onRename !== undefined);
   const [draft, setDraft] = useState(label);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const mainRef = useRef<HTMLButtonElement | null>(null);
@@ -115,6 +119,7 @@ export default function ListRow({
         <button
           ref={mainRef}
           type="button"
+          data-row-main=""
           onClick={onSelect}
           onDoubleClick={startRename}
           onKeyDown={(e) => {
