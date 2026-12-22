@@ -17,6 +17,8 @@ interface ZoomToolbarProps {
   canZoomOut: boolean;
   /** Tooltip of the Fit button (what it fits: the window, the content). */
   fitTooltip: string;
+  /** There is nothing to zoom: the toolbar keeps its place and size, but does nothing. */
+  disabled?: boolean;
 }
 
 // Look of a button at its zoom limit (same as a disabled one)
@@ -38,9 +40,12 @@ export default function ZoomToolbar({
   canZoomIn,
   canZoomOut,
   fitTooltip,
+  disabled = false,
 }: ZoomToolbarProps) {
   // A huge image fits below half a percent, which must not read as nothing
   const percent = scale > 0 && scale < 0.005 ? '<1' : Math.round(scale * 100);
+  const zoomIn = canZoomIn && !disabled;
+  const zoomOut = canZoomOut && !disabled;
   const levels: MenuEntry[] = [
     { type: 'item', id: '200', label: '200%', onSelect: () => onZoomTo(2) },
     { type: 'item', id: '100', label: '100%', shortcut: 'Shift+0', onSelect: onActualSize },
@@ -58,9 +63,9 @@ export default function ZoomToolbar({
         label="Zoom out"
         shortcut="-"
         icon={<Minus size={16} aria-hidden />}
-        aria-disabled={!canZoomOut}
+        aria-disabled={!zoomOut}
         className={LIMIT_CLASS}
-        onClick={canZoomOut ? onZoomOut : undefined}
+        onClick={zoomOut ? onZoomOut : undefined}
       />
       <Menu
         label="Zoom level"
@@ -71,10 +76,11 @@ export default function ZoomToolbar({
             <button
               {...props}
               type="button"
-              aria-label={`Zoom level ${percent}%`}
-              className="h-control-sm w-12 cursor-pointer rounded-control-sm text-center text-caption font-medium text-fg tabular hover:bg-hover aria-expanded:bg-hover"
+              disabled={disabled}
+              aria-label={disabled ? 'Zoom level, nothing to zoom' : `Zoom level ${percent}%`}
+              className="h-control-sm w-12 cursor-pointer rounded-control-sm text-center text-caption font-medium text-fg tabular hover:bg-hover disabled:cursor-not-allowed disabled:text-fg-disabled disabled:hover:bg-transparent aria-expanded:bg-hover"
             >
-              {percent}%
+              {disabled ? '-' : `${percent}%`}
             </button>
           </Tooltip>
         )}
@@ -83,18 +89,18 @@ export default function ZoomToolbar({
         label="Zoom in"
         shortcut="+"
         icon={<Plus size={16} aria-hidden />}
-        aria-disabled={!canZoomIn}
+        aria-disabled={!zoomIn}
         className={LIMIT_CLASS}
-        onClick={canZoomIn ? onZoomIn : undefined}
+        onClick={zoomIn ? onZoomIn : undefined}
       />
       <span aria-hidden className="mx-1 h-4 w-px bg-line" />
       <Tooltip content={fitTooltip} shortcut="Shift+1">
-        <Button variant="ghost" size="sm" onClick={onFit}>
+        <Button variant="ghost" size="sm" disabled={disabled} onClick={onFit}>
           Fit
         </Button>
       </Tooltip>
       <Tooltip content="Actual size" shortcut="Shift+0">
-        <Button variant="ghost" size="sm" onClick={onActualSize}>
+        <Button variant="ghost" size="sm" disabled={disabled} onClick={onActualSize}>
           100%
         </Button>
       </Tooltip>

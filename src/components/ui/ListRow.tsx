@@ -20,6 +20,8 @@ interface ListRowProps {
   onSelect?: (e: MouseEvent<HTMLButtonElement>) => void;
   /** Enables inline rename (double-click, F2 or the menu item). */
   onRename?: (name: string) => void;
+  /** A blank name is passed on too, for items that then go back to a default name. */
+  renameToBlank?: boolean;
   /** Items of the "..." menu; a Rename item is added in front when onRename is set. */
   menuItems?: ReadonlyArray<MenuEntry>;
   menuLabel?: string;
@@ -41,6 +43,7 @@ export default function ListRow({
   selected = false,
   onSelect,
   onRename,
+  renameToBlank = false,
   menuItems = [],
   menuLabel,
   renameOnMount = false,
@@ -78,6 +81,7 @@ export default function ListRow({
     if (commit) {
       const next = resolveRename(label, draft);
       if (next) onRename?.(next);
+      else if (renameToBlank && draft.trim() === '') onRename?.('');
     }
     setEditing(false);
   };

@@ -34,6 +34,8 @@ interface NumberFieldProps {
   /** What one press of a stepper button or arrow key adds (default: 1). */
   step?: number;
   disabled?: boolean;
+  /** Shows no number, for a disabled field whose value means nothing at the moment. */
+  blank?: boolean;
   /** Tooltip of the label. */
   hint?: string;
   /** Start and end of one edit (focus to blur). */
@@ -70,6 +72,7 @@ export default function NumberField({
   digits,
   step: stepSize = 1,
   disabled = false,
+  blank = false,
   hint,
   onFocus,
   onBlur,
@@ -177,7 +180,7 @@ export default function NumberField({
           ref={inputRef}
           id={id}
           {...numberInputProps(Number(shown), rules)}
-          value={focused ? text : shown}
+          value={blank ? '' : focused ? text : shown}
           disabled={disabled}
           onChange={(e) => handleChange(e.target.value)}
           onFocus={(e) => {
