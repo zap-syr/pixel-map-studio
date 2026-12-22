@@ -88,6 +88,7 @@
   --canvas-selection: var(--focus);
   --canvas-selection-fill: rgb(110 168 255 / 0.14);
   --canvas-caption: var(--text-2);
+  --canvas-caption-bg: var(--bg-panel);
   --canvas-total: var(--warning);
   --canvas-guide: #f472b6;
 

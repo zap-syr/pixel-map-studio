@@ -17,6 +17,8 @@ export interface CanvasColors {
   marqueeFill: string;
   /** Caption above a screen (name, size, position). */
   caption: string;
+  /** Backing of that caption, so it reads over patterns. */
+  captionBackground: string;
   /** Frame and label of the total canvas size. */
   total: string;
   /** Snap guide lines. */
@@ -32,6 +34,7 @@ const PROPERTY: Record<keyof CanvasColors, string> = {
   selection: '--canvas-selection',
   marqueeFill: '--canvas-selection-fill',
   caption: '--canvas-caption',
+  captionBackground: '--canvas-caption-bg',
   total: '--canvas-total',
   guide: '--canvas-guide',
 };
@@ -46,6 +49,7 @@ export const FALLBACK_CANVAS_COLORS: CanvasColors = {
   selection: '#6ea8ff',
   marqueeFill: 'rgba(110, 168, 255, 0.14)',
   caption: '#a0a0ab',
+  captionBackground: '#17171a',
   total: '#fbbf24',
   guide: '#f472b6',
 };

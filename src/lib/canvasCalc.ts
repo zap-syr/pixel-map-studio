@@ -84,6 +84,13 @@ export function getOffsetLabel(rect: Rect, bounds: Bounds): string {
   return `TL:${Math.round(rect.x - bounds.minX)},${Math.round(rect.y - bounds.minY)}`;
 }
 
+/** Caption of a screen on the interactive canvas, worded like the Position fields: "NAME, W x H px, at X, Y". */
+export function getScreenCaption(name: string, rect: Rect, bounds: Bounds): string {
+  const x = Math.round(rect.x - bounds.minX);
+  const y = Math.round(rect.y - bounds.minY);
+  return `${name || 'Untitled'}, ${rect.width} x ${rect.height} px, at ${x}, ${y}`;
+}
+
 /** Position for a new screen: to the right of the rightmost one, aligned to the top edge of the bounds. */
 export function getNextItemPosition(rects: readonly Rect[]): { x: number; y: number } {
   const bounds = getBounds(rects);

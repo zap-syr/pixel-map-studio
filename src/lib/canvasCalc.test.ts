@@ -16,6 +16,7 @@ import {
   getItemsInRect,
   getNextItemPosition,
   getOffsetLabel,
+  getScreenCaption,
   getSelectionBounds,
   limitNudge,
   MAX_POSITION_PX,
@@ -86,6 +87,15 @@ describe('getOffsetLabel', () => {
     if (!bounds) throw new Error('bounds expected');
     expect(getOffsetLabel(a, bounds)).toBe('TL:0,0');
     expect(getOffsetLabel(b, bounds)).toBe('TL:100,50');
+  });
+});
+
+describe('getScreenCaption', () => {
+  it('words the position relative to the bounds', () => {
+    const bounds = getBounds([left, right]);
+    if (!bounds) throw new Error('bounds expected');
+    expect(getScreenCaption('WALL', right, bounds)).toBe('WALL, 840 x 672 px, at 1680, 0');
+    expect(getScreenCaption('', left, bounds)).toBe('Untitled, 1680 x 672 px, at 0, 0');
   });
 });
 

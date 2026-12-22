@@ -10,6 +10,7 @@ import {
   getOffsetLabel,
   getPanelLineTargets,
   getRectSnapTargets,
+  getScreenCaption,
   getSelectionBounds,
   mergeSnapTargets,
   type SnapTargets,
@@ -26,8 +27,11 @@ import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { useZoomShortcuts } from '../hooks/useZoomShortcuts';
+import type { CanvasView } from '../store/CanvasUiContext';
 import { useCanvases } from '../store/useCanvases';
+import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
+import { useProject } from '../store/useProject';
 import type { Bounds, Rect as CanvasRect } from '../types/canvas';
 import { CANVAS_SHORTCUTS } from './viewport/shortcutRows';
 import ViewportStatusBar from './viewport/ViewportStatusBar';
@@ -46,11 +50,13 @@ const FIT_PADDING = 60;
 const EXPORT_LABEL_FILL = '#ffffff';
 const EXPORT_LABEL_STROKE = '#000000';
 
-interface View {
-  x: number;
-  y: number;
-  scale: number;
-}
+/** Caption above a screen, in screen pixels (it does not scale with the zoom). */
+const CAPTION_FONT_PX = 13;
+const CAPTION_HEIGHT_PX = 20;
+const CAPTION_PADDING_PX = 6;
+/** Screens narrower than this on screen get no caption. */
+const CAPTION_MIN_WIDTH_PX = 32;
+const captionMeter = new Konva.Text({ fontSize: CAPTION_FONT_PX });
 
 interface Guides {
   vertical: number[];
@@ -101,9 +107,13 @@ export default function InteractiveCanvas() {
     selectAll,
   } = useCanvases();
   const colors = useCanvasColors();
+  const { projectEpoch } = useProject();
+  const { getCanvasView, setCanvasView } = useCanvasUi();
+  // Identifies the canvas for its remembered zoom and pan; a replaced project may reuse canvas ids
+  const viewKey = `${projectEpoch}|${activeCanvas.id}`;
 
   const [containerRef, size] = useElementSize<HTMLDivElement>();
-  const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 });
+  const [view, setView] = useState<CanvasView>(() => getCanvasView(viewKey) ?? { x: 0, y: 0, scale: 1 });
   const [guides, setGuides] = useState<Guides>(NO_GUIDES);
   const [marquee, setMarquee] = useState<CanvasRect | null>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
@@ -141,13 +151,36 @@ export default function InteractiveCanvas() {
     [size.width, size.height],
   );
 
-  // Fit once when the stage gets its size, and whenever another canvas is opened
   const fittedFor = useRef<string | null>(null);
+  // Remembers the view of the canvas it belongs to (declared before the effect that switches canvases)
   useEffect(() => {
-    if (size.width === 0 || fittedFor.current === activeCanvas.id) return;
-    fittedFor.current = activeCanvas.id;
-    fitToContent(bounds);
-  }, [activeCanvas.id, size.width, bounds, fitToContent]);
+    if (fittedFor.current !== null) setCanvasView(fittedFor.current, view);
+  }, [view, setCanvasView]);
+
+  /** Back to the remembered view of a canvas, or fit when it is opened for the first time. */
+  const openView = useCallback(
+    (key: string, target: Bounds | null) => {
+      const remembered = getCanvasView(key);
+      if (remembered) setView(remembered);
+      else fitToContent(target);
+    },
+    [getCanvasView, fitToContent],
+  );
+
+  // When the stage gets its size, and whenever another canvas is opened
+  useEffect(() => {
+    if (size.width === 0 || fittedFor.current === viewKey) return;
+    fittedFor.current = viewKey;
+    openView(viewKey, bounds);
+  }, [viewKey, size.width, bounds, openView]);
+
+  // The first screen on an empty canvas would mostly be out of view: fit then
+  const counted = useRef<{ key: string; count: number } | null>(null);
+  useEffect(() => {
+    const before = counted.current;
+    counted.current = { key: viewKey, count: itemRects.length };
+    if (before?.key === viewKey && before.count === 0 && itemRects.length > 0) fitToContent(bounds);
+  }, [viewKey, itemRects.length, bounds, fitToContent]);
 
   // Keyboard: Ctrl+A selects all, Esc clears, Delete removes, arrows nudge the selection (Shift = 10 px)
   useEffect(() => {
@@ -371,7 +404,7 @@ export default function InteractiveCanvas() {
   const right = (size.width - view.x) / view.scale;
   const bottom = (size.height - view.y) / view.scale;
   const hairline = 1 / view.scale;
-  const fontSize = 13 / view.scale;
+  const fontSize = CAPTION_FONT_PX / view.scale;
 
   const drawGrid = (major: boolean) => (context: Konva.Context, shape: Konva.Shape) => {
     context.beginPath();
@@ -482,21 +515,42 @@ export default function InteractiveCanvas() {
                         perfectDrawEnabled={false}
                       />
                     )}
-                    {/* Caption above the screen: name, size and TL, read-only (editing is in the sidebar Selection section) */}
-                    <Text
-                      y={-fontSize * 1.6}
-                      text={`${pattern.screenName || 'Untitled'}, ${rect.width} x ${rect.height} px, ${label}`}
-                      fontSize={fontSize}
-                      fill={selected ? colors.selection : colors.caption}
-                      listening={false}
-                      perfectDrawEnabled={false}
-                    />
                   </Group>
                 );
               })}
             </Layer>
 
             <Layer listening={false}>
+              {/* Captions (name, size, position; read-only) above the screens, so no other screen covers them.
+                  Each is as wide as its text, at most as wide as its screen. */}
+              {bounds &&
+                itemRects.map(({ item, rect }) => {
+                  const pattern = patterns.find((p) => p.id === item.patternId);
+                  if (!pattern) return null;
+                  const caption = getScreenCaption(pattern.screenName, rect, bounds);
+                  // The spare pixel keeps a text that fits from being cut by rounding
+                  const fullWidth = Math.ceil(captionMeter.measureSize(caption).width) + 1 + CAPTION_PADDING_PX * 2;
+                  const width = Math.min(fullWidth, rect.width * view.scale);
+                  if (width < CAPTION_MIN_WIDTH_PX) return null;
+                  const height = CAPTION_HEIGHT_PX / view.scale;
+                  return (
+                    <Group key={item.id} x={rect.x} y={rect.y - height - 3 / view.scale}>
+                      <Rect width={width / view.scale} height={height} fill={colors.captionBackground} cornerRadius={4 / view.scale} />
+                      <Text
+                        x={CAPTION_PADDING_PX / view.scale}
+                        width={(width - CAPTION_PADDING_PX * 2) / view.scale}
+                        height={height}
+                        verticalAlign="middle"
+                        wrap="none"
+                        ellipsis
+                        text={caption}
+                        fontSize={fontSize}
+                        fill={selectedSet.has(item.id) ? colors.selection : colors.caption}
+                        perfectDrawEnabled={false}
+                      />
+                    </Group>
+                  );
+                })}
               {bounds && (
                 <>
                   <Rect
@@ -557,7 +611,8 @@ export default function InteractiveCanvas() {
 
         {itemRects.length === 0 && (
           <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body text-fg-subtle">
-            Drag a screen here from the list, or press the Add button.
+            {/* Solid backing: the axes cross right behind the text */}
+            <span className="rounded-control bg-app px-3 py-1.5">Drag a screen here from the list, or press the Add button.</span>
           </p>
         )}
       </div>

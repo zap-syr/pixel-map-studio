@@ -14,6 +14,16 @@ export interface CanvasUiContextValue {
   /** The same for the Canvases list. */
   getCanvasListScroll: () => number;
   setCanvasListScroll: (top: number) => void;
+  /** Zoom and pan of a canvas in this session; the key also carries the project, see InteractiveCanvas. */
+  getCanvasView: (key: string) => CanvasView | undefined;
+  setCanvasView: (key: string, view: CanvasView) => void;
+}
+
+/** Stage transform of the interactive canvas. */
+export interface CanvasView {
+  x: number;
+  y: number;
+  scale: number;
 }
 
 /**
