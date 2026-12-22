@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTextEntry } from '../lib/domFocus';
-import { createLatestRunner, isAbortError, type LatestRunner } from '../lib/latestRunner';
+import { createLatestRunner, type LatestRunner } from '../lib/latestRunner';
 import { createPdfBuilder, type PdfBuildInput } from '../services/pdfBuilder';
 import { pdfFileName, planPdfPages, validatePdfOptions } from '../services/pdfLayout';
 
@@ -77,15 +77,8 @@ export function usePdfPreview({ options, patterns, canvases }: PdfBuildInput) {
   const getCurrentFile = useCallback(async (): Promise<PdfFile | null> => {
     const runner = runnerRef.current;
     if (!runner) return null;
-    // A failed build is tried again: show that it runs
-    setState((s) => (s.error ? { ...s, settled: null, error: null } : s));
-    try {
-      return await runner.flush();
-    } catch (err) {
-      // A build error is already shown by the preview
-      if (!isAbortError(err)) console.error(err);
-      return null;
-    }
+    // A failed or cancelled build leaves nothing to save; the preview already shows the error
+    return runner.flush().catch(() => null);
   }, []);
 
   return {

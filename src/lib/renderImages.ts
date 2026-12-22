@@ -46,10 +46,12 @@ function toDataUrl(blob: Blob): Promise<string> {
  * straight onto an opaque one may get colored subpixel antialiasing.
  */
 function toOpaquePngDataUrl(source: CanvasImageSource, width: number, height: number): Promise<string> {
-  const { ctx } = createCanvas(width, height, { alpha: false, willReadFrequently: true });
+  const { canvas, ctx } = createCanvas(width, height, { alpha: false, willReadFrequently: true });
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(source, 0, 0);
+  // An older browser keeps the alpha channel: a slower build, the same document
+  if (typeof CompressionStream === 'undefined') return Promise.resolve(canvas.toDataURL('image/png'));
   const { data } = ctx.getImageData(0, 0, width, height);
   return encodeRgbPng(data, width, height).then(toDataUrl);
 }
