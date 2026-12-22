@@ -142,11 +142,29 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       activeCanvas,
       selectedItemIds: state.selectedItemIds,
       addCanvas: () => dispatch({ type: 'canvas/add', canvas: createCanvas(state.canvases.length + 1) }),
+      duplicateCanvas: (id) => {
+        const source = state.canvases.find((c) => c.id === id);
+        if (!source) return;
+        dispatch({
+          type: 'canvas/duplicate',
+          sourceId: id,
+          canvas: {
+            id: crypto.randomUUID(),
+            name: `${source.name} COPY`,
+            items: source.items.map((i) => ({ ...i, id: crypto.randomUUID() })),
+          },
+        });
+      },
       removeCanvas: (id) => dispatch({ type: 'canvas/remove', id }),
       renameCanvas: (id, name) => dispatch({ type: 'canvas/rename', id, name }),
       selectCanvas: (id) => dispatch({ type: 'canvas/select', id }),
       addItem: (patternId, position) =>
         dispatch({ type: 'canvas/addItem', itemId: crypto.randomUUID(), patternId, position }),
+      addItems: (entries) =>
+        dispatch({
+          type: 'canvas/addItems',
+          entries: entries.map((e) => ({ ...e, itemId: crypto.randomUUID() })),
+        }),
       moveItem: (itemId, x, y) => dispatch({ type: 'canvas/moveItem', itemId, x, y }),
       moveItems: (itemIds, dx, dy) => dispatch({ type: 'canvas/moveItems', itemIds, dx, dy }),
       removeItem: (itemId) => dispatch({ type: 'canvas/removeItem', itemId }),

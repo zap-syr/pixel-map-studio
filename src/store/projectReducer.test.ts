@@ -193,6 +193,78 @@ describe('projectReducer: canvases', () => {
     s = projectReducer(s, { type: 'canvas/remove', id: 'c2' });
     expect(s.activeCanvasId).toBe('c1');
   });
+
+  it('inserts a duplicate right after its source and makes it active', () => {
+    const { state, aId, bId } = setup();
+    let s = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId });
+    s = projectReducer(s, { type: 'canvas/addItem', itemId: 'i2', patternId: bId });
+    s = projectReducer(s, { type: 'canvas/add', canvas: { id: 'c2', name: 'Canvas 2', items: [] } });
+    s = projectReducer(s, { type: 'canvas/select', id: 'c1' });
+    const source = s.canvases[0];
+    if (!source) throw new Error('missing canvas');
+    const copy: CanvasProject = {
+      id: 'c3',
+      name: 'Canvas 1 COPY',
+      items: source.items.map((i) => ({ ...i, id: `${i.id}-copy` })),
+    };
+    s = projectReducer(s, { type: 'canvas/duplicate', sourceId: 'c1', canvas: copy });
+    expect(s.canvases.map((c) => c.id)).toEqual(['c1', 'c3', 'c2']);
+    expect(s.activeCanvasId).toBe('c3');
+    expect(s.selectedItemIds).toEqual([]);
+    expect(s.canvases[1]?.items.map((i) => [i.id, i.patternId, i.x, i.y])).toEqual([
+      ['i1-copy', aId, 0, 0],
+      ['i2-copy', bId, 200, 0],
+    ]);
+    // The source is untouched
+    expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i1', 'i2']);
+  });
+
+  it('ignores a duplicate of an unknown canvas or with a taken id', () => {
+    const { state } = setup();
+    const copy: CanvasProject = { id: 'c9', name: 'X', items: [] };
+    expect(projectReducer(state, { type: 'canvas/duplicate', sourceId: 'nope', canvas: copy })).toBe(state);
+    expect(projectReducer(state, { type: 'canvas/duplicate', sourceId: 'c1', canvas: { ...copy, id: 'c1' } })).toBe(state);
+  });
+});
+
+describe('projectReducer: adding several screens', () => {
+  it('places the screens at the given positions, rounded, and selects the added ones', () => {
+    const { state, aId, bId } = setup();
+    const s = projectReducer(state, {
+      type: 'canvas/addItems',
+      entries: [
+        { itemId: 'i1', patternId: aId, x: 10.4, y: -5.6 },
+        { itemId: 'i2', patternId: bId, x: 210, y: -6 },
+      ],
+    });
+    expect(s.canvases[0]?.items.map((i) => [i.id, i.x, i.y])).toEqual([['i1', 10, -6], ['i2', 210, -6]]);
+    expect(s.selectedItemIds).toEqual(['i1', 'i2']);
+  });
+
+  it('skips screens that are already placed, unknown or repeated', () => {
+    const { state, aId, bId } = setup();
+    let s = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId });
+    s = projectReducer(s, {
+      type: 'canvas/addItems',
+      entries: [
+        { itemId: 'i2', patternId: aId, x: 0, y: 0 },
+        { itemId: 'i3', patternId: 'ghost', x: 0, y: 0 },
+        { itemId: 'i4', patternId: bId, x: 300, y: 0 },
+        { itemId: 'i5', patternId: bId, x: 400, y: 0 },
+      ],
+    });
+    expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i1', 'i4']);
+    expect(s.selectedItemIds).toEqual(['i4']);
+  });
+
+  it('changes nothing when no screen can be added', () => {
+    const { state, aId } = setup();
+    const placed = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId });
+    expect(
+      projectReducer(placed, { type: 'canvas/addItems', entries: [{ itemId: 'i2', patternId: aId, x: 0, y: 0 }] }),
+    ).toBe(placed);
+    expect(projectReducer(placed, { type: 'canvas/addItems', entries: [] })).toBe(placed);
+  });
 });
 
 describe('projectReducer: screen groups and list order', () => {

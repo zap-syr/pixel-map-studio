@@ -6,11 +6,15 @@ export interface CanvasesContextValue {
   activeCanvas: CanvasProject;
   selectedItemIds: string[];
   addCanvas: () => void;
+  /** Copies the canvas (new item ids, "{name} COPY") right after it and makes the copy active. */
+  duplicateCanvas: (id: string) => void;
   removeCanvas: (id: string) => void;
   renameCanvas: (id: string, name: string) => void;
   selectCanvas: (id: string) => void;
   /** Adds a screen to the active canvas (docked to the right unless a position is given). */
   addItem: (patternId: string, position?: { x: number; y: number }) => void;
+  /** Adds several screens at the given positions (a dropped group); screens already placed are skipped. */
+  addItems: (entries: { patternId: string; x: number; y: number }[]) => void;
   moveItem: (itemId: string, x: number, y: number) => void;
   /** Moves several screens by the same delta. */
   moveItems: (itemIds: string[], dx: number, dy: number) => void;

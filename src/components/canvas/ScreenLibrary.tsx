@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Check, ChevronDown, ChevronRight, GripVertical, Minus, Plus } from 'lucide-react';
 import { formatResolution } from '../../lib/calc';
 import { buildLibraryRows, formatScreenCount } from '../../lib/canvasLibrary';
-import { PATTERN_DRAG_TYPE } from '../../lib/dnd';
+import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../../lib/dnd';
 import { THEMES } from '../../lib/themes';
 import { useCanvases } from '../../store/useCanvases';
+import { useCanvasUi } from '../../store/useCanvasUi';
 import { usePatterns } from '../../store/usePatterns';
 import type { PatternConfig } from '../../types/pattern';
 import Button from '../ui/Button';
@@ -80,12 +81,19 @@ function ScreenRow({ pattern, placed, grouped, onAdd, onRemove }: ScreenRowProps
 export default function ScreenLibrary() {
   const { patterns, screenGroups, screenOrder, toggleGroup } = usePatterns();
   const { activeCanvas, addItem, removeItems } = useCanvases();
+  const { getLibraryScroll, setLibraryScroll } = useCanvasUi();
+  const listRef = useRef<HTMLUListElement | null>(null);
 
   const itemByPattern = useMemo(() => new Map(activeCanvas.items.map((i) => [i.patternId, i.id])), [activeCanvas.items]);
   const rows = useMemo(
     () => buildLibraryRows(patterns, screenGroups, screenOrder, new Set(itemByPattern.keys())),
     [patterns, screenGroups, screenOrder, itemByPattern],
   );
+
+  // The list was scrolled before a Screens/Canvas switch: put it back where it was
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = getLibraryScroll();
+  }, [getLibraryScroll]);
 
   const removeFromCanvas = (patternId: string) => {
     const itemId = itemByPattern.get(patternId);
@@ -95,7 +103,11 @@ export default function ScreenLibrary() {
   return (
     <section aria-label="Project screens" className="flex min-h-40 min-w-0 flex-1 flex-col gap-1 border-t border-line px-pad pt-pad">
       <SectionHeader title="Project screens" count={patterns.length} />
-      <ul className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
+      <ul
+        ref={listRef}
+        onScroll={(e) => setLibraryScroll(e.currentTarget.scrollTop)}
+        className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto pb-2"
+      >
         {rows.map((row) => {
           if (row.kind === 'screen') {
             return (
@@ -117,8 +129,20 @@ export default function ScreenLibrary() {
             );
           }
           const { group, memberCount, unplacedIds } = row;
+          const draggable = unplacedIds.length > 0;
           return (
-            <li key={group.id} className="flex min-h-row items-center gap-2 rounded-control pr-1 pl-1 hover:bg-hover">
+            <li
+              key={group.id}
+              draggable={draggable}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(GROUP_DRAG_TYPE, group.id);
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
+              title={draggable ? 'Drag onto the canvas to place the screens not added yet' : undefined}
+              className={`flex min-h-row items-center gap-2 rounded-control pr-1 pl-1 hover:bg-hover ${
+                draggable ? 'cursor-grab active:cursor-grabbing' : ''
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => toggleGroup(group.id)}
