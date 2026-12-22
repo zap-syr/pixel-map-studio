@@ -1,214 +1,94 @@
-import { useMemo, useState } from 'react';
-import { Download, Layers, Monitor, Plus, Trash2 } from 'lucide-react';
-import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
-import { formatResolution } from '../lib/calc';
-import { PATTERN_DRAG_TYPE } from '../lib/dnd';
-import { downloadCanvasPng } from '../lib/exportCanvas';
-import { THEMES } from '../lib/themes';
+import { useState } from 'react';
+import { useCanvasLayout } from '../hooks/useCanvasLayout';
+import { downloadCanvasesPng, downloadCanvasPng } from '../lib/exportCanvas';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
-import TextField from './TextField';
-import Checkbox from './ui/Checkbox';
+import type { CanvasProject } from '../types/canvas';
+import CanvasFooter from './canvas/CanvasFooter';
+import CanvasListSection from './canvas/CanvasListSection';
+import ScreenLibrary from './canvas/ScreenLibrary';
+import SelectionSection from './canvas/SelectionSection';
 
-const sectionTitle = 'text-xs font-semibold uppercase tracking-wider text-gray-400';
-const secondaryButton =
-  'flex items-center justify-center gap-2 rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm font-medium text-gray-100 hover:border-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-gray-700';
+type ExportJob = 'single' | 'batch';
 
+/**
+ * Left panel of the Canvas view: Canvases (list and batch export), Project screens (fills the free height),
+ * Selection (position of the selected screens) and the sticky footer with the export of the active canvas.
+ */
 export default function CanvasSidebar() {
   const { patterns } = usePatterns();
-  const {
-    canvases,
-    activeCanvas,
-    selectedItemIds,
-    addCanvas,
-    removeCanvas,
-    renameCanvas,
-    selectCanvas,
-    addItem,
-    removeItems,
-  } = useCanvases();
+  const { canvases, activeCanvas } = useCanvases();
+  const { resolution, itemRects } = useCanvasLayout();
 
+  const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(new Set());
   const [transparent, setTransparent] = useState(false);
+  const [job, setJob] = useState<ExportJob | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
 
-  const itemRects = useMemo(() => getItemRects(activeCanvas.items, patterns), [activeCanvas.items, patterns]);
-  const bounds = useMemo(() => getBounds(itemRects.map((r) => r.rect)), [itemRects]);
-  const resolution = getCanvasResolution(bounds);
-  const onCanvas = new Set(activeCanvas.items.map((i) => i.patternId));
+  const toggleChecked = (id: string) =>
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
-  const selectedEntries = itemRects.filter((r) => selectedItemIds.includes(r.item.id));
-  const selectionBounds = getBounds(selectedEntries.map((r) => r.rect));
-  const firstSelected = selectedEntries[0];
-  const selectedLabel =
-    selectedEntries.length === 1 && firstSelected
-      ? patterns.find((p) => p.id === firstSelected.item.patternId)?.screenName || 'Untitled'
-      : `${selectedEntries.length} screens`;
+  const toggleAllChecked = () =>
+    setCheckedIds((prev) =>
+      canvases.every((c) => prev.has(c.id)) ? new Set() : new Set(canvases.map((c) => c.id)),
+    );
 
-  const handleExport = async () => {
+  const runExport = async (kind: ExportJob, work: () => Promise<void>) => {
     setExportError(null);
-    setExporting(true);
+    setProgress(null);
+    setJob(kind);
     try {
-      await downloadCanvasPng(activeCanvas, patterns, { transparent });
+      await work();
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Export failed');
     } finally {
-      setExporting(false);
+      setJob(null);
+      setProgress(null);
     }
   };
 
+  const exportBatch = (list: CanvasProject[]) =>
+    runExport('batch', () =>
+      downloadCanvasesPng(list, patterns, { transparent }, (done, total) =>
+        setProgress(done < total ? `Saving ${done + 1} / ${total}...` : 'Done'),
+      ),
+    );
+
+  const status = exportError
+    ? { kind: 'error' as const, text: exportError }
+    : job === 'batch' && progress
+      ? { kind: 'progress' as const, text: progress }
+      : null;
+
   return (
-    <div className="flex flex-col gap-6 p-4">
-      <section className="flex flex-col gap-3">
-        <h2 className={sectionTitle}>Canvases</h2>
-        <button
-          type="button"
-          onClick={addCanvas}
-          className="flex items-center justify-center gap-2 rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
-        >
-          <Plus size={16} aria-hidden />
-          New canvas
-        </button>
-        <ul className="flex flex-col gap-1.5">
-          {canvases.map((c) => {
-            const active = c.id === activeCanvas.id;
-            return (
-              <li
-                key={c.id}
-                className={`flex items-center gap-1 rounded-md border pr-1 ${
-                  active ? 'border-sky-500 bg-sky-500/10' : 'border-gray-800 bg-gray-900 hover:border-gray-600'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => selectCanvas(c.id)}
-                  aria-current={active ? 'true' : undefined}
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-sky-400"
-                >
-                  <Layers size={16} className="shrink-0 text-gray-400" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-gray-100">{c.name || 'Untitled'}</span>
-                    <span className="block text-xs text-gray-400">{c.items.length} screen(s)</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeCanvas(c.id)}
-                  disabled={canvases.length <= 1}
-                  aria-label={`Delete canvas ${c.name}`}
-                  title={canvases.length > 1 ? 'Delete canvas' : 'The last canvas cannot be deleted'}
-                  className="rounded p-1.5 text-gray-400 hover:bg-red-500/20 hover:text-red-300 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gray-400"
-                >
-                  <Trash2 size={15} aria-hidden />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <TextField label="Canvas name" value={activeCanvas.name} onChange={(name) => renameCanvas(activeCanvas.id, name)} />
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className={sectionTitle}>Screens</h2>
-        <ul className="flex flex-col gap-1.5">
-          {patterns.map((p) => {
-            const placed = onCanvas.has(p.id);
-            return (
-              <li
-                key={p.id}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(PATTERN_DRAG_TYPE, p.id);
-                  e.dataTransfer.effectAllowed = 'copy';
-                }}
-                className="flex cursor-grab items-center gap-2 rounded-md border border-gray-800 bg-gray-900 px-2 py-2 hover:border-gray-600 active:cursor-grabbing"
-              >
-                <Monitor size={16} className="shrink-0 text-gray-400" aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-gray-100">{p.screenName || 'Untitled'}</span>
-                  <span className="block text-xs text-gray-400">{formatResolution(p).replace('x', ' x ')} px</span>
-                </span>
-                <span
-                  className="h-4 w-4 shrink-0 rounded-sm border border-white/20"
-                  style={{ backgroundColor: THEMES[p.colorTheme].main }}
-                  title={`${THEMES[p.colorTheme].label} theme`}
-                />
-                <button
-                  type="button"
-                  onClick={() => addItem(p.id)}
-                  disabled={placed}
-                  aria-label={placed ? `${p.screenName} is on the canvas` : `Add ${p.screenName} to canvas`}
-                  title={placed ? 'Already on this canvas' : 'Add to canvas'}
-                  className="flex items-center gap-1 rounded bg-gray-800 px-2 py-1 text-xs text-gray-100 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-gray-800"
-                >
-                  <Plus size={13} aria-hidden />
-                  {placed ? 'Added' : 'Add'}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="text-xs text-gray-500">Drag a screen onto the canvas or press the Add button.</p>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className={sectionTitle}>Info</h2>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-gray-800 bg-gray-900 p-3 text-sm">
-          <dt className="text-gray-400">Total Resolution</dt>
-          <dd className="text-right font-medium text-gray-100">
-            {resolution.width} x {resolution.height} px
-          </dd>
-          <dt className="text-gray-400">Screens</dt>
-          <dd className="text-right font-medium text-gray-100">{itemRects.length}</dd>
-          {selectionBounds && bounds && (
-            <>
-              <dt className="text-gray-400">Selected</dt>
-              <dd className="truncate text-right font-medium text-sky-300">{selectedLabel}</dd>
-              <dt className="text-gray-400">Offset</dt>
-              <dd className="text-right font-medium text-gray-100">
-                {getOffsetLabel(
-                  {
-                    x: selectionBounds.minX,
-                    y: selectionBounds.minY,
-                    width: selectionBounds.maxX - selectionBounds.minX,
-                    height: selectionBounds.maxY - selectionBounds.minY,
-                  },
-                  bounds,
-                )}
-              </dd>
-            </>
-          )}
-        </dl>
-        <button
-          type="button"
-          onClick={() => removeItems(selectedEntries.map((r) => r.item.id))}
-          disabled={selectedEntries.length === 0}
-          className={secondaryButton}
-        >
-          <Trash2 size={16} aria-hidden />
-          Remove selected from canvas
-        </button>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <Checkbox checked={transparent} onChange={setTransparent}>
-          Transparent background
-        </Checkbox>
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={exporting || itemRects.length === 0}
-          className="flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover active:bg-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
-        >
-          <Download size={16} aria-hidden />
-          {exporting ? 'Rendering...' : 'Export canvas image (PNG)'}
-        </button>
-        {exportError && (
-          <p role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300">
-            {exportError}
-          </p>
-        )}
-      </section>
+    // The frame scrolls this column only when the window is too short for the minimum height
+    <div className="flex h-full min-h-[34rem] flex-col">
+      <CanvasListSection
+        checkedIds={checkedIds}
+        onToggleChecked={toggleChecked}
+        onToggleAllChecked={toggleAllChecked}
+        onExport={exportBatch}
+        exporting={job !== null}
+        progress={job === 'batch' ? progress : null}
+      />
+      <ScreenLibrary />
+      <SelectionSection />
+      <CanvasFooter
+        resolution={resolution}
+        screenCount={itemRects.length}
+        transparent={transparent}
+        onTransparentChange={setTransparent}
+        onExport={() => runExport('single', () => downloadCanvasPng(activeCanvas, patterns, { transparent }))}
+        busy={job !== null}
+        rendering={job === 'single'}
+        status={status}
+      />
     </div>
   );
 }
