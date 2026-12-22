@@ -15,6 +15,8 @@ import {
   type PanelSizeKey,
   type PitchKey,
 } from '../lib/presets';
+import { MAX_GRID, MAX_PANEL_MM, MAX_PANEL_RES } from '../lib/projectFile';
+import { describeEditedScreen } from '../lib/screenLabels';
 import { THEMES, THEME_KEYS } from '../lib/themes';
 import { useScreenSelection } from '../hooks/useScreenSelection';
 import { usePatterns } from '../store/usePatterns';
@@ -26,6 +28,7 @@ import ThemeSwatch from './ThemeSwatch';
 import Button from './ui/Button';
 import Select, { type SelectOption } from './ui/Select';
 import { labelClass } from './ui/styles';
+import Tooltip from './ui/Tooltip';
 
 /** Theme list with a color swatch before each name (names stay visible for color-blind users). */
 const THEME_OPTIONS: ReadonlyArray<SelectOption<ColorTheme>> = THEME_KEYS.map((key) => ({
@@ -44,10 +47,13 @@ const PANEL_SIZE_OPTIONS: ReadonlyArray<SelectOption<PanelSizeKey | Custom>> = [
 const BODY_ID = 'screen-settings-body';
 
 export default function PatternForm() {
-  const { activePattern: p, updatePattern } = usePatterns();
+  const { activePattern: p, updatePattern, screenGroups } = usePatterns();
   const { collapsed, toggleSection } = useScreensUi();
   const { selectedIds } = useScreenSelection();
   const selectedCount = selectedIds.length;
+  // The edited screen can sit in a collapsed group, out of sight in the list: say where it is
+  const hiddenInGroup = screenGroups.find((g) => g.collapsed && g.screenIds.includes(p.id))?.name ?? null;
+  const editedNote = describeEditedScreen({ name: p.screenName, selectedCount, hiddenInGroup });
   const sizeId = useId();
   const pitchId = useId();
   const themeId = useId();
@@ -97,15 +103,17 @@ export default function PatternForm() {
       <SidebarSectionHeader
         title="Settings"
         note={
-          <span
-            title={selectedCount >= 2 ? `Settings edit only ${p.screenName || 'Untitled'}, the active screen` : undefined}
-            className={`inline-flex min-w-0 items-center gap-1.5 text-fg ${selectedCount >= 2 ? 'max-w-56' : 'max-w-40'}`}
-          >
-            <ThemeSwatch theme={p.colorTheme} />
-            {selectedCount >= 2 && <span className="shrink-0 text-fg-muted">Editing</span>}
-            <span className="truncate">{p.screenName || 'Untitled'}</span>
-            {selectedCount >= 2 && <span className="shrink-0 text-fg-muted">, {selectedCount} selected</span>}
-          </span>
+          <Tooltip content={editedNote.text} side="bottom" className="min-w-0">
+            <span className={`inline-flex min-w-0 items-center gap-1.5 text-fg ${hiddenInGroup ? 'max-w-64' : selectedCount >= 2 ? 'max-w-56' : 'max-w-40'}`}>
+              <ThemeSwatch theme={p.colorTheme} />
+              {/* One text run, so the comma sits right after the name (no flex gap before it) */}
+              <span className="min-w-0 truncate">
+                {editedNote.prefix && <span className="text-fg-muted">{editedNote.prefix}</span>}
+                {editedNote.name}
+                {editedNote.suffix && <span className="text-fg-muted">{editedNote.suffix}</span>}
+              </span>
+            </span>
+          </Tooltip>
         }
         collapse={{ collapsed: collapsed.settings, onToggle: () => toggleSection('settings'), bodyId: BODY_ID }}
       />
@@ -133,6 +141,7 @@ export default function PatternForm() {
                 label="Panel width"
                 suffix="mm"
                 integer={false}
+                max={MAX_PANEL_MM}
                 value={p.physicalWidthMm}
                 onChange={(physicalWidthMm) => updatePattern(p.id, { physicalWidthMm })}
               />
@@ -140,6 +149,7 @@ export default function PatternForm() {
                 label="Panel height"
                 suffix="mm"
                 integer={false}
+                max={MAX_PANEL_MM}
                 value={p.physicalHeightMm}
                 onChange={(physicalHeightMm) => updatePattern(p.id, { physicalHeightMm })}
               />
@@ -160,6 +170,7 @@ export default function PatternForm() {
                 labelHidden
                 label="Panel resolution width"
                 suffix="px"
+                max={MAX_PANEL_RES}
                 value={p.panelResX}
                 onChange={(panelResX) => updatePattern(p.id, { panelResX })}
               />
@@ -167,6 +178,7 @@ export default function PatternForm() {
                 labelHidden
                 label="Panel resolution height"
                 suffix="px"
+                max={MAX_PANEL_RES}
                 value={p.panelResY}
                 onChange={(panelResY) => updatePattern(p.id, { panelResY })}
               />
@@ -174,8 +186,8 @@ export default function PatternForm() {
           </div>
 
           <div className="grid grid-cols-2 gap-x-2">
-            <NumberField label="Columns" suffix="panels" value={p.cols} onChange={(cols) => updatePattern(p.id, { cols })} />
-            <NumberField label="Rows" suffix="panels" value={p.rows} onChange={(rows) => updatePattern(p.id, { rows })} />
+            <NumberField label="Columns" suffix="panels" max={MAX_GRID} value={p.cols} onChange={(cols) => updatePattern(p.id, { cols })} />
+            <NumberField label="Rows" suffix="panels" max={MAX_GRID} value={p.rows} onChange={(rows) => updatePattern(p.id, { rows })} />
           </div>
 
           <div className="flex flex-col gap-1.5">

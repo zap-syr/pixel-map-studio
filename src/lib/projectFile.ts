@@ -22,9 +22,10 @@ export type ParseResult =
 type IdFactory = () => string;
 type Json = Record<string, unknown>;
 
-const MAX_GRID = 1000;
-const MAX_PANEL_RES = 16384;
-const MAX_PANEL_MM = 100_000;
+/** Limits of the pattern fields; the number inputs of the Settings form use the same bounds. */
+export const MAX_GRID = 1000;
+export const MAX_PANEL_RES = 16384;
+export const MAX_PANEL_MM = 100_000;
 const MAX_COORD = 10_000_000;
 const MAX_NAME_LENGTH = 100;
 /** About 1.5 MB of base64 text, a little above the 1 MB image upload limit. */

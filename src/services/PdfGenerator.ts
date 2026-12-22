@@ -206,7 +206,7 @@ function canvasPage(
   const titleH = 24 * g.s;
 
   const body: TableCell[][] = [
-    ['Name', 'Offset (TL)', 'Size (mm / m)', 'Panel Size', 'Panel Resolution', 'Panel Configuration', 'Screen Resolution'].map(
+    ['Name', 'Position (TL)', 'Size (mm / m)', 'Panel Size', 'Panel Resolution', 'Panel Configuration', 'Screen Resolution'].map(
       (h) => headerCell(h, g),
     ),
   ];

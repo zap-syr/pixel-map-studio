@@ -82,7 +82,7 @@ export default function Sidebar() {
           onClick={() => void runExport(() => downloadPatternPng(activePattern))}
           className="w-full"
         >
-          Download PNG
+          Export PNG
         </Button>
       </footer>
     </div>
