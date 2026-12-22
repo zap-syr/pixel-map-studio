@@ -143,6 +143,13 @@ function sanitizePattern(raw: unknown, usedIds: Set<string>, newId: IdFactory, w
     if (isLogoDataUrl(raw.customLogoUrl)) pattern.customLogoUrl = raw.customLogoUrl;
     else reset.push('customLogoUrl');
   }
+  // The file name only labels the uploaded logo: it is kept for a valid logo and ignored otherwise
+  if (raw.customLogoName !== undefined && raw.customLogoName !== null) {
+    if (typeof raw.customLogoName !== 'string') reset.push('customLogoName');
+    else if (pattern.customLogoUrl && raw.customLogoName.trim() !== '') {
+      pattern.customLogoName = raw.customLogoName.trim().slice(0, MAX_NAME_LENGTH);
+    }
+  }
 
   if (reset.length > 0) {
     warnings.push(`Screen "${pattern.screenName}": invalid ${reset.join(', ')} reset to default.`);

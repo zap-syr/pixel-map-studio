@@ -29,6 +29,7 @@ export interface PatternConfig {
   showColorBars: boolean;    // SMPTE style color bar block in the center
   showLogo: boolean;         // Watermark in the bottom-right corner
   customLogoUrl?: string;    // PNG or JPEG data URL replacing the default logo (only used when showLogo is on)
+  customLogoName?: string;   // File name of the uploaded logo, shown in the form (only with customLogoUrl)
 }
 
 /** Names of the boolean per-screen element toggles, in the order they are listed in the UI. */

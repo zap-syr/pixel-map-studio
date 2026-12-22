@@ -1,10 +1,12 @@
 import { lazy, Suspense, useState } from 'react';
+import AutosaveWarning from './components/AutosaveWarning';
 import PatternCanvas from './components/PatternCanvas';
 import Sidebar from './components/Sidebar';
 import SidebarFrame, { WORKSPACE_PANEL_ID } from './components/SidebarFrame';
 import TopBar from './components/TopBar';
 import { DEFAULT_DOMAIN, type DomainId } from './lib/domains';
 import { ProjectProvider } from './store/ProjectProvider';
+import { ScreensUiProvider } from './store/ScreensUiProvider';
 import { usePatterns } from './store/usePatterns';
 import type { AppMode } from './types/app';
 
@@ -59,7 +61,11 @@ function Workspace() {
 export default function App() {
   return (
     <ProjectProvider>
-      <Workspace />
+      {/* Above the workspace so the list selection and the preview zoom survive a Canvas round trip */}
+      <ScreensUiProvider>
+        <Workspace />
+      </ScreensUiProvider>
+      <AutosaveWarning />
     </ProjectProvider>
   );
 }

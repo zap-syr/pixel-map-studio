@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Maximize2, Scan } from 'lucide-react';
 import type { PatternConfig } from '../types/pattern';
 import {
@@ -13,23 +13,18 @@ import { getPanelAtPoint, isPanelRemoved, panelKey } from '../lib/panels';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
+import type { ManualPreviewView, PreviewViewState } from '../store/ScreensUiContext';
 import { usePatterns } from '../store/usePatterns';
+import { useScreensUi } from '../store/useScreensUi';
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
 const WHEEL_STEP = 1.1;
 
-interface View {
-  x: number;
-  y: number;
-  scale: number;
-}
+type View = PreviewViewState;
 
 /** Zoom/pan chosen by the user; only valid while `key` matches the current pattern and grid size. */
-interface ManualView {
-  key: string;
-  view: View;
-}
+type ManualView = ManualPreviewView;
 
 type PointerGesture =
   | { kind: 'pan'; startX: number; startY: number; view: View; key: string }
@@ -84,7 +79,16 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     y: (containerSize.height - view.height * fitScale) / 2,
   };
   const viewKey = `${pattern.id}|${view.width}x${view.height}`;
-  const [manual, setManual] = useState<ManualView | null>(null);
+  // The manual view is mirrored above this component, so a round trip to the Canvas view keeps it
+  const { getPreviewView, setPreviewView } = useScreensUi();
+  const [manual, setManualState] = useState<ManualView | null>(getPreviewView);
+  const setManual = useCallback(
+    (next: ManualView | null) => {
+      setPreviewView(next);
+      setManualState(next);
+    },
+    [setPreviewView],
+  );
   const current = manual && manual.key === viewKey ? manual.view : fitView;
   const minScale = Math.min(MIN_SCALE, fitScale || MIN_SCALE);
 
@@ -112,7 +116,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     };
     container.addEventListener('wheel', onWheel, { passive: false });
     return () => container.removeEventListener('wheel', onWheel);
-  }, [containerRef]);
+  }, [containerRef, setManual]);
 
   const gestureRef = useRef<PointerGesture | null>(null);
   const [ctrlHeld, setCtrlHeld] = useState(false);
@@ -148,7 +152,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [containerRef]);
+  }, [containerRef, setManual]);
 
   /** Panel under a mouse position, using the real on-screen size of the canvas (so zoom and pan are included). */
   const getPanelAt = (clientX: number, clientY: number) => {
@@ -218,7 +222,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       >
         {error ? (
           <div className="flex h-full items-center justify-center">
-            <p className="max-w-md rounded-md border border-red-500/40 bg-red-500/10 p-4 text-center text-sm text-red-300">
+            <p className="max-w-md rounded-control border border-danger/40 bg-(--danger-bg) p-4 text-center text-body text-danger">
               {error}
             </p>
           </div>
@@ -261,12 +265,12 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
         )}
 
         {!error && (
-          <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-gray-700 bg-gray-900/90 p-1 text-xs text-gray-200">
-            <span className="px-2 tabular-nums text-gray-400">{Math.round(current.scale * 100)}%</span>
+          <div className="absolute top-2 right-2 flex items-center gap-1 rounded-control border border-popover bg-raised/90 p-1 text-caption text-fg">
+            <span className="px-2 tabular text-fg-muted">{Math.round(current.scale * 100)}%</span>
             <button
               type="button"
               onClick={() => setManual(null)}
-              className="flex items-center gap-1 rounded px-2 py-1 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-sky-400"
+              className="flex min-h-icon-btn cursor-pointer items-center gap-1 rounded-control-sm px-2 hover:bg-hover"
             >
               <Scan size={14} aria-hidden />
               Fit
@@ -274,7 +278,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
             <button
               type="button"
               onClick={zoomTo100}
-              className="flex items-center gap-1 rounded px-2 py-1 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-sky-400"
+              className="flex min-h-icon-btn cursor-pointer items-center gap-1 rounded-control-sm px-2 hover:bg-hover"
             >
               <Maximize2 size={14} aria-hidden />
               100%
@@ -283,18 +287,18 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
         )}
       </div>
       {!error && (
-        <div className="text-center text-xs text-gray-400">
-          <p>
+        <div className="text-center text-caption text-fg-muted">
+          <p className="tabular">
             {real.width} x {real.height} px, {+physical.width.toFixed(3)} x {+physical.height.toFixed(3)} m, preview
             scale {Math.round(current.scale * 100)}%
           </p>
-          <p className="text-gray-500">
+          <p className="text-fg-subtle">
             {showHover
               ? `Panel ${panelKey(hover.row, hover.col)}: click to ${hoverRemoved ? 'restore' : 'remove'} it`
               : 'Wheel zooms, middle button pans, Ctrl + click (or drag) removes or restores panels.'}
           </p>
           {pixelAspectDiffers && (
-            <p className="text-amber-400/80">
+            <p className="text-warning">
               The preview cells follow the panel size in mm ({pattern.physicalWidthMm} x {pattern.physicalHeightMm}),
               but the PNG uses the panel resolution ({pattern.panelResX} x {pattern.panelResY} px). Set a matching
               resolution for identical cells.

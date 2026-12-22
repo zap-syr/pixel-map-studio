@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { AUTOSAVE_KEY, nextAutosaveWarning, tryAutosave } from '../lib/autosave';
 import { createDefaultPattern } from '../lib/defaults';
 import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
 import { nextGroupName } from '../lib/screenGroups';
@@ -9,7 +10,6 @@ import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
 import { projectReducer, type ProjectState } from './projectReducer';
 
-const AUTOSAVE_KEY = 'pixelmap-studio:project';
 const AUTOSAVE_DELAY_MS = 500;
 
 function createCanvas(index: number): CanvasProject {
@@ -56,24 +56,29 @@ function createInitialState(): ProjectState {
 /** Holds the whole project state: patterns (generator) and canvases (interactive canvas). */
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(projectReducer, undefined, createInitialState);
+  // Reason of the last failed autosave; cleared as soon as an attempt succeeds again
+  const [autosaveWarning, setAutosaveWarning] = useState<string | null>(null);
 
   // Debounced autosave: selection and view state are not part of the saved project
   useEffect(() => {
     const timer = setTimeout(() => {
-      try {
-        const data: ProjectData = {
-          name: state.projectName,
-          patterns: state.patterns,
-          screenGroups: state.screenGroups,
-          screenOrder: state.screenOrder,
-          canvases: state.canvases,
-          activePatternId: state.activeId,
-          activeCanvasId: state.activeCanvasId,
-        };
-        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(createProjectFile(data)));
-      } catch {
-        // Quota exceeded or storage unavailable: autosave is a convenience, ignore
-      }
+      const data: ProjectData = {
+        name: state.projectName,
+        patterns: state.patterns,
+        screenGroups: state.screenGroups,
+        screenOrder: state.screenOrder,
+        canvases: state.canvases,
+        activePatternId: state.activeId,
+        activeCanvasId: state.activeCanvasId,
+      };
+      // Quota exceeded or blocked storage: the work goes on, the UI shows a warning (see AutosaveWarning)
+      // (the storage object is only touched inside tryAutosave, because even reading `localStorage` can throw)
+      const result = tryAutosave(
+        { setItem: (key, value) => localStorage.setItem(key, value) },
+        AUTOSAVE_KEY,
+        () => JSON.stringify(createProjectFile(data)),
+      );
+      setAutosaveWarning(nextAutosaveWarning(result));
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [
@@ -154,6 +159,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const projectValue = useMemo<ProjectContextValue>(
     () => ({
       projectName: state.projectName,
+      autosaveWarning,
       setProjectName: (name) => dispatch({ type: 'project/rename', name }),
       getProjectData: () => ({
         name: state.projectName,
@@ -176,7 +182,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         });
       },
     }),
-    [state],
+    [state, autosaveWarning],
   );
 
   return (

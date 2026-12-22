@@ -1,0 +1,42 @@
+/** localStorage key of the autosaved project. */
+export const AUTOSAVE_KEY = 'pixelmap-studio:project';
+
+export type AutosaveResult = { ok: true } | { ok: false; reason: string };
+
+/** Hint shown with every autosave warning. */
+export const AUTOSAVE_HINT = 'Changes are not stored in this browser. Save the project file to keep your work.';
+
+function hasProp<K extends string>(value: unknown, key: K): value is Record<K, unknown> {
+  return typeof value === 'object' && value !== null && key in value;
+}
+
+/** Short reason for a failed autosave, from the error thrown by `localStorage.setItem` or by the serialization. */
+export function describeAutosaveError(err: unknown): string {
+  const name = hasProp(err, 'name') ? err.name : undefined;
+  const code = hasProp(err, 'code') ? err.code : undefined;
+  // 22 and 1014 are the legacy quota codes (WebKit/Blink and Firefox)
+  if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || code === 22 || code === 1014) {
+    return 'The browser storage is full (large logo images take most of it)';
+  }
+  if (name === 'SecurityError') return 'The browser blocks site storage';
+  if (err instanceof RangeError) return 'The project is too large to store';
+  return 'The browser storage is not available';
+}
+
+/**
+ * Writes the serialized project to the storage. Never throws: a failure (quota, blocked storage, a project
+ * too large to serialize) comes back as a reason that the UI can show.
+ */
+export function tryAutosave(storage: Pick<Storage, 'setItem'>, key: string, serialize: () => string): AutosaveResult {
+  try {
+    storage.setItem(key, serialize());
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: describeAutosaveError(err) };
+  }
+}
+
+/** The warning to show after an autosave attempt: the reason of a failure, null once an attempt succeeds. */
+export function nextAutosaveWarning(result: AutosaveResult): string | null {
+  return result.ok ? null : result.reason;
+}

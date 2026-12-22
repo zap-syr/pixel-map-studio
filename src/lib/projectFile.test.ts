@@ -226,6 +226,40 @@ describe('pattern element fields', () => {
     const none = parseProjectFile(fileWith([oldPattern('p1', { customLogoUrl: null })]), counter());
     expect(none.ok && none.warnings).toEqual([]);
   });
+
+  it('keeps the logo file name only together with a valid logo', () => {
+    const named = parseProjectFile(
+      fileWith([oldPattern('p1', { customLogoUrl: PNG_URL, customLogoName: '  brand.png ' })]),
+      counter(),
+    );
+    expect(named.ok && named.project.patterns[0]?.customLogoName).toBe('brand.png');
+    expect(named.ok && named.warnings).toEqual([]);
+
+    const orphan = parseProjectFile(fileWith([oldPattern('p1', { customLogoName: 'brand.png' })]), counter());
+    expect(orphan.ok && orphan.project.patterns[0]?.customLogoName).toBeUndefined();
+
+    const blank = parseProjectFile(fileWith([oldPattern('p1', { customLogoUrl: PNG_URL, customLogoName: '  ' })]), counter());
+    expect(blank.ok && blank.project.patterns[0]?.customLogoName).toBeUndefined();
+
+    const wrongType = parseProjectFile(fileWith([oldPattern('p1', { customLogoUrl: PNG_URL, customLogoName: 5 })]), counter());
+    expect(wrongType.ok).toBe(true);
+    if (!wrongType.ok) return;
+    expect(wrongType.project.patterns[0]?.customLogoName).toBeUndefined();
+    expect(wrongType.warnings.some((w) => w.includes('customLogoName'))).toBe(true);
+
+    const long = parseProjectFile(
+      fileWith([oldPattern('p1', { customLogoUrl: PNG_URL, customLogoName: 'x'.repeat(500) })]),
+      counter(),
+    );
+    expect(long.ok && long.project.patterns[0]?.customLogoName).toHaveLength(100);
+  });
+
+  it('round trips the logo file name', () => {
+    const data = sampleProject();
+    data.patterns[0] = createDefaultPattern({ id: 'p1', customLogoUrl: PNG_URL, customLogoName: 'brand.png' });
+    const result = parseProjectFile(JSON.stringify(createProjectFile(data)), counter());
+    expect(result.ok && result.project.patterns[0]?.customLogoName).toBe('brand.png');
+  });
 });
 
 describe('screen groups in the project file', () => {
