@@ -5,6 +5,7 @@
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
+import type { SurfaceConfig } from '../types/surface';
 import { sortByLayout } from './screenGroups';
 
 /** The part of the project state that deletions change. */
@@ -16,9 +17,11 @@ export interface DeletableState {
   canvases: CanvasProject[];
   activeCanvasId: string;
   selectedItemIds: string[];
+  surfaces: SurfaceConfig[];
+  activeSurfaceId: string;
 }
 
-/** The multi-selection of the screens list at the moment of a deletion (it is UI state, not project state). */
+/** The multi-selection of the screens or surfaces list at the moment of a deletion (it is UI state, not project state). */
 export interface ListSelection {
   selected: readonly string[];
   anchorId: string | null;
@@ -47,7 +50,15 @@ type DeletedObjects =
       /** The canvas was ticked for batch export (UI state). */
       checked: boolean;
     }
-  | { kind: 'canvasItems'; names: string[]; places: CanvasPlaces[] };
+  | { kind: 'canvasItems'; names: string[]; places: CanvasPlaces[] }
+  | {
+      kind: 'surfaces';
+      surfaces: SurfaceConfig[];
+      /** The list before the deletion, which gives the places to restore. */
+      surfaceIds: readonly string[];
+      /** Only set when the deletion changed the selection of the surfaces list. */
+      listSelection: ListSelection | null;
+    };
 
 /** One undoable deletion. The fields below are null when the deletion did not change what they describe. */
 export type Deletion = DeletedObjects & {
@@ -56,6 +67,7 @@ export type Deletion = DeletedObjects & {
   activeId: string | null;
   activeCanvasId: string | null;
   selectedItems: { canvasId: string; ids: readonly string[] } | null;
+  activeSurfaceId: string | null;
 };
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -70,6 +82,7 @@ function changedView(before: DeletableState, after: DeletableState) {
     selectedItems: sameIds(before.selectedItemIds, after.selectedItemIds)
       ? null
       : { canvasId: before.activeCanvasId, ids: before.selectedItemIds },
+    activeSurfaceId: before.activeSurfaceId === after.activeSurfaceId ? null : before.activeSurfaceId,
   };
 }
 
@@ -123,6 +136,27 @@ export function captureItemsDeletion(id: number, before: DeletableState, after: 
       .map((i) => before.patterns.find((p) => p.id === i.patternId)?.screenName ?? ''),
   );
   return { kind: 'canvasItems', id, names, places, ...changedView(before, after) };
+}
+
+export function captureSurfacesDeletion(
+  id: number,
+  before: DeletableState,
+  after: DeletableState,
+  listSelection: ListSelection | null = null,
+): Deletion | null {
+  const kept = new Set(after.surfaces.map((s) => s.id));
+  const surfaces = before.surfaces.filter((s) => !kept.has(s.id));
+  if (surfaces.length === 0) return null;
+  const selectionChanged =
+    before.activeSurfaceId !== after.activeSurfaceId || (listSelection?.selected.some((sid) => !kept.has(sid)) ?? false);
+  return {
+    kind: 'surfaces',
+    id,
+    surfaces,
+    surfaceIds: before.surfaces.map((s) => s.id),
+    listSelection: selectionChanged ? listSelection : null,
+    ...changedView(before, after),
+  };
 }
 
 /** Index right after the nearest previous neighbor that is still there, else before the nearest next one. */
@@ -213,6 +247,15 @@ export function restoreDeletion<S extends DeletableState>(state: S, deletion: De
     };
   } else if (deletion.kind === 'canvasItems') {
     next = { ...state, canvases: restorePlaces(state.canvases, deletion.places, state.patterns) };
+  } else if (deletion.kind === 'surfaces') {
+    let surfaces = state.surfaces;
+    // In list order, so a restored surface is the neighbor of the next one
+    for (const surface of deletion.surfaces) {
+      if (surfaces.some((s) => s.id === surface.id)) continue;
+      const index = neighborIndex(deletion.surfaceIds, surface.id, surfaces.map((s) => s.id)) ?? 0;
+      surfaces = insert(surfaces, index, surface);
+    }
+    next = { ...state, surfaces };
   } else if (!state.canvases.some((c) => c.id === deletion.canvas.id)) {
     const known = new Set(state.patterns.map((p) => p.id));
     const canvas = { ...deletion.canvas, items: deletion.canvas.items.filter((i) => known.has(i.patternId)) };
@@ -220,7 +263,10 @@ export function restoreDeletion<S extends DeletableState>(state: S, deletion: De
     next = { ...state, canvases: insert(state.canvases, index, canvas) };
   }
 
-  const { activeId, activeCanvasId, selectedItems } = deletion;
+  const { activeId, activeCanvasId, selectedItems, activeSurfaceId } = deletion;
+  if (activeSurfaceId !== null && next.surfaces.some((s) => s.id === activeSurfaceId)) {
+    next = { ...next, activeSurfaceId };
+  }
   if (activeId !== null && next.patterns.some((p) => p.id === activeId)) next = { ...next, activeId };
   if (activeCanvasId !== null && next.canvases.some((c) => c.id === activeCanvasId)) {
     // The selection belongs to the canvas that was open until now
@@ -241,10 +287,13 @@ export function describeDeletion(deletion: Deletion): { before: string; name: st
       ? deletion.screens.map((p) => p.screenName)
       : deletion.kind === 'canvas'
         ? [deletion.canvas.name]
-        : deletion.names;
+        : deletion.kind === 'surfaces'
+          ? deletion.surfaces.map((s) => s.name)
+          : deletion.names;
   const verb = deletion.kind === 'canvasItems' ? 'Removed' : 'Deleted';
   const place = deletion.kind === 'canvasItems' ? ' from the canvas' : '';
-  if (names.length > 1) return { before: `${verb} ${names.length} screens${place}`, name: '', after: '' };
+  const noun = deletion.kind === 'surfaces' ? 'surfaces' : 'screens';
+  if (names.length > 1) return { before: `${verb} ${names.length} ${noun}${place}`, name: '', after: '' };
   return { before: `${verb} "`, name: names[0] || 'Untitled', after: `"${place}` };
 }
 
@@ -253,15 +302,18 @@ export function getHeldData(deletion: Deletion | null): {
   patterns: PatternConfig[];
   screenGroups: ScreenGroup[];
   canvases: CanvasProject[];
+  surfaces: SurfaceConfig[];
 } {
-  if (!deletion) return { patterns: [], screenGroups: [], canvases: [] };
-  if (deletion.kind === 'canvas') return { patterns: [], screenGroups: [], canvases: [deletion.canvas] };
+  const none = { patterns: [], screenGroups: [], canvases: [], surfaces: [] };
+  if (!deletion) return none;
+  if (deletion.kind === 'canvas') return { ...none, canvases: [deletion.canvas] };
+  if (deletion.kind === 'surfaces') return { ...none, surfaces: deletion.surfaces };
   const canvases = deletion.places.map((place) => ({
     id: place.canvasId,
     name: '',
     items: place.before.filter((i) => place.removedIds.includes(i.id)),
   }));
   return deletion.kind === 'screens'
-    ? { patterns: deletion.screens, screenGroups: deletion.layout.groups, canvases }
-    : { patterns: [], screenGroups: [], canvases };
+    ? { ...none, patterns: deletion.screens, screenGroups: deletion.layout.groups, canvases }
+    : { ...none, canvases };
 }

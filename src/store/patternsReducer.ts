@@ -1,6 +1,7 @@
 import { nextCopyName } from '../lib/copyName';
 import { nextNumberedName } from '../lib/names';
 import { pruneRemovedPanels, setPanelRemoved } from '../lib/panels';
+import { removeKeepingOne } from '../lib/removeKeepingOne';
 import type { PatternConfig } from '../types/pattern';
 
 export interface PatternsState {
@@ -19,17 +20,6 @@ export type PatternsAction =
   | { type: 'select'; id: string }
   /** Removes or restores one panel (1-based row/col); `removed` forces the state instead of toggling. */
   | { type: 'togglePanel'; id: string; row: number; col: number; removed?: boolean };
-
-function removeOne(state: PatternsState, id: string): PatternsState {
-  // The last remaining pattern cannot be removed
-  if (state.patterns.length <= 1) return state;
-  const index = state.patterns.findIndex((p) => p.id === id);
-  if (index === -1) return state;
-  const patterns = state.patterns.filter((p) => p.id !== id);
-  if (state.activeId !== id) return { ...state, patterns };
-  const next = patterns[Math.min(index, patterns.length - 1)];
-  return { patterns, activeId: next ? next.id : state.activeId };
-}
 
 export function patternsReducer(state: PatternsState, action: PatternsAction): PatternsState {
   switch (action.type) {
@@ -54,8 +44,10 @@ export function patternsReducer(state: PatternsState, action: PatternsAction): P
       return { patterns, activeId: action.pattern.id };
     }
 
-    case 'remove':
-      return action.ids.reduce(removeOne, state);
+    case 'remove': {
+      const next = removeKeepingOne(state.patterns, state.activeId, action.ids);
+      return next.list === state.patterns ? state : { patterns: next.list, activeId: next.activeId };
+    }
 
     case 'update':
       return {

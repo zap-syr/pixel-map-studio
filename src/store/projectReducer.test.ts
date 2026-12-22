@@ -17,6 +17,8 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
       canvases: [canvas],
       activeCanvasId: 'c1',
       selectedItemIds: [],
+      surfaces: [],
+      activeSurfaceId: '',
       lastDeletion: null,
       deletionCount: 0,
     },
@@ -77,6 +79,8 @@ describe('projectReducer: project import', () => {
         canvases: [{ id: 'cx', name: 'CX', items: [] }],
         activePatternId: 'x',
         activeCanvasId: 'cx',
+        surfaces: [],
+        activeSurfaceId: '',
       },
     });
     expect(s.patterns.map((p) => p.id)).toEqual(['x']);
@@ -95,6 +99,7 @@ describe('projectReducer: project import', () => {
       screenGroups: [],
       screenOrder: [{ type: 'screen', id: 'x' }],
       canvases: [{ id: 'cx', name: 'CX', items: [] }],
+      surfaces: [],
     });
     expect(s.patterns).toHaveLength(3);
     expect(s.canvases.map((c) => c.id)).toEqual(['c1', 'cx']);
@@ -330,6 +335,8 @@ describe('projectReducer: screen groups and list order', () => {
       canvases: [{ id: 'c1', name: 'Canvas 1', items: [] }],
       activeCanvasId: 'c1',
       selectedItemIds: [],
+      surfaces: [],
+      activeSurfaceId: '',
       lastDeletion: null,
       deletionCount: 0,
     };
@@ -441,6 +448,8 @@ describe('projectReducer: screen groups and list order', () => {
         canvases: [{ id: 'cx', name: 'CX', items: [] }],
         activePatternId: 'x',
         activeCanvasId: 'cx',
+        surfaces: [],
+        activeSurfaceId: '',
       },
     });
     expect(names(s)).toBe('yx');
@@ -452,6 +461,7 @@ describe('projectReducer: screen groups and list order', () => {
       screenGroups: [{ id: 'gz', name: 'GZ', collapsed: false, screenIds: ['z'] }],
       screenOrder: [{ type: 'group', id: 'gz' }],
       canvases: [],
+      surfaces: [],
     });
     expect(names(s)).toBe('yxz');
     expect(s.screenGroups.map((g) => g.id)).toEqual(['gx', 'gz']);
@@ -524,6 +534,7 @@ describe('projectReducer: undo of a deletion', () => {
       screenGroups: [],
       screenOrder: [],
       canvases: [{ id: 'c9', name: 'Nine', items: [] }],
+      surfaces: [],
     });
     expect(appended.lastDeletion?.id).toBe(id);
 
@@ -537,6 +548,8 @@ describe('projectReducer: undo of a deletion', () => {
         canvases: state.canvases,
         activePatternId: aId,
         activeCanvasId: 'c1',
+        surfaces: [],
+        activeSurfaceId: '',
       },
     });
     expect(replaced.lastDeletion).toBeNull();

@@ -42,6 +42,8 @@ function make(rows: (string | string[])[], extra: Partial<DeletableState> = {}):
     canvases: [canvas('c1')],
     activeCanvasId: 'c1',
     selectedItemIds: [],
+    surfaces: [],
+    activeSurfaceId: '',
     ...extra,
   };
 }

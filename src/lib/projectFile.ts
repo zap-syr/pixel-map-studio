@@ -1,5 +1,5 @@
 import type { CanvasItem, CanvasProject } from '../types/canvas';
-import type { ColorTheme, PatternConfig } from '../types/pattern';
+import type { PatternConfig } from '../types/pattern';
 import {
   DEFAULT_PROJECT_NAME,
   PROJECT_APP_ID,
@@ -11,64 +11,30 @@ import {
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 import { createDefaultPattern } from './defaults';
 import { sanitizeFileNamePart } from './exportPng';
+import {
+  isObject,
+  isThemeKey,
+  readCustomLogo,
+  readFlag,
+  readNumber,
+  readString,
+  type IdFactory,
+  type Json,
+} from './fileFields';
 import { formatCount } from './names';
 import { pruneRemovedPanels } from './panels';
 import { normalizeLayout, sortByLayout } from './screenGroups';
-import { THEME_KEYS } from './themes';
+import { sanitizeSurfaces } from './surfaceFile';
 
 export type ParseResult =
   | { ok: true; project: ProjectData; warnings: string[] }
   | { ok: false; error: string };
-
-type IdFactory = () => string;
-type Json = Record<string, unknown>;
 
 /** Limits of the pattern fields; the number inputs of the Settings form use the same bounds. */
 export const MAX_GRID = 1000;
 export const MAX_PANEL_RES = 16384;
 export const MAX_PANEL_MM = 100_000;
 const MAX_COORD = 10_000_000;
-const MAX_NAME_LENGTH = 100;
-/** About 1.5 MB of base64 text, a little above the 1 MB image upload limit. */
-const MAX_LOGO_URL_LENGTH = 1_500_000;
-
-function isObject(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isThemeKey(value: unknown): value is ColorTheme {
-  return typeof value === 'string' && (THEME_KEYS as readonly string[]).includes(value);
-}
-
-/** A finite number inside [min, max] (rounded when `integer`), otherwise null. */
-function readNumber(value: unknown, min: number, max: number, integer: boolean): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  const v = integer ? Math.round(value) : value;
-  return v >= min && v <= max ? v : null;
-}
-
-function readString(value: unknown, fallback: string): string {
-  return typeof value === 'string' ? value.slice(0, MAX_NAME_LENGTH) : fallback;
-}
-
-/**
- * A boolean field that older files do not have: missing gives the default silently,
- * a value of the wrong type gives the default and is listed in `reset`.
- */
-function readFlag(raw: Json, key: string, fallback: boolean, reset: string[]): boolean {
-  const value = raw[key];
-  if (value === undefined) return fallback;
-  if (typeof value === 'boolean') return value;
-  reset.push(key);
-  return fallback;
-}
-
-const LOGO_DATA_URL = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
-
-/** A PNG or JPEG data URL of a size that fits the logo upload limit (1 MB of image data, base64 inflates by 4/3). */
-export function isLogoDataUrl(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= MAX_LOGO_URL_LENGTH && LOGO_DATA_URL.test(value);
-}
 
 /** File name of a project: the project name with the project extension. */
 export function projectFileName(name: string): string {
@@ -87,6 +53,8 @@ export function createProjectFile(data: ProjectData, now = new Date()): ProjectF
     canvases: data.canvases,
     activePatternId: data.activePatternId,
     activeCanvasId: data.activeCanvasId,
+    surfaces: data.surfaces,
+    activeSurfaceId: data.activeSurfaceId,
   };
 }
 
@@ -140,18 +108,7 @@ function sanitizePattern(raw: unknown, usedIds: Set<string>, newId: IdFactory, w
     );
   }
 
-  // The custom logo is optional (missing or null is fine); anything that is not a small PNG/JPEG data URL is dropped
-  if (raw.customLogoUrl !== undefined && raw.customLogoUrl !== null) {
-    if (isLogoDataUrl(raw.customLogoUrl)) pattern.customLogoUrl = raw.customLogoUrl;
-    else reset.push('customLogoUrl');
-  }
-  // The file name only labels the uploaded logo: it is kept for a valid logo and ignored otherwise
-  if (raw.customLogoName !== undefined && raw.customLogoName !== null) {
-    if (typeof raw.customLogoName !== 'string') reset.push('customLogoName');
-    else if (pattern.customLogoUrl && raw.customLogoName.trim() !== '') {
-      pattern.customLogoName = raw.customLogoName.trim().slice(0, MAX_NAME_LENGTH);
-    }
-  }
+  Object.assign(pattern, readCustomLogo(raw, reset));
 
   if (reset.length > 0) {
     warnings.push(`Screen "${pattern.screenName}": invalid ${reset.join(', ')} reset to default.`);
@@ -304,6 +261,10 @@ export function parseProjectFile(text: string, newId: IdFactory = () => crypto.r
   const activeCanvas =
     canvases.find((c) => c.id === file.activeCanvasId) ?? canvases[0];
 
+  // May stay empty: the project state adds a default surface, adding a project adds none
+  const surfaces = sanitizeSurfaces(file.surfaces, newId, warnings);
+  const activeSurface = surfaces.find((s) => s.id === file.activeSurfaceId) ?? surfaces[0];
+
   return {
     ok: true,
     project: {
@@ -314,6 +275,8 @@ export function parseProjectFile(text: string, newId: IdFactory = () => crypto.r
       canvases,
       activePatternId,
       activeCanvasId: activeCanvas?.id ?? '',
+      surfaces,
+      activeSurfaceId: activeSurface?.id ?? '',
     },
     warnings,
   };
@@ -325,12 +288,14 @@ export interface TakenIds {
   groupIds: ReadonlySet<string>;
   canvasIds: ReadonlySet<string>;
   itemIds: ReadonlySet<string>;
+  surfaceIds: ReadonlySet<string>;
 }
 
-type MergeFields = Pick<ProjectData, 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases'>;
+type MergeFields = Pick<ProjectData, 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces'>;
 
-export function getTakenIds(data: Pick<ProjectData, 'patterns' | 'screenGroups' | 'canvases'>): TakenIds {
+export function getTakenIds(data: Pick<ProjectData, 'patterns' | 'screenGroups' | 'canvases' | 'surfaces'>): TakenIds {
   return {
+    surfaceIds: new Set(data.surfaces.map((s) => s.id)),
     patternIds: new Set(data.patterns.map((p) => p.id)),
     groupIds: new Set(data.screenGroups.map((g) => g.id)),
     canvasIds: new Set(data.canvases.map((c) => c.id)),
@@ -373,5 +338,6 @@ export function remapForMerge(
       patternId: patternIdMap.get(i.patternId) ?? i.patternId,
     })),
   }));
-  return { patterns, screenGroups, screenOrder, canvases };
+  const surfaces = incoming.surfaces.map((s) => (taken.surfaceIds.has(s.id) ? { ...s, id: newId() } : s));
+  return { patterns, screenGroups, screenOrder, canvases, surfaces };
 }

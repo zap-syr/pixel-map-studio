@@ -31,7 +31,7 @@ function findRestoredRow(list: HTMLElement, isScreens: boolean, deletion: Deleti
     const screen = deletion.screens.find((p) => p.id === activeId) ?? deletion.screens[0];
     return screen ? findScreenRow(list, layout, screen.id) : null;
   }
-  if (deletion.kind === 'screens') return null;
+  if (deletion.kind === 'screens' || deletion.kind === 'surfaces') return null;
   const canvasId = deletion.kind === 'canvas' ? deletion.canvas.id : deletion.places[0]?.canvasId;
   return list.querySelector<HTMLElement>(`[data-canvas-id="${canvasId}"] [data-row-main]`);
 }

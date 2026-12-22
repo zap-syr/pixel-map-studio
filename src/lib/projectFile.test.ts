@@ -28,6 +28,8 @@ function sampleProject(): ProjectData {
     canvases: [canvas],
     activePatternId: 'p2',
     activeCanvasId: 'c1',
+    surfaces: [],
+    activeSurfaceId: '',
   };
 }
 
@@ -357,7 +359,7 @@ describe('remapForMerge with screen groups', () => {
       screenGroups: [{ id: 'g1', name: 'G', collapsed: false, screenIds: ['p1'] }],
       screenOrder: [{ type: 'group', id: 'g1' }, { type: 'screen', id: 'p2' }],
     };
-    const merged = remapForMerge(incoming, getTakenIds({ patterns: [], screenGroups: [], canvases: [] }), counter());
+    const merged = remapForMerge(incoming, getTakenIds({ patterns: [], screenGroups: [], canvases: [], surfaces: [] }), counter());
     expect(merged.screenGroups[0]?.id).toBe('g1');
     expect(merged.screenOrder).toEqual(incoming.screenOrder);
   });
@@ -383,7 +385,7 @@ describe('remapForMerge', () => {
 
   it('keeps ids that do not conflict', () => {
     const incoming = sampleProject();
-    const merged = remapForMerge(incoming, getTakenIds({ patterns: [], screenGroups: [], canvases: [] }), counter());
+    const merged = remapForMerge(incoming, getTakenIds({ patterns: [], screenGroups: [], canvases: [], surfaces: [] }), counter());
     expect(merged.patterns.map((p) => p.id)).toEqual(['p1', 'p2']);
     expect(merged.canvases[0]?.id).toBe('c1');
   });

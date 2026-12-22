@@ -1,6 +1,7 @@
 import type { CanvasProject } from './canvas';
 import type { PatternConfig } from './pattern';
 import type { ScreenGroup, ScreenOrderEntry } from './screenGroup';
+import type { SurfaceConfig } from './surface';
 
 export const PROJECT_APP_ID = 'pixelmap-studio';
 export const PROJECT_FILE_VERSION = 1;
@@ -21,11 +22,15 @@ export interface ProjectData {
   canvases: CanvasProject[];
   activePatternId: string;
   activeCanvasId: string;
+  /** Projection surfaces; empty for a file without them. */
+  surfaces: SurfaceConfig[];
+  activeSurfaceId: string;
 }
 
 /**
  * Content of a `*.pixelmap` file. `screenGroups` and `screenOrder` are absent in files saved before
- * screen groups existed (the format stays version 1: older files simply load without groups).
+ * screen groups existed, `surfaces` and `activeSurfaceId` in files saved before projection (the format
+ * stays version 1: older files simply load without them).
  */
 export interface ProjectFile {
   app: typeof PROJECT_APP_ID;
@@ -38,4 +43,6 @@ export interface ProjectFile {
   canvases: CanvasProject[];
   activePatternId?: string;
   activeCanvasId?: string;
+  surfaces?: SurfaceConfig[];
+  activeSurfaceId?: string;
 }

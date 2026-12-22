@@ -4,6 +4,7 @@ import {
   captureCanvasDeletion,
   captureItemsDeletion,
   captureScreensDeletion,
+  captureSurfacesDeletion,
   restoreDeletion,
   type Deletion,
   type ListSelection,
@@ -22,9 +23,11 @@ import {
 } from '../lib/screenGroups';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import { patternsReducer, type PatternsAction } from './patternsReducer';
+import { ensureSurfaces, removeSurfaces, surfacesReducer, type SurfacesAction } from './surfacesReducer';
 import type { PatternConfig } from '../types/pattern';
 import type { ProjectData } from '../types/project';
 import type { DropTarget, ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
+import type { SurfaceConfig } from '../types/surface';
 
 export interface ProjectState {
   projectName: string;
@@ -39,6 +42,9 @@ export interface ProjectState {
   activeCanvasId: string;
   /** Ids of the selected items of the active canvas. */
   selectedItemIds: string[];
+  /** Projection surfaces, never empty. */
+  surfaces: SurfaceConfig[];
+  activeSurfaceId: string;
   /** The deletion that can still be undone; never saved. Only the last one is kept. */
   lastDeletion: Deletion | null;
   /** Numbers the deletions, so every record has its own identity. */
@@ -100,14 +106,18 @@ export type ProjectIoAction =
   | { type: 'project/rename'; name: string }
   /** Replaces the whole project (import in "Replace" mode). */
   | { type: 'project/replace'; project: ProjectData }
-  /** Appends imported screens, their groups and canvases (their ids must already be unique). */
+  /** Appends imported screens, their groups, canvases and surfaces (their ids must already be unique). */
   | {
       type: 'project/append';
       patterns: PatternConfig[];
       screenGroups: ScreenGroup[];
       screenOrder: ScreenOrderEntry[];
       canvases: CanvasProject[];
+      surfaces: SurfaceConfig[];
     };
+
+/** Removes surfaces; `listSelection` is the selection of the surfaces list, for the undo. */
+export type SurfaceRemoveAction = { type: 'surfaces/remove'; ids: readonly string[]; listSelection?: ListSelection };
 
 export type ProjectAction =
   | Exclude<PatternsAction, { type: 'remove' }>
@@ -115,6 +125,8 @@ export type ProjectAction =
   | CanvasAction
   | ScreenListAction
   | ProjectIoAction
+  | SurfacesAction
+  | SurfaceRemoveAction
   | DeletionAction;
 
 function getLayout(state: ProjectState): ScreenLayout {
@@ -201,6 +213,17 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
 
     case 'deletion/dismiss':
       return state.lastDeletion?.id === action.id ? { ...state, lastDeletion: null } : state;
+
+    case 'surfaces/add':
+    case 'surfaces/duplicate':
+    case 'surfaces/update':
+    case 'surfaces/select':
+      return surfacesReducer(state, action);
+
+    case 'surfaces/remove': {
+      const removed = removeSurfaces(state, action.ids);
+      return recorded(state, removed, (id) => captureSurfacesDeletion(id, state, removed, action.listSelection));
+    }
 
     case 'canvas/add': {
       const canvas = action.autoName
@@ -380,6 +403,7 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
           canvases: project.canvases,
           activeCanvasId: project.activeCanvasId,
           selectedItemIds: [],
+          ...ensureSurfaces(project.surfaces, project.activeSurfaceId),
           // The undo record belongs to the project that is being closed
           lastDeletion: null,
         },
@@ -390,7 +414,7 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
 
     case 'project/append':
       return applyNormalizedLayout(
-        { ...state, canvases: [...state.canvases, ...action.canvases] },
+        { ...state, canvases: [...state.canvases, ...action.canvases], surfaces: [...state.surfaces, ...action.surfaces] },
         {
           groups: [...state.screenGroups, ...action.screenGroups],
           order: [...state.screenOrder, ...action.screenOrder],

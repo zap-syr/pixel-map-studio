@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { AUTOSAVE_KEY, nextAutosaveWarning, tryAutosave } from '../lib/autosave';
-import { createDefaultPattern } from '../lib/defaults';
+import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { getHeldData } from '../lib/deletion';
 import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
 import { nextGroupName } from '../lib/screenGroups';
@@ -10,6 +10,8 @@ import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
 import { projectReducer, type ProjectState } from './projectReducer';
+import { SurfacesContext, type SurfacesContextValue } from './SurfacesContext';
+import { ensureSurfaces } from './surfacesReducer';
 
 const AUTOSAVE_DELAY_MS = 500;
 
@@ -33,6 +35,7 @@ function createInitialState(): ProjectState {
           canvases: result.project.canvases,
           activeCanvasId: result.project.activeCanvasId,
           selectedItemIds: [],
+          ...ensureSurfaces(result.project.surfaces, result.project.activeSurfaceId),
           lastDeletion: null,
           deletionCount: 0,
         };
@@ -53,6 +56,7 @@ function createInitialState(): ProjectState {
     canvases: [canvas],
     activeCanvasId: canvas.id,
     selectedItemIds: [],
+    ...ensureSurfaces([], ''),
     lastDeletion: null,
     deletionCount: 0,
   };
@@ -76,6 +80,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         canvases: state.canvases,
         activePatternId: state.activeId,
         activeCanvasId: state.activeCanvasId,
+        surfaces: state.surfaces,
+        activeSurfaceId: state.activeSurfaceId,
       };
       // Quota exceeded or blocked storage: the work goes on, the UI shows a warning (see AutosaveWarning)
       // (the storage object is only touched inside tryAutosave, because even reading `localStorage` can throw)
@@ -95,7 +101,30 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.canvases,
     state.activeId,
     state.activeCanvasId,
+    state.surfaces,
+    state.activeSurfaceId,
   ]);
+
+  const surfacesValue = useMemo<SurfacesContextValue>(() => {
+    const activeSurface = state.surfaces.find((s) => s.id === state.activeSurfaceId) ?? state.surfaces[0];
+    if (!activeSurface) throw new Error('Surface list cannot be empty');
+
+    return {
+      surfaces: state.surfaces,
+      activeSurface,
+      addSurface: () => dispatch({ type: 'surfaces/add', surface: createDefaultSurface(), autoName: true }),
+      duplicateSurfaces: (ids) => {
+        const copies = ids
+          .filter((id) => state.surfaces.some((s) => s.id === id))
+          .map((sourceId) => ({ sourceId, id: crypto.randomUUID() }));
+        dispatch({ type: 'surfaces/duplicate', copies });
+        return copies.map((c) => c.id);
+      },
+      removeSurfaces: (ids, listSelection) => dispatch({ type: 'surfaces/remove', ids, listSelection }),
+      updateSurface: (id, patch) => dispatch({ type: 'surfaces/update', id, patch }),
+      selectSurface: (id) => dispatch({ type: 'surfaces/select', id }),
+    };
+  }, [state.surfaces, state.activeSurfaceId]);
 
   const patternsValue = useMemo<PatternsContextValue>(() => {
     const activePattern = state.patterns.find((p) => p.id === state.activeId) ?? state.patterns[0];
@@ -196,6 +225,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         canvases: state.canvases,
         activePatternId: state.activeId,
         activeCanvasId: state.activeCanvasId,
+        surfaces: state.surfaces,
+        activeSurfaceId: state.activeSurfaceId,
       }),
       replaceProject: (project) => {
         setProjectEpoch((n) => n + 1);
@@ -210,6 +241,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
             patterns: [...state.patterns, ...held.patterns],
             screenGroups: [...state.screenGroups, ...held.screenGroups],
             canvases: [...state.canvases, ...held.canvases],
+            surfaces: [...state.surfaces, ...held.surfaces],
           }),
         );
         dispatch({
@@ -218,6 +250,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           screenGroups: merged.screenGroups,
           screenOrder: merged.screenOrder,
           canvases: merged.canvases,
+          surfaces: merged.surfaces,
         });
       },
     }),
@@ -227,7 +260,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   return (
     <PatternsContext.Provider value={patternsValue}>
       <CanvasesContext.Provider value={canvasesValue}>
-        <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+        <SurfacesContext.Provider value={surfacesValue}>
+          <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+        </SurfacesContext.Provider>
       </CanvasesContext.Provider>
     </PatternsContext.Provider>
   );
