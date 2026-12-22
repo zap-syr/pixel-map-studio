@@ -31,7 +31,7 @@ export default function CanvasFooter({
   const errorText = error?.replace(/\s*\n\s*/g, ' ');
 
   return (
-    <div className="flex shrink-0 flex-col gap-field border-t border-line bg-panel p-pad">
+    <div className="flex shrink-0 flex-col gap-field border-t border-line bg-panel p-pad short:gap-1.5 short:py-2">
       <dl className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <dt className="text-caption text-fg-muted">Total resolution</dt>

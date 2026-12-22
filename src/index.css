@@ -125,12 +125,25 @@
 
   /*
    * The screens and canvases lists: a height that follows the window, never the number of items. 5.5 rows from
-   * about 1000 px, down to 3.5 rows on short windows; the cut row hints at scrolling (rows have a 2 px gap).
+   * about 1000 px, down to 3.5 rows (2.5 below 800 px); the cut row hints at scrolling (rows have a 2 px gap).
    */
   --list-h-max: calc(var(--row-h) * 5.5 + 5 * 2px);
   --list-h: clamp(calc(var(--row-h) * 3.5 + 3 * 2px), calc(var(--list-h-max) - (1000px - 100vh) / 2), var(--list-h-max));
-  --scrollbar-w: 8px;
+  /*
+   * Half of the side padding (8 px, 6 px compact). Lists pull out by this width to hold their scrollbar, so it
+   * must not exceed what is left of the padding next to the column's own gutter, or the column scrolls sideways.
+   */
+  --scrollbar-w: calc(var(--space-pad) / 2);
 }
+
+/* Short windows: the lists give up a row, so the Project screens library stays in view (see also `short:`). */
+@media (max-height: 800px) {
+  :root {
+    --list-h: calc(var(--row-h) * 2.5 + 2 * 2px);
+  }
+}
+
+@custom-variant short (@media (max-height: 800px));
 
 /* Density: compact (rows 28, body 12, controls 28, tighter spacing). Caption stays 12 (type floor). */
 :root[data-density="compact"] {

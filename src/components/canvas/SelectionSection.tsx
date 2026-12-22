@@ -49,7 +49,7 @@ export default function SelectionSection() {
   };
 
   return (
-    <section aria-label="Selection" className="flex shrink-0 flex-col gap-2 border-t border-line px-pad py-3">
+    <section aria-label="Selection" className="flex shrink-0 flex-col gap-2 border-t border-line px-pad py-3 short:gap-1 short:py-2">
       <SidebarSectionHeader title="Selection" />
 
       {/* One line, also with nothing selected: the pinned part of the sidebar stays as low as possible */}
