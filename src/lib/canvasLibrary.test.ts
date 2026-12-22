@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ScreenGroup, ScreenOrderEntry } from '../types/screenGroup';
-import { buildLibraryRows, formatScreenCount, type LibraryRow } from './canvasLibrary';
+import {
+  buildLibraryRows,
+  formatScreenCount,
+  getUnplacedMembers,
+  layoutGroupRow,
+  type LibraryRow,
+} from './canvasLibrary';
 import { createDefaultPattern } from './defaults';
 
 const a = createDefaultPattern({ id: 'a', screenName: 'A' });
@@ -66,5 +72,42 @@ describe('buildLibraryRows', () => {
       new Set(),
     );
     expect(show(rows)).toBe('a');
+  });
+});
+
+describe('getUnplacedMembers', () => {
+  it('returns the members that are not placed, in list order', () => {
+    const group: ScreenGroup = { id: 'g', name: 'G', collapsed: false, screenIds: ['c', 'a', 'b', 'gone'] };
+    expect(getUnplacedMembers(group, patterns, new Set(['a'])).map((p) => p.id)).toEqual(['c', 'b']);
+  });
+
+  it('returns nothing when every member is placed or the group is empty', () => {
+    const group: ScreenGroup = { id: 'g', name: 'G', collapsed: false, screenIds: ['a'] };
+    expect(getUnplacedMembers(group, patterns, new Set(['a']))).toEqual([]);
+    expect(getUnplacedMembers({ ...group, screenIds: [] }, patterns, new Set())).toEqual([]);
+  });
+});
+
+describe('layoutGroupRow', () => {
+  it('puts the screens side by side from the origin with aligned top edges', () => {
+    const row = layoutGroupRow(
+      [
+        { patternId: 'a', width: 200, height: 100 },
+        { patternId: 'b', width: 50, height: 300 },
+        { patternId: 'c', width: 100, height: 100 },
+      ],
+      { x: 10, y: -20 },
+    );
+    expect(row.entries).toEqual([
+      { patternId: 'a', x: 10, y: -20 },
+      { patternId: 'b', x: 210, y: -20 },
+      { patternId: 'c', x: 260, y: -20 },
+    ]);
+    expect(row.width).toBe(350);
+    expect(row.height).toBe(300);
+  });
+
+  it('handles an empty list', () => {
+    expect(layoutGroupRow([], { x: 5, y: 5 })).toEqual({ width: 0, height: 0, entries: [] });
   });
 });

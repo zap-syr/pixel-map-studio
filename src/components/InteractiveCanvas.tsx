@@ -15,7 +15,8 @@ import {
   mergeSnapTargets,
   type SnapTargets,
 } from '../lib/canvasCalc';
-import { PATTERN_DRAG_TYPE } from '../lib/dnd';
+import { getUnplacedMembers, layoutGroupRow } from '../lib/canvasLibrary';
+import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { getPatternTexture } from '../lib/patternTexture';
 import { useCanvasColors } from '../hooks/useCanvasColors';
@@ -94,11 +95,12 @@ interface DragState {
 export default function InteractiveCanvas() {
   // Re-render when a custom logo has been decoded, so the textures are rebuilt with it
   useLogoImagesVersion();
-  const { patterns } = usePatterns();
+  const { patterns, screenGroups } = usePatterns();
   const {
     activeCanvas,
     selectedItemIds,
     addItem,
+    addItems,
     moveItems,
     removeItems,
     selectItem,
@@ -324,18 +326,40 @@ export default function InteractiveCanvas() {
     if (!additive) setSelection([]);
   };
 
-  // Drop of a screen dragged from the sidebar list
+  // Drop of a screen, or of a whole group, dragged from the sidebar library
   const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const patternId = e.dataTransfer.getData(PATTERN_DRAG_TYPE);
-    const itemRect = patternId ? getItemRect({ id: '', patternId, x: 0, y: 0 }, patterns) : null;
-    if (!itemRect) return;
-
     const box = e.currentTarget.getBoundingClientRect();
     const worldX = (e.clientX - box.left - view.x) / view.scale;
     const worldY = (e.clientY - box.top - view.y) / view.scale;
-    const dropped = { ...itemRect, x: worldX - itemRect.width / 2, y: worldY - itemRect.height / 2 };
-    const snap = computeSnapToTargets(dropped, buildSnapTargets([]), SNAP_SCREEN_PX / view.scale);
+    const snapRect = (width: number, height: number) =>
+      computeSnapToTargets(
+        { x: worldX - width / 2, y: worldY - height / 2, width, height },
+        buildSnapTargets([]),
+        SNAP_SCREEN_PX / view.scale,
+      );
+
+    const groupId = e.dataTransfer.getData(GROUP_DRAG_TYPE);
+    const group = groupId ? screenGroups.find((g) => g.id === groupId) : undefined;
+    if (group) {
+      // The group's screens that are not on the canvas yet, side by side around the drop point
+      const placed = new Set(activeCanvas.items.map((i) => i.patternId));
+      const sizes = getUnplacedMembers(group, patterns, placed).flatMap((p) => {
+        const rect = getItemRect({ id: '', patternId: p.id, x: 0, y: 0 }, patterns);
+        return rect ? [{ patternId: p.id, width: rect.width, height: rect.height }] : [];
+      });
+      if (sizes.length === 0) return;
+      const row = layoutGroupRow(sizes, { x: 0, y: 0 });
+      const snap = snapRect(row.width, row.height);
+      addItems(layoutGroupRow(sizes, { x: snap.x, y: snap.y }).entries);
+      setGuides(NO_GUIDES);
+      return;
+    }
+
+    const patternId = e.dataTransfer.getData(PATTERN_DRAG_TYPE);
+    const itemRect = patternId ? getItemRect({ id: '', patternId, x: 0, y: 0 }, patterns) : null;
+    if (!itemRect) return;
+    const snap = snapRect(itemRect.width, itemRect.height);
     addItem(patternId, { x: snap.x, y: snap.y });
     setGuides(NO_GUIDES);
   };
@@ -369,7 +393,7 @@ export default function InteractiveCanvas() {
       className="relative h-full w-full overflow-hidden"
       style={{ backgroundColor: colors.background }}
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes(PATTERN_DRAG_TYPE)) {
+        if (e.dataTransfer.types.includes(PATTERN_DRAG_TYPE) || e.dataTransfer.types.includes(GROUP_DRAG_TYPE)) {
           e.preventDefault();
           e.dataTransfer.dropEffect = 'copy';
         }

@@ -6,6 +6,46 @@ export function formatScreenCount(count: number): string {
   return `${count} ${count === 1 ? 'screen' : 'screens'}`;
 }
 
+/** Members of a group that are not on the canvas yet, in list order; unknown screens are skipped. */
+export function getUnplacedMembers(
+  group: ScreenGroup,
+  patterns: readonly PatternConfig[],
+  placedIds: ReadonlySet<string>,
+): PatternConfig[] {
+  const byId = new Map(patterns.map((p) => [p.id, p]));
+  return group.screenIds.flatMap((id) => {
+    const pattern = byId.get(id);
+    return pattern && !placedIds.has(id) ? [pattern] : [];
+  });
+}
+
+export interface GroupRowLayout {
+  /** Size of the whole row. */
+  width: number;
+  height: number;
+  /** Top-left positions of the screens, in the given order. */
+  entries: { patternId: string; x: number; y: number }[];
+}
+
+/**
+ * Lays screens out side by side in one row (touching, top edges aligned) with the top-left corner of the row
+ * at `origin`. Used when a whole group is dropped onto the canvas.
+ */
+export function layoutGroupRow(
+  sizes: readonly { patternId: string; width: number; height: number }[],
+  origin: { x: number; y: number },
+): GroupRowLayout {
+  let x = origin.x;
+  let height = 0;
+  const entries = sizes.map((s) => {
+    const entry = { patternId: s.patternId, x, y: origin.y };
+    x += s.width;
+    height = Math.max(height, s.height);
+    return entry;
+  });
+  return { width: x - origin.x, height, entries };
+}
+
 /** One row of the "Project screens" library of the Canvas view. */
 export type LibraryRow =
   | { kind: 'screen'; pattern: PatternConfig; placed: boolean; grouped: boolean }
