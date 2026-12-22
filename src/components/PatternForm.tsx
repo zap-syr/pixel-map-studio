@@ -17,7 +17,7 @@ import {
 } from '../lib/presets';
 import { MAX_GRID, MAX_PANEL_MM, MAX_PANEL_RES } from '../lib/projectFile';
 import { describeEditedScreen } from '../lib/screenLabels';
-import { THEMES, THEME_KEYS } from '../lib/themes';
+import { THEME_OPTIONS } from './themeOptions';
 import { useScreenSelection } from '../hooks/useScreenSelection';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
@@ -29,13 +29,6 @@ import Button from './ui/Button';
 import Select, { type SelectOption } from './ui/Select';
 import { labelClass } from './ui/styles';
 import Tooltip from './ui/Tooltip';
-
-/** Theme list with a color swatch before each name (names stay visible for color-blind users). */
-const THEME_OPTIONS: ReadonlyArray<SelectOption<ColorTheme>> = THEME_KEYS.map((key) => ({
-  value: key,
-  label: THEMES[key].label,
-  leading: <ThemeSwatch theme={key} />,
-}));
 
 const CUSTOM_OPTION: SelectOption<Custom> = { value: CUSTOM_PRESET, label: 'Custom' };
 

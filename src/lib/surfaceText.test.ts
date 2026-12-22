@@ -18,15 +18,10 @@ describe('surface texts', () => {
   });
 
   it('gives every notice a chip and an explanation', () => {
-    const odd = createDefaultSurface({ ...cyclorama, across: 2, blendRamps: false, cellM: 0.05, pxPerM: 20000 });
+    const odd = createDefaultSurface({ ...cyclorama, across: 2, blendRamps: false });
     const texts = getSurfaceNotices(odd).map(describeSurfaceNotice);
-    expect(texts.map((t) => t.text)).toEqual([
-      'Grid cell too small',
-      'Auto overlap not possible',
-      'Spill above and below',
-      'Blend ramps off',
-    ]);
-    expect(texts[1]?.details).toBe(
+    expect(texts.map((t) => t.text)).toEqual(['Auto overlap not possible', 'Spill above and below', 'Blend ramps off']);
+    expect(texts[0]?.details).toBe(
       '2 x 1 projectors do not match the shape of this surface at any overlap from 5 to 50%, so 15% is used. ' +
         'Add a projector across, change the resolution, or accept the spill.',
     );

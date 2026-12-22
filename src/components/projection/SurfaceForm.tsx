@@ -1,0 +1,276 @@
+import { useEffect, useId, useRef } from 'react';
+import { useSurfaceSelection } from '../../hooks/useSurfaceSelection';
+import {
+  PROJECTOR_RESOLUTIONS,
+  SURFACE_LIMITS,
+  fittedPxPatch,
+  getFittedPx,
+  getSurfaceMetrics,
+  modePatch,
+  sizePatch,
+  type SurfaceMetrics,
+} from '../../lib/projection';
+import { describeEditedScreen } from '../../lib/screenLabels';
+import {
+  getColorChoice,
+  getOverlapBase,
+  getResolutionChoice,
+  manualOverlapPatch,
+  type ResolutionChoice,
+} from '../../lib/surfaceFields';
+import { describeAutoOverlap } from '../../lib/surfaceText';
+import { useSurfaces } from '../../store/useSurfaces';
+import { useSurfacesUi } from '../../store/useSurfacesUi';
+import type { ProjectorResolution, SurfaceConfig } from '../../types/surface';
+import NumberField from '../NumberField';
+import SidebarSectionHeader from '../SidebarSectionHeader';
+import ThemeSwatch from '../ThemeSwatch';
+import SegmentedControl, { type Segment } from '../ui/SegmentedControl';
+import Select, { type SelectOption } from '../ui/Select';
+import { labelClass } from '../ui/styles';
+import Tooltip from '../ui/Tooltip';
+
+const CHOICES: ReadonlyArray<Segment<ResolutionChoice>> = [
+  { value: 'width', label: 'Width' },
+  { value: 'height', label: 'Height' },
+  { value: 'density', label: 'px/m' },
+  { value: 'projectors', label: 'Projectors' },
+];
+
+const RESOLUTION_OPTIONS: ReadonlyArray<SelectOption<ProjectorResolution>> = [
+  ...(Object.keys(PROJECTOR_RESOLUTIONS) as Array<keyof typeof PROJECTOR_RESOLUTIONS>).map((value) => {
+    const { label, width, height } = PROJECTOR_RESOLUTIONS[value];
+    return { value, label, secondary: `${width} x ${height} px` };
+  }),
+  { value: 'custom', label: 'Custom' },
+];
+
+const BODY_ID = 'surface-settings-body';
+
+interface SectionProps {
+  surface: SurfaceConfig;
+  update: (patch: Partial<SurfaceConfig>) => void;
+}
+
+/** The overlap in percent and in px, with the state of the automatic calculation. */
+function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: SurfaceMetrics }) {
+  const labelId = useId();
+  const single = metrics.count === 1;
+  const base = getOverlapBase(metrics);
+  const { max } = SURFACE_LIMITS.overlap;
+  return (
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span id={labelId} className={labelClass}>
+          Overlap
+        </span>
+        {surface.autoOverlap || single ? (
+          <span className="rounded-full bg-raised px-2 text-caption text-fg-muted">
+            {describeAutoOverlap(metrics.autoFit)}
+          </span>
+        ) : (
+          <Tooltip content="Calculate the overlap from the surface again" passThrough>
+            <button
+              type="button"
+              onClick={() => update({ autoOverlap: true })}
+              // The pill keeps the height of the automatic one; the hit area is larger
+              className="relative cursor-pointer rounded-full bg-raised px-2 text-caption text-fg-muted after:absolute after:-inset-y-1 after:inset-x-0 hover:bg-segment-thumb"
+            >
+              Manual
+              <span className="ml-1.5 font-medium text-accent">Set to auto</span>
+            </button>
+          </Tooltip>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-x-2">
+        <NumberField
+          labelHidden
+          label="Overlap, percent"
+          suffix="%"
+          min={0}
+          max={max * 100}
+          integer={false}
+          digits={1}
+          disabled={single}
+          value={metrics.overlap * 100}
+          onChange={(percent) => update(manualOverlapPatch(percent / 100))}
+        />
+        <NumberField
+          labelHidden
+          label="Overlap, pixels"
+          suffix="px"
+          min={0}
+          max={Math.floor(base * max)}
+          disabled={single}
+          value={Math.round(metrics.overlap * base)}
+          onChange={(px) => update(manualOverlapPatch(px / base))}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ProjectorFields({ surface: s, metrics, update }: SectionProps & { metrics: SurfaceMetrics }) {
+  const resolutionId = useId();
+  const customRef = useRef<HTMLDivElement | null>(null);
+  // Set when "Custom" was just chosen: the freshly shown width field takes the focus
+  const focusCustom = useRef(false);
+  useEffect(() => {
+    if (!focusCustom.current) return;
+    focusCustom.current = false;
+    customRef.current?.querySelector('input')?.focus();
+  }, [s.projectorRes]);
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-x-2">
+        <NumberField
+          label="Projectors across"
+          max={SURFACE_LIMITS.across.max}
+          value={s.across}
+          onChange={(across) => update({ across })}
+        />
+        <NumberField
+          label="Projectors down"
+          max={SURFACE_LIMITS.down.max}
+          value={s.down}
+          onChange={(down) => update({ down })}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={resolutionId} className={labelClass}>
+          Projector resolution
+        </label>
+        <Select<ProjectorResolution>
+          id={resolutionId}
+          value={s.projectorRes}
+          options={RESOLUTION_OPTIONS}
+          onChange={(projectorRes) => {
+            focusCustom.current = projectorRes === 'custom';
+            update({ projectorRes });
+          }}
+        />
+      </div>
+      {s.projectorRes === 'custom' && (
+        <div ref={customRef} className="grid grid-cols-2 gap-x-2">
+          <NumberField
+            label="Custom width"
+            suffix="px"
+            min={SURFACE_LIMITS.customPx.min}
+            max={SURFACE_LIMITS.customPx.max}
+            value={s.customW}
+            onChange={(customW) => update({ customW })}
+          />
+          <NumberField
+            label="Custom height"
+            suffix="px"
+            min={SURFACE_LIMITS.customPx.min}
+            max={SURFACE_LIMITS.customPx.max}
+            value={s.customH}
+            onChange={(customH) => update({ customH })}
+          />
+        </div>
+      )}
+      <OverlapFields surface={s} metrics={metrics} update={update} />
+    </>
+  );
+}
+
+/** Size of the surface in meters and how its resolution is fitted. */
+export default function SurfaceForm() {
+  const { activeSurface: s, updateSurface } = useSurfaces();
+  const { selectedIds } = useSurfaceSelection();
+  const { collapsed, toggleSection } = useSurfacesUi();
+  const fitLabelId = useId();
+  const metrics = getSurfaceMetrics(s);
+  const update = (patch: Partial<SurfaceConfig>) => updateSurface(s.id, patch);
+  const choice = getResolutionChoice(s);
+  const open = !collapsed.settings;
+  const selectedCount = selectedIds.length;
+  const note = describeEditedScreen({ name: s.name, selectedCount });
+
+  const sideField = (side: 'width' | 'height') => (
+    <NumberField
+      label={`Image ${side}`}
+      hint={`Stays when the size in meters changes; the ${side === 'width' ? 'height' : 'width'} follows.`}
+      suffix="px"
+      max={SURFACE_LIMITS.sidePx.max}
+      value={getFittedPx(s, side)}
+      onChange={(px) => update(fittedPxPatch(s, side, px))}
+    />
+  );
+
+  const sizeField = (label: string, key: 'widthM' | 'heightM') => (
+    <NumberField
+      label={label}
+      suffix="m"
+      integer={false}
+      digits={2}
+      step={0.1}
+      min={SURFACE_LIMITS.sizeM.min}
+      max={SURFACE_LIMITS.sizeM.max}
+      value={s[key]}
+      onChange={(value) => update(sizePatch(s, { [key]: value }))}
+    />
+  );
+
+  return (
+    <section aria-label="Surface settings" className="flex flex-col gap-field">
+      <SidebarSectionHeader
+        title="Settings"
+        note={
+          <Tooltip content={note.text} side="bottom" className="min-w-0" passThrough>
+            <span className={`inline-flex min-w-0 items-center gap-1.5 text-fg ${selectedCount >= 2 ? 'max-w-56' : 'max-w-40'}`}>
+              <ThemeSwatch theme={getColorChoice(s)} />
+              <span className="min-w-0 truncate">
+                {note.prefix && <span className="text-fg-muted">{note.prefix}</span>}
+                {note.name}
+                {note.suffix && <span className="text-fg-muted">{note.suffix}</span>}
+              </span>
+            </span>
+          </Tooltip>
+        }
+        collapse={{ collapsed: collapsed.settings, onToggle: () => toggleSection('settings'), bodyId: BODY_ID }}
+      />
+
+      {open && (
+        <div id={BODY_ID} className="flex flex-col gap-field">
+          <div className="grid grid-cols-2 gap-x-2">
+            {sizeField('Surface width', 'widthM')}
+            {sizeField('Surface height', 'heightM')}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span id={fitLabelId} className={labelClass}>
+              Fit resolution to
+            </span>
+            <SegmentedControl
+              size="sm"
+              natural
+              aria-labelledby={fitLabelId}
+              value={choice}
+              options={CHOICES}
+              onChange={(next) => update(modePatch(s, next))}
+            />
+          </div>
+
+          {choice === 'width' && sideField('width')}
+          {choice === 'height' && sideField('height')}
+          {choice === 'density' && (
+            <NumberField
+              label="Pixels per meter"
+              suffix="px/m"
+              integer={false}
+              digits={2}
+              min={SURFACE_LIMITS.pxPerM.min}
+              max={SURFACE_LIMITS.pxPerM.max}
+              value={s.pxPerM}
+              onChange={(pxPerM) => update({ pxPerM })}
+            />
+          )}
+          {choice === 'projectors' && <ProjectorFields surface={s} metrics={metrics} update={update} />}
+        </div>
+      )}
+    </section>
+  );
+}
