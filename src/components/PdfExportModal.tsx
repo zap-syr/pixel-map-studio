@@ -125,7 +125,7 @@ function ImageUpload({
         {value ? (
           <img src={value} alt={`${label} preview`} className="max-h-full max-w-full object-contain" />
         ) : (
-          <span className="text-[10px] text-gray-500">none</span>
+          <span className="text-caption text-fg-subtle">none</span>
         )}
       </div>
       <input
