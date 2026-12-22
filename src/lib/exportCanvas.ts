@@ -4,7 +4,7 @@ import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from './
 import { getCanvasLimitError } from './calc';
 import { drawPattern } from './drawPattern';
 import { preloadPatternLogos } from './logoImage';
-import { DOWNLOAD_DELAY_MS, canvasToPngBlob, sanitizeFileNamePart, saveBlob, sleep, uniquePngNames } from './exportPng';
+import { canvasToPngBlob, createDrawingCanvas, downloadBatch, sanitizeFileNamePart, saveBlob, uniquePngNames } from './exportPng';
 
 export function canvasFileName(canvas: CanvasProject, width: number, height: number): string {
   return `Grid-${sanitizeFileNamePart(canvas.name, 'canvas')}-${width}x${height}.png`;
@@ -77,12 +77,7 @@ async function renderCanvasBlob(
   if (limitError) throw new Error(limitError);
   await preloadPatternLogos(patterns);
 
-  const out = document.createElement('canvas');
-  out.width = width;
-  out.height = height;
-  const ctx = out.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D is not available');
-
+  const { canvas: out, ctx } = createDrawingCanvas(width, height);
   drawCanvasLayout(ctx, canvas, patterns, options);
   return canvasToPngBlob(out);
 }
@@ -112,17 +107,12 @@ export async function downloadCanvasesPng(
   onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
   const names = uniqueCanvasFileNames(canvases, patterns);
-  const failures: string[] = [];
-
-  for (const [index, canvas] of canvases.entries()) {
-    try {
-      saveBlob(await renderCanvasBlob(canvas, patterns, options), names[index] ?? `Grid-canvas-${index + 1}.png`);
-    } catch (err) {
-      failures.push(`${canvas.name || 'Untitled'}: ${err instanceof Error ? err.message : 'export failed'}`);
-    }
-    onProgress?.(index + 1, canvases.length);
-    if (index < canvases.length - 1) await sleep(DOWNLOAD_DELAY_MS);
-  }
-
-  if (failures.length > 0) throw new Error(`Failed to save ${failures.length} file(s):\n${failures.join('\n')}`);
+  await downloadBatch(
+    canvases.map((canvas, index) => ({
+      fileName: names[index] ?? `Grid-canvas-${index + 1}.png`,
+      label: canvas.name || 'Untitled',
+      render: () => renderCanvasBlob(canvas, patterns, options),
+    })),
+    onProgress,
+  );
 }

@@ -52,6 +52,46 @@ export function uniqueFileNames(patterns: readonly PatternConfig[]): string[] {
   return uniquePngNames(patterns.map(patternBaseName));
 }
 
+/** An offscreen canvas of the given size to draw an export into. */
+export function createDrawingCanvas(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D is not available');
+  return { canvas, ctx };
+}
+
+export interface BatchJob {
+  fileName: string;
+  /** How the job is named in the error list. */
+  label: string;
+  render: () => Promise<Blob>;
+}
+
+/**
+ * Renders and downloads one file after another.
+ * A failing job does not stop the batch; the error lists all failures at the end.
+ */
+export async function downloadBatch(
+  jobs: readonly BatchJob[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
+  const failures: string[] = [];
+
+  for (const [index, job] of jobs.entries()) {
+    try {
+      saveBlob(await job.render(), job.fileName);
+    } catch (err) {
+      failures.push(`${job.label}: ${err instanceof Error ? err.message : 'export failed'}`);
+    }
+    onProgress?.(index + 1, jobs.length);
+    if (index < jobs.length - 1) await sleep(DOWNLOAD_DELAY_MS);
+  }
+
+  if (failures.length > 0) throw new Error(`Failed to save ${failures.length} file(s):\n${failures.join('\n')}`);
+}
+
 /** Renders the pattern at native resolution into an offscreen canvas and encodes it as PNG. */
 async function renderPatternBlob(p: PatternConfig): Promise<Blob> {
   const { width, height } = getTotalResolution(p);
@@ -59,11 +99,7 @@ async function renderPatternBlob(p: PatternConfig): Promise<Blob> {
   if (limitError) throw new Error(limitError);
   await preloadPatternLogos([p]);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D is not available');
+  const { canvas, ctx } = createDrawingCanvas(width, height);
   drawPattern(ctx, p);
 
   return canvasToPngBlob(canvas);
@@ -94,18 +130,11 @@ export async function downloadPatternsPng(
   onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
   const names = uniqueFileNames(patterns);
-  const failures: string[] = [];
-
-  for (const [index, p] of patterns.entries()) {
-    const fileName = names[index] ?? patternFileName(p);
-    try {
-      saveBlob(await renderPatternBlob(p), fileName);
-    } catch (err) {
-      failures.push(`${fileName}: ${err instanceof Error ? err.message : 'export failed'}`);
-    }
-    onProgress?.(index + 1, patterns.length);
-    if (index < patterns.length - 1) await sleep(DOWNLOAD_DELAY_MS);
-  }
-
-  if (failures.length > 0) throw new Error(`Failed to save ${failures.length} file(s):\n${failures.join('\n')}`);
+  await downloadBatch(
+    patterns.map((p, index) => {
+      const fileName = names[index] ?? patternFileName(p);
+      return { fileName, label: fileName, render: () => renderPatternBlob(p) };
+    }),
+    onProgress,
+  );
 }
