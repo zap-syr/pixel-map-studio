@@ -1,8 +1,12 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ManualView } from '../hooks/useViewportZoom';
 import { pruneIds, toggleId } from '../lib/checkedIds';
 import { getProjectorKeys } from '../lib/projectorKeys';
-import { ProjectorsUiContext, type ProjectorsSectionId, type ProjectorsUiContextValue } from './ProjectorsUiContext';
+import {
+  ProjectorsUiContext,
+  type ProjectorsSectionId,
+  type ProjectorsUiContextValue,
+  type ProjectorsView,
+} from './ProjectorsUiContext';
 import { useSurfaces } from './useSurfaces';
 
 /** Keeps the Projectors view UI state across view switches. */
@@ -22,9 +26,9 @@ export function ProjectorsUiProvider({ children }: { children: ReactNode }) {
   const setSidebarScroll = useCallback((top: number) => {
     sidebarScroll.current = top;
   }, []);
-  const stageView = useRef<ManualView | null>(null);
+  const stageView = useRef<ProjectorsView | null>(null);
   const getStageView = useCallback(() => stageView.current, []);
-  const setStageView = useCallback((view: ManualView | null) => {
+  const setStageView = useCallback((view: ProjectorsView | null) => {
     stageView.current = view;
   }, []);
 

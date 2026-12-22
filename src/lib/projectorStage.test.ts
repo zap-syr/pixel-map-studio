@@ -21,8 +21,34 @@ describe('projectors stage', () => {
     expect(fourth!.y + fourth!.height).toBeLessThanOrEqual(800 - 68 + 1e-6);
   });
 
+  it('keeps a zoomed view on its content when the stage is resized', () => {
+    const wall = getSurfaceMetrics(
+      createDefaultSurface({ mode: 'projectors', gridChosen: true, across: 8, down: 4, widthM: 40, heightM: 14 }),
+    );
+    const before = getOutputLayout({ width: 1920, height: 960 }, wall);
+    // A view the user zoomed to, over an output far from the origin
+    const view = { scale: before.fitView.scale * 8, x: -900, y: -500 };
+    const after = getOutputLayout({ width: 1920, height: 540 }, wall, before.gap);
+    expect(after.rects).toEqual(before.rects);
+    expect(after.fitView.scale).toBeLessThan(before.fitView.scale);
+    const point = toScreen(view, before.rects[30]!);
+    expect(hitOutput(after.rects, view, { x: point.x + 5, y: point.y + 5 })?.index).toBe(30);
+  });
+
+  it('gives room to the images in a small stage', () => {
+    const wall = getSurfaceMetrics(
+      createDefaultSurface({ mode: 'projectors', gridChosen: true, across: 8, down: 4, widthM: 40, heightM: 14 }),
+    );
+    const { rects, fitView } = getOutputLayout({ width: 340, height: 460 }, wall);
+    const first = toScreen(fitView, rects[0]!);
+    expect(toScreen(fitView, rects[1]!).x - (first.x + first.width)).toBeCloseTo(8);
+    expect(toScreen(fitView, rects[8]!).y - (first.y + first.height)).toBeGreaterThanOrEqual(28 - 1e-6);
+    expect(first.width).toBeGreaterThan(25);
+  });
+
   it('has nothing to show on an unmeasured stage and survives a tiny one', () => {
-    expect(getOutputLayout({ width: 0, height: 0 }, metrics)).toEqual({ rects: [], fitView: { scale: 0, x: 0, y: 0 } });
+    expect(getOutputLayout({ width: 0, height: 0 }, metrics).rects).toEqual([]);
+    expect(getOutputLayout({ width: 0, height: 0 }, metrics).fitView).toEqual({ scale: 0, x: 0, y: 0 });
     expect(getOutputLayout({ width: 20, height: 20 }, metrics).fitView.scale).toBeGreaterThan(0);
   });
 

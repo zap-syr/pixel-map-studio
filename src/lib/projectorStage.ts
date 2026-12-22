@@ -10,41 +10,61 @@ import type { ViewTransform } from './viewZoom';
 
 /** Room above for the names, below for the zoom toolbar. */
 const INSET = { top: 44, right: 24, bottom: 68, left: 24 };
-const GAP_X = 28;
-const GAP_Y = 44;
+/** Gaps between fitted outputs in screen px; in a small stage they give room to the images. */
+const GAP_X = { min: 8, max: 28, share: 0.1 };
+/** The name line of the output below needs its height. */
+const GAP_Y = { min: 28, max: 44, share: 0.25 };
+
+/** Distance between neighboring outputs in world units. */
+export interface Gap {
+  x: number;
+  y: number;
+}
 
 export interface OutputLayout {
   /** The outputs in world units, row by row. */
   rects: Rect[];
+  gap: Gap;
   /** The view that shows all of them; scale 0 while the stage is not measured. */
   fitView: ViewTransform;
 }
 
-export function getOutputLayout(size: Size, metrics: SurfaceMetrics): OutputLayout {
+/**
+ * `held`: the gaps of the moment the user took over the zoom. They depend on the size of the stage, so without
+ * them a resize would move the outputs under an unchanged view.
+ */
+export function getOutputLayout(size: Size, metrics: SurfaceMetrics, held?: Gap): OutputLayout {
   const output = metrics.crops[0] ?? metrics;
   const { across, down } = metrics;
-  if (!(size.width > 0 && size.height > 0)) return { rects: [], fitView: { scale: 0, x: 0, y: 0 } };
+  if (!(size.width > 0 && size.height > 0)) {
+    return { rects: [], gap: { x: 0, y: 0 }, fitView: { scale: 0, x: 0, y: 0 } };
+  }
   const room = {
     width: size.width - INSET.left - INSET.right,
     height: size.height - INSET.top - INSET.bottom,
   };
+  const screenGap = (rule: typeof GAP_X, cell: number) => Math.min(rule.max, Math.max(rule.min, cell * rule.share));
+  const gapX = screenGap(GAP_X, room.width / across);
+  const gapY = screenGap(GAP_Y, room.height / down);
   const scale = Math.max(
     1e-4,
     Math.min(
-      (room.width - (across - 1) * GAP_X) / (across * output.width),
-      (room.height - (down - 1) * GAP_Y) / (down * output.height),
+      (room.width - (across - 1) * gapX) / (across * output.width),
+      (room.height - (down - 1) * gapY) / (down * output.height),
     ),
   );
+  const gap = held ?? { x: gapX / scale, y: gapY / scale };
   const rects = metrics.crops.map(({ col, row }) => ({
-    x: col * (output.width + GAP_X / scale),
-    y: row * (output.height + GAP_Y / scale),
+    x: col * (output.width + gap.x),
+    y: row * (output.height + gap.y),
     width: output.width,
     height: output.height,
   }));
-  const width = across * output.width * scale + (across - 1) * GAP_X;
-  const height = down * output.height * scale + (down - 1) * GAP_Y;
+  const width = across * output.width * scale + (across - 1) * gapX;
+  const height = down * output.height * scale + (down - 1) * gapY;
   return {
     rects,
+    gap,
     fitView: { scale, x: INSET.left + (room.width - width) / 2, y: INSET.top + (room.height - height) / 2 },
   };
 }

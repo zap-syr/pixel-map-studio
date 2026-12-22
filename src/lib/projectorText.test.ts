@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SurfaceConfig } from '../types/surface';
 import { createDefaultSurface } from './defaults';
 import { getSurfaceMetrics } from './projection';
-import { describeImageSize, describeOutputs, describeSeam, getProjectorStatus, shortName } from './projectorText';
+import { describeImageSize, describeOutputs, describeSeam, ellipsize, getProjectorStatus, shortName } from './projectorText';
 
 const metrics = (extra: Partial<SurfaceConfig> = {}) =>
   getSurfaceMetrics(
@@ -25,6 +25,14 @@ describe('texts of the Projectors view', () => {
     expect(describeSeam(grid, grid.crops[3]!, true)).toBe(`Blend ${grid.overlapX} px left, ${grid.overlapY} px top`);
     const one = metrics({ across: 1 });
     expect(describeSeam(one, one.crops[0]!, true)).toBe('No blend');
+  });
+
+  it('cuts a text that does not fit between letters, with three points', () => {
+    const measure = (text: string) => text.length * 10;
+    expect(ellipsize('Left tower', 100, measure)).toBe('Left tower');
+    expect(ellipsize('Left tower', 90, measure)).toBe('Left t...');
+    expect(ellipsize('Left tower', 80, measure)).toBe('Left...');
+    expect(ellipsize('Left tower', 20, measure)).toBe('');
   });
 
   it('counts the projectors and shortens long names', () => {

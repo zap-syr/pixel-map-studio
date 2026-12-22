@@ -34,6 +34,19 @@ export function describeOutputs(surfaceName: string, metrics: SurfaceMetrics): s
   return `Outputs of the ${formatCount(metrics.count, 'projector')} of ${surfaceName}`;
 }
 
+/** The text, or as much of its start as fits `maxWidth` with three points; empty when not even those fit. */
+export function ellipsize(text: string, maxWidth: number, measure: (text: string) => number): string {
+  if (measure(text) <= maxWidth) return text;
+  // By code points, so a pair of surrogates is never split
+  const letters = Array.from(text);
+  while (letters.length > 0) {
+    letters.pop();
+    const cut = `${letters.join('').trimEnd()}...`;
+    if (measure(cut) <= maxWidth) return cut;
+  }
+  return '';
+}
+
 /** A name that fits into the small figures of the sidebar. */
 export function shortName(name: string): string {
   return name.length > 9 ? `${name.slice(0, 8)}..` : name;

@@ -42,9 +42,11 @@ export default function StageSlide({ from, surface, onDone }: StageSlideProps) {
     // Where each view has the images: at the zoom the user left it, else fitted
     const rects = (view: ProjectionView) => {
       const stored = view === 'surfaces' ? getSurfaceView() : getOutputView();
-      const layout = view === 'surfaces' ? null : getOutputLayout(size, metrics);
+      const mine = stored?.key === getStageViewKey(view, surface.id, metrics);
+      const held = view === 'projectors' && mine ? getOutputView()?.gap : undefined;
+      const layout = view === 'surfaces' ? null : getOutputLayout(size, metrics, held);
       const fit = layout ? layout.fitView : getStageFit(size, surface, metrics);
-      const current = stored?.key === getStageViewKey(view, surface.id, metrics) ? stored.view : fit;
+      const current = stored && mine ? stored.view : fit;
       return (layout?.rects ?? metrics.crops).map((rect) => toScreen(current, rect));
     };
     const to: ProjectionView = from === 'surfaces' ? 'projectors' : 'surfaces';

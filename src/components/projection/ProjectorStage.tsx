@@ -1,19 +1,19 @@
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useElementSize, type Size } from '../../hooks/useElementSize';
 import { useLogoImagesVersion } from '../../hooks/useLogoImagesVersion';
 import { useSelectProjector } from '../../hooks/useSelectProjector';
-import { useViewportZoom } from '../../hooks/useViewportZoom';
+import { useViewportZoom, type ManualView } from '../../hooks/useViewportZoom';
 import {
   getProjectorName,
   getSurfaceMetrics,
   getSurfaceNotices,
-  modePatch,
+  splitPatch,
   type SurfaceMetrics,
 } from '../../lib/projection';
 import { getSurfaceRaster } from '../../lib/projectionRaster';
 import { getProjectorKey, getSelectedProjector } from '../../lib/projectorKeys';
-import { getOutputLayout, getStageViewKey, hitOutput, toScreen } from '../../lib/projectorStage';
-import { describeOutputs, describeSeam, getProjectorStatus } from '../../lib/projectorText';
+import { getOutputLayout, getStageViewKey, hitOutput, toScreen, type Gap } from '../../lib/projectorStage';
+import { describeOutputs, describeSeam, ellipsize, getProjectorStatus } from '../../lib/projectorText';
 import { describeSurfaceNotice } from '../../lib/surfaceText';
 import type { ViewTransform } from '../../lib/viewZoom';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
@@ -22,6 +22,7 @@ import type { SurfaceConfig } from '../../types/surface';
 import Button from '../ui/Button';
 import { PROJECTORS_SHORTCUTS } from '../viewport/shortcutRows';
 import StageFrame from './StageFrame';
+import { useSharpOutput, type SharpOutput } from './useSharpOutput';
 import { prepareCanvas, useFontsLoaded, useStagePainter } from './useStagePainter';
 
 const NAME_FONT = '600 13px "Inter Variable", "Segoe UI", system-ui, sans-serif';
@@ -32,11 +33,16 @@ interface Scene {
   metrics: SurfaceMetrics;
   view: ViewTransform;
   size: Size;
+  gap: Gap;
   selected: number;
+  /** The selected projector on its own; used when its key is `sharpKey`. */
+  sharp: RefObject<SharpOutput | null>;
+  sharpKey: string;
 }
 
 /** Every output as its PNG, with its name and blended edges above it. */
-function paintStage(canvas: HTMLCanvasElement, { surface: s, metrics, view, size, selected }: Scene): void {
+function paintStage(canvas: HTMLCanvasElement, scene: Scene): void {
+  const { surface: s, metrics, view, size, gap, selected } = scene;
   if (!(view.scale > 0)) return;
   const ctx = prepareCanvas(canvas, size);
   if (!ctx) return;
@@ -45,20 +51,30 @@ function paintStage(canvas: HTMLCanvasElement, { surface: s, metrics, view, size
   const color = (name: string) => style.getPropertyValue(name).trim();
 
   const raster = getSurfaceRaster(s);
-  ctx.imageSmoothingEnabled = view.scale * dpr < 2 * raster.scale || raster.scale < 1;
   ctx.imageSmoothingQuality = 'high';
+  const own = scene.sharp.current?.key === scene.sharpKey ? scene.sharp.current : null;
 
-  getOutputLayout(size, metrics).rects.forEach((world, index) => {
+  getOutputLayout(size, metrics, gap).rects.forEach((world, index) => {
     const { x, y, width, height } = toScreen(view, world);
-    const image = raster.output[index];
     const crop = metrics.crops[index];
+    const sharp = index === selected ? own : null;
+    const image = sharp?.canvas ?? raster.output[index];
     if (!image || !crop) return;
+    const imageScale = sharp?.scale ?? raster.scale;
+    // Pixels stay sharp when zoomed into a picture at native resolution; a reduced one is smoothed
+    ctx.imageSmoothingEnabled = view.scale * dpr < 2 * imageScale || imageScale < 1;
     ctx.fillStyle = '#000000';
     ctx.fillRect(x, y, width, height);
-    ctx.drawImage(image, x, y, width, height);
+    if (sharp && Math.abs(sharp.scale - view.scale * dpr) < 1e-4) {
+      // Drawn for exactly this size: on whole device pixels it is not resampled at all
+      const snap = (v: number) => Math.round(v * dpr) / dpr;
+      ctx.drawImage(image, snap(x), snap(y), image.width / dpr, image.height / dpr);
+    } else {
+      ctx.drawImage(image, x, y, width, height);
+    }
 
     const on = index === selected;
-    ctx.strokeStyle = color(on ? '--accent' : '--border-popover');
+    ctx.strokeStyle = color(on ? '--accent-text' : '--border-popover');
     ctx.lineWidth = on ? 3 : 1;
     const out = on ? 2.5 : 0.5;
     ctx.strokeRect(x - out, y - out, width + out * 2, height + out * 2);
@@ -72,8 +88,9 @@ function paintStage(canvas: HTMLCanvasElement, { surface: s, metrics, view, size
     ctx.textBaseline = 'middle';
     ctx.font = NAME_FONT;
     ctx.fillStyle = color('--text-1');
-    const name = getProjectorName(s, index);
-    const nameWidth = ctx.measureText(name).width;
+    const measure = (text: string) => ctx.measureText(text).width;
+    const name = ellipsize(getProjectorName(s, index), width, measure);
+    const nameWidth = measure(name);
     ctx.fillText(name, x, y - 17);
     ctx.font = SEAM_FONT;
     ctx.fillStyle = color('--text-2');
@@ -90,6 +107,15 @@ function paintStage(canvas: HTMLCanvasElement, { surface: s, metrics, view, size
 export default function ProjectorStage({ slide }: { slide: ReactNode }) {
   const { activeSurface: surface, updateSurface } = useSurfaces();
   const { chosen, getStageView, setStageView } = useProjectorsUi();
+  /** The gaps on screen now, kept with a view the user takes over. */
+  const gapRef = useRef<Gap>({ x: 0, y: 0 });
+  const keepStageView = useCallback(
+    (next: ManualView | null) => {
+      const stored = getStageView();
+      setStageView(next && { ...next, gap: (stored?.key === next.key && stored.gap) || gapRef.current });
+    },
+    [getStageView, setStageView],
+  );
   const select = useSelectProjector();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [containerRef, size] = useElementSize<HTMLDivElement>();
@@ -100,23 +126,38 @@ export default function ProjectorStage({ slide }: { slide: ReactNode }) {
 
   const split = !metrics.simple;
   const selected = getSelectedProjector(surface, chosen);
-  const layout = getOutputLayout(size, metrics);
+  const fitted = getOutputLayout(size, metrics);
+  const viewKey = getStageViewKey('projectors', surface.id, metrics);
 
   const { view, startPan, toolbar } = useViewportZoom({
     containerRef,
     containerSize: size,
-    viewKey: getStageViewKey('projectors', surface.id, metrics),
-    fitView: split ? layout.fitView : { scale: 0, x: 0, y: 0 },
+    viewKey,
+    fitView: split ? fitted.fitView : { scale: 0, x: 0, y: 0 },
     getStored: getStageView,
-    setStored: setStageView,
+    setStored: keepStageView,
   });
+  const stored = getStageView();
+  const held = stored?.key === viewKey ? stored.gap : undefined;
+  const layout = held ? getOutputLayout(size, metrics, held) : fitted;
+  useEffect(() => {
+    gapRef.current = layout.gap;
+  });
+
+  const { sharp, key: sharpKey, version } = useSharpOutput(
+    surface,
+    metrics,
+    selected,
+    view.scale * window.devicePixelRatio,
+    `${logoVersion}|${fontsLoaded}`,
+  );
 
   useStagePainter(
     canvasRef,
-    { surface, metrics, view, size, selected },
+    { surface, metrics, view, size, gap: layout.gap, selected, sharp, sharpKey },
     paintStage,
     surface,
-    `${view.x}|${view.y}|${view.scale}|${size.width}x${size.height}|${selected}|${logoVersion}|${fontsLoaded}`,
+    `${view.x}|${view.y}|${view.scale}|${size.width}x${size.height}|${selected}|${logoVersion}|${fontsLoaded}|${version}`,
   );
 
   const hitAt = (e: MouseEvent<HTMLDivElement>) => {
@@ -138,7 +179,7 @@ export default function ProjectorStage({ slide }: { slide: ReactNode }) {
   };
 
   const splitSurface = () => {
-    updateSurface(surface.id, modePatch(surface, 'projectors'));
+    updateSurface(surface.id, splitPatch(surface));
     // The button goes away with the empty state: the new row takes the focus
     requestAnimationFrame(() => {
       const key = getProjectorKey(surface.id, selected);
