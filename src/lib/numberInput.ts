@@ -48,6 +48,39 @@ export function validateNumberInput(text: string, rules: NumberRules): NumberChe
   return { kind: 'ok', value: parsed };
 }
 
+/** The number a step starts from: the typed text when it can be committed as it is, else the committed value. */
+export function getStepBase(text: string | null, value: number, rules: NumberRules): number {
+  const typed = text === null ? null : validateNumberInput(text, rules);
+  return typed?.kind === 'ok' ? typed.value : value;
+}
+
+function countDecimals(n: number): number {
+  const match = /(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(n));
+  return Math.max(0, (match?.[1]?.length ?? 0) - Number(match?.[2] ?? 0));
+}
+
+/**
+ * Result of the stepper buttons and arrow keys: `delta` added to `base`, limited to the bounds, so a value that
+ * is already out of range steps into it. Rounded to the decimals of the operands: 1.1 + 1 must not give 2.1000000000000001.
+ */
+export function stepNumber(base: number, delta: number, rules: NumberRules): number {
+  const decimals = rules.integer ? 0 : Math.min(100, Math.max(countDecimals(base), countDecimals(delta)));
+  let next = Number((base + delta).toFixed(decimals));
+  if (rules.min != null) next = Math.max(rules.min, next);
+  if (rules.max != null) next = Math.min(rules.max, next);
+  return next;
+}
+
+/** Step of Shift + arrow key and Shift + click. */
+export const BIG_STEP = 10;
+
+/** The step a key press asks for (ArrowUp/ArrowDown), or null when the key is not a step. */
+export function getKeyStep(e: { key: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): number | null {
+  if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.ctrlKey || e.metaKey || e.altKey) return null;
+  const amount = e.shiftKey ? BIG_STEP : 1;
+  return e.key === 'ArrowUp' ? amount : -amount;
+}
+
 /** Short notice for a clamped value, shown in place of the unit for a moment. */
 export function clampNotice(limit: number): string {
   return `max ${limit}`;

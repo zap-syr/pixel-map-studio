@@ -1,7 +1,59 @@
 import { describe, expect, it } from 'vitest';
-import { clampNotice, describeBadInput, validateNumberInput } from './numberInput';
+import { clampNotice, describeBadInput, getKeyStep, getStepBase, stepNumber, validateNumberInput } from './numberInput';
 
 const whole = { min: 1, max: 1000, integer: true };
+const decimal = { min: 0, max: 100, integer: false };
+
+describe('getKeyStep', () => {
+  const key = (k: string, mods: { shiftKey?: boolean; ctrlKey?: boolean } = {}) =>
+    getKeyStep({ key: k, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...mods });
+
+  it('maps the arrows to a step, ten times as large with Shift', () => {
+    expect(key('ArrowUp')).toBe(1);
+    expect(key('ArrowDown', { shiftKey: true })).toBe(-10);
+  });
+
+  it('leaves other keys and shortcuts alone', () => {
+    expect(key('ArrowLeft')).toBeNull();
+    expect(key('ArrowUp', { ctrlKey: true })).toBeNull();
+  });
+});
+
+describe('getStepBase', () => {
+  it('starts from the typed text when it is valid', () => {
+    expect(getStepBase('50', 20, whole)).toBe(50);
+  });
+
+  it('starts from the committed value when the text cannot be used', () => {
+    for (const text of [null, '', 'abc', '0', '2.5', '5000']) {
+      expect(getStepBase(text, 20, whole)).toBe(20);
+    }
+  });
+});
+
+describe('stepNumber', () => {
+  it('adds the step and stops at the bounds', () => {
+    expect(stepNumber(5, 1, whole)).toBe(6);
+    expect(stepNumber(5, -10, whole)).toBe(1);
+    expect(stepNumber(995, 10, whole)).toBe(1000);
+    expect(stepNumber(1000, 1, whole)).toBe(1000);
+  });
+
+  it('steps an out-of-range value into range', () => {
+    expect(stepNumber(0, -1, whole)).toBe(1);
+    expect(stepNumber(5000, 1, whole)).toBe(1000);
+  });
+
+  it('has no bound on a side without a limit', () => {
+    expect(stepNumber(-5, -1, { min: null, integer: true })).toBe(-6);
+  });
+
+  it('avoids float noise in decimal fields', () => {
+    expect(stepNumber(0.2, 0.1, decimal)).toBe(0.3);
+    expect(stepNumber(1.1, 1, decimal)).toBe(2.1);
+    expect(stepNumber(1e-7, 1, decimal)).toBe(1.0000001);
+  });
+});
 
 describe('validateNumberInput', () => {
   it('accepts numbers in range', () => {

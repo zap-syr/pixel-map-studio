@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_POSITION_PX } from '../../lib/canvasCalc';
-import { clampNotice, describeBadInput, validateNumberInput } from '../../lib/numberInput';
-import { fieldClass, labelClass } from '../ui/styles';
+import { clampNotice, describeBadInput, getKeyStep, getStepBase, stepNumber, validateNumberInput } from '../../lib/numberInput';
+import NumberStepper from '../ui/NumberStepper';
+import { fieldClass, labelClass, noSpinnerClass } from '../ui/styles';
 
 interface PositionFieldProps {
   label: string;
@@ -17,17 +18,21 @@ interface PositionFieldProps {
 /** How long the "max N" notice stays in the field after a commit that was clamped. */
 const NOTICE_MS = 2000;
 
+const STEP_RULES = { min: 0, max: MAX_POSITION_PX, integer: true };
+
 type Message = { kind: 'error' | 'notice'; text: string };
 
 /**
- * Whole-number px field that commits once, on Enter or blur (typing "50" must not apply 5 and then 50).
- * While focused it says what will happen to the text: a red reason when it cannot be used (the text goes back on
- * blur, Enter leaves it alone), amber "min 0" / "max N" when it will be clamped. Escape reverts the text.
+ * Whole-number px field. Typed text commits once, on Enter or blur (typing "50" must not apply 5 and then 50);
+ * stepper buttons and arrow keys commit at once. While focused it says what will happen to the text: a red reason
+ * when it cannot be used (the text goes back on blur, Enter leaves it alone), amber "min 0" / "max N" when it will
+ * be clamped. Escape reverts the text.
  */
 export default function PositionField({ label, value, disabled = false, onCommit, onClamped }: PositionFieldProps) {
   const id = useId();
   const messageId = useId();
-  const [text, setText] = useState(String(value));
+  // Typed text that is not committed yet; null shows the current value (nothing left to commit)
+  const [draft, setDraft] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   // The browser rejected the text (the input then reports an empty value): the reason for it
   const [badInput, setBadInput] = useState<string | null>(null);
@@ -43,6 +48,7 @@ export default function PositionField({ label, value, disabled = false, onCommit
     return () => window.clearTimeout(timer);
   }, [notice, noticeTick]);
 
+  const text = draft ?? String(value);
   const check = validateNumberInput(text, { min: null, max: MAX_POSITION_PX, integer: true });
   let live: Message | null = null;
   if (badInput) live = { kind: 'error', text: badInput };
@@ -53,8 +59,9 @@ export default function PositionField({ label, value, disabled = false, onCommit
   const message: Message | null = focused && text !== String(value) ? live : notice ? { kind: 'notice', text: notice } : null;
   const isError = message?.kind === 'error';
 
-  /** Applies the text. Returns false when it cannot be used (nothing is changed then). */
+  /** Applies the typed text. Returns false when it cannot be used (nothing is changed then). */
   const commit = (): boolean => {
+    if (draft === null) return true;
     if (badInput || check.kind === 'error') return false;
     const next = Math.max(0, check.value);
     if (check.kind === 'clamped') {
@@ -63,21 +70,35 @@ export default function PositionField({ label, value, disabled = false, onCommit
     } else if (check.value < 0) {
       onClamped();
     }
-    setText(String(next));
+    setDraft(null);
     if (next !== value) onCommit(next);
     return true;
   };
 
+  const stepBase = getStepBase(draft, value, STEP_RULES);
+  const step = (delta: number) => {
+    if (disabled) return;
+    const next = stepNumber(stepBase, delta, STEP_RULES);
+    // The draft is dropped, so the blur does not commit the step a second time
+    setDraft(null);
+    setBadInput(null);
+    setNotice(null);
+    if (next !== value) onCommit(next);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    const delta = getKeyStep(e);
+    if (delta !== null) {
+      // Stops the native step of the number input
+      e.preventDefault();
+      step(delta);
+    } else if (e.key === 'Enter') {
       e.preventDefault();
       // An unusable text stays on screen with its reason, so it can be corrected
       if (commit()) e.currentTarget.select();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       reverting.current = true;
-      setText(String(value));
-      setBadInput(null);
       e.currentTarget.blur();
     }
   };
@@ -87,7 +108,7 @@ export default function PositionField({ label, value, disabled = false, onCommit
       <label htmlFor={id} className={labelClass}>
         {label}
       </label>
-      <div className="relative">
+      <div className="group/number relative">
         <input
           id={id}
           type="number"
@@ -96,36 +117,44 @@ export default function PositionField({ label, value, disabled = false, onCommit
           max={MAX_POSITION_PX}
           step={1}
           disabled={disabled}
-          value={focused ? text : String(value)}
+          value={text}
           onChange={(e) => {
-            setText(e.target.value);
+            setDraft(e.target.value);
             setBadInput(e.target.validity.badInput ? describeBadInput(text) : null);
           }}
           onFocus={(e) => {
-            setText(String(value));
+            setDraft(null);
             setBadInput(null);
             setFocused(true);
             e.currentTarget.select();
           }}
           onBlur={() => {
             if (reverting.current) reverting.current = false;
-            else if (!commit()) setText(String(value));
+            else commit();
+            setDraft(null);
             setBadInput(null);
             setFocused(false);
           }}
           onKeyDown={onKeyDown}
           aria-invalid={isError}
           aria-describedby={message ? messageId : undefined}
-          className={`${fieldClass} h-control pr-9 ${
+          className={`${fieldClass} ${noSpinnerClass} h-control pr-14 ${
             isError ? 'border-danger! focus:border-danger!' : message ? 'border-warning! focus:border-warning!' : ''
           }`}
+        />
+        <NumberStepper
+          label={label}
+          onStep={step}
+          canDecrease={!disabled && stepBase !== STEP_RULES.min}
+          canIncrease={!disabled && stepBase !== STEP_RULES.max}
+          covered={message !== null}
         />
         <span
           aria-hidden
           className={`pointer-events-none absolute flex items-center text-caption tabular ${
             message
               ? `inset-y-1 right-1 rounded-chip bg-field px-1.5 font-medium ${isError ? 'text-danger' : 'text-warning'}`
-              : 'inset-y-0 right-2.5 text-fg-subtle'
+              : 'inset-y-0 right-2.5 text-fg-subtle group-focus-within/number:invisible group-hover/number:invisible'
           }`}
         >
           {message ? message.text : 'px'}

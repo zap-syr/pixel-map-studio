@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react';
-import { clampNotice, describeBadInput, validateNumberInput } from '../lib/numberInput';
-import { fieldClass, labelClass } from './ui/styles';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { clampNotice, describeBadInput, getKeyStep, getStepBase, stepNumber, validateNumberInput } from '../lib/numberInput';
+import NumberStepper from './ui/NumberStepper';
+import { fieldClass, labelClass, noSpinnerClass } from './ui/styles';
 
 interface NumberFieldProps {
   label: string;
@@ -27,7 +28,8 @@ const NOTICE_MS = 2000;
  * state. Only valid numbers within the bounds are committed; a number above `max` is clamped and the field says
  * so for a moment. An invalid entry (empty, below `min`, decimals in a whole-number field) turns the border red
  * with a short reason, and the text goes back to the current value on blur. Messages take the place of the unit
- * inside the field, so nothing around the field moves.
+ * inside the field, so nothing around the field moves. Stepper buttons and arrow keys commit at once; Escape
+ * goes back to the value the field had when it got the focus.
  */
 export default function NumberField({
   label,
@@ -75,6 +77,37 @@ export default function NumberField({
     }
   };
 
+  const rules = { min, max, integer };
+  const stepBase = getStepBase(focused ? text : null, value, rules);
+  const step = (delta: number) => {
+    const next = stepNumber(stepBase, delta, rules);
+    setText(String(next));
+    setBadInput(null);
+    setNotice(null);
+    if (next !== value) onChange(next);
+  };
+
+  // Value at the moment of focus, restored by Escape (typing commits live)
+  const focusValue = useRef(value);
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const delta = getKeyStep(e);
+    if (delta !== null) {
+      // Stops the native step of the number input
+      e.preventDefault();
+      step(delta);
+      return;
+    }
+    if (e.key !== 'Escape') return;
+    const initial = focusValue.current;
+    // Claimed only when there is something to revert, so a dialog around the field can close on Escape otherwise
+    if (value !== initial || text !== String(value) || badInput !== null) e.preventDefault();
+    if (value !== initial) onChange(initial);
+    setText(String(initial));
+    setBadInput(null);
+    setNotice(null);
+    e.currentTarget.blur();
+  };
+
   // While not focused the field always mirrors the external value (it may change from elsewhere, e.g. dragging)
   const check = focused ? validateNumberInput(text, { min, max, integer }) : null;
   const reason = badInput ?? (check?.kind === 'error' ? check.message : null);
@@ -89,7 +122,7 @@ export default function NumberField({
           {label}
         </label>
       )}
-      <div className="relative">
+      <div className="group/number relative">
         <input
           id={id}
           type="number"
@@ -103,16 +136,25 @@ export default function NumberField({
             setText(String(value));
             setBadInput(null);
             setFocused(true);
+            focusValue.current = value;
             // Select the current value so it can be replaced right away
             e.currentTarget.select();
           }}
           onBlur={() => setFocused(false)}
+          onKeyDown={onKeyDown}
           aria-invalid={error !== null}
           aria-describedby={message ? messageId : undefined}
           aria-label={compact || labelHidden ? label : undefined}
-          className={`${fieldClass} ${compact ? 'h-control-sm px-1.5 text-caption' : 'h-control'} ${
+          className={`${fieldClass} ${noSpinnerClass} ${compact ? 'h-control-sm px-1.5 text-caption' : 'h-control'} ${
             error ? 'border-danger! focus:border-danger!' : notice ? 'border-warning! focus:border-warning!' : ''
-          } ${suffix ? (suffix.length > 2 ? 'pr-16' : 'pr-9') : ''}`}
+          } ${suffix && suffix.length > 2 ? 'pr-16' : 'pr-14'}`}
+        />
+        <NumberStepper
+          label={label}
+          onStep={step}
+          canDecrease={min === null || stepBase !== min}
+          canIncrease={max === null || stepBase !== max}
+          covered={message !== null}
         />
         {message ? (
           <span
@@ -125,7 +167,7 @@ export default function NumberField({
           </span>
         ) : (
           suffix && (
-            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle">
+            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle group-focus-within/number:invisible group-hover/number:invisible">
               {suffix}
             </span>
           )
