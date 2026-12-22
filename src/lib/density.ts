@@ -1,5 +1,5 @@
 // UI density mode. Switches CSS variables via data-density on <html> (see index.css).
-// A UI switch comes in a later work package; for now the saved value is only applied at startup.
+// The saved value is applied at startup (main.tsx); the switch lives in the top bar settings menu.
 export type Density = 'comfortable' | 'compact'
 
 export const DENSITY_STORAGE_KEY = 'pixelmap.density'

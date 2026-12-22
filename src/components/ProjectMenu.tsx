@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { FolderOpen, Save, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { saveBlob } from '../lib/exportPng';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
+import { matchesModShortcut } from '../lib/shortcuts';
 import { useProject } from '../store/useProject';
-import PdfExportButton from './PdfExportButton';
 import { PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
+import Button from './ui/Button';
+import IconButton from './ui/IconButton';
+import Tooltip from './ui/Tooltip';
+import { isMacPlatform } from './ui/textHelpers';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const NOTICE_MS = 6000;
@@ -20,17 +24,18 @@ interface Message {
   text: string;
 }
 
-const headerButton =
-  'flex items-center gap-1.5 rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-sm text-gray-100 hover:border-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400';
-
 function hasFiles(e: DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files');
 }
 
-/** Project import/export buttons, the import dialog and drag-and-drop of project files. */
+/**
+ * Open and Save buttons of the top bar (Ctrl/Cmd+O and Ctrl/Cmd+S), plus everything they bring along: the
+ * import dialog, drag-and-drop of project files and the status messages.
+ */
 export default function ProjectMenu() {
-  const { projectName, setProjectName, getProjectData, replaceProject, addProject } = useProject();
+  const { getProjectData, replaceProject, addProject } = useProject();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
@@ -56,10 +61,19 @@ export default function ProjectMenu() {
     setPending({ fileName: file.name, project: result.project, warnings: result.warnings });
   };
 
-  // Keep the latest reader for the window listeners
-  const readFileRef = useRef(readFile);
+  const openPicker = () => inputRef.current?.click();
+
+  const handleExport = () => {
+    const data = getProjectData();
+    const fileName = projectFileName(data.name);
+    saveBlob(new Blob([JSON.stringify(createProjectFile(data), null, 2)], { type: 'application/json' }), fileName);
+    setMessage({ kind: 'info', text: `Project saved as ${fileName}.` });
+  };
+
+  // Keep the latest handlers for the window listeners
+  const latest = useRef({ readFile, openPicker, handleExport });
   useEffect(() => {
-    readFileRef.current = readFile;
+    latest.current = { readFile, openPicker, handleExport };
   });
 
   // Drag-and-drop of a project file anywhere into the window
@@ -84,7 +98,7 @@ export default function ProjectMenu() {
       depth = 0;
       setDragging(false);
       const file = e.dataTransfer?.files[0];
-      if (file) void readFileRef.current(file);
+      if (file) void latest.current.readFile(file);
     };
     window.addEventListener('dragenter', onEnter);
     window.addEventListener('dragleave', onLeave);
@@ -98,9 +112,27 @@ export default function ProjectMenu() {
     };
   }, []);
 
-  // Esc closes the dialog
+  // Ctrl/Cmd+O opens, Ctrl/Cmd+S saves. Handled even inside text fields (the browser default, "save page", is
+  // never wanted here) but not while a modal dialog is open.
+  useEffect(() => {
+    const mac = isMacPlatform();
+    const onKey = (e: KeyboardEvent) => {
+      const isOpen = matchesModShortcut(e, 'o', mac);
+      const isSave = matchesModShortcut(e, 's', mac);
+      if (!isOpen && !isSave) return;
+      e.preventDefault();
+      if (e.repeat || document.querySelector('[aria-modal="true"]')) return;
+      if (isOpen) latest.current.openPicker();
+      else latest.current.handleExport();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Focus the import dialog and let Esc close it
   useEffect(() => {
     if (!pending) return;
+    dialogRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeDialog();
     };
@@ -115,13 +147,6 @@ export default function ProjectMenu() {
     return () => clearTimeout(timer);
   }, [message]);
 
-  const handleExport = () => {
-    const data = getProjectData();
-    const fileName = projectFileName(data.name);
-    saveBlob(new Blob([JSON.stringify(createProjectFile(data), null, 2)], { type: 'application/json' }), fileName);
-    setMessage({ kind: 'info', text: `Project saved as ${fileName}.` });
-  };
-
   const finishImport = (mode: 'replace' | 'add') => {
     if (!pending) return;
     if (mode === 'replace') replaceProject(pending.project);
@@ -135,7 +160,7 @@ export default function ProjectMenu() {
   };
 
   return (
-    <div className="ml-auto flex items-center gap-2 py-2">
+    <>
       <input
         ref={inputRef}
         type="file"
@@ -147,73 +172,57 @@ export default function ProjectMenu() {
           if (file) void readFile(file);
         }}
       />
-      <input
-        type="text"
-        value={projectName}
-        onChange={(e) => setProjectName(e.target.value)}
-        onFocus={(e) => e.target.select()}
-        maxLength={100}
-        aria-label="Project name"
-        title="Project name (used as the file name when saving)"
-        className="w-48 rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-sky-500"
-      />
-      <button type="button" onClick={() => inputRef.current?.click()} className={headerButton}>
-        <FolderOpen size={15} aria-hidden />
-        Open project
-      </button>
-      <button type="button" onClick={handleExport} className={headerButton}>
-        <Save size={15} aria-hidden />
-        Save project
-      </button>
-      <PdfExportButton />
+      <Tooltip content="Open project" shortcut="Ctrl+O" side="bottom">
+        <Button variant="ghost" size="sm" onClick={openPicker}>
+          Open
+        </Button>
+      </Tooltip>
+      <Tooltip content="Save project" shortcut="Ctrl+S" side="bottom">
+        <Button variant="ghost" size="sm" onClick={handleExport}>
+          Save
+        </Button>
+      </Tooltip>
 
       {message && (
         <div
           role={message.kind === 'error' ? 'alert' : 'status'}
-          className={`fixed bottom-4 right-4 z-50 flex max-w-md items-start gap-3 rounded-md border p-3 text-sm shadow-lg ${
-            message.kind === 'error'
-              ? 'border-red-500/40 bg-red-950 text-red-200'
-              : 'border-emerald-500/40 bg-emerald-950 text-emerald-200'
+          className={`fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-3 rounded-panel border bg-raised p-3 text-body shadow-popover ${
+            message.kind === 'error' ? 'border-danger/50 text-danger' : 'border-success/40 text-success'
           }`}
         >
           <p className="min-w-0 flex-1">{message.text}</p>
-          <button
-            type="button"
-            onClick={() => setMessage(null)}
-            aria-label="Dismiss message"
-            className="rounded p-0.5 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-sky-400"
-          >
-            <X size={14} aria-hidden />
-          </button>
+          <IconButton label="Dismiss message" icon={<X size={16} aria-hidden />} onClick={() => setMessage(null)} />
         </div>
       )}
 
       {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center border-4 border-dashed border-sky-400 bg-sky-500/10">
-          <p className="rounded-md bg-gray-950 px-4 py-2 text-sm text-sky-200">Drop a {PROJECT_FILE_EXTENSION} file to open it</p>
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center border-4 border-dashed border-accent bg-primary/10">
+          <p className="rounded-control bg-panel px-4 py-2 text-body text-fg">Drop a {PROJECT_FILE_EXTENSION} file to open it</p>
         </div>
       )}
 
       {pending && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="import-title"
-            className="flex w-full max-w-md flex-col gap-4 rounded-lg border border-gray-700 bg-gray-950 p-5 shadow-2xl"
+            className="flex w-full max-w-md flex-col gap-4 rounded-panel border border-popover bg-panel p-5 shadow-popover outline-none"
           >
             <div>
-              <h2 id="import-title" className="text-base font-semibold text-gray-50">
+              <h2 id="import-title" className="text-title font-semibold text-fg">
                 Import project
               </h2>
-              <p className="mt-1 break-words text-sm text-gray-300">
+              <p className="mt-1 break-words text-body text-fg-muted">
                 {pending.fileName} ("{pending.project.name}"): {pending.project.patterns.length} screen(s), {pending.project.canvases.length}{' '}
                 canvas(es).
               </p>
             </div>
 
             {pending.warnings.length > 0 && (
-              <ul className="max-h-32 list-disc overflow-y-auto rounded-md border border-amber-500/30 bg-amber-500/10 py-2 pl-6 pr-3 text-xs text-amber-200">
+              <ul className="max-h-32 list-disc overflow-y-auto rounded-control border border-warning/30 bg-warning/10 py-2 pr-3 pl-6 text-caption text-warning">
                 {pending.warnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
@@ -221,39 +230,27 @@ export default function ProjectMenu() {
             )}
 
             {confirmReplace && (
-              <p role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-sm text-red-200">
+              <p role="alert" className="rounded-control border border-danger/40 bg-danger/10 p-2 text-body text-danger">
                 The current project will be discarded. Replace it?
               </p>
             )}
 
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={closeDialog} className={headerButton}>
-                Cancel
-              </button>
-              <button type="button" onClick={() => finishImport('add')} className={headerButton}>
-                Add to current
-              </button>
+              <Button onClick={closeDialog}>Cancel</Button>
+              <Button onClick={() => finishImport('add')}>Add to current</Button>
               {confirmReplace ? (
-                <button
-                  type="button"
-                  onClick={() => finishImport('replace')}
-                  className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400"
-                >
+                <Button variant="danger" onClick={() => finishImport('replace')}>
                   Yes, replace
-                </button>
+                </Button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmReplace(true)}
-                  className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
-                >
+                <Button variant="primary" onClick={() => setConfirmReplace(true)}>
                   Replace project
-                </button>
+                </Button>
               )}
             </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

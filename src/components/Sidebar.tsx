@@ -51,7 +51,7 @@ export default function Sidebar() {
     'flex flex-1 items-center justify-center gap-2 rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm font-medium text-gray-100 hover:border-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-gray-700';
 
   return (
-    <aside className="flex h-full w-[340px] shrink-0 flex-col gap-6 overflow-y-auto border-r border-gray-800 bg-gray-950 p-4">
+    <div className="flex flex-col gap-6 p-4">
       <PatternList
         checkedIds={checkedIds}
         onToggleChecked={toggleChecked}
@@ -110,6 +110,6 @@ export default function Sidebar() {
           </p>
         )}
       </div>
-    </aside>
+    </div>
   );
 }

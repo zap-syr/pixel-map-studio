@@ -58,7 +58,7 @@ export default function CanvasSidebar() {
   };
 
   return (
-    <aside className="flex h-full w-[340px] shrink-0 flex-col gap-6 overflow-y-auto border-r border-gray-800 bg-gray-950 p-4">
+    <div className="flex flex-col gap-6 p-4">
       <section className="flex flex-col gap-3">
         <h2 className={sectionTitle}>Canvases</h2>
         <button
@@ -209,6 +209,6 @@ export default function CanvasSidebar() {
           </p>
         )}
       </section>
-    </aside>
+    </div>
   );
 }

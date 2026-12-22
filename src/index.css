@@ -235,6 +235,26 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Window chrome (Electron readiness, no effect in a normal browser).
+ * The top bar is the drag region; interactive elements inside it opt out. Side insets follow the platform
+ * title bar area (Window Controls Overlay / Electron titleBarOverlay) and fall back to the normal padding.
+ * A future Electron preload sets data-platform="darwin" on <html> to reserve room for the macOS traffic lights.
+ */
+.app-titlebar {
+  -webkit-app-region: drag;
+  padding-left: max(var(--space-pad), env(titlebar-area-x, 0px));
+  padding-right: max(var(--space-pad), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+}
+
+.app-titlebar :is(button, input, select, textarea, a, [role="tab"], [role="radio"]) {
+  -webkit-app-region: no-drag;
+}
+
+:root[data-platform="darwin"] .app-titlebar {
+  padding-left: max(80px, env(titlebar-area-x, 0px));
+}
+
 html,
 body,
 #root {

@@ -1,40 +1,57 @@
 import { lazy, Suspense, useState } from 'react';
 import PatternCanvas from './components/PatternCanvas';
 import Sidebar from './components/Sidebar';
+import SidebarFrame, { WORKSPACE_PANEL_ID } from './components/SidebarFrame';
 import TopBar from './components/TopBar';
+import { DEFAULT_DOMAIN, type DomainId } from './lib/domains';
 import { ProjectProvider } from './store/ProjectProvider';
 import { usePatterns } from './store/usePatterns';
 import type { AppMode } from './types/app';
 
-// Konva is only downloaded when the Interactive Canvas tab is opened
-const CanvasMode = lazy(() => import('./components/CanvasMode'));
+// Konva is only downloaded when the Canvas view is opened
+const CanvasSidebar = lazy(() => import('./components/CanvasSidebar'));
+const InteractiveCanvas = lazy(() => import('./components/InteractiveCanvas'));
 
-function GeneratorMode() {
+const loading = <p className="p-pad text-body text-fg-muted">Loading canvas...</p>;
+
+function GeneratorPreview() {
   const { activePattern } = usePatterns();
-
-  return (
-    <div className="flex min-h-0 flex-1">
-      <Sidebar />
-      <main className="min-w-0 flex-1 bg-gray-900/40 p-4">
-        <PatternCanvas config={activePattern} />
-      </main>
-    </div>
-  );
+  return <PatternCanvas config={activePattern} />;
 }
 
 function Workspace() {
+  const [domain, setDomain] = useState<DomainId>(DEFAULT_DOMAIN);
   const [mode, setMode] = useState<AppMode>('generator');
+  const generator = mode === 'generator';
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar mode={mode} onModeChange={setMode} />
-      {mode === 'generator' ? (
-        <GeneratorMode />
-      ) : (
-        <Suspense fallback={<p className="p-6 text-sm text-gray-400">Loading canvas...</p>}>
-          <CanvasMode />
-        </Suspense>
-      )}
+      <TopBar domain={domain} onDomainChange={setDomain} />
+      <div
+        id={WORKSPACE_PANEL_ID}
+        role="tabpanel"
+        aria-label={generator ? 'Screens' : 'Canvas'}
+        className="flex min-h-0 flex-1"
+      >
+        <SidebarFrame mode={mode} onModeChange={setMode}>
+          {generator ? (
+            <Sidebar />
+          ) : (
+            <Suspense fallback={loading}>
+              <CanvasSidebar />
+            </Suspense>
+          )}
+        </SidebarFrame>
+        <main className={`min-w-0 flex-1 ${generator ? 'p-pad' : ''}`}>
+          {generator ? (
+            <GeneratorPreview />
+          ) : (
+            <Suspense fallback={null}>
+              <InteractiveCanvas />
+            </Suspense>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
