@@ -14,8 +14,11 @@ export const ELEMENT_LABELS: Record<PatternElementKey, string> = {
 
 export type ElementState = 'on' | 'off' | 'mixed';
 
-/** State of one toggle across the screens being edited: all on, all off, or a mix. */
-export function getElementState(targets: readonly PatternConfig[], key: PatternElementKey): ElementState {
+/** State of one toggle across the screens or surfaces being edited: all on, all off, or a mix. */
+export function getElementState<K extends string>(
+  targets: readonly Readonly<Record<K, boolean>>[],
+  key: K,
+): ElementState {
   const on = targets.filter((p) => p[key]).length;
   if (on === 0) return 'off';
   return on === targets.length ? 'on' : 'mixed';
@@ -27,17 +30,17 @@ export function countEnabledElements(p: PatternConfig): number {
 }
 
 /**
- * Screens the Pattern elements section edits: the whole multi-selection, or just the active screen.
- * Screens come back in list order, the active screen alone when fewer than two are selected.
+ * What the element switches edit (screens or surfaces): the whole multi-selection, or just the active item.
+ * Items come back in list order, the active one alone when fewer than two are selected.
  */
-export function getBatchTargets(
-  patterns: readonly PatternConfig[],
+export function getBatchTargets<T extends { id: string }>(
+  items: readonly T[],
   selectedIds: readonly string[],
-  active: PatternConfig,
-): PatternConfig[] {
+  active: T,
+): T[] {
   if (selectedIds.length < 2) return [active];
   const ids = new Set(selectedIds);
-  const targets = patterns.filter((p) => ids.has(p.id));
+  const targets = items.filter((p) => ids.has(p.id));
   return targets.length >= 2 ? targets : [active];
 }
 

@@ -12,6 +12,7 @@ import Select, { type SelectOption } from '../ui/Select';
 import { labelClass } from '../ui/styles';
 import OriginPicker from './OriginPicker';
 import SurfaceSwitches, { type SurfaceSwitch } from './SurfaceSwitches';
+import { useSurfaceTargets } from './useSurfaceTargets';
 
 const GRID_SWITCHES: ReadonlyArray<SurfaceSwitch> = [
   { key: 'showCheckerboard', label: 'Checkerboard' },
@@ -32,6 +33,7 @@ const BODY_ID = 'surface-grid-body';
 export default function SurfaceGridSection() {
   const { activeSurface: s, updateSurface } = useSurfaces();
   const { collapsed, toggleSection } = useSurfacesUi();
+  const { targets, batch, updateTargets } = useSurfaceTargets();
   const colorId = useId();
   const update = (patch: Partial<SurfaceConfig>) => updateSurface(s.id, patch);
 
@@ -39,6 +41,8 @@ export default function SurfaceGridSection() {
     <section aria-label="Grid" className="flex flex-col gap-field">
       <SidebarSectionHeader
         title="Grid"
+        // Its switches edit the selection, unlike the cell, color and origin above them
+        note={batch ? `${targets.length} selected` : undefined}
         collapse={{ collapsed: collapsed.grid, onToggle: () => toggleSection('grid'), bodyId: BODY_ID }}
       />
       {!collapsed.grid && (
@@ -71,7 +75,7 @@ export default function SurfaceGridSection() {
             </div>
             <OriginPicker value={s.origin} onChange={(origin) => update({ origin })} />
           </div>
-          <SurfaceSwitches surface={s} switches={GRID_SWITCHES} update={update} />
+          <SurfaceSwitches targets={targets} switches={GRID_SWITCHES} update={updateTargets} />
         </div>
       )}
     </section>

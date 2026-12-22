@@ -1,9 +1,10 @@
+import { getElementState } from '../../lib/patternElements';
 import { useSurfaces } from '../../store/useSurfaces';
 import { useSurfacesUi } from '../../store/useSurfacesUi';
-import type { SurfaceConfig } from '../../types/surface';
 import LogoControl from '../LogoControl';
 import SidebarSectionHeader from '../SidebarSectionHeader';
 import SurfaceSwitches, { type SurfaceSwitch } from './SurfaceSwitches';
+import { useSurfaceTargets } from './useSurfaceTargets';
 
 const ELEMENT_SWITCHES: ReadonlyArray<SurfaceSwitch> = [
   { key: 'showSurfaceName', label: 'Surface name' },
@@ -22,14 +23,22 @@ const SPLIT_SWITCHES: ReadonlyArray<SurfaceSwitch> = [
 
 const BODY_ID = 'surface-elements-body';
 
-/** Switches for what the test pattern of the surface shows, and its logo. */
+/**
+ * Switches for what the test pattern shows, and the logo. With a multi-selection they edit all selected
+ * surfaces.
+ */
 export default function SurfaceElements() {
-  const { activeSurface: s, updateSurface } = useSurfaces();
+  const { activeSurface: s } = useSurfaces();
   const { collapsed, toggleSection } = useSurfacesUi();
-  const update = (patch: Partial<SurfaceConfig>) => updateSurface(s.id, patch);
+  const { targets, batch, updateTargets } = useSurfaceTargets();
+  // Which switches are shown follows the active surface, like the other settings
   const split = s.mode === 'projectors';
   const all = split ? [...ELEMENT_SWITCHES, ...SPLIT_SWITCHES] : ELEMENT_SWITCHES;
-  const note = collapsed.elements ? `${all.filter(({ key }) => s[key]).length}/${all.length}` : undefined;
+  const note = batch
+    ? `${targets.length} selected`
+    : collapsed.elements
+      ? `${all.filter(({ key }) => s[key]).length}/${all.length}`
+      : undefined;
 
   return (
     <section aria-label="Pattern elements" className="flex flex-col gap-field">
@@ -40,15 +49,16 @@ export default function SurfaceElements() {
       />
       {!collapsed.elements && (
         <div id={BODY_ID} className="flex flex-col gap-field">
-          <SurfaceSwitches surface={s} switches={ELEMENT_SWITCHES} update={update} />
-          {s.showLogo && (
+          <SurfaceSwitches targets={targets} switches={ELEMENT_SWITCHES} update={updateTargets} />
+          {getElementState(targets, 'showLogo') !== 'off' && (
             // With switches below, the margin keeps the line of an upload error clear of them
             <div className={split ? 'mb-2' : undefined}>
-              <LogoControl targets={[s]} onChange={update} />
+              {/* Keyed by the targets so an upload error does not follow the user to other surfaces */}
+              <LogoControl key={targets.map((t) => t.id).join(',')} targets={targets} onChange={updateTargets} />
             </div>
           )}
           {/* Last, so nothing above moves when they come and go with the projectors */}
-          {split && <SurfaceSwitches surface={s} switches={SPLIT_SWITCHES} update={update} />}
+          {split && <SurfaceSwitches targets={targets} switches={SPLIT_SWITCHES} update={updateTargets} />}
         </div>
       )}
     </section>
