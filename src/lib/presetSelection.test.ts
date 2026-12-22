@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultPattern } from './defaults';
-import { formatPitchResolution, getPanelSizeValue, getPitchValue, getResolutionHint } from './presetSelection';
+import {
+  formatPitchResolution,
+  getPanelSizePatch,
+  getPanelSizeValue,
+  getPitchValue,
+  getResolutionHint,
+} from './presetSelection';
 import { PITCH_PRESETS, applyPanelSizePreset, applyPitchPreset } from './presets';
 
 describe('select values', () => {
@@ -43,6 +49,27 @@ describe('option and chip text', () => {
 
   it('labels the resolution as automatic or custom', () => {
     expect(getResolutionHint('P2.6')).toBe('Auto - from P2.6');
-    expect(getResolutionHint('custom')).toBe('Custom');
+    expect(getResolutionHint('custom', true)).toBe('Custom');
+  });
+
+  it('explains a Custom pitch that the user did not pick', () => {
+    expect(getResolutionHint('custom')).toBe('Pitch from resolution');
+  });
+});
+
+describe('getPanelSizePatch', () => {
+  it('lets the resolution follow the size while a standard pitch is active', () => {
+    const p = createDefaultPattern();
+    const patch = getPanelSizePatch(p, '500x1000', false);
+    expect(patch.panelResY).toBe(384);
+  });
+
+  it('keeps the typed resolution when Custom pitch was chosen explicitly', () => {
+    const p = createDefaultPattern();
+    expect(getPanelSizePatch(p, '500x1000', true)).toEqual({ physicalWidthMm: 500, physicalHeightMm: 1000 });
+  });
+
+  it('changes nothing for a custom size', () => {
+    expect(getPanelSizePatch(createDefaultPattern(), 'custom', true)).toEqual({});
   });
 });

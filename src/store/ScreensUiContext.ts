@@ -21,7 +21,12 @@ export interface ScreensUiContextValue {
   selectionIds: readonly string[];
   /** Anchor of Shift+click ranges. */
   anchorId: string | null;
-  setSelection: (selected: readonly string[], anchorId: string | null) => void;
+  /** The active screen the stored selection belongs to; a different active screen makes the set stale. */
+  selectionFor: string | null;
+  setSelection: (selected: readonly string[], anchorId: string | null, activeId: string) => void;
+  /** Scroll position of the screens list, restored when the list mounts again. */
+  getListScroll: () => number;
+  setListScroll: (top: number) => void;
   /** Collapsed state of the sidebar sections. */
   collapsed: Readonly<Record<ScreensSectionId, boolean>>;
   toggleSection: (id: ScreensSectionId) => void;

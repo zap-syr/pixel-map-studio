@@ -1,16 +1,22 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { formatPitchResolution, getPanelSizeValue, getPitchValue, getResolutionHint } from '../lib/presetSelection';
+import {
+  formatPitchResolution,
+  getPanelSizePatch,
+  getPanelSizeValue,
+  getPitchValue,
+  getResolutionHint,
+} from '../lib/presetSelection';
 import {
   CUSTOM_PRESET,
   PANEL_SIZE_PRESETS,
   PITCH_PRESETS,
-  applyPanelSizePreset,
   applyPitchPreset,
   type Custom,
   type PanelSizeKey,
   type PitchKey,
 } from '../lib/presets';
 import { THEMES, THEME_KEYS } from '../lib/themes';
+import { useScreenSelection } from '../hooks/useScreenSelection';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
 import type { ColorTheme } from '../types/pattern';
@@ -40,6 +46,8 @@ const BODY_ID = 'screen-settings-body';
 export default function PatternForm() {
   const { activePattern: p, updatePattern } = usePatterns();
   const { collapsed, toggleSection } = useScreensUi();
+  const { selectedIds } = useScreenSelection();
+  const selectedCount = selectedIds.length;
   const sizeId = useId();
   const pitchId = useId();
   const themeId = useId();
@@ -74,7 +82,7 @@ export default function PatternForm() {
 
   const chooseSize = (value: PanelSizeKey | Custom) => {
     setForceCustomSize(value === CUSTOM_PRESET);
-    if (value !== CUSTOM_PRESET) updatePattern(p.id, applyPanelSizePreset(p, value));
+    if (value !== CUSTOM_PRESET) updatePattern(p.id, getPanelSizePatch(p, value, forceCustomPitch));
   };
 
   const choosePitch = (value: PitchKey | Custom) => {
@@ -89,9 +97,14 @@ export default function PatternForm() {
       <SidebarSectionHeader
         title="Settings"
         note={
-          <span className="inline-flex max-w-40 min-w-0 items-center gap-1.5 text-fg">
+          <span
+            title={selectedCount >= 2 ? `Settings edit only ${p.screenName || 'Untitled'}, the active screen` : undefined}
+            className={`inline-flex min-w-0 items-center gap-1.5 text-fg ${selectedCount >= 2 ? 'max-w-56' : 'max-w-40'}`}
+          >
             <ThemeSwatch theme={p.colorTheme} />
+            {selectedCount >= 2 && <span className="shrink-0 text-fg-muted">Editing</span>}
             <span className="truncate">{p.screenName || 'Untitled'}</span>
+            {selectedCount >= 2 && <span className="shrink-0 text-fg-muted">, {selectedCount} selected</span>}
           </span>
         }
         collapse={{ collapsed: collapsed.settings, onToggle: () => toggleSection('settings'), bodyId: BODY_ID }}
@@ -139,7 +152,7 @@ export default function PatternForm() {
                 Panel resolution
               </span>
               <span className="rounded-full bg-raised px-2 text-caption text-fg-muted tabular">
-                {getResolutionHint(pitchValue)}
+                {getResolutionHint(pitchValue, forceCustomPitch)}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-x-2">

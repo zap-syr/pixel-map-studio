@@ -21,11 +21,46 @@ function inListOrder(allIds: readonly string[], set: ReadonlySet<string>): strin
  * A stored selection that does not contain the active screen (it changed from elsewhere, for example after
  * "add screen" or "duplicate") collapses to the active screen alone.
  */
-export function resolveSelection(allIds: readonly string[], stored: readonly string[], activeId: string): string[] {
+export function resolveSelection(
+  allIds: readonly string[],
+  stored: readonly string[],
+  activeId: string,
+  storedFor: string | null = activeId,
+): string[] {
+  // The set was stored while another screen was active: the active screen changed from outside the list
+  if (storedFor !== activeId) return [activeId];
   const set = new Set(stored);
   if (!set.has(activeId)) return [activeId];
   const kept = inListOrder(allIds, set);
   return kept.length > 0 ? kept : [activeId];
+}
+
+/**
+ * The selection the actions work on: only screens that are visible in the list (not inside a collapsed group).
+ * When the active screen itself is hidden, only that screen is selected.
+ */
+export function getEffectiveSelection(
+  selected: readonly string[],
+  visibleIds: readonly string[],
+  activeId: string,
+): string[] {
+  const visible = new Set(visibleIds);
+  if (!visible.has(activeId)) return [activeId];
+  return selected.filter((id) => visible.has(id));
+}
+
+/** Screens an action on the row `id` applies to: the whole multi-selection when the row is part of it. */
+export function getRowTargets(selected: readonly string[], id: string): string[] {
+  return selected.length >= 2 && selected.includes(id) ? [...selected] : [id];
+}
+
+/**
+ * The selection after a group collapses: its screens leave the selection (they are not on screen any more).
+ * When the active screen is one of them, it stays active and alone.
+ */
+export function collapseSelection(selected: readonly string[], activeId: string, memberIds: readonly string[]): string[] {
+  if (memberIds.includes(activeId)) return [activeId];
+  return selected.filter((id) => !memberIds.includes(id));
 }
 
 /** Plain click: only this screen. */

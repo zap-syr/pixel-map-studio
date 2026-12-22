@@ -11,7 +11,8 @@ export interface PatternsContextValue {
   screenOrder: ScreenOrderEntry[];
   activePattern: PatternConfig;
   addPattern: () => void;
-  duplicatePattern: (id: string) => void;
+  /** Adds a copy right after the source and returns the id of the copy (null when the source is unknown). */
+  duplicatePattern: (id: string) => string | null;
   removePattern: (id: string) => void;
   updatePattern: (id: string, patch: Partial<Omit<PatternConfig, 'id'>>) => void;
   selectPattern: (id: string) => void;

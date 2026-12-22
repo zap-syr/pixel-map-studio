@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collapseSelection,
   getDeletionIds,
+  getEffectiveSelection,
+  getRowTargets,
   getSelectAllState,
   resolveSelection,
   selectAll,
@@ -27,6 +30,54 @@ describe('resolveSelection', () => {
   it('drops screens that no longer exist', () => {
     expect(resolveSelection(['a', 'b'], ['a', 'gone', 'b'], 'a')).toEqual(['a', 'b']);
     expect(resolveSelection(['a'], ['gone', 'a'], 'a')).toEqual(['a']);
+  });
+
+  it('ignores a set that was stored for another active screen', () => {
+    expect(resolveSelection(ALL, ALL, 'a', 'b')).toEqual(['a']);
+    expect(resolveSelection(ALL, ALL, 'a', null)).toEqual(['a']);
+    expect(resolveSelection(ALL, ['a', 'c'], 'a', 'a')).toEqual(['a', 'c']);
+  });
+
+  it('does not bring back an old selection after select all, add screen, delete screen', () => {
+    // Select all while "a" is active
+    const stored = { ids: [...ALL], for: 'a' };
+    // + Screen: "f" becomes active; the set stored for "a" does not apply
+    const withNew = [...ALL, 'f'];
+    expect(resolveSelection(withNew, stored.ids, 'f', stored.for)).toEqual(['f']);
+    // The hook forgets the stale set as soon as it sees the mismatch
+    const cleared = { ids: [] as string[], for: 'f' };
+    // Delete "f": "a" is active again, but nothing stored belongs to it
+    expect(resolveSelection(ALL, cleared.ids, 'a', cleared.for)).toEqual(['a']);
+    expect(getDeletionIds(ALL, resolveSelection(ALL, cleared.ids, 'a', cleared.for), 'a')).toEqual(['a']);
+  });
+});
+
+describe('getEffectiveSelection', () => {
+  it('keeps only visible screens', () => {
+    expect(getEffectiveSelection(['a', 'b', 'c'], ['a', 'c', 'd'], 'a')).toEqual(['a', 'c']);
+  });
+
+  it('is just the active screen when it is hidden', () => {
+    expect(getEffectiveSelection(['a', 'b', 'c'], ['a', 'c'], 'b')).toEqual(['b']);
+  });
+});
+
+describe('getRowTargets', () => {
+  it('uses the whole selection for a selected row and the row alone otherwise', () => {
+    expect(getRowTargets(['a', 'b'], 'b')).toEqual(['a', 'b']);
+    expect(getRowTargets(['a', 'b'], 'c')).toEqual(['c']);
+    expect(getRowTargets(['a'], 'a')).toEqual(['a']);
+  });
+});
+
+describe('collapseSelection', () => {
+  it('drops the members of the collapsed group', () => {
+    expect(collapseSelection(['a', 'b', 'c'], 'a', ['b', 'c'])).toEqual(['a']);
+    expect(collapseSelection(['a', 'b', 'c', 'd'], 'a', ['c', 'd'])).toEqual(['a', 'b']);
+  });
+
+  it('leaves the active screen alone when it is inside the group', () => {
+    expect(collapseSelection(['a', 'b', 'c'], 'b', ['b', 'c'])).toEqual(['b']);
   });
 });
 

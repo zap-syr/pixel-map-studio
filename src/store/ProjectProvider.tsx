@@ -107,12 +107,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         }),
       duplicatePattern: (id) => {
         const source = state.patterns.find((p) => p.id === id);
-        if (!source) return;
+        if (!source) return null;
+        const copyId = crypto.randomUUID();
         dispatch({
           type: 'duplicate',
           sourceId: id,
-          pattern: { ...source, id: crypto.randomUUID(), screenName: `${source.screenName} COPY` },
+          pattern: { ...source, id: copyId, screenName: `${source.screenName} COPY` },
         });
+        return copyId;
       },
       removePattern: (id) => dispatch({ type: 'remove', id }),
       updatePattern: (id, patch) => dispatch({ type: 'update', id, patch }),

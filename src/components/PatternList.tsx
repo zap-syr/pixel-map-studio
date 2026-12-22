@@ -10,9 +10,11 @@ import {
 import { ChevronDown, Copy, FolderOutput, FolderPlus, Plus, Trash2, Ungroup } from 'lucide-react';
 import { getTotalResolution } from '../lib/calc';
 import { getDropIndicator, resolveDropTarget, type DragSource, type DropHit, type DropIndicator } from '../lib/screenDrop';
-import { findGroupOf, getVisibleScreenIds } from '../lib/screenGroups';
+import { findGroupOf } from '../lib/screenGroups';
 import {
+  collapseSelection,
   getDeletionIds,
+  getRowTargets,
   getSelectAllState,
   selectAll,
   selectMany,
@@ -24,6 +26,7 @@ import {
 } from '../lib/screenSelection';
 import { useScreenSelection } from '../hooks/useScreenSelection';
 import { usePatterns } from '../store/usePatterns';
+import { useScreensUi } from '../store/useScreensUi';
 import type { PatternConfig } from '../types/pattern';
 import type { DropTarget } from '../types/screenGroup';
 import SidebarSectionHeader from './SidebarSectionHeader';
@@ -79,7 +82,8 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     moveGroup,
     updatePattern,
   } = usePatterns();
-  const { allIds, selectedIds, anchorId, activeId, apply } = useScreenSelection();
+  const { allIds, visibleIds, selectedIds, anchorId, activeId, apply } = useScreenSelection();
+  const { getListScroll, setListScroll } = useScreensUi();
 
   const listRef = useRef<HTMLUListElement | null>(null);
   const dragRef = useRef<DragSource | null>(null);
@@ -90,14 +94,13 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   const [newGroupId, setNewGroupId] = useState<string | null>(null);
 
   const layout = useMemo(() => ({ groups: screenGroups, order: screenOrder }), [screenGroups, screenOrder]);
-  const visibleIds = useMemo(() => getVisibleScreenIds(layout), [layout]);
   const byId = useMemo(() => new Map(patterns.map((p) => [p.id, p])), [patterns]);
 
   const multi = selectedIds.length >= 2;
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   /** Shown as checked: with a single selected screen no box is ticked (that is "no multi-selection"). */
   const isChecked = (id: string) => multi && selectedSet.has(id);
-  const selectAllState = getSelectAllState(allIds.length, selectedIds.length);
+  const selectAllState = getSelectAllState(visibleIds.length, selectedIds.length);
   const canDelete = patterns.length > 1;
 
   // The new group opens in rename mode once; afterwards the flag is not needed any more
@@ -107,13 +110,27 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     return () => cancelAnimationFrame(frame);
   }, [newGroupId]);
 
+  // The newest active screen and layout for callbacks that run after the next render (focus after a delete)
+  const latest = useRef({ activeId, layout });
+  useEffect(() => {
+    latest.current = { activeId, layout };
+  }, [activeId, layout]);
+
+  // The list was scrolled before a Screens/Canvas switch: put it back where it was
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = getListScroll();
+  }, [getListScroll]);
+
   // Keep the active screen in view (arrow keys, new screens, duplicates)
   useEffect(() => {
     listRef.current?.querySelector(`[data-screen-id="${activeId}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [activeId]);
 
-  /** Screens an action on this row applies to: the whole multi-selection when the row is part of it. */
-  const rowTargets = (id: string): string[] => (multi && selectedSet.has(id) ? selectedIds : [id]);
+  /**
+   * Screens an action on this row applies to: the whole multi-selection when the row is part of it. The
+   * selection holds visible screens only, so nothing hidden in a collapsed group is ever included.
+   */
+  const rowTargets = (id: string): string[] => getRowTargets(selectedIds, id);
 
   const focusRow = (id: string) => {
     requestAnimationFrame(() => {
@@ -124,12 +141,43 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   const removeScreens = (ids: readonly string[]) => {
     const targets = getDeletionIds(allIds, ids, activeId);
     for (const id of targets) removePattern(id);
-    // The row that had the focus is gone
-    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>('[aria-current="true"][data-row-main]')?.focus());
+    // The row that had the focus is gone; when the new active screen sits in a collapsed group, its header gets the focus
+    requestAnimationFrame(() => {
+      const list = listRef.current;
+      const row = list?.querySelector<HTMLElement>('[aria-current="true"][data-row-main]');
+      if (row) {
+        row.focus();
+        return;
+      }
+      const { activeId: nowActive, layout: nowLayout } = latest.current;
+      const groupId = findGroupOf(nowLayout, nowActive)?.id;
+      if (groupId) list?.querySelector<HTMLElement>(`[data-group-id="${groupId}"] [data-row-main]`)?.focus();
+    });
   };
 
+  /** Duplicates the screens; the copies become the selection and the copy of the active screen the active one. */
   const duplicateScreens = (ids: readonly string[]) => {
-    for (const id of ids) duplicatePattern(id);
+    const copies: string[] = [];
+    let activeCopy: string | null = null;
+    for (const id of ids) {
+      const copyId = duplicatePattern(id);
+      if (copyId === null) continue;
+      copies.push(copyId);
+      if (id === activeId) activeCopy = copyId;
+    }
+    const next = activeCopy ?? copies[0];
+    if (next === undefined) return;
+    apply({ selected: copies, activeId: next, anchorId: next });
+    focusRow(next);
+  };
+
+  /** Collapsing or expanding a group; the screens that disappear from view leave the selection. */
+  const onToggleGroup = (groupId: string, memberIds: readonly string[], collapsed: boolean) => {
+    if (!collapsed) {
+      const kept = collapseSelection(selectedIds, activeId, memberIds);
+      if (kept.length !== selectedIds.length) apply({ selected: kept, activeId, anchorId: activeId });
+    }
+    toggleGroup(groupId);
   };
 
   const groupScreens = (ids: readonly string[]) => {
@@ -154,7 +202,16 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     if (change) apply(change);
   };
 
-  const onSelectAll = () => apply(selectAllState === 'all' ? selectOnly(activeId) : selectAll(allIds, activeId));
+  /** Select all: the visible screens; an active screen hidden in a collapsed group hands over to the first visible one. */
+  const selectAllVisible = () => {
+    const base = visibleIds.includes(activeId) ? activeId : visibleIds[0];
+    return base === undefined ? null : selectAll(visibleIds, base);
+  };
+
+  const onSelectAll = () => {
+    const change = selectAllState === 'all' ? selectOnly(activeId) : selectAllVisible();
+    if (change) apply(change);
+  };
 
   // ---------- Keyboard ----------
 
@@ -165,6 +222,9 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     // Arrow keys, Delete and the shortcuts apply to a row (or its checkbox), not to the buttons next to it
     const onRow = target.hasAttribute('data-row-main') || (target instanceof HTMLInputElement && target.type === 'checkbox');
     if (!onRow) return;
+    // A group header is not a screen: the screen shortcuts do nothing there (groups have their own menu)
+    const screenId = target.closest<HTMLElement>('[data-screen-id]')?.dataset.screenId;
+    if (screenId === undefined) return;
     const mod = e.ctrlKey || e.metaKey;
 
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mod && !e.altKey) {
@@ -174,11 +234,12 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
         focusRow(next);
       }
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      removeScreens(selectedIds);
+      removeScreens(rowTargets(screenId));
     } else if (mod && e.key.toLowerCase() === 'd') {
-      duplicateScreens(selectedIds);
+      duplicateScreens(rowTargets(screenId));
     } else if (mod && e.key.toLowerCase() === 'a') {
-      apply(selectAll(allIds, activeId));
+      const change = selectAllVisible();
+      if (change) apply(change);
     } else if (e.key === 'Escape' && multi) {
       apply(selectOnly(activeId));
     } else {
@@ -219,6 +280,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
       const last = list?.lastElementChild;
       return last && e.clientY > last.getBoundingClientRect().bottom ? { kind: 'end' } : null;
     }
+    if (el.dataset.hit === 'end') return { kind: 'end' };
     const id = el.dataset.id ?? '';
     if (el.dataset.hit === 'group-empty') return { kind: 'group-empty', id };
     const rect = el.getBoundingClientRect();
@@ -364,8 +426,10 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     if (!group) return null;
     const members = group.screenIds.map((id) => byId.get(id)).filter((p): p is PatternConfig => p !== undefined);
     const memberIds = members.map((p) => p.id);
-    const checkedCount = memberIds.filter(isChecked).length;
-    const allChecked = memberIds.length > 0 && checkedCount === memberIds.length;
+    // Screens inside a collapsed group are out of sight, so the group row cannot select them
+    const selectableIds = group.collapsed ? [] : memberIds;
+    const checkedCount = selectableIds.filter(isChecked).length;
+    const allChecked = selectableIds.length > 0 && checkedCount === selectableIds.length;
     const key = `g:${group.id}`;
     const indicator = drop?.indicator.key === key ? drop.indicator.mode : null;
 
@@ -375,6 +439,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
         <div
           data-hit="group"
           data-id={group.id}
+          data-group-id={group.id}
           data-drag="group"
           draggable
           className={`rounded-control ${indicator === 'into' ? 'outline-2 -outline-offset-2 outline-accent' : ''}`}
@@ -386,15 +451,15 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
                 <Checkbox
                   checked={allChecked}
                   indeterminate={checkedCount > 0 && !allChecked}
-                  disabled={memberIds.length === 0}
+                  disabled={selectableIds.length === 0}
                   onChange={() => {
-                    const change = toggleMany(allIds, selectedIds, activeId, memberIds);
+                    const change = toggleMany(allIds, selectedIds, activeId, selectableIds);
                     if (change) apply(change);
                   }}
                   aria-label={`Select all screens of ${group.name}`}
                 />
                 <IconButton
-                  label={group.collapsed ? `Expand ${group.name}` : `Collapse ${group.name}`}
+                  label={`Expand or collapse ${group.name}`}
                   icon={
                     <ChevronDown
                       size={16}
@@ -403,20 +468,20 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
                     />
                   }
                   aria-expanded={!group.collapsed}
-                  onClick={() => toggleGroup(group.id)}
+                  onClick={() => onToggleGroup(group.id, memberIds, group.collapsed)}
                 />
               </>
             }
             meta={memberIds.length}
             selected={allChecked}
-            onSelect={onGroupClick(memberIds)}
+            onSelect={onGroupClick(selectableIds)}
             onRename={(name) => renameGroup(group.id, name)}
             renameOnMount={newGroupId === group.id}
             menuItems={[
               {
                 type: 'item',
                 id: 'ungroup',
-                label: 'Ungroup',
+                label: `Ungroup ${group.name}`,
                 icon: <Ungroup size={16} aria-hidden />,
                 onSelect: () => ungroup(group.id),
               },
@@ -425,7 +490,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
           />
         </div>
         {!group.collapsed && (
-          <ul className="mt-0.5 ml-4 flex flex-col gap-0.5 border-l border-line pl-1">
+          <ul aria-label={`Screens in ${group.name}`} className="mt-0.5 ml-4 flex flex-col gap-0.5 border-l border-line pl-1">
             {members.length > 0 ? (
               members.map(renderScreen)
             ) : (
@@ -503,6 +568,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
         onDragLeave={onDragLeave}
         onDrop={onDrop}
         onDragEnd={endDrag}
+        onScroll={(e) => setListScroll(e.currentTarget.scrollTop)}
         className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto pb-1"
       >
         {screenOrder.map((entry) => {
@@ -510,6 +576,8 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
           const p = byId.get(entry.id);
           return p ? renderScreen(p) : null;
         })}
+        {/* While dragging: room below the last row, so a drop after a trailing open group is reachable */}
+        {dragging.size > 0 && <li aria-hidden data-hit="end" className="min-h-row shrink-0" />}
       </ul>
     </section>
   );
