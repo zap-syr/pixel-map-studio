@@ -56,6 +56,7 @@ function createInitialState(): ProjectState {
 /** Holds the whole project state: patterns (generator) and canvases (interactive canvas). */
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(projectReducer, undefined, createInitialState);
+  const [projectEpoch, setProjectEpoch] = useState(0);
   // Reason of the last failed autosave; cleared as soon as an attempt succeeds again
   const [autosaveWarning, setAutosaveWarning] = useState<string | null>(null);
 
@@ -100,11 +101,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       screenGroups: state.screenGroups,
       screenOrder: state.screenOrder,
       activePattern,
-      addPattern: () =>
-        dispatch({
-          type: 'add',
-          pattern: createDefaultPattern({ screenName: `SCREEN ${state.patterns.length + 1}` }),
-        }),
+      addPattern: () => dispatch({ type: 'add', pattern: createDefaultPattern(), autoName: true }),
       duplicatePattern: (id) => {
         const source = state.patterns.find((p) => p.id === id);
         if (!source) return null;
@@ -141,7 +138,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       canvases: state.canvases,
       activeCanvas,
       selectedItemIds: state.selectedItemIds,
-      addCanvas: () => dispatch({ type: 'canvas/add', canvas: createCanvas(state.canvases.length + 1) }),
+      // The name is given by the reducer
+      addCanvas: () => dispatch({ type: 'canvas/add', canvas: createCanvas(1), autoName: true }),
       duplicateCanvas: (id) => {
         const source = state.canvases.find((c) => c.id === id);
         if (!source) return;
@@ -179,6 +177,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const projectValue = useMemo<ProjectContextValue>(
     () => ({
       projectName: state.projectName,
+      projectEpoch,
       autosaveWarning,
       setProjectName: (name) => dispatch({ type: 'project/rename', name }),
       getProjectData: () => ({
@@ -190,7 +189,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         activePatternId: state.activeId,
         activeCanvasId: state.activeCanvasId,
       }),
-      replaceProject: (project) => dispatch({ type: 'project/replace', project }),
+      replaceProject: (project) => {
+        setProjectEpoch((n) => n + 1);
+        dispatch({ type: 'project/replace', project });
+      },
       addProject: (project) => {
         const merged = remapForMerge(project, getTakenIds(state));
         dispatch({
@@ -202,7 +204,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         });
       },
     }),
-    [state, autosaveWarning],
+    [state, autosaveWarning, projectEpoch],
   );
 
   return (

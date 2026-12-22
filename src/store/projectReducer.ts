@@ -1,5 +1,6 @@
 import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
 import { nextCopyName } from '../lib/copyName';
+import { nextNumberedName } from '../lib/names';
 import {
   addScreenToLayout,
   createGroup,
@@ -33,7 +34,8 @@ export interface ProjectState {
 }
 
 export type CanvasAction =
-  | { type: 'canvas/add'; canvas: CanvasProject }
+  /** With `autoName` the reducer names it "Canvas N" (first free N). */
+  | { type: 'canvas/add'; canvas: CanvasProject; autoName?: boolean }
   /** Inserts the copy right after its source canvas, names it ("{name} COPY", "{name} COPY 2") and makes it active. */
   | { type: 'canvas/duplicate'; sourceId: string; canvas: CanvasProject }
   | { type: 'canvas/remove'; id: string }
@@ -132,13 +134,17 @@ function filterToCanvas(canvas: CanvasProject | undefined, ids: readonly string[
 
 export function projectReducer(state: ProjectState, action: ProjectAction): ProjectState {
   switch (action.type) {
-    case 'canvas/add':
+    case 'canvas/add': {
+      const canvas = action.autoName
+        ? { ...action.canvas, name: nextNumberedName('Canvas', state.canvases.map((c) => c.name)) }
+        : action.canvas;
       return {
         ...state,
-        canvases: [...state.canvases, action.canvas],
-        activeCanvasId: action.canvas.id,
+        canvases: [...state.canvases, canvas],
+        activeCanvasId: canvas.id,
         selectedItemIds: [],
       };
+    }
 
     case 'canvas/duplicate': {
       const index = state.canvases.findIndex((c) => c.id === action.sourceId);

@@ -190,6 +190,23 @@ describe('projectReducer: multi-selection', () => {
 });
 
 describe('projectReducer: canvases', () => {
+  it('numbers default screen and canvas names from the first free one, also for adds in a row', () => {
+    const { state } = setup();
+    const add = (s: typeof state, id: string) =>
+      projectReducer(s, { type: 'add', pattern: createDefaultPattern({ id }), autoName: true });
+    let s = add(add(state, 'n1'), 'n2');
+    const names = () => s.patterns.map((p) => p.screenName);
+    expect(names()).toContain('SCREEN 1');
+    expect(names()).toContain('SCREEN 2');
+    s = add(projectReducer(s, { type: 'remove', id: 'n1' }), 'n3');
+    expect(s.patterns.find((p) => p.id === 'n3')?.screenName).toBe('SCREEN 1');
+
+    s = projectReducer(s, { type: 'canvas/add', canvas: { id: 'x1', name: '', items: [] }, autoName: true });
+    s = projectReducer(s, { type: 'canvas/add', canvas: { id: 'x2', name: '', items: [] }, autoName: true });
+    const canvasNames = s.canvases.map((c) => c.name);
+    expect(new Set(canvasNames).size).toBe(canvasNames.length);
+  });
+
   it('does not remove the last canvas', () => {
     const { state } = setup();
     expect(projectReducer(state, { type: 'canvas/remove', id: 'c1' })).toBe(state);

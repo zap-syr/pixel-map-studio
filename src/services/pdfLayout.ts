@@ -110,7 +110,7 @@ export function planPdfPages(
 
 const REQUIRED_METADATA = {
   projectName: 'Enter the project name.',
-  drawnBy: 'Enter who drew the document (Drawn By).',
+  drawnBy: 'Enter who drew the document (Drawn by).',
   version: 'Enter the version.',
 } as const;
 

@@ -28,7 +28,7 @@ export function isModalOpen(): boolean {
   return document.querySelector('[aria-modal="true"]') !== null;
 }
 
-const TAB_STOP_SELECTOR = 'button:not([disabled]), input:not([disabled]), textarea, a[href], iframe';
+const TAB_STOP_SELECTOR = 'button:not([disabled]), input:not([disabled]), textarea, a[href], iframe, [tabindex]';
 
 /**
  * Keeps Tab inside a modal dialog: wraps at both ends, and brings the focus back in when it is on the dialog

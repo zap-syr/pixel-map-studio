@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen, trapTabKey } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
+import { formatCount } from '../lib/names';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { matchesModShortcut } from '../lib/shortcuts';
 import { useProject } from '../store/useProject';
@@ -37,15 +39,18 @@ function hasFiles(e: DragEvent): boolean {
 export default function ProjectMenu() {
   const { projectName, setProjectName, getProjectData, replaceProject, addProject } = useProject();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const openButtonRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [dragging, setDragging] = useState(false);
 
+  // The focus goes back to Open: the dialog can also come from a dropped file or Ctrl+O, with no opener
   const closeDialog = () => {
     setPending(null);
     setConfirmReplace(false);
+    openButtonRef.current?.focus();
   };
 
   const readFile = async (file: File) => {
@@ -160,7 +165,7 @@ export default function ProjectMenu() {
     const { patterns, canvases } = pending.project;
     setMessage({
       kind: 'info',
-      text: `${mode === 'replace' ? 'Opened' : 'Added'} ${patterns.length} screen(s) and ${canvases.length} canvas(es) from "${pending.fileName}".`,
+      text: `${mode === 'replace' ? 'Opened' : 'Added'} ${formatScreenCount(patterns.length)} and ${formatCount(canvases.length, 'canvas', 'canvases')} from "${pending.fileName}".`,
     });
     closeDialog();
   };
@@ -179,7 +184,7 @@ export default function ProjectMenu() {
         }}
       />
       <Tooltip content="Open project" shortcut="Ctrl+O" side="bottom">
-        <Button variant="ghost" size="sm" onClick={openPicker}>
+        <Button ref={openButtonRef} variant="ghost" size="sm" onClick={openPicker}>
           Open
         </Button>
       </Tooltip>
@@ -222,13 +227,18 @@ export default function ProjectMenu() {
                 Import project
               </h2>
               <p className="mt-1 break-words text-body text-fg-muted">
-                {pending.fileName} ("{pending.project.name}"): {pending.project.patterns.length} screen(s), {pending.project.canvases.length}{' '}
-                canvas(es).
+                {pending.fileName} ("{pending.project.name}"): {formatScreenCount(pending.project.patterns.length)},{' '}
+                {formatCount(pending.project.canvases.length, 'canvas', 'canvases')}.
               </p>
             </div>
 
             {pending.warnings.length > 0 && (
-              <ul className="max-h-32 list-disc overflow-y-auto rounded-control border border-warning/30 bg-warning/10 py-2 pr-3 pl-6 text-caption text-warning">
+              // Focusable, so a long list can be scrolled from the keyboard
+              <ul
+                tabIndex={0}
+                aria-label="Import warnings"
+                className="scroll-stable max-h-32 list-disc rounded-control border border-warning/30 bg-warning/10 py-2 pr-3 pl-6 text-caption text-warning"
+              >
                 {pending.warnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}

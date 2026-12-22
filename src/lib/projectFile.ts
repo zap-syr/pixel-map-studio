@@ -11,6 +11,7 @@ import {
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 import { createDefaultPattern } from './defaults';
 import { sanitizeFileNamePart } from './exportPng';
+import { formatCount } from './names';
 import { pruneRemovedPanels } from './panels';
 import { normalizeLayout, sortByLayout } from './screenGroups';
 import { THEME_KEYS } from './themes';
@@ -187,7 +188,7 @@ function sanitizeScreenLayout(
     const screenIds = rawIds.filter((sid): sid is string => typeof sid === 'string' && known.has(sid));
     const name = readString(raw.name, '').trim() || `Group ${groups.length + 1}`;
     if (screenIds.length < rawIds.length) {
-      warnings.push(`Screen group "${name}": ${rawIds.length - screenIds.length} unknown screen(s) removed.`);
+      warnings.push(`Screen group "${name}": ${formatCount(rawIds.length - screenIds.length, 'unknown screen')} removed.`);
     }
     groups.push({ id, name, collapsed: raw.collapsed === true, screenIds });
   }
@@ -241,7 +242,7 @@ function sanitizeCanvas(
     usedItemIds.add(id);
     canvas.items.push({ id, patternId, x, y } satisfies CanvasItem);
   }
-  if (skipped > 0) warnings.push(`Canvas "${canvas.name}": ${skipped} invalid item(s) skipped.`);
+  if (skipped > 0) warnings.push(`Canvas "${canvas.name}": ${formatCount(skipped, 'invalid item')} skipped.`);
   return canvas;
 }
 

@@ -1,9 +1,10 @@
 import type { PatternConfig } from '../types/pattern';
 import type { ScreenGroup, ScreenOrderEntry } from '../types/screenGroup';
+import { formatCount } from './names';
 
 /** "1 screen", "2 screens". */
 export function formatScreenCount(count: number): string {
-  return `${count} ${count === 1 ? 'screen' : 'screens'}`;
+  return formatCount(count, 'screen');
 }
 
 /** Members of a group that are not on the canvas yet, in list order; unknown screens are skipped. */

@@ -1,4 +1,5 @@
 import type { DropTarget, ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
+import { nextNumberedName } from './names';
 
 /**
  * Pure operations on the arrangement of the screens list: top-level rows (screens and groups) and
@@ -51,10 +52,10 @@ export function sortByLayout<T extends { id: string }>(items: T[], layout: Scree
 
 /** Default name for a new group: "Group N" with the smallest N that is not used yet. */
 export function nextGroupName(groups: readonly ScreenGroup[]): string {
-  const used = new Set(groups.map((g) => g.name));
-  let n = 1;
-  while (used.has(`Group ${n}`)) n++;
-  return `Group ${n}`;
+  return nextNumberedName(
+    'Group',
+    groups.map((g) => g.name),
+  );
 }
 
 export function findGroupOf(layout: ScreenLayout, screenId: string): ScreenGroup | undefined {

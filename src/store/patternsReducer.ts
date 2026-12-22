@@ -1,4 +1,5 @@
 import { nextCopyName } from '../lib/copyName';
+import { nextNumberedName } from '../lib/names';
 import { pruneRemovedPanels, setPanelRemoved } from '../lib/panels';
 import type { PatternConfig } from '../types/pattern';
 
@@ -8,7 +9,8 @@ export interface PatternsState {
 }
 
 export type PatternsAction =
-  | { type: 'add'; pattern: PatternConfig }
+  /** With `autoName` the reducer names the screen "SCREEN N" (first free N), so repeated adds cannot collide. */
+  | { type: 'add'; pattern: PatternConfig; autoName?: boolean }
   /** `pattern` is the copy to insert; the reducer gives it its name ("{name} COPY", "{name} COPY 2"). */
   | { type: 'duplicate'; sourceId: string; pattern: PatternConfig }
   | { type: 'remove'; id: string }
@@ -19,8 +21,12 @@ export type PatternsAction =
 
 export function patternsReducer(state: PatternsState, action: PatternsAction): PatternsState {
   switch (action.type) {
-    case 'add':
-      return { patterns: [...state.patterns, action.pattern], activeId: action.pattern.id };
+    case 'add': {
+      const pattern = action.autoName
+        ? { ...action.pattern, screenName: nextNumberedName('SCREEN', state.patterns.map((p) => p.screenName)) }
+        : action.pattern;
+      return { patterns: [...state.patterns, pattern], activeId: pattern.id };
+    }
 
     case 'duplicate': {
       const index = state.patterns.findIndex((p) => p.id === action.sourceId);

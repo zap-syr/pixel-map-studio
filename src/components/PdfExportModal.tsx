@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Download, Eye, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { formatScreenCount } from '../lib/canvasLibrary';
 import { trapTabKey } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
 import { readImageAsDataUrl } from '../lib/imageFile';
+import { formatCount } from '../lib/names';
 import { createDefaultDeliverySpec, createDeliverySpecField } from '../services/deliverySpec';
 import { generatePdf } from '../services/PdfGenerator';
 import { getMissingMetadata, pdfFileName, planPdfPages, validatePdfOptions, type RequiredMetadata } from '../services/pdfLayout';
@@ -82,7 +84,7 @@ function SelectionList({
           {allSelected ? 'Select none' : 'Select all'}
         </Button>
       </div>
-      <ul className={`flex max-h-32 flex-col gap-1.5 overflow-y-auto p-2 ${boxClass}`}>
+      <ul className={`scroll-stable flex max-h-32 flex-col gap-1.5 p-2 ${boxClass}`}>
         {items.map((item) => (
           <li key={item.id}>
             <Checkbox checked={selected.includes(item.id)} onChange={(on) => onToggle(item.id, on)}>
@@ -105,7 +107,8 @@ function ImageUpload({
   label: string;
   value?: string;
   onChange: (dataUrl: string | undefined) => void;
-  onError: (message: string) => void;
+  /** Null clears the message of an earlier upload. */
+  onError: (message: string | null) => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   return (
@@ -126,8 +129,12 @@ function ImageUpload({
           const file = e.target.files?.[0];
           e.target.value = '';
           if (!file) return;
-          readImageAsDataUrl(file).then(onChange, (err: unknown) =>
-            onError(err instanceof Error ? err.message : 'The image could not be loaded.'),
+          readImageAsDataUrl(file).then(
+            (url) => {
+              onError(null);
+              onChange(url);
+            },
+            (err: unknown) => onError(err instanceof Error ? err.message : 'The image could not be loaded.'),
           );
         }}
       />
@@ -234,7 +241,7 @@ function DeliverySpecEditor({ spec, onChange }: { spec: DeliverySpec; onChange: 
         onChange={(e) => onChange({ ...spec, comments: e.target.value })}
         aria-label="Comments"
         rows={5}
-        className={inputClass}
+        className={`scroll-stable ${inputClass}`}
       />
     </div>
   );
@@ -379,7 +386,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
         </header>
 
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
-          <div className="flex flex-col gap-6 overflow-y-auto p-5">
+          <div className="scroll-stable flex flex-col gap-6 p-5">
             <Section title="Content">
               <SelectionList
                 title="Screens"
@@ -390,7 +397,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
               />
               <SelectionList
                 title="Canvases (one page each)"
-                items={canvases.map((c) => ({ id: c.id, label: `${c.name || 'Untitled'} (${c.items.length} screen(s))` }))}
+                items={canvases.map((c) => ({ id: c.id, label: `${c.name || 'Untitled'} (${formatScreenCount(c.items.length)})` }))}
                 selected={canvasIds}
                 onToggle={(id, on) => setCanvasIds((ids) => toggle(ids, id, on))}
                 onSetAll={(all) => setCanvasIds(all ? canvases.map((c) => c.id) : [])}
@@ -428,7 +435,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
 
             <Section title="Title block">
               <TextField
-                label="Project Name"
+                label="Project name"
                 value={meta.projectName}
                 onChange={(projectName) => setMeta({ projectName })}
                 error={requiredError('projectName')}
@@ -440,7 +447,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
               />
               <div className="grid grid-cols-2 gap-3">
                 <TextField
-                  label="Drawn By"
+                  label="Drawn by"
                   value={meta.drawnBy}
                   onChange={(drawnBy) => setMeta({ drawnBy })}
                   error={requiredError('drawnBy')}
@@ -452,7 +459,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                   error={requiredError('version')}
                 />
                 <TextField
-                  label="Company Name"
+                  label="Company name"
                   value={meta.companyName ?? ''}
                   onChange={(companyName) => setMeta({ companyName })}
                 />
@@ -546,7 +553,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
             {!error && problems.length > 0 && <p className="text-warning">{problems.join(' ')}</p>}
             {!error && problems.length === 0 && !busy && (
               <p className="text-fg-muted">
-                {pageCount} page(s) as {pdfFileName(meta)}
+                {formatCount(pageCount, 'page')} as {pdfFileName(meta)}
               </p>
             )}
             {busy && (
