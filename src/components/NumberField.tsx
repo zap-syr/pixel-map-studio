@@ -4,6 +4,7 @@ import {
   fitsBesideStepper,
   getKeyStep,
   getStepBase,
+  isGroupedText,
   stepNumber,
   validateNumberInput,
 } from '../lib/numberInput';
@@ -122,8 +123,16 @@ export default function NumberField({
     if (next !== value) commit(next);
   };
 
-  // Value at the moment of focus, restored by Escape (typing commits live)
+  // Value at the moment of focus (typing commits live), restored by Escape and after a grouped number
   const focusValue = useRef(value);
+  const revert = () => {
+    if (onRevert) {
+      if (dirty.current) onRevert();
+    } else if (value !== focusValue.current) {
+      onChange(focusValue.current);
+    }
+    dirty.current = false;
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const delta = getKeyStep(e);
     if (delta !== null) {
@@ -137,11 +146,7 @@ export default function NumberField({
     // Claimed only when there is something to revert, so a dialog around the field can close on Escape otherwise
     const changed = onRevert ? dirty.current : value !== initial;
     if (changed || text !== shown) e.preventDefault();
-    if (changed) {
-      if (onRevert) onRevert();
-      else onChange(initial);
-    }
-    dirty.current = false;
+    revert();
     setText(show(initial));
     setNotice(null);
     leaveField(e.currentTarget);
@@ -185,6 +190,8 @@ export default function NumberField({
             onFocus?.();
           }}
           onBlur={() => {
+            // "1,000" must not leave behind the 1 that was committed on the way to it
+            if (dirty.current && isGroupedText(text)) revert();
             setFocused(false);
             onBlur?.();
           }}

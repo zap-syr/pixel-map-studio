@@ -26,6 +26,15 @@ const NUMBER_TEXT = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)(e[+-]?\d+)?$/i;
 const GROUP_LIKE = /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/;
 
 /**
+ * Whether a text looks like one number written with group separators: "1,000", "1,000.5", "1 000". Typed key by
+ * key, its first digits have been committed already, so the whole edit has to be undone.
+ */
+export function isGroupedText(text: string): boolean {
+  const trimmed = text.trim();
+  return GROUP_LIKE.test(trimmed) || /\d[\s.,']\d+[\s.,']\d|\d\s+\d|\d'\d/.test(trimmed);
+}
+
+/**
  * The number a field text means: comma and point are both the decimal separator, whatever the locale of the
  * browser. NaN for anything else, so that "1,000.5" or "1 000" can never become a different number silently.
  */
