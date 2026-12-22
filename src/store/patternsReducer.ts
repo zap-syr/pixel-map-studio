@@ -13,11 +13,23 @@ export type PatternsAction =
   | { type: 'add'; pattern: PatternConfig; autoName?: boolean }
   /** `pattern` is the copy to insert; the reducer gives it its name ("{name} COPY", "{name} COPY 2"). */
   | { type: 'duplicate'; sourceId: string; pattern: PatternConfig }
-  | { type: 'remove'; id: string }
+  /** Removes several screens in one step; at least one screen always stays. */
+  | { type: 'remove'; ids: readonly string[] }
   | { type: 'update'; id: string; patch: Partial<Omit<PatternConfig, 'id'>> }
   | { type: 'select'; id: string }
   /** Removes or restores one panel (1-based row/col); `removed` forces the state instead of toggling. */
   | { type: 'togglePanel'; id: string; row: number; col: number; removed?: boolean };
+
+function removeOne(state: PatternsState, id: string): PatternsState {
+  // The last remaining pattern cannot be removed
+  if (state.patterns.length <= 1) return state;
+  const index = state.patterns.findIndex((p) => p.id === id);
+  if (index === -1) return state;
+  const patterns = state.patterns.filter((p) => p.id !== id);
+  if (state.activeId !== id) return { ...state, patterns };
+  const next = patterns[Math.min(index, patterns.length - 1)];
+  return { patterns, activeId: next ? next.id : state.activeId };
+}
 
 export function patternsReducer(state: PatternsState, action: PatternsAction): PatternsState {
   switch (action.type) {
@@ -42,16 +54,8 @@ export function patternsReducer(state: PatternsState, action: PatternsAction): P
       return { patterns, activeId: action.pattern.id };
     }
 
-    case 'remove': {
-      // The last remaining pattern cannot be removed
-      if (state.patterns.length <= 1) return state;
-      const index = state.patterns.findIndex((p) => p.id === action.id);
-      if (index === -1) return state;
-      const patterns = state.patterns.filter((p) => p.id !== action.id);
-      if (state.activeId !== action.id) return { ...state, patterns };
-      const next = patterns[Math.min(index, patterns.length - 1)];
-      return { patterns, activeId: next ? next.id : state.activeId };
-    }
+    case 'remove':
+      return action.ids.reduce(removeOne, state);
 
     case 'update':
       return {

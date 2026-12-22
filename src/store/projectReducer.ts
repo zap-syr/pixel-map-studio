@@ -1,5 +1,13 @@
 import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
 import { nextCopyName } from '../lib/copyName';
+import {
+  captureCanvasDeletion,
+  captureItemsDeletion,
+  captureScreensDeletion,
+  restoreDeletion,
+  type Deletion,
+  type ListSelection,
+} from '../lib/deletion';
 import { nextNumberedName } from '../lib/names';
 import {
   addScreenToLayout,
@@ -31,14 +39,28 @@ export interface ProjectState {
   activeCanvasId: string;
   /** Ids of the selected items of the active canvas. */
   selectedItemIds: string[];
+  /** The deletion that can still be undone; never saved. Only the last one is kept. */
+  lastDeletion: Deletion | null;
+  /** Numbers the deletions, so every record has its own identity. */
+  deletionCount: number;
 }
+
+export type DeletionAction =
+  /** Puts the deleted objects back; ignored when `id` is not the current record. */
+  | { type: 'deletion/undo'; id: number }
+  /** Forgets the record (the toast was closed or timed out). */
+  | { type: 'deletion/dismiss'; id: number };
+
+/** Removes screens of the screens list; `listSelection` is the selection there, for the undo. */
+export type ScreenRemoveAction = { type: 'screens/remove'; ids: readonly string[]; listSelection?: ListSelection };
 
 export type CanvasAction =
   /** With `autoName` the reducer names it "Canvas N" (first free N). */
   | { type: 'canvas/add'; canvas: CanvasProject; autoName?: boolean }
   /** Inserts the copy right after its source canvas, names it ("{name} COPY", "{name} COPY 2") and makes it active. */
   | { type: 'canvas/duplicate'; sourceId: string; canvas: CanvasProject }
-  | { type: 'canvas/remove'; id: string }
+  /** `checked`: the canvas was ticked for batch export (kept for the undo). */
+  | { type: 'canvas/remove'; id: string; checked?: boolean }
   | { type: 'canvas/rename'; id: string; name: string }
   | { type: 'canvas/select'; id: string }
   /** Places a screen on the active canvas; without a position it is docked to the right of the others. */
@@ -87,7 +109,13 @@ export type ProjectIoAction =
       canvases: CanvasProject[];
     };
 
-export type ProjectAction = PatternsAction | CanvasAction | ScreenListAction | ProjectIoAction;
+export type ProjectAction =
+  | Exclude<PatternsAction, { type: 'remove' }>
+  | ScreenRemoveAction
+  | CanvasAction
+  | ScreenListAction
+  | ProjectIoAction
+  | DeletionAction;
 
 function getLayout(state: ProjectState): ScreenLayout {
   return { groups: state.screenGroups, order: state.screenOrder };
@@ -132,8 +160,48 @@ function filterToCanvas(canvas: CanvasProject | undefined, ids: readonly string[
   return [...new Set(ids)].filter((id) => existing.has(id));
 }
 
+/** `after` with the record of the deletion that led to it; a deletion that removed nothing changes nothing. */
+function recorded(
+  before: ProjectState,
+  after: ProjectState,
+  capture: (id: number) => Deletion | null,
+): ProjectState {
+  const id = before.deletionCount + 1;
+  const lastDeletion = capture(id);
+  return lastDeletion ? { ...after, lastDeletion, deletionCount: id } : before;
+}
+
 export function projectReducer(state: ProjectState, action: ProjectAction): ProjectState {
   switch (action.type) {
+    case 'screens/remove': {
+      const next = patternsReducer(
+        { patterns: state.patterns, activeId: state.activeId },
+        { type: 'remove', ids: action.ids },
+      );
+      // Remove their instances from all canvases and prune the selection
+      const canvases = pruneItems(state.canvases, next.patterns);
+      const active = canvases.find((c) => c.id === state.activeCanvasId);
+      const removed: ProjectState = applyNormalizedLayout(
+        {
+          ...state,
+          activeId: next.activeId,
+          canvases,
+          selectedItemIds: filterToCanvas(active, state.selectedItemIds),
+        },
+        getLayout(state),
+        next.patterns,
+      );
+      return recorded(state, removed, (id) => captureScreensDeletion(id, state, removed, action.listSelection));
+    }
+
+    case 'deletion/undo':
+      return state.lastDeletion?.id === action.id
+        ? { ...restoreDeletion(state, state.lastDeletion), lastDeletion: null }
+        : state;
+
+    case 'deletion/dismiss':
+      return state.lastDeletion?.id === action.id ? { ...state, lastDeletion: null } : state;
+
     case 'canvas/add': {
       const canvas = action.autoName
         ? { ...action.canvas, name: nextNumberedName('Canvas', state.canvases.map((c) => c.name)) }
@@ -165,9 +233,12 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
       const index = state.canvases.findIndex((c) => c.id === action.id);
       if (index === -1) return state;
       const canvases = state.canvases.filter((c) => c.id !== action.id);
-      if (state.activeCanvasId !== action.id) return { ...state, canvases };
-      const next = canvases[Math.min(index, canvases.length - 1)];
-      return { ...state, canvases, activeCanvasId: next ? next.id : state.activeCanvasId, selectedItemIds: [] };
+      let removed: ProjectState = { ...state, canvases };
+      if (state.activeCanvasId === action.id) {
+        const next = canvases[Math.min(index, canvases.length - 1)];
+        removed = { ...removed, activeCanvasId: next ? next.id : state.activeCanvasId, selectedItemIds: [] };
+      }
+      return recorded(state, removed, (id) => captureCanvasDeletion(id, state, removed, action.checked));
     }
 
     case 'canvas/rename':
@@ -252,11 +323,12 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
 
     case 'canvas/removeItems': {
       const ids = new Set(action.itemIds);
-      return {
+      const removed: ProjectState = {
         ...state,
         canvases: mapActiveCanvas(state, (c) => ({ ...c, items: c.items.filter((i) => !ids.has(i.id)) })),
         selectedItemIds: state.selectedItemIds.filter((id) => !ids.has(id)),
       };
+      return recorded(state, removed, (id) => captureItemsDeletion(id, state, removed));
     }
 
     case 'canvas/selectItem':
@@ -308,6 +380,8 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
           canvases: project.canvases,
           activeCanvasId: project.activeCanvasId,
           selectedItemIds: [],
+          // The undo record belongs to the project that is being closed
+          lastDeletion: null,
         },
         { groups: project.screenGroups, order: project.screenOrder },
         project.patterns,
@@ -327,17 +401,9 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     default: {
       // Pattern actions are delegated to the patterns reducer
       const next = patternsReducer({ patterns: state.patterns, activeId: state.activeId }, action);
-      let canvases = state.canvases;
-      let selectedItemIds = state.selectedItemIds;
-      if (next.patterns.length < state.patterns.length) {
-        // A pattern was deleted: remove its instances from all canvases and prune the selection
-        canvases = pruneItems(state.canvases, next.patterns);
-        const active = canvases.find((c) => c.id === state.activeCanvasId);
-        selectedItemIds = filterToCanvas(active, selectedItemIds);
-      }
-      const updated = { ...state, patterns: next.patterns, activeId: next.activeId, canvases, selectedItemIds };
+      const updated = { ...state, patterns: next.patterns, activeId: next.activeId };
 
-      // Keep the list layout in step with added, duplicated and removed screens
+      // Keep the list layout in step with added and duplicated screens
       const grew = next.patterns.length > state.patterns.length;
       switch (action.type) {
         case 'add':
@@ -348,10 +414,6 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
         case 'duplicate':
           return grew
             ? withLayout(updated, addScreenToLayout(getLayout(state), action.pattern.id, action.sourceId))
-            : updated;
-        case 'remove':
-          return next.patterns.length < state.patterns.length
-            ? applyNormalizedLayout(updated, getLayout(state), next.patterns)
             : updated;
         default:
           return updated;

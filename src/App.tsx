@@ -4,6 +4,7 @@ import PatternCanvas from './components/PatternCanvas';
 import Sidebar from './components/Sidebar';
 import SidebarFrame, { WORKSPACE_PANEL_ID } from './components/SidebarFrame';
 import TopBar from './components/TopBar';
+import UndoToast from './components/UndoToast';
 import { DEFAULT_DOMAIN, type DomainId } from './lib/domains';
 import { CanvasUiProvider } from './store/CanvasUiProvider';
 import { ProjectProvider } from './store/ProjectProvider';
@@ -45,7 +46,7 @@ function Workspace() {
             </Suspense>
           )}
         </SidebarFrame>
-        <main className={`min-w-0 flex-1 ${generator ? 'p-pad' : ''}`}>
+        <main className={`relative min-w-0 flex-1 ${generator ? 'p-pad' : ''}`}>
           {generator ? (
             <GeneratorPreview />
           ) : (
@@ -53,6 +54,7 @@ function Workspace() {
               <InteractiveCanvas />
             </Suspense>
           )}
+          <UndoToast />
         </main>
       </div>
     </div>

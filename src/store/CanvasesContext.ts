@@ -8,7 +8,8 @@ export interface CanvasesContextValue {
   addCanvas: () => void;
   /** Copies the canvas (new item ids, numbered "COPY" name) right after it and makes the copy active. */
   duplicateCanvas: (id: string) => void;
-  removeCanvas: (id: string) => void;
+  /** `checked`: the canvas is ticked for batch export, so that an undo ticks it again. */
+  removeCanvas: (id: string, checked: boolean) => void;
   renameCanvas: (id: string, name: string) => void;
   selectCanvas: (id: string) => void;
   /** Adds a screen to the active canvas (docked to the right unless a position is given). */

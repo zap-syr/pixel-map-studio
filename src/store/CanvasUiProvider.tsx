@@ -34,6 +34,7 @@ export function CanvasUiProvider({ children }: { children: ReactNode }) {
       checkedIds,
       toggleChecked: (id) => setStoredChecked(toggleId(checkedIds, id)),
       toggleAllChecked: () => setStoredChecked(toggleAllIds(checkedIds, canvasIds)),
+      check: (id) => setStoredChecked((stored) => new Set(stored).add(id)),
       transparent,
       setTransparent,
       getLibraryScroll,

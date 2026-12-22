@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { Deletion } from '../lib/deletion';
 import type { ProjectData } from '../types/project';
 
 export interface ProjectContextValue {
@@ -7,6 +8,10 @@ export interface ProjectContextValue {
   projectEpoch: number;
   /** Why the last autosave to localStorage failed (for example a full quota); null while autosave works. */
   autosaveWarning: string | null;
+  /** The deletion that can still be undone. */
+  lastDeletion: Deletion | null;
+  undoDeletion: (id: number) => void;
+  dismissDeletion: (id: number) => void;
   setProjectName: (name: string) => void;
   /** Snapshot of the project for saving. */
   getProjectData: () => ProjectData;

@@ -5,6 +5,8 @@ export interface CanvasUiContextValue {
   checkedIds: ReadonlySet<string>;
   toggleChecked: (id: string) => void;
   toggleAllChecked: () => void;
+  /** Ticks a canvas, also one that is only about to come back (undo of its deletion). */
+  check: (id: string) => void;
   /** "Transparent background" option of the PNG export. */
   transparent: boolean;
   setTransparent: (value: boolean) => void;

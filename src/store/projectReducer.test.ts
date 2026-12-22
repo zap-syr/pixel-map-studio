@@ -17,6 +17,8 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
       canvases: [canvas],
       activeCanvasId: 'c1',
       selectedItemIds: [],
+      lastDeletion: null,
+      deletionCount: 0,
     },
     aId: a.id,
     bId: b.id,
@@ -54,7 +56,7 @@ describe('projectReducer: pattern deletion', () => {
     const { state, aId, bId } = setup();
     let s = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId });
     s = projectReducer(s, { type: 'canvas/addItem', itemId: 'i2', patternId: bId });
-    s = projectReducer(s, { type: 'remove', id: bId });
+    s = projectReducer(s, { type: 'screens/remove', ids: [bId] });
     expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i1']);
     expect(s.selectedItemIds).toEqual([]);
   });
@@ -198,7 +200,7 @@ describe('projectReducer: canvases', () => {
     const names = () => s.patterns.map((p) => p.screenName);
     expect(names()).toContain('SCREEN 1');
     expect(names()).toContain('SCREEN 2');
-    s = add(projectReducer(s, { type: 'remove', id: 'n1' }), 'n3');
+    s = add(projectReducer(s, { type: 'screens/remove', ids: ['n1'] }), 'n3');
     expect(s.patterns.find((p) => p.id === 'n3')?.screenName).toBe('SCREEN 1');
 
     s = projectReducer(s, { type: 'canvas/add', canvas: { id: 'x1', name: '', items: [] }, autoName: true });
@@ -328,6 +330,8 @@ describe('projectReducer: screen groups and list order', () => {
       canvases: [{ id: 'c1', name: 'Canvas 1', items: [] }],
       activeCanvasId: 'c1',
       selectedItemIds: [],
+      lastDeletion: null,
+      deletionCount: 0,
     };
   }
 
@@ -403,12 +407,12 @@ describe('projectReducer: screen groups and list order', () => {
 
   it('removing a screen prunes it from its group and keeps an empty group', () => {
     let s = projectReducer(listSetup(), { type: 'group/create', groupId: 'g1', name: 'G', screenIds: ['b'] });
-    s = projectReducer(s, { type: 'remove', id: 'b' });
+    s = projectReducer(s, { type: 'screens/remove', ids: ['b'] });
     expect(s.screenGroups).toEqual([{ id: 'g1', name: 'G', collapsed: false, screenIds: [] }]);
     expect(s.screenOrder).toContainEqual({ type: 'group', id: 'g1' });
     expect(names(s)).toBe('acd');
     // The neighbor in list order becomes active when the active screen is removed
-    s = projectReducer(s, { type: 'remove', id: 'a' });
+    s = projectReducer(s, { type: 'screens/remove', ids: ['a'] });
     expect(s.activeId).toBe('c');
   });
 
@@ -452,5 +456,89 @@ describe('projectReducer: screen groups and list order', () => {
     expect(names(s)).toBe('yxz');
     expect(s.screenGroups.map((g) => g.id)).toEqual(['gx', 'gz']);
     expect(s.screenOrder[s.screenOrder.length - 1]).toEqual({ type: 'group', id: 'gz' });
+  });
+});
+
+describe('projectReducer: undo of a deletion', () => {
+  function placed(): { state: ProjectState; aId: string; bId: string } {
+    const { state, aId, bId } = setup();
+    let s = projectReducer(state, { type: 'canvas/addItem', itemId: 'i1', patternId: aId });
+    s = projectReducer(s, { type: 'canvas/addItem', itemId: 'i2', patternId: bId });
+    return { state: s, aId, bId };
+  }
+
+  const undo = (s: ProjectState) => projectReducer(s, { type: 'deletion/undo', id: s.lastDeletion?.id ?? -1 });
+
+  it('removes several screens in one step, keeps the last one and undoes them together', () => {
+    const { state, aId, bId } = placed();
+    const removed = projectReducer(state, { type: 'screens/remove', ids: [aId, bId] });
+    expect(removed.patterns.map((p) => p.id)).toEqual([bId]);
+    expect(removed.lastDeletion).toMatchObject({ kind: 'screens', id: 1 });
+    const restored = undo(removed);
+    expect(restored.patterns).toEqual(state.patterns);
+    expect(restored.canvases).toEqual(state.canvases);
+    expect(restored.activeId).toBe(aId);
+    expect(restored.lastDeletion).toBeNull();
+  });
+
+  it('records nothing and keeps the earlier record when nothing is removed', () => {
+    const { state, aId } = placed();
+    const removed = projectReducer(state, { type: 'screens/remove', ids: [aId] });
+    expect(projectReducer(removed, { type: 'screens/remove', ids: ['nope'] })).toBe(removed);
+    expect(projectReducer(removed, { type: 'canvas/removeItems', itemIds: ['nope'] })).toBe(removed);
+    expect(projectReducer(removed, { type: 'canvas/remove', id: 'c1' })).toBe(removed);
+  });
+
+  it('keeps only the last deletion', () => {
+    const { state, aId } = placed();
+    let s = projectReducer(state, { type: 'canvas/removeItem', itemId: 'i2' });
+    const first = s.lastDeletion?.id ?? -1;
+    s = projectReducer(s, { type: 'screens/remove', ids: [aId] });
+    expect(projectReducer(s, { type: 'deletion/undo', id: first })).toBe(s);
+    s = undo(s);
+    expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i1']);
+  });
+
+  it('undoes a canvas removal and a removal from a canvas', () => {
+    const { state } = placed();
+    const two = projectReducer(state, { type: 'canvas/add', canvas: { id: 'c2', name: 'Two', items: [] } });
+    const restored = undo(projectReducer(two, { type: 'canvas/remove', id: 'c2', checked: true }));
+    expect(restored.canvases).toEqual(two.canvases);
+    expect(restored.activeCanvasId).toBe('c2');
+
+    const items = undo(projectReducer(state, { type: 'canvas/removeItems', itemIds: ['i1', 'i2'] }));
+    expect(items.canvases).toEqual(state.canvases);
+    expect(items.selectedItemIds).toEqual(state.selectedItemIds);
+  });
+
+  it('forgets the record on dismiss and on replacing the project, but not on append', () => {
+    const { state, aId } = placed();
+    const removed = projectReducer(state, { type: 'screens/remove', ids: [aId] });
+    const id = removed.lastDeletion?.id ?? -1;
+    expect(projectReducer(removed, { type: 'deletion/dismiss', id }).lastDeletion).toBeNull();
+    expect(projectReducer(removed, { type: 'deletion/dismiss', id: id + 1 })).toBe(removed);
+
+    const appended = projectReducer(removed, {
+      type: 'project/append',
+      patterns: [],
+      screenGroups: [],
+      screenOrder: [],
+      canvases: [{ id: 'c9', name: 'Nine', items: [] }],
+    });
+    expect(appended.lastDeletion?.id).toBe(id);
+
+    const replaced = projectReducer(removed, {
+      type: 'project/replace',
+      project: {
+        name: 'New',
+        patterns: state.patterns,
+        screenGroups: [],
+        screenOrder: state.screenOrder,
+        canvases: state.canvases,
+        activePatternId: aId,
+        activeCanvasId: 'c1',
+      },
+    });
+    expect(replaced.lastDeletion).toBeNull();
   });
 });

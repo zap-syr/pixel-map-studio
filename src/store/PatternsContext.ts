@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { ListSelection } from '../lib/deletion';
 import type { PatternConfig } from '../types/pattern';
 import type { DropTarget, ScreenGroup, ScreenOrderEntry } from '../types/screenGroup';
 
@@ -13,7 +14,8 @@ export interface PatternsContextValue {
   addPattern: () => void;
   /** Adds a copy right after the source and returns the id of the copy (null when the source is unknown). */
   duplicatePattern: (id: string) => string | null;
-  removePattern: (id: string) => void;
+  /** Deletes the screens in one undoable step; `listSelection` is what the list had selected then. */
+  removePatterns: (ids: readonly string[], listSelection: ListSelection) => void;
   updatePattern: (id: string, patch: Partial<Omit<PatternConfig, 'id'>>) => void;
   selectPattern: (id: string) => void;
   /** Removes or restores one panel (1-based row/col); `removed` forces the state instead of toggling. */

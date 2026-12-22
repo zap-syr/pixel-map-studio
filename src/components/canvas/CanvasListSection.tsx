@@ -113,7 +113,7 @@ export default function CanvasListSection({
                   icon: <Trash2 size={16} aria-hidden />,
                   danger: true,
                   disabled: !canDelete,
-                  onSelect: () => removeCanvas(c.id),
+                  onSelect: () => removeCanvas(c.id, checkedIds.has(c.id)),
                 },
               ]}
             />

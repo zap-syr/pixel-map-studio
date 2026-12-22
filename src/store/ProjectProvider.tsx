@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { AUTOSAVE_KEY, nextAutosaveWarning, tryAutosave } from '../lib/autosave';
 import { createDefaultPattern } from '../lib/defaults';
+import { getHeldData } from '../lib/deletion';
 import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
 import { nextGroupName } from '../lib/screenGroups';
 import type { CanvasProject } from '../types/canvas';
@@ -32,6 +33,8 @@ function createInitialState(): ProjectState {
           canvases: result.project.canvases,
           activeCanvasId: result.project.activeCanvasId,
           selectedItemIds: [],
+          lastDeletion: null,
+          deletionCount: 0,
         };
       }
     }
@@ -50,6 +53,8 @@ function createInitialState(): ProjectState {
     canvases: [canvas],
     activeCanvasId: canvas.id,
     selectedItemIds: [],
+    lastDeletion: null,
+    deletionCount: 0,
   };
 }
 
@@ -113,7 +118,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         });
         return copyId;
       },
-      removePattern: (id) => dispatch({ type: 'remove', id }),
+      removePatterns: (ids, listSelection) => dispatch({ type: 'screens/remove', ids, listSelection }),
       updatePattern: (id, patch) => dispatch({ type: 'update', id, patch }),
       selectPattern: (id) => dispatch({ type: 'select', id }),
       togglePanel: (id, row, col, removed) => dispatch({ type: 'togglePanel', id, row, col, removed }),
@@ -153,7 +158,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           },
         });
       },
-      removeCanvas: (id) => dispatch({ type: 'canvas/remove', id }),
+      removeCanvas: (id, checked) => dispatch({ type: 'canvas/remove', id, checked }),
       renameCanvas: (id, name) => dispatch({ type: 'canvas/rename', id, name }),
       selectCanvas: (id) => dispatch({ type: 'canvas/select', id }),
       addItem: (patternId, position) =>
@@ -179,6 +184,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       projectName: state.projectName,
       projectEpoch,
       autosaveWarning,
+      lastDeletion: state.lastDeletion,
+      undoDeletion: (id) => dispatch({ type: 'deletion/undo', id }),
+      dismissDeletion: (id) => dispatch({ type: 'deletion/dismiss', id }),
       setProjectName: (name) => dispatch({ type: 'project/rename', name }),
       getProjectData: () => ({
         name: state.projectName,
@@ -194,7 +202,16 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'project/replace', project });
       },
       addProject: (project) => {
-        const merged = remapForMerge(project, getTakenIds(state));
+        // Ids held by the undo record are taken too: Undo after the import must not create duplicates
+        const held = getHeldData(state.lastDeletion);
+        const merged = remapForMerge(
+          project,
+          getTakenIds({
+            patterns: [...state.patterns, ...held.patterns],
+            screenGroups: [...state.screenGroups, ...held.screenGroups],
+            canvases: [...state.canvases, ...held.canvases],
+          }),
+        );
         dispatch({
           type: 'project/append',
           patterns: merged.patterns,

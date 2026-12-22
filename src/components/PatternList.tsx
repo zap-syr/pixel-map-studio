@@ -74,7 +74,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
     screenOrder,
     addPattern,
     duplicatePattern,
-    removePattern,
+    removePatterns,
     createGroup,
     renameGroup,
     toggleGroup,
@@ -182,7 +182,7 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
 
   const removeScreens = (ids: readonly string[]) => {
     const targets = getDeletionIds(allIds, ids, activeId);
-    for (const id of targets) removePattern(id);
+    removePatterns(targets, { selected: selectedIds, anchorId });
     // The row that had the focus is gone; when the new active screen sits in a collapsed group, its header gets the focus
     requestAnimationFrame(() => {
       const list = listRef.current;

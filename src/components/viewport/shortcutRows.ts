@@ -10,10 +10,14 @@ const ZOOM_ROWS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Up / Down', action: 'Step a number field (Shift: 10)' },
 ];
 
+/** Works only while the toast of a deletion is showing, in both views. */
+const UNDO_ROW: ShortcutRow = { keys: 'Ctrl+Z', action: 'Undo a deletion' };
+
 /** Gestures of the Screens preview. */
 export const SCREENS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Ctrl+click', action: 'Remove or restore a panel' },
   { keys: 'Ctrl+drag', action: 'Remove or restore several panels' },
+  UNDO_ROW,
   ...ZOOM_ROWS,
 ];
 
@@ -25,6 +29,7 @@ export const CANVAS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Esc', action: 'Clear the selection' },
   { keys: 'Arrows', action: 'Nudge by 1 px (Shift: 10 px)' },
   { keys: 'Delete', action: 'Remove from the canvas' },
+  UNDO_ROW,
   { keys: 'Alt+drag', action: 'Move without snapping' },
   ...ZOOM_ROWS,
 ];
