@@ -370,19 +370,64 @@ export interface LabelObstacles {
   blocks: readonly Box[];
   /** Avoided while there is room. */
   logo: Box | null;
+  /** The surface inside its meter scale: the corner a moved name goes to is taken from it. */
+  inner?: Box;
+}
+
+/** The surface without the bands of the meter scale. */
+export function getInnerBox({ surface }: SurfaceMetrics, band: { x: number; y: number }): Box {
+  return { x: surface.x + band.x, y: surface.y + band.y, w: surface.width - band.x * 2, h: surface.height - band.y * 2 };
+}
+
+/** Size of a name that had to move, as a share of its own: clearly a tag, not a line of the surface text. */
+const CORNER_SIZE = 0.6;
+
+function intersect(a: Box, b: Box): Box | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
+/** Blocked boxes with air around them, so a name does not read as part of what it moved away from. */
+function widen(boxes: readonly Box[], air: number): Box[] {
+  return boxes.map((b) => ({ x: b.x - air, y: b.y - air, w: b.w + air * 2, h: b.h + air * 2 }));
+}
+
+/** The first corner of `area` that is free, the top left one first; null when none is. */
+function freeCorner(label: PlacedText, area: Box, measure: Measure, blocked: readonly Box[]): PlacedText | null {
+  const { w, h } = getTextBox(label, measure);
+  const air = label.size * 0.3;
+  if (w + air * 2 > area.w || h + air * 2 > area.h) return null;
+  const widened = widen(blocked, air);
+  const left = area.x + air;
+  const right = area.x + area.w - air - w;
+  const top = area.y + air;
+  const bottom = area.y + area.h - air - h;
+  for (const [x, y] of [
+    [left, top],
+    [right, top],
+    [left, bottom],
+    [right, bottom],
+  ] as const) {
+    if (!widened.some((b) => touches({ x, y, w, h }, b))) return { ...label, x: x + w / 2, y: y + h / 2 };
+  }
+  return null;
 }
 
 /**
- * Keeps a projector name where it is unless it would cover something. Then it moves to the nearest free place
- * in the part of the image that only its projector shows, and shrinks only when there is no room. With no
- * such part left (very wide overlaps) the whole image of the projector is searched.
+ * Keeps a projector name where it is unless it would cover something. Then it becomes a smaller tag in a corner
+ * (the top left one first) of the part of the image that only its projector shows. Without a free corner it goes
+ * to the nearest free place there, shrinking only when there is no room. With no such part left (very wide
+ * overlaps) the whole image of the projector is searched.
  */
 function placeLabel(
   label: PlacedText,
   metrics: SurfaceMetrics,
   crop: ProjectorCrop,
   measure: Measure,
-  { blocks, logo }: LabelObstacles,
+  { blocks, logo, inner }: LabelObstacles,
 ): PlacedText {
   const all = logo ? [...blocks, logo] : blocks;
   const box = getTextBox(label, measure);
@@ -401,6 +446,16 @@ function placeLabel(
   };
   const whole = { x: crop.x + margin, y: crop.y + margin, w: crop.width - margin * 2, h: crop.height - margin * 2 };
 
+  const corner = { ...label, size: label.size * CORNER_SIZE };
+  // Inside the meter scale; a projector that shows hardly any of the surface keeps its own part
+  const cornerArea = (inner && intersect(own, inner)) ?? own;
+  if (corner.size >= 5) {
+    for (const blocked of logo ? [all, blocks] : [blocks]) {
+      const placed = freeCorner(corner, cornerArea, measure, blocked) ?? freeCorner(corner, own, measure, blocked);
+      if (placed) return placed;
+    }
+  }
+
   for (const blocked of logo ? [all, blocks] : [blocks]) {
     for (const [area, smallest] of [
       [own, label.size * 0.4],
@@ -408,10 +463,7 @@ function placeLabel(
     ] as const) {
       for (let size = label.size; size >= smallest; size *= 0.9) {
         const sized = { ...label, size };
-        // A moved name keeps some air, so it does not read as part of what it moved away from
-        const air = size * 0.15;
-        const widened = blocked.map((b) => ({ x: b.x - air, y: b.y - air, w: b.w + air * 2, h: b.h + air * 2 }));
-        const spot = nearestFree(label, getTextBox(sized, measure), area, widened);
+        const spot = nearestFree(label, getTextBox(sized, measure), area, widen(blocked, size * 0.15));
         if (spot) return { ...sized, ...spot };
       }
     }

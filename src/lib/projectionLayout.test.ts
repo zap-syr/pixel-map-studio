@@ -9,6 +9,7 @@ import {
   getCrossColor,
   getCrossLines,
   getGridAxes,
+  getInnerBox,
   getLabelObstacles,
   getOverlapZones,
   getTextBox,
@@ -229,7 +230,7 @@ function placeAll(s: SurfaceConfig) {
   const logo = s.showLogo ? getProjectionLogoBox(metrics, band, null) : null;
   return metrics.crops.map((crop) => {
     const preferred = getProjectorLabel(s, metrics, crop, measure);
-    const label = getProjectorLabel(s, metrics, crop, measure, { blocks, logo });
+    const label = getProjectorLabel(s, metrics, crop, measure, { blocks, logo, inner: getInnerBox(metrics, band) });
     return { crop, metrics, blocks, logo, preferred, label, box: getTextBox(label, measure) };
   });
 }
@@ -275,13 +276,29 @@ describe('projector names', () => {
     }
   });
 
-  it('move off the name at the same size, within the part only that projector shows', () => {
+  it('become a smaller tag in the top left of the part only that projector shows', () => {
     const middle = placeAll(cyc({ name: 'MIDDLE', across: 1, down: 3, widthM: 6, heightM: 10 }))[1]!;
     const { label, preferred, blocks, box, crop, metrics } = middle;
     expect(blocks.some((b) => overlaps(getTextBox(preferred, measure), b))).toBe(true);
-    expect(label.size).toBe(preferred.size);
+    expect(label.size).toBeCloseTo(preferred.size * 0.6);
     expect(box.y).toBeGreaterThanOrEqual(crop.y + metrics.overlapY);
     expect(box.y + box.h).toBeLessThanOrEqual(crop.y + crop.height - metrics.overlapY);
+    expect(box.x + box.w).toBeLessThan(metrics.width / 2);
+    expect(box.y + box.h).toBeLessThan(crop.y + crop.height / 2);
+  });
+
+  it('keep well away from the center block on a 3 x 3 grid', () => {
+    // A name as wide as the middle projector leaves no free corner; this one does
+    const s = cyc({ name: 'BIG', across: 3, down: 3, widthM: 16, heightM: 10, showColorBars: true });
+    const { label, box, metrics } = placeAll(s)[4]!;
+    const band = getScaleLayout(s, metrics, measure).band;
+    const center = getCenterLayout(s, metrics, band, measure);
+    const texts = [center.name!, ...center.info].map((t) => getTextBox(t, measure));
+    for (const b of [...texts, center.bars!]) {
+      // The free space between the two boxes, along the axis where it is largest
+      const gap = Math.max(b.x - (box.x + box.w), box.x - (b.x + b.w), b.y - (box.y + box.h), box.y - (b.y + b.h));
+      expect(gap).toBeGreaterThanOrEqual(label.size);
+    }
   });
 });
 
