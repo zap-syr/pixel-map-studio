@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { fieldClass, labelClass } from './ui/styles';
 
 interface NumberFieldProps {
   label: string;
@@ -42,9 +43,9 @@ export default function NumberField({
   const invalid = focused && text !== String(value);
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {!compact && (
-        <label htmlFor={id} className="text-xs text-gray-400">
+        <label htmlFor={id} className={labelClass}>
           {label}
         </label>
       )}
@@ -66,12 +67,12 @@ export default function NumberField({
           onBlur={() => setFocused(false)}
           aria-invalid={invalid}
           aria-label={compact ? label : undefined}
-          className={`w-full rounded-md border bg-gray-900 text-gray-100 outline-none focus:ring-2 focus:ring-sky-500 ${
-            compact ? 'px-1.5 py-0.5 text-xs' : 'px-2 py-1.5 text-sm'
-          } ${invalid ? 'border-amber-500/70' : 'border-gray-700'} ${suffix ? 'pr-9' : ''}`}
+          className={`${fieldClass} ${compact ? 'h-control-sm px-1.5 text-caption' : 'h-control'} ${
+            invalid ? 'border-warning!' : ''
+          } ${suffix ? 'pr-9' : ''}`}
         />
         {suffix && (
-          <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-xs text-gray-500">
+          <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle">
             {suffix}
           </span>
         )}

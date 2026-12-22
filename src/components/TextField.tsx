@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { fieldClass, labelClass } from './ui/styles';
 
 interface TextFieldProps {
   label: string;
@@ -11,8 +12,8 @@ export default function TextField({ label, value, onChange, placeholder }: TextF
   const id = useId();
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-xs text-gray-400">
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={id} className={labelClass}>
         {label}
       </label>
       <input
@@ -23,7 +24,7 @@ export default function TextField({ label, value, onChange, placeholder }: TextF
         onChange={(e) => onChange(e.target.value)}
         // Select the current value so it can be replaced right away
         onFocus={(e) => e.currentTarget.select()}
-        className="w-full rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-sky-500"
+        className={`h-control ${fieldClass}`}
       />
     </div>
   );

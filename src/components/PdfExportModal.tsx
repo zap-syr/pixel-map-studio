@@ -11,23 +11,30 @@ import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfLayoutMode } from '../types/pdf';
 import TextField from './TextField';
+import Button from './ui/Button';
+import Checkbox from './ui/Checkbox';
+import IconButton from './ui/IconButton';
+import SegmentedControl, { type Segment } from './ui/SegmentedControl';
+import { fieldClass, labelClass } from './ui/styles';
 
 type LayoutChoice = 'single' | 'multi-2' | 'multi-3' | 'multi-4';
 
-const LAYOUT_CHOICES: ReadonlyArray<{ value: LayoutChoice; label: string }> = [
-  { value: 'single', label: '1 screen per page' },
-  { value: 'multi-2', label: '2 screens per page' },
-  { value: 'multi-3', label: '3 screens per page' },
-  { value: 'multi-4', label: '4 screens per page' },
+const LAYOUT_CHOICES: ReadonlyArray<Segment<LayoutChoice>> = [
+  { value: 'single', label: '1', title: '1 screen per page' },
+  { value: 'multi-2', label: '2', title: '2 screens per page' },
+  { value: 'multi-3', label: '3', title: '3 screens per page' },
+  { value: 'multi-4', label: '4', title: '4 screens per page' },
+];
+
+const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
+  { value: 'A4', label: 'A4' },
+  { value: 'A3', label: 'A3' },
 ];
 
 const SAVE_DELAY_MS = 400;
 
-const inputClass =
-  'w-full rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-sky-500';
-const sectionTitle = 'text-xs font-semibold uppercase tracking-wider text-gray-400';
-const smallButton =
-  'flex items-center gap-1.5 rounded-md border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-xs text-gray-100 hover:border-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-40';
+const inputClass = `min-h-control py-1 ${fieldClass}`;
+const sectionTitle = 'text-xs font-semibold uppercase tracking-wider text-fg-muted';
 
 function getLayoutChoice(s: Pick<PdfSettings, 'layoutMode' | 'screensPerPage'>): LayoutChoice {
   if (s.layoutMode === 'single_per_page') return 'single';
@@ -45,28 +52,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h3 className={sectionTitle}>{title}</h3>
       {children}
     </section>
-  );
-}
-
-function Check({
-  checked,
-  onChange,
-  children,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-200">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-3.5 w-3.5 shrink-0 accent-sky-500"
-      />
-      <span className="min-w-0 truncate">{children}</span>
-    </label>
   );
 }
 
@@ -88,17 +73,17 @@ function SelectionList({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs text-gray-400">{title}</span>
-        <button type="button" onClick={() => onSetAll(!allSelected)} className="text-xs text-sky-300 hover:underline">
+        <span className={labelClass}>{title}</span>
+        <Button variant="ghost" size="sm" onClick={() => onSetAll(!allSelected)}>
           {allSelected ? 'Select none' : 'Select all'}
-        </button>
+        </Button>
       </div>
       <ul className="flex max-h-32 flex-col gap-1.5 overflow-y-auto rounded-md border border-gray-800 bg-gray-900/60 p-2">
         {items.map((item) => (
           <li key={item.id}>
-            <Check checked={selected.includes(item.id)} onChange={(on) => onToggle(item.id, on)}>
+            <Checkbox checked={selected.includes(item.id)} onChange={(on) => onToggle(item.id, on)}>
               {item.label}
-            </Check>
+            </Checkbox>
           </li>
         ))}
       </ul>
@@ -142,15 +127,13 @@ function ImageUpload({
           );
         }}
       />
-      <button type="button" onClick={() => inputRef.current?.click()} className={smallButton}>
-        <Upload size={13} aria-hidden />
+      <Button size="sm" icon={<Upload size={16} aria-hidden />} onClick={() => inputRef.current?.click()}>
         {value ? 'Replace' : 'Upload'} {label.toLowerCase()}
-      </button>
+      </Button>
       {value && (
-        <button type="button" onClick={() => onChange(undefined)} className={smallButton}>
-          <Trash2 size={13} aria-hidden />
+        <Button size="sm" icon={<Trash2 size={16} aria-hidden />} onClick={() => onChange(undefined)}>
           Remove
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -171,12 +154,11 @@ function DeliverySpecEditor({ spec, onChange }: { spec: DeliverySpec; onChange: 
       <ul className="flex flex-col gap-2">
         {spec.fields.map((f, i) => (
           <li key={f.id} className="grid grid-cols-[auto_1fr_auto] items-start gap-2">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={f.enabled}
-              onChange={(e) => updateField(i, { enabled: e.target.checked })}
+              onChange={(enabled) => updateField(i, { enabled })}
               aria-label={`Include ${f.label || 'field'} on the last page`}
-              className="mt-2 h-3.5 w-3.5 accent-sky-500"
+              className="mt-1"
             />
             <div className="grid min-w-0 grid-cols-2 gap-1.5">
               <input
@@ -204,35 +186,31 @@ function DeliverySpecEditor({ spec, onChange }: { spec: DeliverySpec; onChange: 
                 className={`${inputClass} col-span-2`}
               />
             </div>
-            <button
-              type="button"
+            <IconButton
+              danger
+              label={`Remove ${f.label || 'field'}`}
+              icon={<Trash2 size={16} aria-hidden />}
               onClick={() => removeField(i)}
-              aria-label={`Remove ${f.label || 'field'}`}
-              className="mt-1 rounded p-1.5 text-gray-400 hover:bg-red-500/20 hover:text-red-300 focus-visible:outline-2 focus-visible:outline-sky-400"
-            >
-              <Trash2 size={14} aria-hidden />
-            </button>
+              className="mt-0.5"
+            />
           </li>
         ))}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => addField('')} className={smallButton}>
-          <Plus size={13} aria-hidden />
+        <Button size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => addField('')}>
           Add field
-        </button>
-        <button type="button" onClick={() => addField('Codec')} className={smallButton}>
-          <Plus size={13} aria-hidden />
+        </Button>
+        <Button size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => addField('Codec')}>
           Add codec
-        </button>
-        <button type="button" onClick={() => onChange(createDefaultDeliverySpec())} className={smallButton}>
-          <RotateCcw size={13} aria-hidden />
+        </Button>
+        <Button size="sm" icon={<RotateCcw size={16} aria-hidden />} onClick={() => onChange(createDefaultDeliverySpec())}>
           Reset to defaults
-        </button>
+        </Button>
       </div>
 
-      <Check checked={spec.namingEnabled} onChange={(namingEnabled) => onChange({ ...spec, namingEnabled })}>
+      <Checkbox checked={spec.namingEnabled} onChange={(namingEnabled) => onChange({ ...spec, namingEnabled })}>
         Naming structure and example
-      </Check>
+      </Checkbox>
       <TextField
         label="Naming structure"
         value={spec.namingStructure}
@@ -244,9 +222,9 @@ function DeliverySpecEditor({ spec, onChange }: { spec: DeliverySpec; onChange: 
         onChange={(namingExample) => onChange({ ...spec, namingExample })}
       />
 
-      <Check checked={spec.commentsEnabled} onChange={(commentsEnabled) => onChange({ ...spec, commentsEnabled })}>
+      <Checkbox checked={spec.commentsEnabled} onChange={(commentsEnabled) => onChange({ ...spec, commentsEnabled })}>
         Comments
-      </Check>
+      </Checkbox>
       <textarea
         value={spec.comments}
         onChange={(e) => onChange({ ...spec, comments: e.target.value })}
@@ -342,14 +320,15 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     dialogRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
+      // A popover or tooltip inside the dialog handles its own Escape first
+      if (e.key === 'Escape' && !busy && !e.defaultPrevented) {
         onClose();
         return;
       }
       if (e.key !== 'Tab' || !dialogRef.current) return;
       const focusable = Array.from(
         dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select, textarea, a[href], iframe',
+          'button:not([disabled]), input:not([disabled]), textarea, a[href], iframe',
         ),
       );
       const first = focusable[0];
@@ -383,15 +362,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
           <h2 id="pdf-title" className="text-base font-semibold text-gray-50">
             Export to PDF
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy !== null}
-            aria-label="Close"
-            className="rounded p-1.5 text-gray-400 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-40"
-          >
-            <X size={18} aria-hidden />
-          </button>
+          <IconButton label="Close" icon={<X size={16} aria-hidden />} onClick={onClose} disabled={busy !== null} />
         </header>
 
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
@@ -415,31 +386,30 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
 
             <Section title="Page layout">
               <div className="grid grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1 text-xs text-gray-400">
-                  Screens layout
-                  <select
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span id="pdf-layout-label" className={labelClass}>
+                    Screens per page
+                  </span>
+                  <SegmentedControl
+                    fullWidth
+                    aria-labelledby="pdf-layout-label"
+                    options={LAYOUT_CHOICES}
                     value={getLayoutChoice(settings)}
-                    onChange={(e) => setSettings((s) => ({ ...s, ...applyLayoutChoice(e.target.value as LayoutChoice) }))}
-                    className={inputClass}
-                  >
-                    {LAYOUT_CHOICES.map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-gray-400">
-                  Paper size (landscape)
-                  <select
+                    onChange={(choice) => setSettings((s) => ({ ...s, ...applyLayoutChoice(choice) }))}
+                  />
+                </div>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span id="pdf-paper-label" className={labelClass}>
+                    Paper size (landscape)
+                  </span>
+                  <SegmentedControl
+                    fullWidth
+                    aria-labelledby="pdf-paper-label"
+                    options={PAPER_CHOICES}
                     value={settings.paperSize}
-                    onChange={(e) => setSettings((s) => ({ ...s, paperSize: e.target.value === 'A3' ? 'A3' : 'A4' }))}
-                    className={inputClass}
-                  >
-                    <option value="A4">A4</option>
-                    <option value="A3">A3</option>
-                  </select>
-                </label>
+                    onChange={(paperSize) => setSettings((s) => ({ ...s, paperSize }))}
+                  />
+                </div>
               </div>
             </Section>
 
@@ -506,7 +476,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
             </Section>
 
             <Section title="Delivery specification">
-              <Check
+              <Checkbox
                 checked={settings.includeDeliverySpec}
                 onChange={(includeDeliverySpec) => {
                   setSettings((s) => ({ ...s, includeDeliverySpec }));
@@ -514,12 +484,12 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                 }}
               >
                 Add the file delivery specification page (Delivery Spec)
-              </Check>
+              </Checkbox>
               {settings.includeDeliverySpec && (
                 <>
-                  <button type="button" onClick={() => setSpecOpen((o) => !o)} className={`${smallButton} self-start`}>
+                  <Button size="sm" className="self-start" onClick={() => setSpecOpen((o) => !o)}>
                     {specOpen ? 'Hide' : 'Edit'} specification
-                  </button>
+                  </Button>
                   {specOpen && (
                     <DeliverySpecEditor
                       spec={settings.deliverySpec}
@@ -561,22 +531,20 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
               </p>
             )}
           </div>
-          <button type="button" onClick={onClose} disabled={busy !== null} className={smallButton}>
+          <Button onClick={onClose} disabled={busy !== null}>
             Close
-          </button>
-          <button type="button" onClick={() => void run('preview')} disabled={disabled} className={smallButton}>
-            <Eye size={14} aria-hidden />
+          </Button>
+          <Button icon={<Eye size={16} aria-hidden />} onClick={() => void run('preview')} disabled={disabled}>
             Preview PDF
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Download size={16} aria-hidden />}
             onClick={() => void run('download')}
             disabled={disabled}
-            className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-fg hover:bg-primary-hover active:bg-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Download size={14} aria-hidden />
             Download PDF
-          </button>
+          </Button>
         </footer>
       </div>
     </div>

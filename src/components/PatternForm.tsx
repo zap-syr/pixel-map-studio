@@ -4,6 +4,22 @@ import { usePatterns } from '../store/usePatterns';
 import type { ColorTheme } from '../types/pattern';
 import NumberField from './NumberField';
 import TextField from './TextField';
+import Button from './ui/Button';
+import Select, { type SelectOption } from './ui/Select';
+import { labelClass } from './ui/styles';
+
+/** Theme list with a color swatch before each name (names stay visible for color-blind users). */
+const THEME_OPTIONS: ReadonlyArray<SelectOption<ColorTheme>> = THEME_KEYS.map((key) => ({
+  value: key,
+  label: THEMES[key].label,
+  leading: (
+    <span
+      aria-hidden
+      className="size-3 shrink-0 rounded-chip ring-1 ring-white/20 ring-inset"
+      style={{ backgroundColor: THEMES[key].main }}
+    />
+  ),
+}));
 
 export default function PatternForm() {
   const { activePattern: p, updatePattern } = usePatterns();
@@ -46,22 +62,16 @@ export default function PatternForm() {
         />
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={themeId} className="text-xs text-gray-400">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={themeId} className={labelClass}>
           Color theme
         </label>
-        <select
+        <Select<ColorTheme>
           id={themeId}
           value={p.colorTheme}
-          onChange={(e) => updatePattern(p.id, { colorTheme: e.target.value as ColorTheme })}
-          className="w-full rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-sky-500"
-        >
-          {THEME_KEYS.map((key) => (
-            <option key={key} value={key}>
-              {THEMES[key].label}
-            </option>
-          ))}
-        </select>
+          options={THEME_OPTIONS}
+          onChange={(colorTheme) => updatePattern(p.id, { colorTheme })}
+        />
       </div>
 
       {p.removedPanels.length > 0 && (
@@ -69,13 +79,7 @@ export default function PatternForm() {
           <p className="text-xs text-gray-400">
             {p.removedPanels.length} panel(s) removed. They are transparent in the exported PNG.
           </p>
-          <button
-            type="button"
-            onClick={() => updatePattern(p.id, { removedPanels: [] })}
-            className="rounded-md border border-gray-700 px-2 py-1.5 text-sm text-gray-100 hover:border-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
-          >
-            Restore all panels
-          </button>
+          <Button onClick={() => updatePattern(p.id, { removedPanels: [] })}>Restore all panels</Button>
         </div>
       )}
     </section>

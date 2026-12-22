@@ -2,6 +2,7 @@ import { Copy, Monitor, Plus, Trash2 } from 'lucide-react';
 import { formatResolution } from '../lib/calc';
 import { THEMES } from '../lib/themes';
 import { usePatterns } from '../store/usePatterns';
+import Checkbox from './ui/Checkbox';
 
 interface PatternListProps {
   /** Ids of screens checked for batch export. */
@@ -19,15 +20,9 @@ export default function PatternList({ checkedIds, onToggleChecked, onToggleAllCh
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Screens</h2>
-        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-400">
-          <input
-            type="checkbox"
-            checked={allChecked}
-            onChange={onToggleAllChecked}
-            className="h-3.5 w-3.5 accent-sky-500"
-          />
+        <Checkbox checked={allChecked} indeterminate={!allChecked && checkedIds.size > 0} onChange={onToggleAllChecked}>
           Select all
-        </label>
+        </Checkbox>
       </div>
 
       <button
@@ -49,12 +44,11 @@ export default function PatternList({ checkedIds, onToggleChecked, onToggleAllCh
                 active ? 'border-sky-500 bg-sky-500/10' : 'border-gray-800 bg-gray-900 hover:border-gray-600'
               }`}
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={checkedIds.has(p.id)}
                 onChange={() => onToggleChecked(p.id)}
                 aria-label={`Select ${p.screenName} for export`}
-                className="ml-2 h-3.5 w-3.5 shrink-0 accent-sky-500"
+                className="ml-2 shrink-0"
               />
               <button
                 type="button"

@@ -8,6 +8,7 @@ import { THEMES } from '../lib/themes';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import TextField from './TextField';
+import Checkbox from './ui/Checkbox';
 
 const sectionTitle = 'text-xs font-semibold uppercase tracking-wider text-gray-400';
 const secondaryButton =
@@ -190,15 +191,9 @@ export default function CanvasSidebar() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-gray-400">
-          <input
-            type="checkbox"
-            checked={transparent}
-            onChange={(e) => setTransparent(e.target.checked)}
-            className="h-3.5 w-3.5 accent-sky-500"
-          />
+        <Checkbox checked={transparent} onChange={setTransparent}>
           Transparent background
-        </label>
+        </Checkbox>
         <button
           type="button"
           onClick={handleExport}
