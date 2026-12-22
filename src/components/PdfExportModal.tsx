@@ -119,7 +119,8 @@ function ImageUpload({
   revision: unknown;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // A new object per attempt: the same message twice in a row is still a new error
+  const [error, setError] = useState<{ message: string } | null>(null);
   const [seen, setSeen] = useState(revision);
   if (seen !== revision) {
     setSeen(revision);
@@ -154,7 +155,8 @@ function ImageUpload({
               setError(null);
               onChange(url);
             },
-            (err: unknown) => setError(err instanceof Error ? err.message : 'The image could not be loaded.'),
+            (err: unknown) =>
+              setError({ message: err instanceof Error ? err.message : 'The image could not be loaded.' }),
           );
         }}
       />
@@ -173,7 +175,7 @@ function ImageUpload({
           ref={alertRef}
           className="pointer-events-none absolute inset-x-0 top-full z-10 mt-1 rounded-control-sm border border-danger/40 bg-(--danger-bg) px-2 py-1 text-caption text-danger shadow-popover"
         >
-          {error}
+          {error.message}
         </p>
       )}
     </div>
