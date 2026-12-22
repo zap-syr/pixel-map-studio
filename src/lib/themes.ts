@@ -21,6 +21,12 @@ export const THEMES: Record<ColorTheme, ThemeColors> = {
 
 export const THEME_KEYS = Object.keys(THEMES) as ColorTheme[];
 
+/** A color between the theme color and white, so thin lines stay readable on the dark stage. */
+export function lighten(hex: string, share: number): string {
+  const channel = (at: number) => Math.round(parseInt(hex.slice(at, at + 2), 16) * (1 - share) + 255 * share);
+  return `rgb(${channel(1)}, ${channel(3)}, ${channel(5)})`;
+}
+
 /** Dark checkerboard cell */
 export const DARK_CELL_COLOR = '#222222';
 /** Color of diagonals and calibration circles */

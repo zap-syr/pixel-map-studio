@@ -12,6 +12,11 @@ export interface CanvasProject {
   items: CanvasItem[];
 }
 
+export interface Size {
+  width: number;
+  height: number;
+}
+
 export interface Rect {
   x: number;
   y: number;

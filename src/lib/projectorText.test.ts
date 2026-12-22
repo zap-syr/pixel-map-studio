@@ -20,6 +20,7 @@ describe('texts of the Projectors view', () => {
   it('names the blended edges of an output', () => {
     const m = metrics();
     expect(describeSeam(m, m.crops[0]!, true)).toBe('Blend 480 px right');
+    expect(describeSeam(m, m.crops[1]!, true, true)).toBe('Blend 480 px');
     expect(describeSeam(m, m.crops[1]!, false)).toBe('Overlap 480 px left and right');
     const grid = metrics({ across: 2, down: 2, widthM: 12, heightM: 7.5 });
     expect(describeSeam(grid, grid.crops[3]!, true)).toBe(`Blend ${grid.overlapX} px left, ${grid.overlapY} px top`);

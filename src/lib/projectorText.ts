@@ -10,12 +10,16 @@ export function getProjectorStatus(metrics: SurfaceMetrics): string[] {
   return [`${output.width} x ${output.height} px per projector`, formatMmPerPx(metrics.mPerPx)];
 }
 
-/** Which edges of one output overlap a neighbor, written next to its name. */
-export function describeSeam(metrics: SurfaceMetrics, crop: ProjectorCrop, ramps: boolean): string {
+/**
+ * Which edges of one output overlap a neighbor, written next to its name. `short` leaves the sides out, for
+ * narrow outputs.
+ */
+export function describeSeam(metrics: SurfaceMetrics, crop: ProjectorCrop, ramps: boolean, short = false): string {
   const parts: string[] = [];
   const sides = (px: number, before: boolean, after: boolean, first: string, second: string) => {
     if (px && (before || after)) {
-      parts.push(`${px} px ${before && after ? `${first} and ${second}` : before ? first : second}`);
+      const where = short ? '' : ` ${before && after ? `${first} and ${second}` : before ? first : second}`;
+      parts.push(`${px} px${where}`);
     }
   };
   sides(metrics.overlapX, crop.col > 0, crop.col < metrics.across - 1, 'left', 'right');

@@ -2,8 +2,7 @@ import { useState, type PointerEvent } from 'react';
 import { CHART, chartY, getRampPath, getSeam, probeChart } from '../../lib/blendChart';
 import { getProjectorColor, getProjectorName, type SurfaceMetrics } from '../../lib/projection';
 import { shortName } from '../../lib/projectorText';
-import { lighten } from '../../lib/surfaceStage';
-import { THEMES } from '../../lib/themes';
+import { THEMES, lighten } from '../../lib/themes';
 import type { SurfaceConfig } from '../../types/surface';
 
 const CENTER = (CHART.left + CHART.right) / 2;
@@ -48,7 +47,7 @@ export default function BlendChart({ surface: s, metrics, selected }: BlendChart
     ? 'No projectors on this surface'
     : seam
       ? 'No overlap, nothing to blend'
-      : 'One projector: no seam to blend';
+      : 'One projector: no overlap to blend';
   // Without ramps both give full light, so the sum is double
   const sum = s.blendRamps ? 1 : 2;
 

@@ -18,7 +18,7 @@ const ELEMENT_SWITCHES: ReadonlyArray<SurfaceSwitch> = [
 /** Only mean something with projectors. */
 const SPLIT_SWITCHES: ReadonlyArray<SurfaceSwitch> = [
   { key: 'showOverlapZones', label: 'Overlap zones', hint: 'Hatches the parts that two projectors share.' },
-  { key: 'showProjectorIds', label: 'Projector IDs' },
+  { key: 'showProjectorIds', label: 'Projector names' },
 ];
 
 const BODY_ID = 'surface-elements-body';

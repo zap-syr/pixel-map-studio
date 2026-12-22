@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { SurfaceConfig } from '../types/surface';
 import { createDefaultSurface } from './defaults';
 import { getSurfaceMetrics } from './projection';
-import { getCursorHint, getStageFit, getSurfaceOverlay, lighten, type Bracket } from './surfaceStage';
+import { getCursorHint, getStageFit, getSurfaceOverlay, type Bracket } from './surfaceStage';
+import { lighten } from './themes';
 
 const size = { width: 1200, height: 800 };
 const palette = { text: 'text', muted: 'muted', warning: 'warning' };

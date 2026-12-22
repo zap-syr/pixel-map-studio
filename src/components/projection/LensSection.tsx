@@ -37,7 +37,7 @@ export default function LensSection() {
           <div className="grid grid-cols-2 gap-x-2">
             <NumberField
               label="Throw ratio"
-              hint="Distance to the wall divided by the width of the image. It is printed on the lens."
+              hint="Distance to the wall divided by the image width. The lens data sheet lists it."
               suffix=": 1"
               integer={false}
               digits={2}

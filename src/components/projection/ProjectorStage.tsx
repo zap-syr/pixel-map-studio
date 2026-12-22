@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import { useElementSize, type Size } from '../../hooks/useElementSize';
+import { useElementSize } from '../../hooks/useElementSize';
 import { useLogoImagesVersion } from '../../hooks/useLogoImagesVersion';
 import { useSelectProjector } from '../../hooks/useSelectProjector';
 import { useViewportZoom, type ManualView } from '../../hooks/useViewportZoom';
@@ -10,6 +10,7 @@ import {
   splitPatch,
   type SurfaceMetrics,
 } from '../../lib/projection';
+import { STAGE_FONT_FAMILY } from '../../lib/drawStageOverlay';
 import { getSurfaceRaster } from '../../lib/projectionRaster';
 import { getProjectorKey, getSelectedProjector } from '../../lib/projectorKeys';
 import { getOutputLayout, getStageViewKey, hitOutput, toScreen, type Gap } from '../../lib/projectorStage';
@@ -18,6 +19,7 @@ import { describeSurfaceNotice } from '../../lib/surfaceText';
 import type { ViewTransform } from '../../lib/viewZoom';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
 import { useSurfaces } from '../../store/useSurfaces';
+import type { Size } from '../../types/canvas';
 import type { SurfaceConfig } from '../../types/surface';
 import Button from '../ui/Button';
 import { PROJECTORS_SHORTCUTS } from '../viewport/shortcutRows';
@@ -25,8 +27,8 @@ import StageFrame from './StageFrame';
 import { useSharpOutput, type SharpOutput } from './useSharpOutput';
 import { prepareCanvas, useFontsLoaded, useStagePainter } from './useStagePainter';
 
-const NAME_FONT = '600 13px "Inter Variable", "Segoe UI", system-ui, sans-serif';
-const SEAM_FONT = '400 12px "Inter Variable", "Segoe UI", system-ui, sans-serif';
+const NAME_FONT = `600 13px ${STAGE_FONT_FAMILY}`;
+const SEAM_FONT = `400 12px ${STAGE_FONT_FAMILY}`;
 
 interface Scene {
   surface: SurfaceConfig;
@@ -53,8 +55,24 @@ function paintStage(canvas: HTMLCanvasElement, scene: Scene): void {
   const raster = getSurfaceRaster(s);
   ctx.imageSmoothingQuality = 'high';
   const own = scene.sharp.current?.key === scene.sharpKey ? scene.sharp.current : null;
+  const rects = getOutputLayout(size, metrics, gap).rects;
 
-  getOutputLayout(size, metrics, gap).rects.forEach((world, index) => {
+  // The overlap texts of all outputs are written the same way: in full, short, or not at all
+  const fits = (short: boolean) =>
+    rects.every((world, index) => {
+      const crop = metrics.crops[index];
+      if (!crop) return true;
+      const { width } = toScreen(view, world);
+      ctx.font = NAME_FONT;
+      const name = ellipsize(getProjectorName(s, index), width, (text) => ctx.measureText(text).width);
+      const nameWidth = ctx.measureText(name).width;
+      ctx.font = SEAM_FONT;
+      return nameWidth + 12 + ctx.measureText(describeSeam(metrics, crop, s.blendRamps, short)).width <= width;
+    });
+  const seamShort = !fits(false);
+  const seamShown = !seamShort || fits(true);
+
+  rects.forEach((world, index) => {
     const { x, y, width, height } = toScreen(view, world);
     const crop = metrics.crops[index];
     const sharp = index === selected ? own : null;
@@ -94,8 +112,7 @@ function paintStage(canvas: HTMLCanvasElement, scene: Scene): void {
     ctx.fillText(name, x, y - 17);
     ctx.font = SEAM_FONT;
     ctx.fillStyle = color('--text-2');
-    const seam = describeSeam(metrics, crop, s.blendRamps);
-    if (nameWidth + 12 + ctx.measureText(seam).width <= width) ctx.fillText(seam, x + nameWidth + 12, y - 16.5);
+    if (seamShown) ctx.fillText(describeSeam(metrics, crop, s.blendRamps, seamShort), x + nameWidth + 12, y - 16.5);
     ctx.restore();
   });
 }

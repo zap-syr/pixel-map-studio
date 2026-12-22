@@ -46,7 +46,7 @@ export function describeSurfaceNotice(notice: SurfaceNotice): { id: string; text
     case 'overlapNarrow':
       return chip(
         notice.overlap === 0 ? 'No overlap' : 'Overlap too narrow',
-        `Below about 8% a seam is hard to hide: every small shift of a projector shows. ${common}`,
+        `Below about 8% an overlap is hard to hide: every small shift of a projector shows. ${common}`,
       );
     case 'overlapWide':
       return chip(
@@ -56,7 +56,7 @@ export function describeSurfaceNotice(notice: SurfaceNotice): { id: string; text
     case 'rampsOff':
       return chip(
         'Blend ramps off',
-        'Light adds up: the overlap is about twice as bright as the rest. Switch the ramps on in Projectors, unless the media server or the projectors blend.',
+        'Light adds up: the overlap is about twice as bright as the rest. Switch the ramps on in the Projectors view, unless the media server or the projectors blend.',
       );
   }
 }

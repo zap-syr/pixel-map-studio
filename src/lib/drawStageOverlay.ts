@@ -1,8 +1,9 @@
 /** Draws the brackets around the picture on the Surfaces stage, in screen px (see surfaceStage.ts). */
-import type { Size } from '../hooks/useElementSize';
+import type { Size } from '../types/canvas';
 import type { Bracket, SurfaceOverlay } from './surfaceStage';
 
-export const STAGE_FONT = '500 12px "Inter Variable", "Segoe UI", system-ui, sans-serif';
+export const STAGE_FONT_FAMILY = '"Inter Variable", "Segoe UI", system-ui, sans-serif';
+export const STAGE_FONT = `500 12px ${STAGE_FONT_FAMILY}`;
 
 export interface StageColors {
   background: string;

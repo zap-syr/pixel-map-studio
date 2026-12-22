@@ -3,13 +3,12 @@
  * widths, overlaps, spill and the surface outline. World units are px of the whole image; the overlay is in
  * screen px, so lines and texts keep their size at every zoom.
  */
-import type { Size } from '../hooks/useElementSize';
-import type { Rect } from '../types/canvas';
+import type { Rect, Size } from '../types/canvas';
 import type { SurfaceConfig } from '../types/surface';
 import { getProjectorColor, getProjectorName, hasSpill, type SurfaceMetrics } from './projection';
 import { getGridAxes } from './projectionLayout';
 import { formatMetersShort } from './surfaceText';
-import { THEMES } from './themes';
+import { THEMES, lighten } from './themes';
 import type { ViewTransform } from './viewZoom';
 
 interface Inset {
@@ -91,12 +90,6 @@ function placeText(
     return { text, inline };
   }
   return null;
-}
-
-/** A color between the theme color and white, so thin lines stay readable on the dark stage. */
-export function lighten(hex: string, share: number): string {
-  const channel = (at: number) => Math.round(parseInt(hex.slice(at, at + 2), 16) * (1 - share) + 255 * share);
-  return `rgb(${channel(1)}, ${channel(3)}, ${channel(5)})`;
 }
 
 export interface SurfaceOverlay {

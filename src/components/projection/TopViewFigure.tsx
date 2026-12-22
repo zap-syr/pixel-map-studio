@@ -1,9 +1,8 @@
 import { formatCount } from '../../lib/names';
 import { getProjectorColor, getProjectorName, getThrowDistance, type SurfaceMetrics } from '../../lib/projection';
 import { shortName } from '../../lib/projectorText';
-import { lighten } from '../../lib/surfaceStage';
 import { formatMetersShort } from '../../lib/surfaceText';
-import { THEMES } from '../../lib/themes';
+import { THEMES, lighten } from '../../lib/themes';
 import { TOP_VIEW, getTopView } from '../../lib/topView';
 import type { SurfaceConfig } from '../../types/surface';
 
