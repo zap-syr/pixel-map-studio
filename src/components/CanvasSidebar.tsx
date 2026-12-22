@@ -203,7 +203,7 @@ export default function CanvasSidebar() {
           type="button"
           onClick={handleExport}
           disabled={exporting || itemRects.length === 0}
-          className="flex items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-50"
+          className="flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover active:bg-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
         >
           <Download size={16} aria-hidden />
           {exporting ? 'Rendering...' : 'Export canvas image (PNG)'}

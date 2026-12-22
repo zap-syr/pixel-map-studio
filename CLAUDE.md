@@ -1,6 +1,17 @@
 # PixelMap Studio
 
-Web app that generates procedural LED-screen test patterns on an HTML5 Canvas, exports them as PNG at native resolution, and composes several screens on an interactive canvas. The development plan, decisions and stage checklists live in `PLAN.md` - read it before starting a task and keep it up to date (tick checklists, record new decisions).
+Web app that generates procedural LED-screen test patterns on an HTML5 Canvas, exports them as PNG at native resolution, and composes several screens on an interactive canvas. An Electron desktop build (Windows, macOS) is planned.
+
+## Agent docs and workflow
+
+- `agent_docs/` (gitignored) is the knowledge base: `PLAN.md` (development plan, decisions, stage checklists - read it before starting a task and keep it up to date: tick checklists, record new decisions), `design-research.md`, `design-audit.md`, `frontend-design-guide.md`, `react-best-practices.md`, `electron-packaging-guide.md`, `agent-orchestration.md`.
+- `mockup/index.html` is the approved single-file interactive mockup for Stage 6 (and the Projection draft for Stage 7). It is a visual reference only: implement in `src/`, do not develop the mockup further. Serve it with `npx vite mockup --port 5174 --host` (without `--host` Vite binds only to `::1` and the browser extension cannot reach it).
+- The main agent is the orchestrator: plans, delegates to subagents (usually `sonnet`, effort chosen by task complexity), verifies, updates `agent_docs/PLAN.md` and reports. Subagents get a complete brief (files, rules from this file, acceptance criteria); two subagents never edit the same file at once.
+- Pipeline for every work package:
+  1. **Coder** subagents work in separate git worktrees, each on its own branch (`feat/...`, `fix/...`). Worktrees do not contain the gitignored `agent_docs/` and `mockup/`: pass their absolute paths in the main checkout.
+  2. **Tester** subagent after each coder: reviews the diff for bugs and rule violations, runs `tsc`, lint, tests and build, exercises the app in the browser with unusual user behavior (odd input, fast repeated actions, undo of half-done gestures, extreme sizes, empty states, keyboard only) and reports findings. Findings go back to the coder; repeat until clean.
+  3. **Merge** verified branches into `main`, then rerun the checks on `main`.
+  4. **Designer** subagent checks UI quality: it ran the mockup audit (`agent_docs/design-audit.md`); next run is the final review of the implemented UI in `src/` at the end of Stage 6. `agent_docs/agent-orchestration.md` was written for Gemini model tiers; where it differs on commits, the commit rule below wins.
 
 ## Stack
 
@@ -17,10 +28,10 @@ Before finishing a task run `npx tsc -b`, `npm run lint`, `npm test` (and `npm r
 
 ## Project rules
 
-- **Language:** chat with the user in Russian. Everything in the project is English: UI text, code, comments, exception messages, `PLAN.md`, docs.
+- **Language:** chat with the user in Russian. Everything in the project is English: UI text, code, comments, exception messages, `agent_docs/`, docs.
 - **Punctuation:** plain ASCII. A hyphen instead of a long dash, commas (or `|` or `/`) instead of the middle dot between values, no typographic ellipsis or curly quotes.
 - **File edits:** use the Edit and Write tools only. Do not change files with shell scripts (python, sed, heredocs). The shell is for running commands (build, git, dev server).
-- **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`). No signature and no `Co-Authored-By` lines. **Never commit right after a change:** the user tests the implementation first and either confirms or sends remarks to fix. Commit only after an explicit go-ahead.
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`). No signature and no `Co-Authored-By` lines. **Never commit right after a change:** the user tests the implementation first and either confirms or sends remarks to fix. Commit only after an explicit go-ahead. Exception approved by the owner for the subagent pipeline: coders commit on their own feature branches, and the orchestrator merges a branch into `main` once the tester reports it clean. Push only when the user asks.
 - **Browser:** never download or save files from the browser without the user's permission. Do not click export buttons; the user verifies exported files (PNG, project, PDF) themselves.
 - **Comments:** short, explain why, match the density of the surrounding code.
 
@@ -35,9 +46,10 @@ Before finishing a task run `npx tsc -b`, `npm run lint`, `npm test` (and `npm r
 
 ## Structure
 
-- `src/lib/` - pure logic, covered by tests: `calc`, `canvasCalc` (bounds, snapping, marquee hit test), `panels`, `drawPattern` (layered drawing), `patternTexture` (cached textures, key must include every field that affects drawing), `exportPng`, `exportCanvas`, `projectFile`, `themes`, `defaults`.
+- `src/lib/` - pure logic, covered by tests: `calc`, `canvasCalc` (bounds, snapping, marquee hit test), `panels`, `drawPattern` (layered drawing), `patternTexture` (cached textures, key must include every field that affects drawing), `exportPng`, `exportCanvas`, `renderImages` (print-size images for the PDF), `imageFile` (logo and frame uploads), `projectFile`, `themes`, `defaults`, `dnd`.
+- `src/services/` - PDF export: `PdfGenerator` (pdfmake document), `pdfLayout`, `deliverySpec`, `pdfSettings` (`localStorage`).
 - `src/store/` - `projectReducer` (canvas and project actions, delegates pattern actions to `patternsReducer`), contexts `PatternsContext`, `CanvasesContext`, `ProjectContext`, all provided by `ProjectProvider`; hooks `usePatterns`, `useCanvases`, `useProject`.
-- `src/components/` - UI. Generator: `Sidebar`, `PatternList`, `PatternForm`, `PatternCanvas` (zoom, pan, Ctrl+click panel removal). Canvas mode (lazy): `CanvasMode`, `CanvasSidebar`, `InteractiveCanvas` (react-konva; marquee selection, group move, snapping). Top bar: `TopBar`, `ProjectMenu`.
+- `src/components/` - UI. Generator: `Sidebar`, `PatternList`, `PatternForm`, `PatternCanvas` (zoom, pan, Ctrl+click panel removal), `SummaryInfo`. Canvas mode (lazy): `CanvasMode`, `CanvasSidebar`, `InteractiveCanvas` (react-konva; marquee selection, group move, snapping), `OffsetInputs`. Top bar: `TopBar`, `ProjectMenu`, `PdfExportButton` (opens the lazy `PdfExportModal`). Shared fields: `NumberField`, `TextField`.
 - `src/hooks/`, `src/types/`.
 
 ## Conventions
@@ -46,8 +58,10 @@ Before finishing a task run `npx tsc -b`, `npm run lint`, `npm test` (and `npm r
 - State changes go through reducer actions; add a reducer test for every new action.
 - When a new field changes how a pattern is drawn, update `patternTexture` cache key, the project file validation and the tests.
 - Mouse gestures: wheel zooms, middle button pans (both the preview and the interactive canvas), left drag on empty canvas space draws the marquee, `Alt` disables snapping, `Ctrl+click` removes or restores a panel in the generator preview.
-- Heavy optional dependencies (konva, later pdfmake) must be lazy-loaded so they stay out of the initial bundle.
+- Heavy optional dependencies (konva, pdfmake and its fonts) must be lazy-loaded so they stay out of the initial bundle.
 
 ## Status
 
-Stages 1-5 and sections 3.8, 3.9 are implemented. Stage 5 (engineering PDF export): `services/PdfGenerator.ts` builds the pdfmake document, pdfmake is lazy-loaded, the dialog is `components/PdfExportModal.tsx`, settings are remembered in `localStorage`. Open items for the maintainer (manual checks, footer wording) are listed in `PLAN.md`.
+Stages 1-5 and sections 3.8, 3.9 are implemented. Stage 5 (engineering PDF export): `services/PdfGenerator.ts` builds the pdfmake document, pdfmake is lazy-loaded, the dialog is `components/PdfExportModal.tsx`, settings are remembered in `localStorage`. Open items for the maintainer (manual checks, footer wording) are listed in `agent_docs/PLAN.md`.
+
+Next: Stage 6 (studio UI redesign and LED Wall enhancements) - planned from `mockup/index.html`, not started in `src/`; the design audit in `agent_docs/design-audit.md` refines it. Stage 7 (Projection) is in mockup/design discovery only.

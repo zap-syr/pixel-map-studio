@@ -68,7 +68,7 @@ export default function Sidebar() {
           type="button"
           onClick={() => runExport(() => downloadPatternPng(activePattern))}
           disabled={exporting}
-          className="flex items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-60"
+          className="flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover active:bg-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
         >
           <Download size={16} aria-hidden />
           Download PNG (Hi-Res)
