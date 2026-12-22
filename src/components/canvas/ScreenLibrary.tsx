@@ -44,7 +44,7 @@ function ScreenRow({ pattern, placed, grouped, onAdd, onRemove }: ScreenRowProps
       <span aria-hidden className="flex w-3.5 shrink-0 items-center justify-center text-fg-subtle">
         {!placed && <GripVertical size={14} />}
       </span>
-      <Tooltip content={`${theme.label} theme`} className="shrink-0">
+      <Tooltip content={`${theme.label} theme`} className="shrink-0" passThrough>
         <span aria-hidden className="size-3 shrink-0 rounded-chip border border-white/20" style={{ backgroundColor: theme.main }} />
       </Tooltip>
       <Tooltip content={name} onlyWhenTruncated className="min-w-0 flex-1">
@@ -165,7 +165,7 @@ export default function ScreenLibrary() {
                   <span className="text-caption text-fg-subtle">Empty</span>
                 ) : unplacedIds.length > 0 ? (
                   // The group row has no grip, so the hint about dragging it lives here
-                  <Tooltip content="Or drag the group row onto the canvas">
+                  <Tooltip content="Or drag the group row onto the canvas" passThrough>
                     <Button
                       size="sm"
                       variant="secondary"

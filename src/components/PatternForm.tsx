@@ -119,7 +119,7 @@ export default function PatternForm() {
       <SidebarSectionHeader
         title="Settings"
         note={
-          <Tooltip content={editedNote.text} side="bottom" className="min-w-0">
+          <Tooltip content={editedNote.text} side="bottom" className="min-w-0" passThrough>
             <span className={`inline-flex min-w-0 items-center gap-1.5 text-fg ${hiddenInGroup ? 'max-w-64' : selectedCount >= 2 ? 'max-w-56' : 'max-w-40'}`}>
               <ThemeSwatch theme={p.colorTheme} />
               {/* One text run, so the comma sits right after the name (no flex gap before it) */}

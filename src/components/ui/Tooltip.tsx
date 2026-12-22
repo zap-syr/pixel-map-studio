@@ -24,11 +24,13 @@ interface TooltipProps {
   side?: Side;
   /** Layout classes for the wrapper span (for example "w-full" or "shrink-0") when the default inline-flex does not fit. */
   className?: string;
-  /**
-   * Show only while text inside the trigger is cut off with an ellipsis (the content repeats that text). Such a
-   * tooltip ignores the pointer: in a list it covers the neighbouring rows, which must stay clickable.
-   */
+  /** Show only while text inside the trigger is cut off with an ellipsis (the content repeats that text). */
   onlyWhenTruncated?: boolean;
+  /**
+   * The tooltip ignores the pointer and closes as soon as the pointer leaves the trigger: for triggers in lists and
+   * tight groups, where it covers controls that must stay clickable. Implied by onlyWhenTruncated.
+   */
+  passThrough?: boolean;
   /** The trigger: one focusable element (it receives aria-describedby while the tooltip is open). */
   children: ReactElement<{ 'aria-describedby'?: string }>;
 }
@@ -44,8 +46,10 @@ export default function Tooltip({
   side = 'top',
   className = '',
   onlyWhenTruncated = false,
+  passThrough = false,
   children,
 }: TooltipProps) {
+  const ignoresPointer = passThrough || onlyWhenTruncated;
   const id = useId();
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const showTimer = useRef<number | undefined>(undefined);
@@ -117,7 +121,7 @@ export default function Tooltip({
         }}
         onPointerLeave={() => {
           clearTimers();
-          if (onlyWhenTruncated) hide();
+          if (ignoresPointer) hide();
           else leaveTimer.current = window.setTimeout(hide, LEAVE_GRACE_MS);
         }}
         onPointerDown={hide}
@@ -141,7 +145,7 @@ export default function Tooltip({
           onPointerEnter={() => window.clearTimeout(leaveTimer.current)}
           onPointerLeave={hide}
           className={`rounded-control-sm border border-popover bg-raised px-2 py-1.5 text-caption text-fg shadow-popover ${
-            onlyWhenTruncated ? 'pointer-events-none' : ''
+            ignoresPointer ? 'pointer-events-none' : ''
           }`}
         >
           <span className="flex items-center gap-2">

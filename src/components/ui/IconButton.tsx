@@ -28,7 +28,8 @@ export default function IconButton({
   ...rest
 }: IconButtonProps) {
   return (
-    <Tooltip content={label} shortcut={shortcut} side={tooltipSide}>
+    // Icon buttons sit in rows and toolbars: their label must not catch clicks meant for a neighbor
+    <Tooltip content={label} shortcut={shortcut} side={tooltipSide} passThrough>
       <button
         {...rest}
         type="button"

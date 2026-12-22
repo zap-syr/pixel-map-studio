@@ -183,6 +183,7 @@ export default function SegmentedControl<T extends string>({
             key={o.value}
             content={o.tooltip}
             side="bottom"
+            passThrough
             className={`min-w-0 [-webkit-app-region:no-drag] ${o.disabled ? 'cursor-not-allowed' : ''}`}
           >
             {button}
