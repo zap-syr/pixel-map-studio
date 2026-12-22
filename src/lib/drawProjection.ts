@@ -287,7 +287,7 @@ function drawSurfaceElements(
   if (s.showProjectorIds && !metrics.simple) {
     const image = logoImage ?? getPatternLogoImage(s);
     const obstacles = {
-      blocks: getLabelObstacles(metrics, center, meterScale, measure),
+      ...getLabelObstacles(metrics, center, meterScale, measure),
       inner: getInnerBox(metrics, band),
       logo: s.showLogo ? logoBox(image ? { width: image.naturalWidth, height: image.naturalHeight } : null) : null,
     };

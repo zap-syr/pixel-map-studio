@@ -312,7 +312,7 @@ export function getLabelObstacles(
   center: CenterLayout,
   scale: ScaleLayout | null,
   measure: Measure,
-): Box[] {
+): Pick<LabelObstacles, 'center' | 'numbers'> {
   const boxes: Box[] = [];
   if (center.name) boxes.push(getTextBox(center.name, measure));
   for (const info of center.info) boxes.push(getTextBox(info, measure, INFO_EDGE));
@@ -323,13 +323,14 @@ export function getLabelObstacles(
     boxes.push({ x: x - reach, y: y - reach, w: reach * 2, h: reach * 2 });
   }
   if (center.bars) boxes.push(center.bars);
-  if (scale) {
-    const fs = scale.fontSize;
-    for (const { x, y, width } of scale.labels) {
-      boxes.push({ x: x - width / 2 - fs * 0.2, y: y - fs * 0.6, w: width + fs * 0.4, h: fs * 1.2 });
-    }
-  }
-  return boxes;
+  const fs = scale?.fontSize ?? 0;
+  const numbers = (scale?.labels ?? []).map(({ x, y, width }) => ({
+    x: x - width / 2 - fs * 0.2,
+    y: y - fs * 0.6,
+    w: width + fs * 0.4,
+    h: fs * 1.2,
+  }));
+  return { center: boxes, numbers };
 }
 
 function touches(a: Box, b: Box): boolean {
@@ -337,12 +338,12 @@ function touches(a: Box, b: Box): boolean {
 }
 
 /**
- * The middle point farthest from `away` for a box of w x h that stays inside `area` and touches nothing in
+ * The middle point with the lowest `cost` for a box of w x h that stays inside `area` and touches nothing in
  * `blocked`, or null. Each coordinate is tried unchanged from `from` and at every edge.
  */
-function farthestFree(
+function bestFree(
   from: { x: number; y: number },
-  away: { x: number; y: number },
+  cost: (x: number, y: number) => number,
   { w, h }: { w: number; h: number },
   area: Box,
   blocked: readonly Box[],
@@ -359,16 +360,18 @@ function farthestFree(
   const ys = [from.y, minY, maxY, ...near.flatMap((b) => [b.y - h / 2 - gap, b.y + b.h + h / 2 + gap])];
   const inside = (values: number[], min: number, max: number) => [...new Set(values)].filter((v) => v >= min && v <= max);
   const candidates = inside(xs, minX, maxX).flatMap((x) =>
-    inside(ys, minY, maxY).map((y) => ({ x, y, distance: (x - away.x) ** 2 + (y - away.y) ** 2 })),
+    inside(ys, minY, maxY).map((y) => ({ x, y, cost: cost(x, y) })),
   );
-  candidates.sort((a, b) => b.distance - a.distance);
+  candidates.sort((a, b) => a.cost - b.cost);
   const free = candidates.find(({ x, y }) => !near.some((b) => touches({ x: x - w / 2, y: y - h / 2, w, h }, b)));
   return free ? { x: free.x, y: free.y } : null;
 }
 
 export interface LabelObstacles {
-  /** Never covered. */
-  blocks: readonly Box[];
+  /** The center block. Never covered; a name in its way becomes a tag. */
+  center: readonly Box[];
+  /** The meter numbers. Never covered; a name steps aside. */
+  numbers: readonly Box[];
   /** Avoided while there is room. */
   logo: Box | null;
   /** The surface inside its meter scale: the corner a moved name goes to is taken from it. */
@@ -418,8 +421,10 @@ function freeCorner(label: PlacedText, area: Box, measure: Measure, blocked: rea
 }
 
 /**
- * Keeps a projector name where it is unless it would cover something. Then it becomes a smaller tag in a corner
- * (the top left one first) of the part of the image that only its projector shows. Without a free corner the tag
+ * Keeps a projector name where it is unless it would cover something. A name that only meets the meter numbers or
+ * the logo moves to the nearest free place of the part of the image that only its projector shows. One that would
+ * meet the center block, or has no such place, becomes a smaller tag in a corner
+ * (the top left one first) of that part. Without a free corner the tag
  * goes to the free place there that is farthest from the center block, shrinking further only when there is no
  * room. With no such part left (very wide overlaps) the whole image of the projector is searched.
  */
@@ -428,8 +433,9 @@ function placeLabel(
   metrics: SurfaceMetrics,
   crop: ProjectorCrop,
   measure: Measure,
-  { blocks, logo, inner }: LabelObstacles,
+  { center, numbers, logo, inner }: LabelObstacles,
 ): PlacedText {
+  const blocks = [...center, ...numbers];
   const all = logo ? [...blocks, logo] : blocks;
   const box = getTextBox(label, measure);
   if (!label.size || !all.some((b) => touches(box, b))) return label;
@@ -447,9 +453,19 @@ function placeLabel(
   };
   const whole = { x: crop.x + margin, y: crop.y + margin, w: crop.width - margin * 2, h: crop.height - margin * 2 };
 
-  const corner = { ...label, size: label.size * CORNER_SIZE };
   // Inside the meter scale; a projector that shows hardly any of the surface keeps its own part
   const cornerArea = (inner && intersect(own, inner)) ?? own;
+
+  // Only the scale or the logo are in the way: the name steps aside at its full size
+  if (!center.some((b) => touches(box, b))) {
+    // Sideways counts less than up or down, so that the names of a row stay on one line
+    const cost = (x: number, y: number) => (x - label.x) ** 2 + ((y - label.y) * 4) ** 2;
+    const blocked = widen(all, label.size * 0.15);
+    const spot = bestFree(label, cost, box, cornerArea, blocked) ?? bestFree(label, cost, box, own, blocked);
+    if (spot) return { ...label, ...spot };
+  }
+
+  const corner = { ...label, size: label.size * CORNER_SIZE };
   if (corner.size >= 5) {
     for (const blocked of logo ? [all, blocks] : [blocks]) {
       const placed = freeCorner(corner, cornerArea, measure, blocked) ?? freeCorner(corner, own, measure, blocked);
@@ -468,7 +484,8 @@ function placeLabel(
     ] as const) {
       for (let size = first; size >= smallest; size *= 0.9) {
         const sized = { ...label, size };
-        const spot = farthestFree(label, middle, getTextBox(sized, measure), area, widen(blocked, size * 0.15));
+        const away = (x: number, y: number) => -((x - middle.x) ** 2 + (y - middle.y) ** 2);
+        const spot = bestFree(label, away, getTextBox(sized, measure), area, widen(blocked, size * 0.15));
         if (spot) return { ...sized, ...spot };
       }
     }
@@ -486,7 +503,7 @@ export function getProjectorLabel(
   metrics: SurfaceMetrics,
   crop: ProjectorCrop,
   measure: Measure,
-  obstacles: LabelObstacles = { blocks: [], logo: null },
+  obstacles: LabelObstacles = { center: [], numbers: [], logo: null },
 ): PlacedText {
   const { surface, overlapX: ox, overlapY: oy, across, down } = metrics;
   let top = crop.y + (crop.row > 0 ? oy : 0);

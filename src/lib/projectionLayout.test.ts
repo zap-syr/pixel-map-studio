@@ -226,12 +226,14 @@ function placeAll(s: SurfaceConfig) {
   const metrics = getSurfaceMetrics(s);
   const scale = s.showMeterScale ? getScaleLayout(s, metrics, measure) : null;
   const band = scale?.band ?? { x: 0, y: 0 };
-  const blocks = getLabelObstacles(metrics, getCenterLayout(s, metrics, band, measure), scale, measure);
+  const obstacles = getLabelObstacles(metrics, getCenterLayout(s, metrics, band, measure), scale, measure);
+  const { center } = obstacles;
+  const blocks = [...center, ...obstacles.numbers];
   const logo = s.showLogo ? getProjectionLogoBox(metrics, band, null) : null;
   return metrics.crops.map((crop) => {
     const preferred = getProjectorLabel(s, metrics, crop, measure);
-    const label = getProjectorLabel(s, metrics, crop, measure, { blocks, logo, inner: getInnerBox(metrics, band) });
-    return { crop, metrics, blocks, logo, preferred, label, box: getTextBox(label, measure) };
+    const label = getProjectorLabel(s, metrics, crop, measure, { ...obstacles, logo, inner: getInnerBox(metrics, band) });
+    return { crop, metrics, center, blocks, logo, preferred, label, box: getTextBox(label, measure) };
   });
 }
 
@@ -287,16 +289,39 @@ describe('projector names', () => {
     expect(box.y + box.h).toBeLessThan(crop.y + crop.height / 2);
   });
 
-  it('are never drawn at full size once they had to move', () => {
+  it('become a tag, never a full size name elsewhere, when the center block is in the way', () => {
     for (const [across, down, widthM] of [
       [3, 3, 16],
       [5, 3, 28],
     ] as const) {
       const s = cyc({ name: 'MIDDLE OF THE WALL', across, down, widthM, heightM: 10, showColorBars: true });
-      for (const { label, preferred } of placeAll(s)) {
-        if (label.x === preferred.x && label.y === preferred.y) continue;
+      for (const { label, preferred, center } of placeAll(s)) {
+        if (!center.some((b) => overlaps(getTextBox(preferred, measure), b))) continue;
         expect(label.size).toBeLessThanOrEqual(preferred.size * 0.6 + 1e-9);
       }
+    }
+  });
+
+  it('keep their size and stay on one line when only the meter numbers are in the way', () => {
+    const [first, second] = placeAll(cyc({ name: 'CYC', across: 2 }));
+    for (const { label, preferred, blocks } of [first!, second!]) {
+      expect(blocks.some((b) => overlaps(getTextBox(preferred, measure), b))).toBe(true);
+      expect(label.size).toBe(preferred.size);
+      expect(label.x).toBe(preferred.x);
+    }
+    expect(first!.label.y).toBeCloseTo(second!.label.y);
+  });
+
+  it('keep their size when only the logo is in the way', () => {
+    for (const [across, down] of [
+      [3, 3],
+      [5, 3],
+    ] as const) {
+      const s = cyc({ name: 'CYC', across, down, widthM: across * 6, heightM: 10, showLogo: true });
+      const { label, preferred, logo, box } = placeAll(s).at(-1)!;
+      expect(overlaps(getTextBox(preferred, measure), logo!)).toBe(true);
+      expect(label.size).toBe(preferred.size);
+      expect(overlaps(box, logo!)).toBe(false);
     }
   });
 
