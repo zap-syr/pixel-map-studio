@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Download, Eye, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Download, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { usePdfPreview } from '../hooks/usePdfPreview';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { trapTabKey } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
 import { readImageAsDataUrl } from '../lib/imageFile';
 import { formatCount } from '../lib/names';
 import { createDefaultDeliverySpec, createDeliverySpecField } from '../services/deliverySpec';
-import { generatePdf } from '../services/PdfGenerator';
 import { getMissingMetadata, pdfFileName, planPdfPages, validatePdfOptions, type RequiredMetadata } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
 import { useCanvases } from '../store/useCanvases';
@@ -14,6 +14,7 @@ import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfLayoutMode } from '../types/pdf';
 import NumberField from './NumberField';
+import PdfPreview from './PdfPreview';
 import TextField from './TextField';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -80,7 +81,8 @@ function SelectionList({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
         <span className={labelClass}>{title}</span>
-        <Button variant="ghost" size="sm" onClick={() => onSetAll(!allSelected)}>
+        {/* Width of the longer label: the button keeps its place when the text changes */}
+        <Button variant="ghost" size="sm" className="min-w-24" onClick={() => onSetAll(!allSelected)}>
           {allSelected ? 'Select none' : 'Select all'}
         </Button>
       </div>
@@ -261,9 +263,9 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
   const [canvasIds, setCanvasIds] = useState<string[]>(() =>
     canvases.filter((c) => c.items.length > 0).map((c) => c.id),
   );
-  const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const downloadingRef = useRef(false);
   const [specOpen, setSpecOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
@@ -295,12 +297,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(timer);
   }, [settings]);
 
-  // Release the preview file when it is replaced or the dialog closes
-  useEffect(() => {
-    return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
+  const preview = usePdfPreview({ options, patterns, canvases });
 
   const setMeta = (patch: Partial<PdfSettings['metadata']>) =>
     setSettings((s) => ({ ...s, metadata: { ...s.metadata, ...patch } }));
@@ -308,27 +305,17 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
   const toggle = (ids: string[], id: string, on: boolean): string[] =>
     on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id);
 
-  const run = useCallback(
-    async (kind: 'preview' | 'download') => {
-      setError(null);
-      setBusy({ done: 0, total: 1 });
-      try {
-        const blob = await generatePdf({
-          options,
-          patterns,
-          canvases,
-          onProgress: (done, total) => setBusy({ done, total }),
-        });
-        if (kind === 'preview') setPreviewUrl(URL.createObjectURL(blob));
-        else saveBlob(blob, pdfFileName(options.metadata));
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'The PDF could not be created.');
-      } finally {
-        setBusy(null);
-      }
-    },
-    [options, patterns, canvases],
-  );
+  // Saves the file the preview shows; while it is being rebuilt, the download waits for it
+  const download = async () => {
+    if (downloadingRef.current) return;
+    downloadingRef.current = true;
+    setDownloading(true);
+    const file = await preview.getCurrentFile();
+    // A required field may have been cleared while waiting
+    if (file && file.problems.length === 0) saveBlob(file.blob, file.fileName);
+    downloadingRef.current = false;
+    setDownloading(false);
+  };
 
   // Give the focus back to the element that opened the dialog (declared first: it reads the focus before the dialog takes it)
   useEffect(() => {
@@ -338,26 +325,24 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  // The focus starts in the dialog and comes back to it when the focused button gets disabled (the export that
-  // was just started): the browser would drop it to the body later. A field being used keeps it.
+  // The focus starts in the dialog
   useEffect(() => {
-    const active = document.activeElement;
-    if (!dialogRef.current?.contains(active) || active?.matches(':disabled')) dialogRef.current?.focus();
-  }, [busy]);
+    dialogRef.current?.focus();
+  }, []);
 
-  // The key listener reads these through a ref: it stays the same for the life of the dialog, so a re-render in
+  // The key listener reads onClose through a ref: it stays the same for the life of the dialog, so a re-render in
   // the middle of a key press (onClose is a new function each time) does not replace it
-  const latest = useRef({ busy, onClose });
+  const closeRef = useRef(onClose);
   useEffect(() => {
-    latest.current = { busy, onClose };
+    closeRef.current = onClose;
   });
 
   // Esc closes the dialog, Tab stays inside it
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A popover or tooltip inside the dialog handles its own Escape first
-      if (e.key === 'Escape' && !latest.current.busy && !e.defaultPrevented) {
-        latest.current.onClose();
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        closeRef.current();
         return;
       }
       if (dialogRef.current) trapTabKey(e, dialogRef.current);
@@ -366,26 +351,24 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const disabled = busy !== null || problems.length > 0;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div className="fixed inset-0 z-50 flex bg-black/60 p-6">
       <div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pdf-title"
-        className="flex h-[92vh] w-full max-w-6xl flex-col rounded-panel border border-popover bg-panel shadow-popover outline-none"
+        className="flex min-h-0 w-full flex-col rounded-panel border border-popover bg-panel shadow-popover outline-none"
       >
         <header className="flex items-center justify-between border-b border-line px-5 py-3">
           <h2 id="pdf-title" className="text-title font-semibold text-fg">
             Export to PDF
           </h2>
-          <IconButton label="Close" icon={<X size={16} aria-hidden />} onClick={onClose} disabled={busy !== null} />
+          <IconButton label="Close" icon={<X size={16} aria-hidden />} onClick={onClose} />
         </header>
 
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-[400px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
           <div className="scroll-stable flex flex-col gap-6 p-5">
             <Section title="Content">
               <SelectionList
@@ -477,7 +460,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                 label="Logo"
                 value={meta.companyLogoUrl}
                 onChange={(companyLogoUrl) => setMeta({ companyLogoUrl })}
-                onError={setError}
+                onError={setUploadError}
               />
             </Section>
 
@@ -490,7 +473,7 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
                 label="Frame"
                 value={settings.customFrameDataUrl}
                 onChange={(customFrameDataUrl) => setSettings((s) => ({ ...s, customFrameDataUrl }))}
-                onError={setError}
+                onError={setUploadError}
               />
               {settings.customFrameDataUrl && (
                 <div className="w-40">
@@ -532,47 +515,34 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
             </Section>
           </div>
 
-          <div className="flex min-h-0 flex-col rounded-br-panel border-l border-line bg-app">
-            {previewUrl ? (
-              <iframe src={previewUrl} title="PDF preview" className="min-h-0 flex-1 bg-white" />
-            ) : (
-              <div className="flex flex-1 items-center justify-center p-6 text-center text-body text-fg-subtle">
-                Press Preview PDF to see the document here.
-              </div>
-            )}
-          </div>
+          <PdfPreview
+            file={preview.file}
+            building={preview.building}
+            error={preview.error}
+            empty={preview.empty}
+          />
         </div>
 
-        <footer className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3">
-          <div className="min-w-0 flex-1 text-caption">
-            {error && (
-              <p role="alert" className="text-danger">
-                {error}
-              </p>
-            )}
-            {!error && problems.length > 0 && <p className="text-warning">{problems.join(' ')}</p>}
-            {!error && problems.length === 0 && !busy && (
-              <p className="text-fg-muted">
-                {formatCount(pageCount, 'page')} as {pdfFileName(meta)}
-              </p>
-            )}
-            {busy && (
-              <p role="status" className="text-accent">
-                Rendering {busy.done} of {busy.total}...
+        {/* Fixed height: two lines of messages fit, so nothing moves when they change */}
+        <footer className="flex h-16 shrink-0 items-center gap-3 border-t border-line px-5">
+          <div className="min-w-0 flex-1 text-caption" role="status">
+            {uploadError ? (
+              <p className="line-clamp-2 text-danger">{uploadError}</p>
+            ) : problems.length > 0 ? (
+              <p className="line-clamp-2 text-warning">{problems.join(' ')}</p>
+            ) : (
+              <p className="line-clamp-2 text-fg-muted">
+                {downloading && preview.building
+                  ? 'The download starts when the preview is updated...'
+                  : `${formatCount(pageCount, 'page')} as ${pdfFileName(meta)}`}
               </p>
             )}
           </div>
-          <Button onClick={onClose} disabled={busy !== null}>
-            Close
-          </Button>
-          <Button icon={<Eye size={16} aria-hidden />} onClick={() => void run('preview')} disabled={disabled}>
-            Preview PDF
-          </Button>
           <Button
             variant="primary"
             icon={<Download size={16} aria-hidden />}
-            onClick={() => void run('download')}
-            disabled={disabled}
+            onClick={() => void download()}
+            disabled={problems.length > 0}
           >
             Download PDF
           </Button>

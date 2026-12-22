@@ -4,6 +4,8 @@ import { getCanvasLimitError, getTotalResolution } from './calc';
 import { getBounds, getCanvasResolution, getItemRects } from './canvasCalc';
 import { drawCanvasLayout } from './exportCanvas';
 import { drawPattern } from './drawPattern';
+import { canvasToPngBlob } from './exportPng';
+import { encodeRgbPng } from './rgbPng';
 
 /** An image for the PDF: PNG data URL plus the native resolution of the content. */
 export interface RenderedImage {
@@ -13,34 +15,73 @@ export interface RenderedImage {
   height: number;
 }
 
+function createCanvas(width: number, height: number, options?: CanvasRenderingContext2DSettings) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', options);
+  if (!ctx) throw new Error('Canvas 2D is not available');
+  return { canvas, ctx };
+}
+
 function createScaledCanvas(width: number, height: number, maxSide: number) {
   const scale = Math.min(1, maxSide / Math.max(width, height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D is not available');
+  const { canvas, ctx } = createCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
   // Draw in native coordinates; the transform shrinks everything to the print size
   ctx.scale(canvas.width / width, canvas.height / height);
   return { canvas, ctx };
 }
 
+function toDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error('Failed to read the rendered image'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * PNG without an alpha channel, composited on white. The content is drawn on a normal canvas first: text drawn
+ * straight onto an opaque one may get colored subpixel antialiasing.
+ */
+function toOpaquePngDataUrl(source: CanvasImageSource, width: number, height: number): Promise<string> {
+  const { ctx } = createCanvas(width, height, { alpha: false, willReadFrequently: true });
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(source, 0, 0);
+  const { data } = ctx.getImageData(0, 0, width, height);
+  return encodeRgbPng(data, width, height).then(toDataUrl);
+}
+
+/** The same picture as `dataUrl` on the white page, without the alpha channel. */
+export async function flattenImage(dataUrl: string): Promise<string> {
+  const image = new Image();
+  image.src = dataUrl;
+  await image.decode();
+  return toOpaquePngDataUrl(image, image.naturalWidth, image.naturalHeight);
+}
+
 /** Renders a screen directly at print size (no native-size canvas, no TL label). */
-export function renderPatternImage(p: PatternConfig, maxSide: number): RenderedImage {
+export async function renderPatternImage(p: PatternConfig, maxSide: number, opaque: boolean): Promise<RenderedImage> {
   const { width, height } = getTotalResolution(p);
   const limitError = getCanvasLimitError(width, height);
   if (limitError) throw new Error(`${p.screenName || 'Untitled'}: ${limitError}`);
   const { canvas, ctx } = createScaledCanvas(width, height, maxSide);
   drawPattern(ctx, p);
-  return { dataUrl: canvas.toDataURL('image/png'), width, height };
+  const dataUrl = opaque
+    ? await toOpaquePngDataUrl(canvas, canvas.width, canvas.height)
+    : // Not `toDataURL`: it blocks the main thread while it compresses
+      await canvasToPngBlob(canvas).then(toDataUrl);
+  return { dataUrl, width, height };
 }
 
 /** Renders the composed canvas (with TL labels) at print size. */
-export function renderCanvasImage(
+export async function renderCanvasImage(
   canvasProject: CanvasProject,
   patterns: readonly PatternConfig[],
   maxSide: number,
-): RenderedImage {
+): Promise<RenderedImage> {
   const bounds = getBounds(getItemRects(canvasProject.items, patterns).map((r) => r.rect));
   if (!bounds) throw new Error(`The canvas "${canvasProject.name}" is empty`);
   const size = getCanvasResolution(bounds);
@@ -49,5 +90,7 @@ export function renderCanvasImage(
 
   const { canvas, ctx } = createScaledCanvas(size.width, size.height, maxSide);
   drawCanvasLayout(ctx, canvasProject, patterns, { transparent: false });
-  return { dataUrl: canvas.toDataURL('image/png'), width: size.width, height: size.height };
+  // The layout has a black background, so flattening changes nothing but the file format
+  const dataUrl = await toOpaquePngDataUrl(canvas, canvas.width, canvas.height);
+  return { dataUrl, width: size.width, height: size.height };
 }

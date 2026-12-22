@@ -9,7 +9,8 @@ const TYPING_OR_POPUP_SELECTOR = '[role="combobox"],[role="listbox"],[role="opti
 // Inputs that do not take typed text
 const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
 
-function isTextEntry(el: HTMLElement): boolean {
+/** A field that takes typed text (or a select). */
+export function isTextEntry(el: HTMLElement): boolean {
   if (el instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(el.type);
   return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
 }

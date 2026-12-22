@@ -1,7 +1,6 @@
 import type { Content, ContentTable, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces';
 import { getBounds, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
-import { preloadPatternLogos } from '../lib/logoImage';
-import { renderCanvasImage, renderPatternImage, type RenderedImage } from '../lib/renderImages';
+import type { RenderedImage } from '../lib/renderImages';
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { DeliverySpec, PdfExportOptions } from '../types/pdf';
@@ -10,22 +9,12 @@ import {
   getEnabledSpecFields,
   getPageScale,
   getPageSize,
-  getPrintImageSide,
   getScreenGrid,
   getScreenSpec,
   mmToPt,
   normalizeScreensPerPage,
-  planPdfPages,
   type PdfPagePlan,
 } from './pdfLayout';
-
-export interface PdfGenerationInput {
-  options: PdfExportOptions;
-  patterns: readonly PatternConfig[];
-  canvases: readonly CanvasProject[];
-  /** Called after every rendered page (done, total) so the UI can show progress. */
-  onProgress?: (done: number, total: number) => void;
-}
 
 const TEXT_COLOR = '#111827';
 const MUTED_COLOR = '#6b7280';
@@ -371,52 +360,4 @@ export function buildDocumentDefinition(
     footer: buildFooter(options, g),
     content,
   };
-}
-
-const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-/** Loads pdfmake and its fonts on first use, so they never enter the initial bundle. */
-async function loadPdfMake() {
-  const [pdfModule, fontsModule] = await Promise.all([import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts')]);
-  const pdfMake = (pdfModule as unknown as { default?: typeof pdfModule }).default ?? pdfModule;
-  const vfs = (fontsModule as unknown as { default?: typeof fontsModule }).default ?? fontsModule;
-  pdfMake.addVirtualFileSystem(vfs as never);
-  return pdfMake;
-}
-
-/** Renders the selected content and produces the PDF file. Rendering is sequential so the UI stays responsive. */
-export async function generatePdf(input: PdfGenerationInput): Promise<Blob> {
-  const { options, patterns, canvases, onProgress } = input;
-  const plan = planPdfPages(options, patterns, canvases);
-  if (plan.length === 0) throw new Error('Nothing is selected for the export');
-
-  const maxSide = getPrintImageSide(options.paperSize);
-  const jobs = plan.filter((p) => p.kind !== 'spec');
-  const total = jobs.reduce((n, p) => n + (p.kind === 'screens' ? p.screens.length : 1), 0) + 1;
-  let done = 0;
-  const step = async () => {
-    onProgress?.(++done, total);
-    await yieldToUi();
-  };
-
-  // Custom logos are decoded asynchronously; drawing needs them ready
-  await preloadPatternLogos(patterns);
-
-  const images: Images = new Map();
-  for (const page of plan) {
-    if (page.kind === 'screens') {
-      for (const p of page.screens) {
-        images.set(p.id, renderPatternImage(p, maxSide));
-        await step();
-      }
-    } else if (page.kind === 'canvas') {
-      images.set(page.canvas.id, renderCanvasImage(page.canvas, patterns, maxSide));
-      await step();
-    }
-  }
-
-  const pdfMake = await loadPdfMake();
-  const blob = await pdfMake.createPdf(buildDocumentDefinition(options, plan, patterns, images)).getBlob();
-  await step();
-  return blob;
 }
