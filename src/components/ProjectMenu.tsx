@@ -231,7 +231,9 @@ export default function ProjectMenu() {
               </h2>
               <p className="mt-1 break-words text-body text-fg-muted">
                 {pending.fileName} ("{pending.project.name}"): {formatScreenCount(pending.project.patterns.length)},{' '}
-                {formatCount(pending.project.canvases.length, 'canvas', 'canvases')}.
+                {formatCount(pending.project.canvases.length, 'canvas', 'canvases')}
+                {/* "Replace project" drops the current surfaces, so the file says how many it brings */}
+                {pending.project.surfaces.length > 0 && `, ${formatCount(pending.project.surfaces.length, 'surface')}`}.
               </p>
             </div>
 
