@@ -60,6 +60,22 @@ export default function PatternForm() {
   const resolutionLabelId = useId();
   const customSizeRef = useRef<HTMLDivElement | null>(null);
 
+  // Typing or stepping through a smaller grid must not lose removed panels: while Columns or Rows has the focus,
+  // every change sends the set from the moment of focus, and the reducer prunes that original set
+  const removedAtFocus = useRef<string[] | null>(null);
+  const gridEdit = {
+    onFocus: () => {
+      removedAtFocus.current = p.removedPanels;
+    },
+    onBlur: () => {
+      removedAtFocus.current = null;
+    },
+  };
+  const changeGrid = (patch: { cols?: number; rows?: number }) => {
+    const removedPanels = removedAtFocus.current;
+    updatePattern(p.id, removedPanels ? { ...patch, removedPanels } : patch);
+  };
+
   // "Custom" can be chosen while the numbers still match a preset; the form is re-mounted per screen, so
   // these choices are forgotten when another screen is selected (the numbers decide again)
   const [forceCustomSize, setForceCustomSize] = useState(false);
@@ -186,8 +202,8 @@ export default function PatternForm() {
           </div>
 
           <div className="grid grid-cols-2 gap-x-2">
-            <NumberField label="Columns" suffix="panels" max={MAX_GRID} value={p.cols} onChange={(cols) => updatePattern(p.id, { cols })} />
-            <NumberField label="Rows" suffix="panels" max={MAX_GRID} value={p.rows} onChange={(rows) => updatePattern(p.id, { rows })} />
+            <NumberField {...gridEdit} label="Columns" suffix="panels" max={MAX_GRID} value={p.cols} onChange={(cols) => changeGrid({ cols })} />
+            <NumberField {...gridEdit} label="Rows" suffix="panels" max={MAX_GRID} value={p.rows} onChange={(rows) => changeGrid({ rows })} />
           </div>
 
           <div className="flex flex-col gap-1.5">

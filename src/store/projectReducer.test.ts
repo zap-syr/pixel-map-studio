@@ -118,6 +118,15 @@ describe('projectReducer: removed panels', () => {
     s = projectReducer(s, { type: 'update', id: aId, patch: { cols: 1 } });
     expect(s.patterns.find((p) => p.id === aId)?.removedPanels).toEqual(['1,1']);
   });
+
+  it('prunes the removed panels sent along with the grid, so a grid that grows back keeps them', () => {
+    const { state, aId } = setup();
+    const removedPanels = ['1,2'];
+    let s = projectReducer(state, { type: 'update', id: aId, patch: { cols: 1, removedPanels } });
+    expect(s.patterns.find((p) => p.id === aId)?.removedPanels).toEqual([]);
+    s = projectReducer(s, { type: 'update', id: aId, patch: { cols: 2, removedPanels } });
+    expect(s.patterns.find((p) => p.id === aId)?.removedPanels).toEqual(['1,2']);
+  });
 });
 
 describe('projectReducer: multi-selection', () => {
