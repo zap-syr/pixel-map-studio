@@ -202,6 +202,11 @@ describe('helpers', () => {
     expect(split?.rows[0]?.seam).toBe('-');
   });
 
+  it('names a screen or surface with a blank name', () => {
+    expect(getScreenSpec(createDefaultPattern({ screenName: '   ' })).name).toBe('Untitled');
+    expect(getSurfaceSpec(createDefaultSurface({ name: ' ' })).name).toBe('Untitled');
+  });
+
   it('skips disabled and empty delivery fields', () => {
     const spec = createDefaultDeliverySpec();
     expect(spec.fields.filter((f) => f.label === 'Codec')).toHaveLength(2);

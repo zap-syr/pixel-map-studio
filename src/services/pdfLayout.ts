@@ -185,7 +185,7 @@ export function getScreenSpec(p: PatternConfig): ScreenSpec {
   const res = getTotalResolution(p);
   const mm = (value: number) => +value.toFixed(1);
   return {
-    name: p.screenName || 'Untitled',
+    name: p.screenName.trim() || 'Untitled',
     size: `${+meters.width.toFixed(3)} x ${+meters.height.toFixed(3)} m`,
     sizeMm: `${mm(p.cols * p.physicalWidthMm)} x ${mm(p.rows * p.physicalHeightMm)} mm`,
     panelSize: `${p.physicalWidthMm} x ${p.physicalHeightMm} mm`,
@@ -217,7 +217,7 @@ export interface SurfaceSpec {
 export function getSurfaceSpec(s: SurfaceConfig): SurfaceSpec {
   const metrics = getSurfaceMetrics(s);
   return {
-    name: s.name || 'Untitled',
+    name: s.name.trim() || 'Untitled',
     size: `${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)} m`,
     resolution: `${metrics.width} x ${metrics.height} px`,
     pixelSize: `${formatPixelMm(metrics.mPerPx)} mm`,
