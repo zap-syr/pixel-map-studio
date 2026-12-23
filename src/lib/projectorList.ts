@@ -37,12 +37,15 @@ export function getProjectorGroups(surfaces: readonly SurfaceConfig[]): Projecto
     }));
 }
 
-/** Label for exporting these projectors. With several split surfaces "PJ 2" is ambiguous, so one is named with its surface. */
+/**
+ * Label for exporting these projectors. With several split surfaces "PJ 2" is ambiguous, so one is named with its
+ * surface, which comes last: a long label is cut at the end, and the projector must stay readable.
+ */
 export function getProjectorExportLabel(surfaces: readonly SurfaceConfig[], targets: readonly ProjectorTarget[]): string {
   const several = surfaces.filter((s) => s.mode === 'projectors').length > 1;
   const names = targets.map(({ surface, index }) => {
     const name = getProjectorName(surface, index);
-    return several ? `${surface.name || 'Untitled'} / ${name}` : name;
+    return several ? `${name} of ${surface.name || 'Untitled'}` : name;
   });
   return getExportLabel(names, 'projector');
 }

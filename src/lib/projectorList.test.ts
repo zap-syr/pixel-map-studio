@@ -49,7 +49,9 @@ describe('projectors list', () => {
     const b = split('b', 2, 1, { name: 'SURFACE 2' });
     const one = [{ surface: b, index: 1 }];
     expect(getProjectorExportLabel([b, whole], one)).toBe('Export PJ 2');
-    expect(getProjectorExportLabel([a, b], one)).toBe('Export SURFACE 2 / PJ 2');
+    expect(getProjectorExportLabel([a, b], one)).toBe('Export PJ 2 of SURFACE 2');
+    const blank = split('c', 2, 1, { name: '' });
+    expect(getProjectorExportLabel([a, blank], [{ surface: blank, index: 0 }])).toBe('Export PJ 1 of Untitled');
     expect(getProjectorExportLabel([a, b], [...one, { surface: a, index: 0 }])).toBe('Export 2 projectors');
     expect(getProjectorExportLabel([a, b], [])).toBe('Export PNG');
   });
