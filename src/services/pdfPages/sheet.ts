@@ -57,6 +57,8 @@ export interface Sheet {
   framed: boolean;
   /** The custom page it shows, so that the preview can scroll to it. */
   pageId?: string;
+  /** Data blocks of its pictures that did not fit, so that the editor can say so. */
+  hiddenBlocks?: Record<string, number>;
 }
 
 /** Width of a text in points, as it is printed. */

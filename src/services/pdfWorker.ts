@@ -27,6 +27,8 @@ export interface PdfOutput {
   blob: Blob;
   /** Index of the first page of each custom page, by its id. */
   pageStarts: Record<string, number>;
+  /** Data blocks that did not fit on a custom page, by `hiddenKey`. */
+  hiddenBlocks: Record<string, number>;
 }
 
 export type PdfWorkerResponse = PdfOutput | { error: string };
@@ -64,12 +66,14 @@ self.onmessage = async (event: MessageEvent<PdfWorkerRequest>) => {
     font ??= loadFont();
     const plan = planPdfPages(options, patterns, canvases, surfaces, customPages);
     const pageStarts: Record<string, number> = {};
+    const hiddenBlocks: Record<string, number> = {};
     const definition = buildDocumentDefinition(options, plan, patterns, images, await font, (sheets) => {
       sheets.forEach((sheet, i) => {
         if (sheet.pageId !== undefined) pageStarts[sheet.pageId] ??= i;
+        Object.assign(hiddenBlocks, sheet.hiddenBlocks);
       });
     });
-    response = { blob: await pdfMake.createPdf(definition).getBlob(), pageStarts };
+    response = { blob: await pdfMake.createPdf(definition).getBlob(), pageStarts, hiddenBlocks };
   } catch (err) {
     response = { error: err instanceof Error ? err.message : String(err) };
   }

@@ -61,6 +61,7 @@ export interface PdfExportOptions {
   includeCover: boolean;         // Add a cover as the first page
   coverKind: PdfCoverKind;
   coverPictures: readonly CoverPicture[];
+  picturesLoading?: boolean;     // The stored pictures are still being read: no download yet
   includeDeliverySpec: boolean;  // Add the media server specification page (Disguise/Notch/HAP)
   paperSize: PdfPaperSize;       // Landscape page size
   deliverySpec?: DeliverySpec;   // Editable content of the last page, used when includeDeliverySpec is on

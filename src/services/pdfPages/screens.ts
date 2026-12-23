@@ -8,7 +8,9 @@ import {
   COLORS,
   contain,
   lineItem,
+  singleLine,
   textItem,
+  wrapText,
   type Box,
   type Measure,
   type PageItem,
@@ -32,8 +34,10 @@ export interface PictureEntry {
   aspect: number;
   /** A thin line around the picture, so that a white one is seen on the sheet. */
   outline?: boolean;
-  /** There is no picture to print: its place is shown with a note. */
-  missing?: boolean;
+  /** There is no picture to print: its place is shown with this note. */
+  missing?: string;
+  /** Long names and values get fewer columns or a second line before they are cut. */
+  wrap?: boolean;
 }
 
 /** Name, value and label size by pictures per page. */
@@ -50,7 +54,9 @@ const SIDE_W = 232;
 const DATA_SHARE = 0.6;
 /** The outline lies this far outside the picture: the shapes of a page are drawn below its pictures. */
 const OUTLINE = 0.3;
-const MISSING_TEXT = 'Picture file is missing';
+/** Space between the columns of the data. */
+const COLUMN_GAP = 6;
+const RESOLUTION = 'Resolution';
 
 /** `stack`: data over the picture. `side`: data in a column to the left of it. */
 type Mode = 'stack' | 'side';
@@ -64,42 +70,95 @@ function fitColumns(count: number, width: number, mode: Mode, rows: number): num
   return cols;
 }
 
+/** A text on one line, or on two with `lines` = 2; what is beyond is cut when it is drawn. */
+function splitText(measure: Measure, text: string, width: number, size: number, bold: boolean, lines: number): string[] {
+  if (lines === 1) return [text];
+  const [first = '', ...rest] = wrapText(measure, singleLine(text), width, size, bold);
+  return rest.length > 0 ? [first, rest.join(' ')] : [first];
+}
+
 function dataBlock(measure: Measure, entry: PictureEntry, perPage: number, width: number, mode: Mode, maxH: number) {
   const type = TYPE[perPage] ?? TYPE[4]!;
+  const count = entry.stats.length;
   // Label, value and the optional mm line; rows keep a gap below the mm line
   const noted = entry.stats.some((stat) => stat[2] !== undefined);
   const blockH = type.label * (noted ? 2.45 : 1.3) + type.value * 1.25;
-  const rowH = blockH + 6;
   const nameH = type.name * 1.45;
-  const rows = Math.max(1, Math.floor((maxH - nameH - blockH) / rowH) + 1);
-  const cols = fitColumns(entry.stats.length, width, mode, rows);
-  const room = rows * cols;
-  // What still does not fit is counted in the last block
-  const hidden = entry.stats.length > room ? entry.stats.length - room + 1 : 0;
+
+  const rowsOf = (stats: PictureEntry['stats'], cols: number, lines: number) =>
+    Array.from({ length: Math.ceil(stats.length / cols) }, (_, row) => {
+      const cells = stats.slice(row * cols, (row + 1) * cols).map(([label, value, note]) => ({
+        labels: splitText(measure, label, width / cols - COLUMN_GAP, type.label, false, lines),
+        // A pixel size is read as one: it is never broken
+        values: splitText(measure, value, width / cols - COLUMN_GAP, type.value, true, label === RESOLUTION ? 1 : lines),
+        note,
+      }));
+      const labelExtra = (Math.max(...cells.map((c) => c.labels.length)) - 1) * type.label * 1.2;
+      const valueExtra = (Math.max(...cells.map((c) => c.values.length)) - 1) * type.value * 1.2;
+      return { cells, labelExtra, height: blockH + labelExtra + valueExtra };
+    });
+
+  /** The rows that fit and what they leave out. */
+  const layout = (cols: number, lines: number) => {
+    const rows = rowsOf(entry.stats, cols, lines);
+    let taken = 1;
+    let height = nameH + (rows[0]?.height ?? blockH);
+    while (taken < rows.length && height + 6 + rows[taken]!.height <= maxH) height += 6 + rows[taken++]!.height;
+    const shown = taken * cols;
+    // What still does not fit is counted in the last block
+    return { cols, lines, shown, hidden: count > shown ? count - shown + 1 : 0 };
+  };
+
+  const fits = (cols: number, lines: number) => {
+    const max = width / cols - COLUMN_GAP;
+    const short = (text: string, size: number, bold: boolean, most = lines) =>
+      wrapText(measure, singleLine(text), max, size, bold).length <= most;
+    return entry.stats.every(
+      ([label, value]) =>
+        short(label, type.label, false) && short(value, type.value, true, label === RESOLUTION ? 1 : lines),
+    );
+  };
+
+  const rowsPlain = Math.max(1, Math.floor((maxH - nameH - blockH) / (blockH + 6)) + 1);
+  const usual = fitColumns(count, width, mode, rowsPlain);
+  const fewer = Array.from({ length: usual }, (_, i) => usual - i);
+  const choose = () => {
+    if (!entry.wrap || fits(usual, 1)) return layout(usual, 1);
+    // Long texts: fewer columns while everything still fits, then a second line
+    const one = fewer.find((cols) => fits(cols, 1) && layout(cols, 1).hidden === 0);
+    if (one !== undefined) return layout(one, 1);
+    return layout(fewer.find((cols) => fits(cols, 2)) ?? Math.min(usual, 2), 2);
+  };
+  const { cols, lines, shown, hidden } = choose();
   const stats: PictureEntry['stats'] = hidden
-    ? [...entry.stats.slice(0, room - 1), ['More fields', `+${hidden} more`]]
+    ? [...entry.stats.slice(0, shown - 1), ['More fields', `+${hidden} more`]]
     : entry.stats;
-  const height = nameH + (Math.ceil(stats.length / cols) - 1) * rowH + blockH;
+  const rows = rowsOf(stats, cols, lines);
+  const height = nameH + rows.reduce((total, row) => total + row.height, 0) + 6 * Math.max(0, rows.length - 1);
+
   const draw = (x: number, y: number): PageItem[] => {
     const items = textItem(measure, x, y + type.name, entry.name, type.name, { bold: true, max: width });
-    stats.forEach(([label, value, note], i) => {
-      const colW = width / cols;
-      const cx = x + (i % cols) * colW;
-      const cy = y + nameH + Math.floor(i / cols) * rowH;
-      const max = colW - 6;
-      items.push(
-        ...textItem(measure, cx, cy + type.label, label, type.label, { color: COLORS.muted, max }),
-        ...textItem(measure, cx, cy + type.label + type.value * 1.25, value, type.value, {
-          bold: true,
-          max,
-          min: 8,
-        }),
-        ...textItem(measure, cx, cy + type.label * 2.2 + type.value * 1.25, note ?? '', type.label, {
-          color: COLORS.muted,
-          max,
-        }),
-      );
-    });
+    const colW = width / cols;
+    const max = colW - COLUMN_GAP;
+    let cy = y + nameH;
+    for (const row of rows) {
+      row.cells.forEach(({ labels, values, note }, i) => {
+        const cx = x + i * colW;
+        labels.forEach((text, line) => {
+          const at = cy + type.label + line * type.label * 1.2;
+          items.push(...textItem(measure, cx, at, text, type.label, { color: COLORS.muted, max }));
+        });
+        const valueY = cy + type.label + row.labelExtra + type.value * 1.25;
+        values.forEach((text, line) => {
+          const at = valueY + line * type.value * 1.2;
+          items.push(...textItem(measure, cx, at, text, type.value, { bold: true, max, min: 8 }));
+        });
+        items.push(
+          ...textItem(measure, cx, valueY + type.label * 1.2, note ?? '', type.label, { color: COLORS.muted, max }),
+        );
+      });
+      cy += row.height + 6;
+    }
     return items;
   };
   return { height, hidden, draw };
@@ -114,7 +173,7 @@ function pictureItems(measure: Measure, entry: PictureEntry, box: Box): PageItem
   return [
     { kind: 'rect', box, fill: COLORS.placeholder },
     ...items,
-    ...textItem(measure, box.x + box.w / 2, box.y + box.h / 2 + 4, MISSING_TEXT, 11, {
+    ...textItem(measure, box.x + box.w / 2, box.y + box.h / 2 + 4, entry.missing, 11, {
       color: COLORS.muted,
       align: 'center',
       max: box.w - 8,
@@ -174,8 +233,8 @@ export function picturesSheet(
   title: SheetTitle,
   entries: readonly PictureEntry[],
   perPage: number,
-): Sheet {
-  let best: { area: number; hidden: number; items: PageItem[] } | null = null;
+): Sheet & { hidden: number[] } {
+  let best: { area: number; hidden: number; each: number[]; items: PageItem[] } | null = null;
   const places = entries.length <= 2 ? entries.length : perPage;
   for (const [cells, mode] of arrangements(entries.length, places)) {
     const made = entries.map((entry, i) => pictureCell(measure, cells[i]!, entry, perPage, mode));
@@ -191,9 +250,9 @@ export function picturesSheet(
         items.push(lineItem(AREA.x, cell.y - GAP / 2, AREA.x + AREA.w, cell.y - GAP / 2, 0.4, COLORS.head));
       }
     });
-    best = { area, hidden, items };
+    best = { area, hidden, each: made.map((m) => m.hidden), items };
   }
-  return { title, items: best?.items ?? [], framed: true };
+  return { title, items: best?.items ?? [], framed: true, hidden: best?.each ?? [] };
 }
 
 const statsOf = (s: ScreenSpec): PictureEntry['stats'] => [

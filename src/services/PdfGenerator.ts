@@ -93,7 +93,7 @@ function contentSheets(
         return surfaceSheets(measure, { spec: getSurfaceSpec(page.surface), key, aspect: aspect(key) });
       }
       case 'custom':
-        return [customSheet(measure, page.page, (key) => images.has(key))];
+        return [customSheet(measure, page.page, (key) => images.has(key), options.picturesLoading)];
       case 'spec':
         return options.deliverySpec
           ? specSheets(measure, options.deliverySpec, options.linkText, options.linkUrl)

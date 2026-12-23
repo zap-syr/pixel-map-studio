@@ -15,6 +15,7 @@ export interface PdfFile {
   problems: string[];
   /** Index of the first page of each custom page, by its id. */
   pageStarts: Record<string, number>;
+  hiddenBlocks: Record<string, number>;
 }
 
 interface PdfPreviewState {
@@ -89,6 +90,7 @@ export function usePdfPreview({ options, patterns, canvases, surfaces, customPag
   return {
     file: empty ? null : (state.file?.blob ?? null),
     pageStarts: empty ? undefined : state.file?.pageStarts,
+    hiddenBlocks: empty ? undefined : state.file?.hiddenBlocks,
     building: !empty && state.settled !== input,
     error: empty ? null : state.error,
     empty,

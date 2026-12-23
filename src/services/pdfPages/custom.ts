@@ -5,7 +5,15 @@ import { getImageId } from '../pdfLayout';
 import { picturesSheet, type PictureEntry } from './screens';
 import type { Measure, Sheet } from './sheet';
 
-export function customSheet(measure: Measure, page: CustomPage, hasImage: (key: string) => boolean): Sheet {
+/** Key of a picture of a page in `Sheet.hiddenBlocks`. A duplicated page shares its picture ids. */
+export const hiddenKey = (pageId: string, pictureId: string): string => `${pageId}/${pictureId}`;
+
+export function customSheet(
+  measure: Measure,
+  page: CustomPage,
+  hasImage: (key: string) => boolean,
+  loading = false,
+): Sheet {
   const entry = (picture: PagePicture): PictureEntry => {
     const key = getImageId('picture', picture.id);
     return {
@@ -14,9 +22,16 @@ export function customSheet(measure: Measure, page: CustomPage, hasImage: (key: 
       key,
       aspect: picture.width / picture.height,
       outline: true,
-      missing: !hasImage(key),
+      wrap: true,
+      ...(!hasImage(key) && { missing: loading ? 'Picture is loading' : 'Picture file is missing' }),
     };
   };
-  const sheet = picturesSheet(measure, getSheetTitle(page), page.pictures.map(entry), page.pictures.length);
-  return { ...sheet, pageId: page.id };
+  const { hidden, ...sheet } = picturesSheet(
+    measure,
+    getSheetTitle(page),
+    page.pictures.map(entry),
+    page.pictures.length,
+  );
+  const hiddenBlocks = Object.fromEntries(page.pictures.map((p, i) => [hiddenKey(page.id, p.id), hidden[i] ?? 0]));
+  return { ...sheet, pageId: page.id, hiddenBlocks };
 }
