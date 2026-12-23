@@ -10,11 +10,8 @@ export function getProjectorStatus(metrics: SurfaceMetrics): string[] {
   return [`${output.width} x ${output.height} px per projector`, formatMmPerPx(metrics.mPerPx)];
 }
 
-/**
- * Which edges of one output overlap a neighbor, written next to its name. `short` leaves the sides out, for
- * narrow outputs.
- */
-export function describeSeam(metrics: SurfaceMetrics, crop: ProjectorCrop, ramps: boolean, short = false): string {
+/** The px of each direction of one output that overlaps a neighbor, with the sides unless `short`. */
+export function getSeamParts(metrics: SurfaceMetrics, crop: ProjectorCrop, short = false): string[] {
   const parts: string[] = [];
   const sides = (px: number, before: boolean, after: boolean, first: string, second: string) => {
     if (px && (before || after)) {
@@ -24,6 +21,15 @@ export function describeSeam(metrics: SurfaceMetrics, crop: ProjectorCrop, ramps
   };
   sides(metrics.overlapX, crop.col > 0, crop.col < metrics.across - 1, 'left', 'right');
   sides(metrics.overlapY, crop.row > 0, crop.row < metrics.down - 1, 'top', 'bottom');
+  return parts;
+}
+
+/**
+ * Which edges of one output overlap a neighbor, written next to its name. `short` leaves the sides out, for
+ * narrow outputs.
+ */
+export function describeSeam(metrics: SurfaceMetrics, crop: ProjectorCrop, ramps: boolean, short = false): string {
+  const parts = getSeamParts(metrics, crop, short);
   return parts.length > 0 ? `${ramps ? 'Blend' : 'Overlap'} ${parts.join(', ')}` : 'No blend';
 }
 

@@ -61,9 +61,14 @@ export function describeSurfaceNotice(notice: SurfaceNotice): { id: string; text
   }
 }
 
+/** Size of one pixel on the wall in mm, the number only. */
+export function formatPixelMm(mPerPx: number): string {
+  return String(+(mPerPx * 1000).toFixed(mPerPx < 0.001 ? 3 : 2));
+}
+
 /** Size of one pixel on the wall. */
 export function formatMmPerPx(mPerPx: number): string {
-  return `${+(mPerPx * 1000).toFixed(mPerPx < 0.001 ? 3 : 2)} mm per px`;
+  return `${formatPixelMm(mPerPx)} mm per px`;
 }
 
 /** Facts of the status bar: resolution of the whole image, size of one pixel, number of projectors. */
