@@ -12,7 +12,8 @@ import {
   type ProjectorCrop,
   type SurfaceMetrics,
 } from './projection';
-import { fitFontSize, fitImageBox, measureDefaultLogoBox, type Box } from './patternGeometry';
+import { MARK_RATIO } from './logoMark';
+import { fitFontSize, fitImageBox, getDefaultLogoHeight, type Box } from './patternGeometry';
 
 /** Width of `text` in the bold pattern font of `size` px. */
 export type Measure = (text: string, size: number) => number;
@@ -600,24 +601,114 @@ export function getProjectorLabels(
   });
 }
 
-/** Bottom-right corner of the surface, inside the meter scale. `image`: size of a custom logo, or null. */
+/** Largest size of a logo on a surface. */
+function logoLimits(metrics: SurfaceMetrics): { maxW: number; maxH: number } {
+  const { surface } = metrics;
+  const { side } = outputSize(metrics);
+  return { maxW: Math.min(surface.width * 0.24, side * 0.42), maxH: Math.min(surface.height * 0.13, side * 0.12) };
+}
+
+/** A box of the given size in the bottom-right corner of the surface, inside the meter scale. */
+function cornerBox(
+  { surface }: SurfaceMetrics,
+  band: { x: number; y: number },
+  { w, h }: { w: number; h: number },
+): Box {
+  const pad = Math.min(surface.width, surface.height) * 0.032;
+  return { x: surface.x + surface.width - pad - band.x - w, y: surface.y + surface.height - pad - band.y - h, w, h };
+}
+
+/** Where a custom logo goes. `image`: its natural size. */
 export function getProjectionLogoBox(
   metrics: SurfaceMetrics,
   band: { x: number; y: number },
-  image: { width: number; height: number } | null,
+  image: { width: number; height: number },
 ): Box {
+  const { maxW, maxH } = logoLimits(metrics);
+  return cornerBox(metrics, band, fitImageBox(image.width, image.height, maxW, maxH));
+}
+
+/** Most of a grid cell that the default mark fills, and the least of its usual height it is shrunk to for that. */
+const MARK_IN_CELL = 0.75;
+const MARK_SMALLEST = 0.6;
+
+export interface MarkPlace {
+  box: Box;
+  /** Width of the white contour, px; 0 in a dark cell, which needs none. */
+  contour: number;
+}
+
+/**
+ * Where the default mark goes: in the dark grid cell nearest to the bottom-right corner that is clear of the
+ * center block, the meter numbers and the projector names, out of the overlaps if one such cell is. Without any
+ * (a fine grid) it takes the corner itself, with a contour to stand out on the squares.
+ */
+export function getProjectionMarkPlace(
+  s: SurfaceConfig,
+  metrics: SurfaceMetrics,
+  measure: Measure,
+  center: CenterLayout,
+  band: { x: number; y: number },
+  obstacles: Pick<LabelObstacles, 'center' | 'numbers' | 'inner'>,
+): MarkPlace {
+  const { maxW, maxH } = logoLimits(metrics);
+  const usual = getDefaultLogoHeight(maxW, maxH);
+  const corner = cornerBox(metrics, band, { w: usual * MARK_RATIO, h: usual });
+  const fallback = { box: corner, contour: Math.max(1, usual * 0.045) };
+
+  const cell = getCellPx(s, metrics);
+  const h = Math.min(usual, cell * MARK_IN_CELL);
+  if (h < usual * MARK_SMALLEST) return fallback;
+  const w = h * MARK_RATIO;
+
+  // The names where they stand without a logo: the mark goes where none of them is
+  const names =
+    s.showProjectorIds && !metrics.simple
+      ? getProjectorLabels(s, metrics, measure, { ...obstacles, logo: null })
+          .filter((label) => label.size)
+          .map((label) => getTextBox(label, measure))
+      : [];
+  const half = getLineWidth(metrics) * 2.5;
+  const arms = (center.cross?.lines ?? []).map(({ x1, y1, x2, y2 }) => ({
+    x: Math.min(x1, x2) - half,
+    y: Math.min(y1, y2) - half,
+    w: Math.abs(x2 - x1) + half * 2,
+    h: Math.abs(y2 - y1) + half * 2,
+  }));
+  const blocked = widen([...obstacles.center, ...obstacles.numbers, ...names, ...arms], h * 0.1);
+  const seams = getSeamZones(metrics).map((z) => ({ x: z.x, y: z.y, w: z.width, h: z.height }));
+
   const { surface } = metrics;
-  const { side } = outputSize(metrics);
-  const pad = Math.min(surface.width, surface.height) * 0.032;
-  const maxW = Math.min(surface.width * 0.24, side * 0.42);
-  const maxH = Math.min(surface.height * 0.13, side * 0.12);
-  const size = image ? fitImageBox(image.width, image.height, maxW, maxH) : measureDefaultLogoBox(maxW, maxH);
-  return {
-    x: surface.x + surface.width - pad - band.x - size.w,
-    y: surface.y + surface.height - pad - band.y - size.h,
-    w: size.w,
-    h: size.h,
-  };
+  const edge = getLineWidth(metrics) * 1.5;
+  const inner = getInnerBox(metrics, band);
+  const free = { x: inner.x + edge, y: inner.y + edge, w: inner.w - edge * 2, h: inner.h - edge * 2 };
+  const axes = getGridAxes(s.origin, surface);
+  const [c0, c1] = stepRange(axes.x, surface.x, surface.x + surface.width, cell);
+  const [r0, r1] = stepRange(axes.y, surface.y, surface.y + surface.height, cell);
+  const clamp = (v: number, from: number, to: number) => Math.min(to, Math.max(from, v));
+  const air = cell * 0.1;
+
+  let best: { box: Box; inSeam: boolean; far: number } | null = null;
+  // Only whole cells; the squares of the theme are those where row + column is even, as in the drawing
+  for (let row = r0; row < r1; row++) {
+    for (let col = c0; col < c1; col++) {
+      if (s.showCheckerboard && Math.abs(row + col) % 2 === 0) continue;
+      const x = axes.x + col * cell;
+      const y = axes.y + row * cell;
+      const room = intersect({ x: x + air, y: y + air, w: cell - air * 2, h: cell - air * 2 }, free);
+      if (!room || room.w < w || room.h < h) continue;
+      // In the middle of the cell, moved aside only as far as the scale asks for
+      const cx = clamp(x + cell / 2, room.x + w / 2, room.x + room.w - w / 2);
+      const cy = clamp(y + cell / 2, room.y + h / 2, room.y + room.h - h / 2);
+      const box = { x: cx - w / 2, y: cy - h / 2, w, h };
+      const inSeam = seams.some((z) => touches(box, z));
+      const far = (cx - (corner.x + corner.w / 2)) ** 2 + (cy - (corner.y + corner.h / 2)) ** 2;
+      if (best && (inSeam !== best.inSeam ? inSeam : far >= best.far)) continue;
+      if (blocked.some((b) => touches(box, b))) continue;
+      best = { box, inSeam, far };
+    }
+  }
+  return best ? { box: best.box, contour: 0 } : fallback;
 }
 
 /**

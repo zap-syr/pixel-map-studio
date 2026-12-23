@@ -1,4 +1,4 @@
-/** Drawing pieces that the LED and the projection test pattern share: text helpers, color bars and the logo. */
+/** Drawing pieces that the LED and the projection test pattern share: text helpers, color bars and the custom logo. */
 import { getPatternLogoImage, isPatternLogoLoading, type LogoImage, type LogoSource } from './logoImage';
 import { getColorBarsLayout, type Box, type ColorBarsLayout } from './patternGeometry';
 
@@ -151,70 +151,23 @@ export function drawColorBars(ctx: CanvasRenderingContext2D, box: Box, shadowSca
   ctx.restore();
 }
 
-/** Default placeholder: a small pixel grid mark and the app name in a rounded dark pill. */
-function drawDefaultLogo(ctx: CanvasRenderingContext2D, box: Box): void {
-  const { x, y, w, h } = box;
-  const pad = h * 0.22;
-  const iconSize = h - pad * 2;
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, Math.min(10, h * 0.22));
-  ctx.fillStyle = 'rgba(13, 13, 15, 0.72)';
-  ctx.fill();
-  ctx.lineWidth = Math.max(1, h * 0.03);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-  ctx.stroke();
-
-  const ix = x + pad;
-  const iy = y + pad;
-  const cell = iconSize * 0.44;
-  const gap = iconSize * 0.12;
-  const cells: ReadonlyArray<readonly [number, number, string]> = [
-    [0, 0, '#ededef'],
-    [1, 0, '#3b82f6'],
-    [0, 1, '#52525b'],
-    [1, 1, '#9898a1'],
-  ];
-  for (const [col, row, color] of cells) {
-    ctx.fillStyle = color;
-    ctx.fillRect(ix + col * (cell + gap), iy + row * (cell + gap), cell, cell);
-  }
-
-  ctx.font = boldFont(Math.max(8, Math.round(h * 0.36)));
-  ctx.fillStyle = '#ededef';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('PIXELMAP', ix + iconSize + pad * 0.75, y + h / 2);
-  ctx.restore();
+/**
+ * What to draw as the logo of a pattern or surface: the custom image, the default mark, or null when the logo
+ * is off or the image is still decoding (the caller redraws when it is ready).
+ */
+export function resolveLogo(source: LogoSource, logoImage?: LogoImage): LogoImage | 'default' | null {
+  if (!source.showLogo) return null;
+  if (!source.customLogoUrl) return 'default';
+  const image = logoImage ?? getPatternLogoImage(source);
+  if (image) return image;
+  return isPatternLogoLoading(source) ? null : 'default';
 }
 
-/**
- * The logo of a pattern or surface: the custom image, or the default emblem. `boxFor` places it and gets the
- * natural size of the custom image, or null for the emblem. Nothing is drawn when the logo is off.
- */
-export function drawLogo(
-  ctx: CanvasRenderingContext2D,
-  source: LogoSource,
-  boxFor: (image: { width: number; height: number } | null) => Box,
-  logoImage?: LogoImage,
-  shadowScale = 1,
-): void {
-  if (!source.showLogo) return;
-
-  if (source.customLogoUrl) {
-    const image = logoImage ?? getPatternLogoImage(source);
-    if (image) {
-      const box = boxFor({ width: image.naturalWidth, height: image.naturalHeight });
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-      ctx.shadowBlur = Math.max(2, box.h * 0.06) * shadowScale;
-      ctx.drawImage(image, box.x, box.y, box.w, box.h);
-      ctx.restore();
-      return;
-    }
-    // Still decoding: draw nothing now, the caller redraws when the image is ready
-    if (isPatternLogoLoading(source)) return;
-  }
-  drawDefaultLogo(ctx, boxFor(null));
+/** A custom logo with its soft shadow. */
+export function drawCustomLogo(ctx: CanvasRenderingContext2D, image: LogoImage, box: Box, shadowScale = 1): void {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = Math.max(2, box.h * 0.06) * shadowScale;
+  ctx.drawImage(image, box.x, box.y, box.w, box.h);
+  ctx.restore();
 }

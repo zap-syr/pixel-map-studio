@@ -9,8 +9,8 @@ import {
   getCenterStack,
   getColorBarsLayout,
   getCornerCircles,
+  getDefaultLogoHeight,
   getLogoBox,
-  measureDefaultLogoBox,
 } from './patternGeometry';
 
 function circles(overrides: Parameters<typeof createDefaultPattern>[0]) {
@@ -135,8 +135,10 @@ describe('getColorBarsLayout', () => {
 });
 
 describe('getLogoBox', () => {
+  const image = { width: 300, height: 100 };
+
   it('sits in the bottom-right corner, inside the border', () => {
-    const box = getLogoBox(3840, 1920, null);
+    const box = getLogoBox(3840, 1920, image);
     expect(box.x + box.w).toBeLessThan(3840 - getBorderWidth(3840, 1920));
     expect(box.y + box.h).toBeLessThan(1920 - getBorderWidth(3840, 1920));
     // Same margin on the right and at the bottom
@@ -144,9 +146,9 @@ describe('getLogoBox', () => {
   });
 
   it('stays small and clear of the bottom-left resolution stamp', () => {
-    const box = getLogoBox(3840, 1920, null);
+    const box = getLogoBox(3840, 1920, image);
     expect(box.w).toBeLessThanOrEqual(3840 * 0.24);
-    expect(box.h).toBeLessThanOrEqual(1920 * 0.13);
+    expect(box.h).toBeLessThanOrEqual(1920 * 0.13 + 1e-9);
     expect(box.x).toBeGreaterThan(3840 / 2);
   });
 
@@ -158,11 +160,10 @@ describe('getLogoBox', () => {
     expect(tall.h).toBeLessThanOrEqual(1920 * 0.13);
   });
 
-  it('measures the default emblem as a wide pill', () => {
-    const { w, h } = measureDefaultLogoBox(2000, 250);
-    expect(w / h).toBeCloseTo(3.8);
-    // Limited by the width, the pill gets narrower but never wider than the box
-    expect(measureDefaultLogoBox(900, 250).w).toBe(900);
+  it('limits the height of the default logo by the box, with a floor', () => {
+    expect(getDefaultLogoHeight(2000, 250)).toBe(250);
+    expect(getDefaultLogoHeight(500, 250)).toBeCloseTo(170);
+    expect(getDefaultLogoHeight(20, 10)).toBe(18);
     expect(fitImageBox(200, 100, 100, 100)).toEqual({ w: 100, h: 50 });
   });
 });

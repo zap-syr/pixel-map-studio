@@ -13,9 +13,9 @@ function draw(overrides: Partial<PatternConfig>) {
 describe('drawPattern toggles', () => {
   it('draws everything by default', () => {
     const rec = draw({});
-    expect(rec.texts()).toEqual(expect.arrayContaining(['1,1', '2,4', 'CENTER', 'PIXELMAP', 'W', '768x384']));
-    // Center circle + four corner circles
-    expect(rec.count('arc')).toBe(5);
+    expect(rec.texts()).toEqual(expect.arrayContaining(['1,1', '2,4', 'CENTER', 'W', '768x384']));
+    // Center circle + four corner circles, then two arcs for each slice of the logo
+    expect(rec.count('arc')).toBe(5 + 8);
   });
 
   it('draws nothing optional when every element is off (only the resolution stamp stays)', () => {
@@ -36,8 +36,8 @@ describe('drawPattern toggles', () => {
   });
 
   it('circles follow their own toggles', () => {
-    expect(draw({ showCenterCircle: false }).count('arc')).toBe(4);
-    expect(draw({ showCornerCircles: false }).count('arc')).toBe(1);
+    expect(draw({ showCenterCircle: false, showLogo: false }).count('arc')).toBe(4);
+    expect(draw({ showCornerCircles: false, showLogo: false }).count('arc')).toBe(1);
   });
 
   it('diagonals follow showDiagonals (two lines in one path)', () => {
@@ -52,8 +52,9 @@ describe('drawPattern toggles', () => {
   });
 
   it('logo follows showLogo', () => {
-    expect(draw({}).texts()).toContain('PIXELMAP');
-    expect(draw({ showLogo: false }).texts()).not.toContain('PIXELMAP');
+    // The default mark is four slices, each with its own gradient; the color bars have one more
+    expect(draw({ cols: 10, rows: 6 }).count('createLinearGradient')).toBe(5);
+    expect(draw({ cols: 10, rows: 6, showLogo: false }).count('createLinearGradient')).toBe(1);
   });
 
   it('draws the custom image instead of the default emblem when it is given', () => {
@@ -63,7 +64,8 @@ describe('drawPattern toggles', () => {
       logoImage: image,
     });
     expect(rec.count('drawImage')).toBe(1);
-    expect(rec.texts()).not.toContain('PIXELMAP');
+    // No slices of the default mark, only the ramp of the color bars
+    expect(rec.count('createLinearGradient')).toBe(1);
   });
 
   it('every combination of toggles draws without throwing', () => {

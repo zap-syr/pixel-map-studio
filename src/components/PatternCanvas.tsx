@@ -48,7 +48,13 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     canvas.width = view.width;
     canvas.height = view.height;
     const ctx = canvas.getContext('2d');
-    if (ctx) drawPattern(ctx, previewPattern, { resolutionStamp: formatResolution(pattern), markRemovedPanels: true });
+    if (ctx) {
+      drawPattern(ctx, previewPattern, {
+        resolutionStamp: formatResolution(pattern),
+        markRemovedPanels: true,
+        logoPlaceFrom: pattern,
+      });
+    }
     // previewPattern is derived from pattern, so depending on pattern is enough;
     // logoVersion redraws once a custom logo image has been decoded
   }, [pattern, view.width, view.height, error, logoVersion]);

@@ -1,18 +1,26 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { Fragment, useId, useRef, useState, type ChangeEvent } from 'react';
 import { Upload } from 'lucide-react';
 import { readImageAsDataUrl } from '../lib/imageFile';
+import { MARK_SLICES, MARK_STOPS, MARK_VIEW_BOX } from '../lib/logoMark';
 import { LOGO_RESET_PATCH, logoUploadPatch, summarizeLogo, type LogoFields } from '../lib/patternElements';
 import Button from './ui/Button';
 import Tooltip from './ui/Tooltip';
 
-/** The placeholder logo drawn into patterns until an image is uploaded (four squares, like the app mark). */
+/** The mark drawn into patterns until an image is uploaded. */
 function DefaultLogoMark() {
+  const id = useId();
   return (
-    <svg className="size-4" viewBox="0 0 24 24" aria-hidden>
-      <rect x="2" y="2" width="9" height="9" rx="2" className="fill-fg" />
-      <rect x="13" y="2" width="9" height="9" rx="2" className="fill-primary" />
-      <rect x="2" y="13" width="9" height="9" rx="2" className="fill-field-line" />
-      <rect x="13" y="13" width="9" height="9" rx="2" className="fill-fg-subtle" />
+    <svg className="size-4" viewBox={MARK_VIEW_BOX} aria-hidden>
+      {MARK_SLICES.map(({ path, gradient }, i) => (
+        <Fragment key={path}>
+          <linearGradient id={`${id}-${i}`} gradientUnits="userSpaceOnUse" {...gradient}>
+            {MARK_STOPS.map(([offset, color]) => (
+              <stop key={offset} offset={offset} stopColor={color} />
+            ))}
+          </linearGradient>
+          <path d={path} fill={`url(#${id}-${i})`} />
+        </Fragment>
+      ))}
     </svg>
   );
 }
