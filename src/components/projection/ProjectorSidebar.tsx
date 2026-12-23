@@ -1,10 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { downloadProjectorPng, downloadProjectorsPng, type ProjectorTarget } from '../../lib/exportProjection';
 import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
-import { getExportLabel } from '../../lib/exportTargets';
-import { getProjectorName } from '../../lib/projection';
 import { getActiveProjectorKey } from '../../lib/projectorKeys';
-import { getProjectorBatch } from '../../lib/projectorList';
+import { getProjectorBatch, getProjectorExportLabel } from '../../lib/projectorList';
 import { projectorExports } from '../../store/projectorExportStore';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
 import { useSurfaces } from '../../store/useSurfaces';
@@ -30,11 +28,7 @@ export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProp
     if (scrollRef.current) scrollRef.current.scrollTop = getSidebarScroll();
   }, [getSidebarScroll]);
 
-  const labelOf = (list: readonly ProjectorTarget[]) =>
-    getExportLabel(
-      list.map((t) => getProjectorName(t.surface, t.index)),
-      'projector',
-    );
+  const labelOf = (list: readonly ProjectorTarget[]) => getProjectorExportLabel(surfaces, list);
 
   const exportOne = (target: ProjectorTarget) =>
     void projectorExports.run(

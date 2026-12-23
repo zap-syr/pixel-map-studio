@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasProject } from '../types/canvas';
 import { createDefaultPattern } from './defaults';
-import { canvasFileName, getCanvasExportSize, uniqueCanvasFileNames } from './exportCanvas';
+import { canvasFileName, getCanvasExportPlan, getCanvasExportSize, uniqueCanvasFileNames } from './exportCanvas';
 
 const pattern = createDefaultPattern({ id: 'p', cols: 2, rows: 1, panelResX: 100, panelResY: 50 });
 
@@ -15,6 +15,29 @@ describe('getCanvasExportSize', () => {
   it('is the total resolution of the placed screens, null for an empty canvas', () => {
     expect(getCanvasExportSize(withScreen('a', 'A'), [pattern])).toEqual({ width: 200, height: 50 });
     expect(getCanvasExportSize(canvas('b', 'B'), [pattern])).toBeNull();
+  });
+});
+
+describe('getCanvasExportPlan', () => {
+  const list = [withScreen('a', 'Wall'), canvas('e', 'Empty'), withScreen('b', 'Side'), canvas('f', 'Blank')];
+  const plan = (checked: string[], activeId = 'a') => {
+    const { targets, label } = getCanvasExportPlan(list, [pattern], new Set(checked), activeId);
+    return [targets.map((c) => c.id), label];
+  };
+
+  it('skips empty canvases and does not count them', () => {
+    expect(plan(['a', 'e', 'b'])).toEqual([['a', 'b'], 'Export 2 canvases']);
+    expect(plan(['e', 'b'])).toEqual([['b'], 'Export Side']);
+  });
+
+  it('takes the active canvas when none is checked', () => {
+    expect(plan([], 'b')).toEqual([['b'], 'Export Side']);
+  });
+
+  it('has no target when everything picked is empty, and still names it', () => {
+    expect(plan([], 'e')).toEqual([[], 'Export Empty']);
+    expect(plan(['f'])).toEqual([[], 'Export Blank']);
+    expect(plan(['e', 'f'])).toEqual([[], 'Export 2 canvases']);
   });
 });
 

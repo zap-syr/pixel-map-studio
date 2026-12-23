@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SurfaceConfig } from '../types/surface';
 import { createDefaultSurface } from './defaults';
 import { getActiveProjectorKey, getProjectorKeys, getSelectedProjector } from './projectorKeys';
-import { getProjectorBatch, getProjectorGroups } from './projectorList';
+import { getProjectorBatch, getProjectorExportLabel, getProjectorGroups } from './projectorList';
 
 const split = (id: string, across: number, down: number, extra: Partial<SurfaceConfig> = {}) =>
   createDefaultSurface({ id, mode: 'projectors', gridChosen: true, across, down, widthM: 18, heightM: 4.5, ...extra });
@@ -42,6 +42,16 @@ describe('projectors list', () => {
     // The shown surface is not split
     expect(keys([], '')).toEqual([]);
     expect(keys(['b:0'], '')).toEqual(['b:0']);
+  });
+
+  it('names the surface of a single projector only when several surfaces are split', () => {
+    const a = split('a', 2, 1, { name: 'SURFACE 1' });
+    const b = split('b', 2, 1, { name: 'SURFACE 2' });
+    const one = [{ surface: b, index: 1 }];
+    expect(getProjectorExportLabel([b, whole], one)).toBe('Export PJ 2');
+    expect(getProjectorExportLabel([a, b], one)).toBe('Export SURFACE 2 / PJ 2');
+    expect(getProjectorExportLabel([a, b], [...one, { surface: a, index: 0 }])).toBe('Export 2 projectors');
+    expect(getProjectorExportLabel([a, b], [])).toBe('Export PNG');
   });
 
   it('has a shown projector only on a split surface', () => {

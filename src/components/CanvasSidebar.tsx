@@ -1,6 +1,5 @@
-import { downloadCanvasesPng, downloadCanvasPng, getCanvasExportSize } from '../lib/exportCanvas';
+import { downloadCanvasesPng, downloadCanvasPng, getCanvasExportPlan } from '../lib/exportCanvas';
 import { RENDERING, reportSaving, savingText } from '../lib/exportProgress';
-import { getExportLabel, getExportTargets } from '../lib/exportTargets';
 import { dismissCanvasExportError, runCanvasExport, useCanvasExportState } from '../store/canvasExportStore';
 import { useCanvases } from '../store/useCanvases';
 import { useCanvasUi } from '../store/useCanvasUi';
@@ -24,18 +23,7 @@ export default function CanvasSidebar() {
   // The export state outlives this component, so a running export survives a switch to Screens and back
   const { job, progress, error, label: runningLabel } = useCanvasExportState();
 
-  const targets = getExportTargets(
-    canvases,
-    (c) => checkedIds.has(c.id),
-    (c) => c.id === activeCanvas.id,
-  );
-  const label = getExportLabel(
-    targets.map((c) => c.name),
-    'canvas',
-    'canvases',
-  );
-  // Nothing to save when every target is empty; empty ones among others are named in the error after the batch
-  const hasScreens = targets.some((c) => getCanvasExportSize(c, patterns) !== null);
+  const { targets, label } = getCanvasExportPlan(canvases, patterns, checkedIds, activeCanvas.id);
 
   const exportTargets = () => {
     const [first] = targets;
@@ -77,7 +65,7 @@ export default function CanvasSidebar() {
         label={runningLabel ?? label}
         onExport={exportTargets}
         loading={job !== null}
-        disabled={!hasScreens}
+        disabled={targets.length === 0}
         progress={progress}
         error={error}
         onDismissError={dismissCanvasExportError}

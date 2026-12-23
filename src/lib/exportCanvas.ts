@@ -5,6 +5,7 @@ import { getCanvasLimitError } from './calc';
 import { drawPattern } from './drawPattern';
 import { preloadPatternLogos } from './logoImage';
 import { canvasToPngBlob, createDrawingCanvas, downloadBatch, sanitizeFileNamePart, saveBlob, uniquePngNames } from './exportPng';
+import { getExportLabel, getExportTargets } from './exportTargets';
 
 export function canvasFileName(canvas: CanvasProject, width: number, height: number): string {
   return `Grid-${sanitizeFileNamePart(canvas.name, 'canvas')}-${width}x${height}.png`;
@@ -48,6 +49,26 @@ export function getCanvasExportSize(
 ): { width: number; height: number } | null {
   const bounds = getBounds(getItemRects(canvas.items, patterns).map((r) => r.rect));
   return bounds ? getCanvasResolution(bounds) : null;
+}
+
+/**
+ * What the Canvas export button saves: the checked canvases (or the active one) that have screens, empty ones are
+ * skipped. With none left there is nothing to export and the label keeps naming what was picked.
+ */
+export function getCanvasExportPlan(
+  canvases: readonly CanvasProject[],
+  patterns: readonly PatternConfig[],
+  checkedIds: ReadonlySet<string>,
+  activeId: string,
+): { targets: CanvasProject[]; label: string } {
+  const picked = getExportTargets(
+    canvases,
+    (c) => checkedIds.has(c.id),
+    (c) => c.id === activeId,
+  );
+  const targets = picked.filter((c) => getCanvasExportSize(c, patterns) !== null);
+  const names = (targets.length > 0 ? targets : picked).map((c) => c.name);
+  return { targets, label: getExportLabel(names, 'canvas', 'canvases') };
 }
 
 /** File names for a batch; canvases with the same name and size get a numeric suffix (-2, -3, ...). */

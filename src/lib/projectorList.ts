@@ -2,7 +2,7 @@
 import type { ColorTheme } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
 import { getProjectorTargets, type ProjectorTarget } from './exportProjection';
-import { getExportTargets } from './exportTargets';
+import { getExportLabel, getExportTargets } from './exportTargets';
 import { getProjectorColor, getProjectorName, getSurfaceMetrics, type ProjectorCrop } from './projection';
 import { getProjectorKey } from './projectorKeys';
 
@@ -35,6 +35,16 @@ export function getProjectorGroups(surfaces: readonly SurfaceConfig[]): Projecto
         crop,
       })),
     }));
+}
+
+/** Label for exporting these projectors. With several split surfaces "PJ 2" is ambiguous, so one is named with its surface. */
+export function getProjectorExportLabel(surfaces: readonly SurfaceConfig[], targets: readonly ProjectorTarget[]): string {
+  const several = surfaces.filter((s) => s.mode === 'projectors').length > 1;
+  const names = targets.map(({ surface, index }) => {
+    const name = getProjectorName(surface, index);
+    return several ? `${surface.name || 'Untitled'} / ${name}` : name;
+  });
+  return getExportLabel(names, 'projector');
 }
 
 /** What the export button saves: the checked projectors, or the shown one when none is checked. */
