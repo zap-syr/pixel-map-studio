@@ -29,6 +29,8 @@ export function createCustomPage(id: string): CustomPage {
 
 export const emptyPair = (): NumberPair => ({ w: null, h: null });
 
+export const emptyFilled = (): PagePicture['filled'] => ({ size: emptyPair(), panelSize: emptyPair(), panelRes: emptyPair() });
+
 /** The name of a picture as taken from its file name. */
 export function nameFromFile(fileName: string): string {
   const dot = fileName.lastIndexOf('.');
@@ -49,6 +51,7 @@ export function createPagePicture(file: {
     size: emptyPair(),
     panelSize: emptyPair(),
     panelRes: emptyPair(),
+    filled: emptyFilled(),
     fields: [],
   };
 }
@@ -145,13 +148,29 @@ export function getSourceData(source: BasedOn, project: SourceProject): SourceDa
   };
 }
 
-/** The fields of a picture after choosing "Based on": filled once, they stay editable. */
-export function applyBasedOn(source: BasedOn | null, project: SourceProject): Partial<PagePicture> {
+const samePair = (a: NumberPair, b: NumberPair): boolean => a.w === b.w && a.h === b.h;
+
+/**
+ * The fields of a picture after choosing "Based on": filled once, they stay editable. Only a pair that is empty
+ * or still holds what the previous source filled in is written, and cleared when the new source does not know
+ * it. A typed or changed pair stays, and "Nothing" changes no field.
+ */
+export function applyBasedOn(
+  picture: Pick<PagePicture, 'size' | 'panelSize' | 'panelRes' | 'filled'>,
+  source: BasedOn | null,
+  project: SourceProject,
+): Partial<PagePicture> {
   const data = source && getSourceData(source, project);
   if (!source || !data) return { basedOn: source };
-  // Only what the source knows: a surface has no panels, and typed data must stay
-  const known = (['size', 'panelSize', 'panelRes'] as const).filter((key) => data[key].w !== null);
-  return { basedOn: source, ...Object.fromEntries(known.map((key) => [key, data[key]])) };
+  const patch: Partial<PagePicture> = { basedOn: source };
+  const filled = emptyFilled();
+  for (const key of ['size', 'panelSize', 'panelRes'] as const) {
+    const current = picture[key];
+    if (!samePair(current, emptyPair()) && !samePair(current, picture.filled[key])) continue;
+    patch[key] = data[key];
+    filled[key] = data[key];
+  }
+  return { ...patch, filled };
 }
 
 const KIND_NAMES = { screen: 'Screen', canvas: 'Canvas', surface: 'Surface' } as const;

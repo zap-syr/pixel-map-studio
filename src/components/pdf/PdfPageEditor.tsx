@@ -294,7 +294,7 @@ export default function PdfPageEditor(props: PdfPageEditorProps) {
           value={basedOnValue(picture?.basedOn ?? null)}
           options={getBasedOnChoices(project, picture?.basedOn ?? null)}
           disabled={!picture}
-          onChange={(value) => update(applyBasedOn(parseBasedOnValue(value), project))}
+          onChange={(value) => picture && update(applyBasedOn(picture, parseBasedOnValue(value), project))}
         />
         <p role="status" className={`h-4 truncate text-caption ${note.warning ? 'text-warning' : 'text-fg-subtle'}`}>
           {note.text}

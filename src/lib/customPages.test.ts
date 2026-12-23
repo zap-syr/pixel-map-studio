@@ -54,19 +54,46 @@ describe('pages and pictures', () => {
 });
 
 describe('based on', () => {
-  it('fills the screen data once', () => {
-    expect(applyBasedOn({ kind: 'screen', id: 'p' }, project)).toMatchObject({
+  const based = (from: PagePicture, source: PagePicture['basedOn']): PagePicture => ({
+    ...from,
+    ...applyBasedOn(from, source, project),
+  });
+  const screen = { kind: 'screen', id: 'p' } as const;
+  const surface = { kind: 'surface', id: 's' } as const;
+
+  it('fills the screen data once, and "Nothing" changes no field', () => {
+    const filled = based(picture(), screen);
+    expect(filled).toMatchObject({
       size: { w: 1, h: 0.5 },
       panelSize: { w: 500, h: 500 },
       panelRes: { w: 500, h: 500 },
     });
-    expect(applyBasedOn(null, project)).toEqual({ basedOn: null });
+    expect(based(filled, null)).toEqual({ ...filled, basedOn: null });
   });
 
-  it('leaves what was typed when the source does not know it', () => {
-    const surface = applyBasedOn({ kind: 'surface', id: 's' }, project);
-    expect(Object.keys(surface).sort()).toEqual(['basedOn', 'size']);
-    expect(applyBasedOn({ kind: 'canvas', id: 'c' }, project)).toEqual({ basedOn: { kind: 'canvas', id: 'c' } });
+  it('clears or replaces what the previous source filled in', () => {
+    for (const from of [based(picture(), screen), based(based(picture(), screen), null)]) {
+      const next = based(from, surface);
+      expect(next.size).not.toEqual(from.size);
+      expect([next.panelSize, next.panelRes]).toEqual([
+        { w: null, h: null },
+        { w: null, h: null },
+      ]);
+    }
+  });
+
+  it('keeps what the user typed or changed', () => {
+    const typed = { ...picture(), panelRes: { w: 111, h: null } };
+    const changed = { ...based(typed, screen), size: { w: 7, h: 0.5 } };
+    expect(changed.panelRes).toEqual({ w: 111, h: null });
+    const next = based(changed, surface);
+    expect([next.size, next.panelRes, next.panelSize]).toEqual([
+      { w: 7, h: 0.5 },
+      { w: 111, h: null },
+      { w: null, h: null },
+    ]);
+    // An empty canvas knows nothing: typed data stays
+    expect(based(typed, { kind: 'canvas', id: 'c' }).panelRes).toEqual(typed.panelRes);
   });
 
   it('lists every source, and a removed one while it is chosen', () => {

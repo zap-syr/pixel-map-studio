@@ -45,6 +45,8 @@ export interface PagePicture {
   panelSize: NumberPair;
   /** Panel resolution in px. */
   panelRes: NumberPair;
+  /** What "Based on" last wrote into the three pairs: a pair still equal to it was not typed by the user. */
+  filled: Record<'size' | 'panelSize' | 'panelRes', NumberPair>;
   fields: OwnField[];
 }
 

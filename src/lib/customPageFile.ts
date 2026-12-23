@@ -115,6 +115,12 @@ function readPair(value: unknown, limits: (typeof PAIR_LIMITS)[keyof typeof PAIR
   return { w: half(value.w), h: half(value.h) };
 }
 
+function readFilled(value: unknown, reset: Set<string>): PagePicture['filled'] {
+  const raw = isObject(value) ? value : {};
+  const pair = (key: keyof PagePicture['filled']) => readPair(raw[key], PAIR_LIMITS[key], reset, 'filled data');
+  return { size: pair('size'), panelSize: pair('panelSize'), panelRes: pair('panelRes') };
+}
+
 function readBasedOn(value: unknown, reset: Set<string>): BasedOn | null {
   if (value === null || value === undefined) return null;
   if (
@@ -159,6 +165,7 @@ function sanitizePicture(raw: Json, context: Context, used: ReadonlySet<string>,
     size: readPair(raw.size, PAIR_LIMITS.size, reset, 'size'),
     panelSize: readPair(raw.panelSize, PAIR_LIMITS.panelSize, reset, 'panel size'),
     panelRes: readPair(raw.panelRes, PAIR_LIMITS.panelRes, reset, 'panel resolution'),
+    filled: readFilled(raw.filled, reset),
     fields: readFields(raw.fields, context, reset),
   };
   if (reset.size > 0) context.warnings.push(`${where}: invalid ${[...reset].join(', ')} reset.`);
