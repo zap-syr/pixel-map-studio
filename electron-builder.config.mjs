@@ -60,8 +60,8 @@ export default {
     iconSize: 128,
     iconTextSize: 13,
     contents: [
-      { x: 180, y: 198 },
-      { x: 480, y: 198, type: 'link', path: '/Applications' },
+      { x: 180, y: 214 },
+      { x: 480, y: 214, type: 'link', path: '/Applications' },
     ],
     writeUpdateInfo: false,
   },

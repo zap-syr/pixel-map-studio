@@ -3,19 +3,21 @@
 <head>
 <meta charset="utf-8">
 <title>PixelMap Studio DMG background</title>
-<!-- Source of background.png (660 x 432) and background@2x.png (1320 x 864) next to it.
+<!-- Source of background.png (660 x 488) and background@2x.png (1320 x 976) next to it.
      Finder draws the icons and their labels on top, at the places set in electron-builder.config.mjs: the app
-     centered at (180, 198), the Applications link at (480, 198), icon size 128. It writes the labels in black, so
-     the ground is light. The window is as high as the picture including its title bar, which hides the last 32 px:
-     nothing but the ground may be there. Render, once with each scale (needs the network for the font):
-     chrome --headless --hide-scrollbars --window-size=660,432 --force-device-scale-factor=1|2 --screenshot=... -->
+     centered at (180, 214), the Applications link at (480, 214), icon size 128. It writes the labels in black, so
+     the ground is light. The window is as high as the picture including the bars of Finder, which hide the end of the
+     picture: the title bar 32 px, and for users who show them the path bar, the status bar and the tab bar, about
+     28 px each. So nothing but the ground may be in the last 116 px. Render, once with each scale (needs the network
+     for the font):
+     chrome --headless --hide-scrollbars --window-size=660,488 --force-device-scale-factor=1|2 --screenshot=... -->
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=block" rel="stylesheet">
 <style>
-html,body{margin:0;width:660px;height:432px;overflow:hidden}
-body{position:relative;font-family:'Instrument Sans',sans-serif;background:radial-gradient(ellipse 420px 240px at 50% 198px,#ffffff,rgba(255,255,255,0)),linear-gradient(#f7f3f1,#ece4e0)}
-.logo{position:absolute;left:177px;top:36px;width:312px;height:67px}
-.arrow{position:absolute;left:282px;top:174px;width:96px;height:48px}
-.hint{position:absolute;left:0;right:0;top:340px;text-align:center;font-size:13px;color:#5c5c66}
+html,body{margin:0;width:660px;height:488px;overflow:hidden}
+body{position:relative;font-family:'Instrument Sans',sans-serif;background:radial-gradient(ellipse 420px 240px at 50% 214px,#ffffff,rgba(255,255,255,0)),linear-gradient(#f7f3f1,#ece4e0)}
+.logo{position:absolute;left:177px;top:52px;width:312px;height:67px}
+.arrow{position:absolute;left:282px;top:190px;width:96px;height:48px}
+.hint{position:absolute;left:0;right:0;top:336px;text-align:center;font-size:13px;color:#5c5c66}
 </style>
 </head>
 <body>
