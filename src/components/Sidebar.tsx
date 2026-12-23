@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { downloadPatternPng, downloadPatternsPng } from '../lib/exportPng';
-import { RENDERING, reportSaving } from '../lib/exportProgress';
+import { RENDERING, reportSaving, savingText } from '../lib/exportProgress';
 import { getExportLabel, getExportTargets } from '../lib/exportTargets';
 import { useScreenSelection } from '../hooks/useScreenSelection';
+import { screenExports } from '../store/screenExportStore';
 import { usePatterns } from '../store/usePatterns';
 import ExportFooter from './ExportFooter';
 import PatternElements from './PatternElements';
@@ -17,11 +17,8 @@ import SectionedSidebar from './SectionedSidebar';
 export default function Sidebar() {
   const { patterns, activePattern } = usePatterns();
   const { selectedIds } = useScreenSelection();
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<string | null>(null);
-  const [runningLabel, setRunningLabel] = useState<string | null>(null);
-
-  const exporting = progress !== null;
+  // The export state outlives this component, so a running export survives a view switch
+  const { job, progress, error, label: runningLabel } = screenExports.useState();
 
   // The selection always holds the active screen, so it is what counts as checked
   const targets = getExportTargets(
@@ -34,25 +31,28 @@ export default function Sidebar() {
     'screen',
   );
 
-  const runExport = async (job: () => Promise<void>) => {
-    setExportError(null);
-    setProgress(RENDERING);
-    setRunningLabel(label);
-    try {
-      await job();
-    } catch (err) {
-      setExportError(err instanceof Error ? err.message : 'Export failed');
-    } finally {
-      setProgress(null);
-      setRunningLabel(null);
-    }
-  };
-
   const exportTargets = () => {
     const [first] = targets;
     if (!first) return;
-    void runExport(() =>
-      targets.length === 1 ? downloadPatternPng(first) : downloadPatternsPng(targets, reportSaving(setProgress, 'Done')),
+    if (targets.length === 1) {
+      void screenExports.run(
+        'single',
+        async (setProgress) => {
+          setProgress(RENDERING);
+          await downloadPatternPng(first);
+        },
+        label,
+      );
+      return;
+    }
+    void screenExports.run(
+      'batch',
+      (setProgress) => {
+        // Shown before the first screen is rendered
+        setProgress(savingText(1, targets.length));
+        return downloadPatternsPng(targets, reportSaving(setProgress));
+      },
+      label,
     );
   };
 
@@ -68,10 +68,10 @@ export default function Sidebar() {
         <ExportFooter
           label={runningLabel ?? label}
           onExport={exportTargets}
-          loading={exporting}
+          loading={job !== null}
           progress={progress}
-          error={exportError}
-          onDismissError={() => setExportError(null)}
+          error={error}
+          onDismissError={screenExports.dismissError}
         />
       }
     />
