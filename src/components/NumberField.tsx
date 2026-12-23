@@ -230,15 +230,15 @@ export default function NumberField({
                 ? 'border-warning! focus:border-warning!'
                 : ''
           } ${
-            // An optional field leaves room for its placeholder until the stepper buttons appear
+            // An optional field leaves room for its placeholder: it has no stepper buttons while empty
             optional
-              ? 'placeholder:text-caption pr-8 group-focus-within/number:pr-14 group-hover/number:pr-14'
+              ? `placeholder:text-caption pr-8 ${empty ? '' : 'group-focus-within/number:pr-14 group-hover/number:pr-14'}`
               : suffix && suffix.length > 2
                 ? 'pr-16'
                 : 'pr-14'
           }`}
         />
-        {!disabled && (
+        {!disabled && !empty && (
           <NumberStepper
             label={label}
             onStep={step}
@@ -261,7 +261,8 @@ export default function NumberField({
           suffix && (
             <span
               className={`pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle ${
-                disabled ? '' : 'group-focus-within/number:invisible group-hover/number:invisible'
+                // The unit makes way for the stepper buttons, where there are any
+                disabled || empty ? '' : 'group-focus-within/number:invisible group-hover/number:invisible'
               }`}
             >
               {suffix}
