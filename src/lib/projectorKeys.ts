@@ -18,3 +18,8 @@ export function getProjectorKeys(surfaces: readonly SurfaceConfig[]): string[] {
 export function getSelectedProjector(s: SurfaceConfig, chosen: Readonly<Record<string, number>>): number {
   return Math.max(0, Math.min(chosen[s.id] ?? 0, s.across * s.down - 1));
 }
+
+/** Key of the projector shown on the stage; empty when the surface is not split. */
+export function getActiveProjectorKey(s: SurfaceConfig, chosen: Readonly<Record<string, number>>): string {
+  return s.mode === 'projectors' ? getProjectorKey(s.id, getSelectedProjector(s, chosen)) : '';
+}

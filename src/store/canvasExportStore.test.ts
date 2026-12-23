@@ -17,6 +17,18 @@ describe('runCanvasExport', () => {
     expect(getCanvasExportState()).toEqual({ job: null, progress: null, error: null });
   });
 
+  it('holds the label of the job only while it runs', async () => {
+    await runCanvasExport(
+      'single',
+      async (setProgress) => {
+        setProgress('Rendering...');
+        expect(getCanvasExportState().label).toBe('Export GRID 1');
+      },
+      'Export GRID 1',
+    );
+    expect(getCanvasExportState().label).toBeUndefined();
+  });
+
   it('refuses a second export while one is running', async () => {
     let release: () => void = () => {};
     const first = runCanvasExport(

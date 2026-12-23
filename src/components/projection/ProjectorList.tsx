@@ -9,8 +9,8 @@ import { getListKeyAction, isRowTarget } from '../../lib/listKeys';
 import { revealInList } from '../../lib/listScroll';
 import { formatCount } from '../../lib/names';
 import { renameProjector } from '../../lib/projection';
-import { getProjectorKey, getSelectedProjector } from '../../lib/projectorKeys';
-import { getProjectorBatch, getProjectorGroups, type ProjectorGroup, type ProjectorRow } from '../../lib/projectorList';
+import { getActiveProjectorKey } from '../../lib/projectorKeys';
+import { getProjectorGroups, type ProjectorGroup, type ProjectorRow } from '../../lib/projectorList';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
 import { useSurfaces } from '../../store/useSurfaces';
 import ListSection from '../ListSection';
@@ -24,7 +24,7 @@ import { isMacPlatform } from '../ui/textHelpers';
 const ROW_SELECTOR = '[data-projector-key], [data-surface-id]';
 
 interface ProjectorListProps {
-  /** An export is running: the export button waits. */
+  /** An export is running: the export menu items wait. */
   exporting: boolean;
   onExportMany: (targets: ProjectorTarget[]) => void;
   onExportOne: (target: ProjectorTarget) => void;
@@ -32,7 +32,7 @@ interface ProjectorListProps {
   onEditSurface: (surfaceId: string) => void;
 }
 
-/** Projectors section: the outputs of every split surface under its name, with checkboxes and batch export. */
+/** Projectors section: the outputs of every split surface under its name, with checkboxes and export menus. */
 export default function ProjectorList({ exporting, onExportMany, onExportOne, onEditSurface }: ProjectorListProps) {
   const { surfaces, activeSurface, updateSurface } = useSurfaces();
   const { chosen, checked, setChecked, closedGroups, toggleGroup, getListScroll, setListScroll } = useProjectorsUi();
@@ -42,10 +42,7 @@ export default function ProjectorList({ exporting, onExportMany, onExportOne, on
   const groups = getProjectorGroups(surfaces);
   const allKeys = groups.flatMap((g) => g.rows.map((r) => r.key));
   const total = allKeys.length;
-  const activeKey =
-    activeSurface.mode === 'projectors'
-      ? getProjectorKey(activeSurface.id, getSelectedProjector(activeSurface, chosen))
-      : '';
+  const activeKey = getActiveProjectorKey(activeSurface, chosen);
 
   const onScroll = useListScroll({
     listRef,
@@ -217,13 +214,6 @@ export default function ProjectorList({ exporting, onExportMany, onExportOne, on
         disabled: total === 0,
         onChange: () => (checked.size === total ? setChecked(new Set()) : checkAll()),
         label: 'Select all projectors',
-      }}
-      exportButton={{
-        label: checked.size > 0 ? `Export selected (${checked.size})` : `Export all (${total})`,
-        widestLabel: `Export selected (${total})`,
-        loading: exporting,
-        disabled: total === 0,
-        onClick: () => onExportMany(getProjectorBatch(surfaces, checked)),
       }}
       listProps={{ ref: listRef, 'aria-label': 'Projectors list', onKeyDown, onContextMenu, onScroll }}
     >

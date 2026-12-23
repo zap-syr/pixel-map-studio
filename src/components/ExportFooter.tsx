@@ -2,8 +2,11 @@ import type { ReactNode } from 'react';
 import { Download, X } from 'lucide-react';
 import Button from './ui/Button';
 import IconButton from './ui/IconButton';
+import Tooltip from './ui/Tooltip';
 
 interface ExportFooterProps {
+  /** Says what the button saves; a long name is cut with an ellipsis. */
+  label: string;
   onExport: () => void;
   /** Shows the spinner on the button. */
   loading: boolean;
@@ -18,11 +21,20 @@ interface ExportFooterProps {
 }
 
 /**
- * Sidebar footer shared by Screens and Canvas: always in view, with the primary export at the very bottom, so
- * the button is at the same place in both views. Nothing goes below the button; progress and errors float above
+ * Sidebar footer shared by all views: always in view, with the only export button of the sidebar at the very
+ * bottom, so it is at the same place everywhere. Nothing goes below the button; progress and errors float above
  * the footer and never move it.
  */
-export default function ExportFooter({ onExport, loading, disabled, progress, error, onDismissError, children }: ExportFooterProps) {
+export default function ExportFooter({
+  label,
+  onExport,
+  loading,
+  disabled,
+  progress,
+  error,
+  onDismissError,
+  children,
+}: ExportFooterProps) {
   const message = error ?? progress;
   return (
     <footer className="relative flex shrink-0 flex-col gap-2 border-t border-line bg-panel p-pad">
@@ -38,17 +50,20 @@ export default function ExportFooter({ onExport, loading, disabled, progress, er
         </div>
       )}
       {children}
-      <Button
-        variant="primary"
-        size="lg"
-        icon={<Download size={16} aria-hidden />}
-        loading={loading}
-        disabled={disabled}
-        onClick={onExport}
-        className="w-full"
-      >
-        Export PNG
-      </Button>
+      <Tooltip content={label} onlyWhenTruncated className="w-full min-w-0">
+        {/* The label may shrink and be cut; the icon (or the spinner) keeps its size */}
+        <Button
+          variant="primary"
+          size="lg"
+          icon={<Download size={16} aria-hidden />}
+          loading={loading}
+          disabled={disabled}
+          onClick={onExport}
+          className="w-full min-w-0 [&>span]:min-w-0 [&>svg]:shrink-0"
+        >
+          <span className="block truncate">{label}</span>
+        </Button>
+      </Tooltip>
     </footer>
   );
 }

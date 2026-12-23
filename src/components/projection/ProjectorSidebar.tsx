@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 import { downloadProjectorPng, downloadProjectorsPng, type ProjectorTarget } from '../../lib/exportProjection';
 import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
-import { getSelectedProjector } from '../../lib/projectorKeys';
+import { getExportLabel } from '../../lib/exportTargets';
+import { getProjectorName } from '../../lib/projection';
+import { getActiveProjectorKey } from '../../lib/projectorKeys';
+import { getProjectorBatch } from '../../lib/projectorList';
 import { projectorExports } from '../../store/projectorExportStore';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
 import { useSurfaces } from '../../store/useSurfaces';
@@ -17,28 +20,51 @@ interface ProjectorSidebarProps {
 
 /** Projectors sidebar: list, Blend, Lens and distance over the export footer. */
 export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProps) {
-  const { activeSurface } = useSurfaces();
-  const { chosen, getSidebarScroll, setSidebarScroll } = useProjectorsUi();
+  const { surfaces, activeSurface } = useSurfaces();
+  const { chosen, checked, getSidebarScroll, setSidebarScroll } = useProjectorsUi();
   // The export state outlives this component, so a running export survives a view switch
-  const { job, progress, error } = projectorExports.useState();
+  const { job, progress, error, label: runningLabel } = projectorExports.useState();
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = getSidebarScroll();
   }, [getSidebarScroll]);
 
-  const exportOne = (target: ProjectorTarget) =>
-    void projectorExports.run('single', async (setProgress) => {
-      setProgress(RENDERING);
-      await downloadProjectorPng(target);
-    });
+  const labelOf = (list: readonly ProjectorTarget[]) =>
+    getExportLabel(
+      list.map((t) => getProjectorName(t.surface, t.index)),
+      'projector',
+    );
 
-  const exportMany = (targets: ProjectorTarget[]) =>
-    void projectorExports.run('batch', (setProgress) => {
-      // Shown before the first projector is rendered
-      setProgress(savingText(1, targets.length));
-      return downloadProjectorsPng(targets, reportSaving(setProgress));
-    });
+  const exportOne = (target: ProjectorTarget) =>
+    void projectorExports.run(
+      'single',
+      async (setProgress) => {
+        setProgress(RENDERING);
+        await downloadProjectorPng(target);
+      },
+      labelOf([target]),
+    );
+
+  const exportMany = (list: ProjectorTarget[]) =>
+    void projectorExports.run(
+      'batch',
+      (setProgress) => {
+        // Shown before the first projector is rendered
+        setProgress(savingText(1, list.length));
+        return downloadProjectorsPng(list, reportSaving(setProgress));
+      },
+      labelOf(list),
+    );
+
+  const targets = getProjectorBatch(surfaces, checked, getActiveProjectorKey(activeSurface, chosen));
+
+  const exportTargets = () => {
+    const [first] = targets;
+    if (!first) return;
+    if (targets.length === 1) exportOne(first);
+    else exportMany(targets);
+  };
 
   // Re-mounted per surface, so input drafts do not follow to another one
   const key = activeSurface.id;
@@ -64,9 +90,10 @@ export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProp
       ]}
       footer={
         <ExportFooter
-          onExport={() => exportOne({ surface: activeSurface, index: getSelectedProjector(activeSurface, chosen) })}
+          label={runningLabel ?? labelOf(targets)}
+          onExport={exportTargets}
           loading={job !== null}
-          disabled={activeSurface.mode !== 'projectors'}
+          disabled={targets.length === 0}
           progress={progress}
           error={error}
           onDismissError={projectorExports.dismissError}

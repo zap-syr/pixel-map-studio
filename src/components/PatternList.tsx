@@ -44,13 +44,6 @@ import { isMacPlatform } from './ui/textHelpers';
 /** dataTransfer type of a drag inside the screens list (not accepted anywhere else). */
 const LIST_DRAG_TYPE = 'application/x-pixelmap-screens-list';
 
-interface PatternListProps {
-  /** An export is running: the export button waits. */
-  exporting: boolean;
-  /** Exports the given screens as separate PNG files. */
-  onExport: (patterns: PatternConfig[]) => void;
-}
-
 interface DropState {
   target: DropTarget;
   indicator: DropIndicator;
@@ -70,7 +63,7 @@ function DropLine({ at }: { at: 'before' | 'after' }) {
   );
 }
 
-export default function PatternList({ exporting, onExport }: PatternListProps) {
+export default function PatternList() {
   const {
     patterns,
     screenGroups,
@@ -638,11 +631,6 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
   const lastEntry = screenOrder[screenOrder.length - 1];
   const trailingOpenGroup = lastEntry?.type === 'group' && screenGroups.some((g) => g.id === lastEntry.id && !g.collapsed);
 
-  // Fixed text (the longest label) keeps the button width the same for "all" and "selected"
-  const exportAllLabel = `Export all (${patterns.length})`;
-  const exportSelectedLabel = `Export selected (${selectedIds.length})`;
-  const exportSizer = `Export selected (${patterns.length})`;
-
   return (
     <>
       <ListSection
@@ -661,12 +649,6 @@ export default function PatternList({ exporting, onExport }: PatternListProps) {
           disabled: visibleIds.length === 0,
           onChange: onSelectAll,
           label: 'Select all screens',
-        }}
-        exportButton={{
-          label: multi ? exportSelectedLabel : exportAllLabel,
-          widestLabel: exportSizer,
-          loading: exporting,
-          onClick: () => onExport(multi ? patterns.filter((p) => selectedSet.has(p.id)) : patterns),
         }}
         listProps={{
           ref: listRef,

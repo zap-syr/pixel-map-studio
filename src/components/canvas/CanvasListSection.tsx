@@ -4,33 +4,20 @@ import { formatScreenCount } from '../../lib/canvasLibrary';
 import { revealInList } from '../../lib/listScroll';
 import { useCanvases } from '../../store/useCanvases';
 import { useCanvasUi } from '../../store/useCanvasUi';
-import type { CanvasProject } from '../../types/canvas';
 import ListSection from '../ListSection';
 import Checkbox from '../ui/Checkbox';
 import IconButton from '../ui/IconButton';
 import ListRow from '../ui/ListRow';
 
 interface CanvasListSectionProps {
-  /** Ids of canvases checked for batch export (UI state). */
+  /** Ids of canvases checked for export (UI state). */
   checkedIds: ReadonlySet<string>;
   onToggleChecked: (id: string) => void;
   onToggleAllChecked: () => void;
-  /** Starts the batch export of the given canvases. */
-  onExport: (canvases: CanvasProject[]) => void;
-  exporting: boolean;
-  /** Progress text of a running batch ("Saving 2 / 3..."); replaces the button label. */
-  progress: string | null;
 }
 
-/** Canvases section: list with checkboxes, inline rename, "..." menu and the batch export. */
-export default function CanvasListSection({
-  checkedIds,
-  onToggleChecked,
-  onToggleAllChecked,
-  onExport,
-  exporting,
-  progress,
-}: CanvasListSectionProps) {
+/** Canvases section: list with checkboxes, inline rename and "..." menu. */
+export default function CanvasListSection({ checkedIds, onToggleChecked, onToggleAllChecked }: CanvasListSectionProps) {
   const { canvases, activeCanvas, addCanvas, duplicateCanvas, removeCanvas, renameCanvas, selectCanvas } = useCanvases();
   const listRef = useRef<HTMLUListElement | null>(null);
   const knownIds = useRef(new Set(canvases.map((c) => c.id)));
@@ -54,8 +41,6 @@ export default function CanvasListSection({
   const allChecked = canvases.length > 0 && checked.length === canvases.length;
   const canDelete = canvases.length > 1;
 
-  const exportLabel = checked.length > 0 ? `Export selected (${checked.length})` : `Export all (${canvases.length})`;
-
   return (
     // Half a section gap below, like the Screens sidebar: the divider does not move on a view switch
     <div className="pr-pad-gutter shrink-0 pt-pad pb-[calc(var(--space-section)/2)] pl-pad">
@@ -68,12 +53,6 @@ export default function CanvasListSection({
           indeterminate: !allChecked && checked.length > 0,
           onChange: onToggleAllChecked,
           label: 'Select all canvases',
-        }}
-        exportButton={{
-          label: progress ?? exportLabel,
-          widestLabel: `Export selected (${canvases.length})`,
-          disabled: exporting || canvases.length === 0,
-          onClick: () => onExport(checked.length > 0 ? checked : canvases),
         }}
         listProps={{
           ref: listRef,

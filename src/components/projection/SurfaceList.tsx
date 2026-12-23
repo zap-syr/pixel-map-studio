@@ -29,15 +29,8 @@ import type { MenuEntry } from '../ui/Menu';
 import { openRowMenu } from '../ui/openRowMenu';
 import { isMacPlatform } from '../ui/textHelpers';
 
-interface SurfaceListProps {
-  /** An export is running: the export button waits. */
-  exporting: boolean;
-  /** Exports the given surfaces as separate PNG files. */
-  onExport: (surfaces: SurfaceConfig[]) => void;
-}
-
-/** Surfaces section: list with checkboxes, inline rename, "..." menu (also on right click) and batch export. */
-export default function SurfaceList({ exporting, onExport }: SurfaceListProps) {
+/** Surfaces section: list with checkboxes, inline rename and "..." menu (also on right click). */
+export default function SurfaceList() {
   const { surfaces, addSurface, duplicateSurfaces, removeSurfaces, updateSurface } = useSurfaces();
   const { allIds, selectedIds, anchorId, activeId, apply } = useSurfaceSelection();
   const { getListScroll, setListScroll } = useSurfacesUi();
@@ -166,12 +159,6 @@ export default function SurfaceList({ exporting, onExport }: SurfaceListProps) {
         indeterminate: selectAllState === 'some',
         onChange: () => apply(selectAllState === 'all' ? selectOnly(activeId) : selectAll(allIds, activeId)),
         label: 'Select all surfaces',
-      }}
-      exportButton={{
-        label: multi ? `Export selected (${selectedIds.length})` : `Export all (${surfaces.length})`,
-        widestLabel: `Export selected (${surfaces.length})`,
-        loading: exporting,
-        onClick: () => onExport(multi ? surfaces.filter((s) => selectedIds.includes(s.id)) : surfaces),
       }}
       listProps={{ ref: listRef, 'aria-label': 'Surfaces list', onKeyDown, onContextMenu, onScroll }}
     >

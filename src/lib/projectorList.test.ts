@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SurfaceConfig } from '../types/surface';
 import { createDefaultSurface } from './defaults';
-import { getProjectorKeys, getSelectedProjector } from './projectorKeys';
+import { getActiveProjectorKey, getProjectorKeys, getSelectedProjector } from './projectorKeys';
 import { getProjectorBatch, getProjectorGroups } from './projectorList';
 
 const split = (id: string, across: number, down: number, extra: Partial<SurfaceConfig> = {}) =>
@@ -31,12 +31,21 @@ describe('projectors list', () => {
     expect(getSelectedProjector(split('a', 2, 1), { a: 3 })).toBe(1);
   });
 
-  it('exports the checked projectors, or all of them when none is', () => {
-    const surfaces = [split('a', 2, 1), split('b', 2, 1)];
-    const keys = (checked: string[]) =>
-      getProjectorBatch(surfaces, new Set(checked)).map((t) => `${t.surface.id}:${t.index}`);
-    expect(keys([])).toEqual(['a:0', 'a:1', 'b:0', 'b:1']);
+  it('exports the checked projectors, or the shown one when none is', () => {
+    const surfaces = [split('a', 2, 1), split('b', 2, 1), whole];
+    const keys = (checked: string[], activeKey = 'a:0') =>
+      getProjectorBatch(surfaces, new Set(checked), activeKey).map((t) => `${t.surface.id}:${t.index}`);
+    expect(keys([])).toEqual(['a:0']);
+    expect(keys(['a:1'])).toEqual(['a:1']);
     expect(keys(['b:1', 'a:0'])).toEqual(['a:0', 'b:1']);
-    expect(keys(['gone:0'])).toEqual(['a:0', 'a:1', 'b:0', 'b:1']);
+    expect(keys(['gone:0'], 'b:1')).toEqual(['b:1']);
+    // The shown surface is not split
+    expect(keys([], '')).toEqual([]);
+    expect(keys(['b:0'], '')).toEqual(['b:0']);
+  });
+
+  it('has a shown projector only on a split surface', () => {
+    expect(getActiveProjectorKey(split('a', 3, 1), { a: 2 })).toBe('a:2');
+    expect(getActiveProjectorKey(whole, {})).toBe('');
   });
 });

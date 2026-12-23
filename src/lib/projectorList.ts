@@ -2,6 +2,7 @@
 import type { ColorTheme } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
 import { getProjectorTargets, type ProjectorTarget } from './exportProjection';
+import { getExportTargets } from './exportTargets';
 import { getProjectorColor, getProjectorName, getSurfaceMetrics, type ProjectorCrop } from './projection';
 import { getProjectorKey } from './projectorKeys';
 
@@ -36,9 +37,16 @@ export function getProjectorGroups(surfaces: readonly SurfaceConfig[]): Projecto
     }));
 }
 
-/** What "Export all / selected" saves: the checked projectors, or all of them when none is checked. */
-export function getProjectorBatch(surfaces: readonly SurfaceConfig[], checked: ReadonlySet<string>): ProjectorTarget[] {
-  const all = getProjectorTargets(surfaces);
-  const picked = all.filter((t) => checked.has(getProjectorKey(t.surface.id, t.index)));
-  return picked.length > 0 ? picked : all;
+/** What the export button saves: the checked projectors, or the shown one when none is checked. */
+export function getProjectorBatch(
+  surfaces: readonly SurfaceConfig[],
+  checked: ReadonlySet<string>,
+  activeKey: string,
+): ProjectorTarget[] {
+  const keyOf = (t: ProjectorTarget) => getProjectorKey(t.surface.id, t.index);
+  return getExportTargets(
+    getProjectorTargets(surfaces),
+    (t) => checked.has(keyOf(t)),
+    (t) => keyOf(t) === activeKey,
+  );
 }

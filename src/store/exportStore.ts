@@ -12,6 +12,8 @@ export interface ExportState {
   progress: string | null;
   /** Error of the last export; stays until it is dismissed or the next one starts. */
   error: string | null;
+  /** Button label of the running job, so it does not follow the list while the job runs. */
+  label?: string;
 }
 
 /** How long the "Done" text stays after a successful batch. */
@@ -45,10 +47,14 @@ export function createExportStore() {
      * Runs an export job unless another one is running (then it returns false). `work` gets a function to report
      * progress text; the first progress text should be set right away, before the first file is rendered.
      */
-    async run(job: ExportJob, work: (setProgress: (text: string) => void) => Promise<void>): Promise<boolean> {
+    async run(
+      job: ExportJob,
+      work: (setProgress: (text: string) => void) => Promise<void>,
+      label?: string,
+    ): Promise<boolean> {
       if (state.job !== null) return false;
       clearTimeout(doneTimer);
-      setState({ job, progress: null, error: null });
+      setState({ job, progress: null, error: null, label });
       try {
         await work((text) => setState({ ...state, progress: text }));
         if (job === 'batch') {

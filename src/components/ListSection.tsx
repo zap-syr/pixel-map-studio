@@ -1,10 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import SidebarSectionHeader from './SidebarSectionHeader';
-import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
-import StableLabel from './ui/StableLabel';
-
-const THREE_DIGITS = 'Export selected (888)';
 
 interface ListSectionProps {
   title: string;
@@ -18,14 +14,6 @@ interface ListSectionProps {
     onChange: () => void;
     /** Accessible name, says what "all" means. */
     label: string;
-  };
-  exportButton: {
-    label: string;
-    /** The longest possible label: it reserves the width, so the button never changes size. */
-    widestLabel: string;
-    loading?: boolean;
-    disabled?: boolean;
-    onClick: () => void;
   };
   /** Props of the list itself; its children are the rows. */
   listProps: ComponentPropsWithRef<'ul'>;
@@ -41,7 +29,6 @@ export default function ListSection({
   count,
   actions,
   selectAll,
-  exportButton,
   listProps,
   children,
 }: ListSectionProps) {
@@ -49,7 +36,7 @@ export default function ListSection({
     <section aria-label={title} className="flex flex-col gap-2">
       <SidebarSectionHeader title={title} count={count} actions={actions} />
 
-      <div className="flex min-h-control-sm items-center justify-between gap-2 pr-1">
+      <div className="flex min-h-control-sm items-center">
         {/* pl-1 puts the 16 px box where the row checkboxes (centered in a 24 px slot) have theirs */}
         <div className="ml-2 flex">
           <Checkbox
@@ -63,16 +50,6 @@ export default function ListSection({
             Select all
           </Checkbox>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          loading={exportButton.loading}
-          disabled={exportButton.disabled}
-          onClick={exportButton.onClick}
-        >
-          {/* Room for three digits, so the width is the same in every view and does not follow the count */}
-          <StableLabel label={exportButton.label} options={[THREE_DIGITS, exportButton.widestLabel]} />
-        </Button>
       </div>
 
       {/* The scrollbar sits in the section padding, so the rows end where the header actions end */}
