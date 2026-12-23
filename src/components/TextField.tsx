@@ -12,9 +12,10 @@ interface TextFieldProps {
    */
   error?: string;
   disabled?: boolean;
+  maxLength?: number;
 }
 
-export default function TextField({ label, value, onChange, placeholder, error, disabled }: TextFieldProps) {
+export default function TextField({ label, value, onChange, placeholder, error, disabled, maxLength }: TextFieldProps) {
   const id = useId();
   const errorId = useId();
   const invalid = error !== undefined && error !== '';
@@ -30,6 +31,7 @@ export default function TextField({ label, value, onChange, placeholder, error, 
         value={value}
         placeholder={placeholder}
         disabled={disabled}
+        maxLength={maxLength}
         onChange={(e) => onChange(e.target.value)}
         // Select the current value so it can be replaced right away
         onFocus={(e) => e.currentTarget.select()}

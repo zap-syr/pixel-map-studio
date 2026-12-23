@@ -46,6 +46,8 @@ interface NumberFieldProps {
    * the old number back.
    */
   onRevert?: () => void;
+  /** Makes the field one that may stay empty; `value` means nothing while `empty`. */
+  optional?: { empty: boolean; onClear: () => void; placeholder: string; warn?: boolean };
 }
 
 /** How long the "max N" notice replaces the unit after a value was clamped. */
@@ -77,12 +79,14 @@ export default function NumberField({
   onFocus,
   onBlur,
   onRevert,
+  optional,
 }: NumberFieldProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const messageId = useId();
   const show = (n: number) => String(digits === undefined ? n : +n.toFixed(digits));
-  const shown = show(value);
+  const empty = optional?.empty ?? false;
+  const shown = empty ? '' : show(value);
   const [text, setText] = useState(shown);
   const [focused, setFocused] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -104,6 +108,12 @@ export default function NumberField({
 
   const handleChange = (next: string) => {
     setText(next);
+    if (optional && next.trim() === '') {
+      setNotice(null);
+      dirty.current = true;
+      optional.onClear();
+      return;
+    }
     const check = validateNumberInput(next, { min, max, integer });
     // Typing on makes an old clamp notice obsolete
     if (check.kind !== 'clamped') setNotice(null);
@@ -123,16 +133,19 @@ export default function NumberField({
     const next = stepNumber(stepBase, delta * stepSize, rules);
     setText(String(next));
     setNotice(null);
-    if (next !== value) commit(next);
+    if (next !== value || empty) commit(next);
   };
 
-  // Value at the moment of focus (typing commits live), restored by Escape and after a grouped number
-  const focusValue = useRef(value);
+  // Value at the moment of focus (typing commits live), restored by Escape and after a grouped number;
+  // null for an empty field
+  const current = empty ? null : value;
+  const focusValue = useRef(current);
   const revert = () => {
     if (onRevert) {
       if (dirty.current) onRevert();
-    } else if (value !== focusValue.current) {
-      onChange(focusValue.current);
+    } else if (current !== focusValue.current) {
+      if (focusValue.current === null) optional?.onClear();
+      else onChange(focusValue.current);
     }
     dirty.current = false;
   };
@@ -147,10 +160,10 @@ export default function NumberField({
     if (e.key !== 'Escape') return;
     const initial = focusValue.current;
     // Claimed only when there is something to revert, so a dialog around the field can close on Escape otherwise
-    const changed = onRevert ? dirty.current : value !== initial;
+    const changed = onRevert ? dirty.current : current !== initial;
     if (changed || text !== shown) e.preventDefault();
     revert();
-    setText(show(initial));
+    setText(initial === null ? '' : show(initial));
     setNotice(null);
     leaveField(e.currentTarget);
   };
@@ -182,14 +195,15 @@ export default function NumberField({
           {...numberInputProps(Number(shown), rules)}
           value={blank ? '-' : focused ? text : shown}
           // The number behind the dash means nothing, so it is not announced either
-          {...(blank && { 'aria-valuenow': undefined })}
+          {...((blank || empty) && { 'aria-valuenow': undefined })}
+          placeholder={optional?.placeholder}
           disabled={disabled}
           onChange={(e) => handleChange(e.target.value)}
           onFocus={(e) => {
             setText(shown);
             dirty.current = false;
             setFocused(true);
-            focusValue.current = value;
+            focusValue.current = current;
             // Select the current value so it can be replaced right away
             e.currentTarget.select();
             onFocus?.();
@@ -210,8 +224,19 @@ export default function NumberField({
           aria-label={compact || labelHidden ? label : undefined}
           aria-description={hint}
           className={`${fieldClass} ${compact ? 'h-control-sm px-1.5 text-caption' : 'h-control'} ${
-            error ? 'border-danger! focus:border-danger!' : notice ? 'border-warning! focus:border-warning!' : ''
-          } ${suffix && suffix.length > 2 ? 'pr-16' : 'pr-14'}`}
+            error
+              ? 'border-danger! focus:border-danger!'
+              : notice || optional?.warn
+                ? 'border-warning! focus:border-warning!'
+                : ''
+          } ${
+            // An optional field leaves room for its placeholder until the stepper buttons appear
+            optional
+              ? 'placeholder:text-caption pr-8 group-focus-within/number:pr-14 group-hover/number:pr-14'
+              : suffix && suffix.length > 2
+                ? 'pr-16'
+                : 'pr-14'
+          }`}
         />
         {!disabled && (
           <NumberStepper
