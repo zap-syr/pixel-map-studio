@@ -7,6 +7,7 @@ import {
   getSelectAllState,
   resolveSelection,
   selectAll,
+  selectAllScreens,
   selectMany,
   selectOnly,
   selectRange,
@@ -146,6 +147,18 @@ describe('group helpers', () => {
 describe('selectAll and deletion', () => {
   it('select all keeps the active screen', () => {
     expect(selectAll(ALL, 'c')).toEqual({ selected: ALL, activeId: 'c', anchorId: 'c' });
+  });
+
+  it('select all of the screens list takes hidden screens too and opens their groups', () => {
+    const groups = [
+      { id: 'closed', name: 'A', collapsed: true, screenIds: ['b', 'c'] },
+      { id: 'open', name: 'B', collapsed: false, screenIds: ['d'] },
+      { id: 'empty', name: 'C', collapsed: true, screenIds: [] },
+    ];
+    expect(selectAllScreens(ALL, groups, 'b')).toEqual({
+      change: { selected: ALL, activeId: 'b', anchorId: 'b' },
+      expand: ['closed'],
+    });
   });
 
   it('deletes the selection', () => {

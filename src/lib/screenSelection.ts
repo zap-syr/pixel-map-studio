@@ -4,6 +4,8 @@
  * screen, the one shown in Settings; a selection of one screen means "no multi-selection".
  */
 
+import type { ScreenGroup } from '../types/screenGroup';
+
 /** Result of a selection gesture: the new selection (in list order), the active screen and the range anchor. */
 export interface SelectionChange {
   selected: string[];
@@ -149,6 +151,21 @@ export function toggleMany(
 /** Select all: every screen, the active one stays active. */
 export function selectAll(allIds: readonly string[], activeId: string): SelectionChange {
   return { selected: [...allIds], activeId, anchorId: activeId };
+}
+
+/**
+ * Select all of the screens list: every screen of the project. `expand` are the collapsed groups that hide some
+ * of them; they have to open, so that what is selected is always visible.
+ */
+export function selectAllScreens(
+  allIds: readonly string[],
+  groups: readonly ScreenGroup[],
+  activeId: string,
+): { change: SelectionChange; expand: string[] } {
+  return {
+    change: selectAll(allIds, activeId),
+    expand: groups.filter((g) => g.collapsed && g.screenIds.length > 0).map((g) => g.id),
+  };
 }
 
 /**

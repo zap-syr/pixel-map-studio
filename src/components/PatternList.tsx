@@ -18,7 +18,7 @@ import {
   getDeletionIds,
   getRowTargets,
   getSelectAllState,
-  selectAll,
+  selectAllScreens,
   selectMany,
   selectOnly,
   selectRange,
@@ -107,7 +107,8 @@ export default function PatternList() {
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   /** Shown as checked: with a single selected screen no box is ticked (that is "no multi-selection"). */
   const isChecked = (id: string) => multi && selectedSet.has(id);
-  const selectAllState = getSelectAllState(visibleIds.length, selectedIds.length);
+  // Counted against every screen: hidden unselected ones keep the box at "some"
+  const selectAllState = getSelectAllState(patterns.length, selectedIds.length);
   const canDelete = patterns.length > 1;
 
   // The new group opens in rename mode once; afterwards the flag is not needed any more
@@ -253,15 +254,16 @@ export default function PatternList() {
     if (change) apply(change);
   };
 
-  /** Select all: the visible screens; an active screen hidden in a collapsed group hands over to the first visible one. */
-  const selectAllVisible = () => {
-    const base = visibleIds.includes(activeId) ? activeId : visibleIds[0];
-    return base === undefined ? null : selectAll(visibleIds, base);
+  /** Select all: every screen of the project, opening the collapsed groups that hide some. */
+  const selectEverything = () => {
+    const { change, expand } = selectAllScreens(allIds, screenGroups, activeId);
+    for (const id of expand) toggleGroup(id, false);
+    apply(change);
   };
 
   const onSelectAll = () => {
-    const change = selectAllState === 'all' ? selectOnly(activeId) : selectAllVisible();
-    if (change) apply(change);
+    if (selectAllState === 'all') apply(selectOnly(activeId));
+    else selectEverything();
   };
 
   // ---------- Keyboard ----------
@@ -301,8 +303,7 @@ export default function PatternList() {
     } else if (action === 'duplicate') {
       duplicateScreens(rowTargets(screenId));
     } else if (action === 'selectAll') {
-      const change = selectAllVisible();
-      if (change) apply(change);
+      selectEverything();
     } else if (action === 'collapse' && multi) {
       apply(selectOnly(activeId));
     } else {
@@ -646,7 +647,6 @@ export default function PatternList() {
         selectAll={{
           checked: selectAllState === 'all',
           indeterminate: selectAllState === 'some',
-          disabled: visibleIds.length === 0,
           onChange: onSelectAll,
           label: 'Select all screens',
         }}
