@@ -1,6 +1,6 @@
 /**
  * The uploaded pictures of the PDF, of the cover and of the custom pages: reading a file, scaling it to print
- * size (once, when it is added) and the operations on a list of pictures.
+ * size (once, when it is added).
  */
 import type { CoverPicture } from '../types/pdf';
 import { blobToDataUrl, checkImageFile } from './imageFile';
@@ -36,32 +36,6 @@ export function getCoverPictureSize(width: number, height: number): Size {
 /** The size a page picture is stored at: never enlarged. */
 export function getPagePictureSize(width: number, height: number): Size {
   return scaled(width, height, Math.min(1, PAGE_MAX_SIDE / Math.max(width, height)));
-}
-
-export function addPictures<T>(list: readonly T[], added: readonly T[], max: number): T[] {
-  return [...list, ...added.slice(0, Math.max(0, max - list.length))];
-}
-
-export function removePicture<T extends { id: string }>(list: readonly T[], id: string): T[] {
-  return list.filter((p) => p.id !== id);
-}
-
-/** Swaps the picture with its neighbor; nothing happens at either end. */
-export function movePicture<T extends { id: string }>(list: readonly T[], id: string, step: -1 | 1): T[] {
-  const from = list.findIndex((p) => p.id === id);
-  const next = [...list];
-  const a = next[from];
-  const b = next[from + step];
-  if (a && b) {
-    next[from] = b;
-    next[from + step] = a;
-  }
-  return next;
-}
-
-/** A replaced picture keeps its place. */
-export function replacePicture<T extends { id: string }>(list: readonly T[], id: string, picture: T): T[] {
-  return list.map((p) => (p.id === id ? picture : p));
 }
 
 function hasTransparency(rgba: Uint8ClampedArray): boolean {

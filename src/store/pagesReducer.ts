@@ -1,5 +1,5 @@
 /** Actions of the cover and the custom pages of the PDF. */
-import { addPictures, movePicture, removePicture, replacePicture } from '../lib/coverPictures';
+import { addPictures, movePicture, removePicture, replacePicture } from '../lib/pictureList';
 import { MAX_CUSTOM_PAGES, MAX_PAGE_PICTURES, type CustomPage, type PagePicture, type ProjectCover } from '../types/customPage';
 import { MAX_COVER_PICTURES, type CoverPicture } from '../types/pdf';
 
