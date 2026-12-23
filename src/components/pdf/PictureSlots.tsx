@@ -137,7 +137,7 @@ export default function PictureSlots<T>(props: PictureSlotsProps<T>) {
           const tabIndex = picture ? 0 : -1;
           const action = !picture ? 'Add' : onSelect ? 'Select' : 'Replace';
           return (
-            <li key={slot} className={`flex min-w-0 flex-col gap-1 ${picture && dimmed?.(slot) ? 'opacity-40' : ''}`}>
+            <li key={slot} className="flex min-w-0 flex-col gap-1">
               <button
                 type="button"
                 data-slot={`add-${slot}`}
@@ -155,7 +155,7 @@ export default function PictureSlots<T>(props: PictureSlotsProps<T>) {
                 }}
                 className={`relative flex aspect-[16/10] w-full cursor-pointer items-center justify-center gap-1 overflow-hidden rounded-control-sm border border-field-line bg-field text-caption text-fg-subtle hover:border-control-hover disabled:cursor-not-allowed disabled:text-fg-disabled disabled:hover:border-field-line aria-disabled:cursor-default aria-disabled:hover:border-field-line ${
                   picture ? '' : 'border-dashed'
-                } ${selected ? 'outline-2 outline-offset-1 outline-primary' : ''}`}
+                } ${picture && dimmed?.(slot) ? 'opacity-40' : ''} ${selected ? 'outline-2 outline-offset-1 outline-primary' : ''}`}
               >
                 {slot === loadingSlot || (loading && picture && !picture.dataUrl) ? (
                   <Loader2 size={16} aria-hidden className="animate-spin" />
