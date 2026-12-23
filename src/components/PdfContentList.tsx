@@ -29,8 +29,8 @@ interface PdfContentListProps {
 }
 
 /**
- * Screens, canvases and surfaces of the document in one box. Its height does not depend on what is expanded or
- * selected, so nothing below it moves.
+ * Screens, canvases and surfaces of the document in one box. Its height follows the window only, never what is
+ * expanded or selected, so nothing below it moves.
  */
 export default function PdfContentList({ rows, selection, onChange, domain }: PdfContentListProps) {
   const [open, setOpen] = useState<ReadonlySet<ContentKind>>(() => new Set(getDomainKinds(domain)));
@@ -46,7 +46,8 @@ export default function PdfContentList({ rows, selection, onChange, domain }: Pd
   const renderRow = (kind: ContentKind, row: ContentRow) => {
     const checked = !row.disabled && selection[kind].includes(row.id);
     return (
-      <li key={row.id} className={`${rowClass} pl-2 ${row.disabled ? '' : rowFill(checked)}`}>
+      // pl-3, like "Select all": the box sits where the textless one of a projector row does
+      <li key={row.id} className={`${rowClass} pl-3 ${row.disabled ? '' : rowFill(checked)}`}>
         <Tooltip content={row.label} onlyWhenTruncated className="min-w-0 flex-1">
           {/* The whole row is the label, so the name toggles and there is one tab stop */}
           <Checkbox
@@ -59,7 +60,7 @@ export default function PdfContentList({ rows, selection, onChange, domain }: Pd
               <span className="min-w-0 flex-1 truncate font-medium">{row.label}</span>{' '}
               <span
                 className={`shrink-0 text-caption tabular ${
-                  row.disabled ? '' : checked ? 'text-fg-muted' : 'text-fg-subtle'
+                  checked ? 'text-fg-muted' : 'text-fg-subtle'
                 }`}
               >
                 {row.meta}
@@ -91,7 +92,8 @@ export default function PdfContentList({ rows, selection, onChange, domain }: Pd
             onClick={() => toggleOpen(kind)}
             aria-expanded={expanded}
             aria-controls={expanded ? listId : undefined}
-            className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-body font-medium text-fg focus-visible:outline-offset-[-2px]"
+            // -mx-1 px-1, as in ListRow: the inset focus ring stands clear of the count
+            className="-mx-1 flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 text-left text-body font-medium text-fg focus-visible:outline-offset-[-2px]"
           >
             {/* The box of an icon button, like the chevron of the projector groups */}
             <span aria-hidden className="inline-flex size-icon-btn shrink-0 items-center justify-center text-fg-muted">
@@ -101,7 +103,9 @@ export default function PdfContentList({ rows, selection, onChange, domain }: Pd
               />
             </span>
             <span className="min-w-0 flex-1 truncate">{title}</span>{' '}
-            <span className="shrink-0 text-caption text-fg-muted tabular">
+            <span
+              className={`shrink-0 text-caption tabular ${summary.selected > 0 ? 'text-fg-muted' : 'text-fg-subtle'}`}
+            >
               {summary.selected}/{summary.total}
             </span>
           </button>
@@ -120,8 +124,8 @@ export default function PdfContentList({ rows, selection, onChange, domain }: Pd
   };
 
   return (
-    // Room for "Select all" and nine rows
-    <div className="flex h-[calc(var(--row-h)*10+40px)] shrink-0 flex-col rounded-control border border-line bg-field">
+    // Room for "Select all" and up to nine rows; less in a short window, so that "Page layout" stays in view
+    <div className="flex h-[clamp(calc(var(--row-h)*5+40px),calc(100vh-392px),calc(var(--row-h)*10+40px))] shrink-0 flex-col rounded-control border border-line bg-field">
       {/* The right padding matches the scrollbar gutter of the list, so the rows are equally wide */}
       <div className="border-b border-line py-1 pr-(--scrollbar-w) pl-1">
         {/* pl-3: a box with a label sits 4 px left of the textless ones below */}
