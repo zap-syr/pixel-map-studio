@@ -1,15 +1,10 @@
+import { getItemRects } from '../lib/canvasCalc';
+import { getCanvasExportSize } from '../lib/exportCanvas';
 import { createAbortError } from '../lib/latestRunner';
 import { preloadPatternLogos } from '../lib/logoImage';
+import { canvasImageKey, createSizedCache, screenImageKey, surfaceImageKey } from '../lib/pdfImages';
 import {
-  canvasImageKey,
-  createSizedCache,
-  isScreenImageOpaque,
-  isSlowPng,
-  screenImageKey,
-  surfaceImageKey,
-} from '../lib/pdfImages';
-import {
-  flattenImage,
+  loadOpaqueImage,
   renderCanvasImage,
   renderPatternImage,
   renderSurfaceImage,
@@ -19,7 +14,8 @@ import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
-import { getPrintImageSide, planPdfPages, surfaceImageId } from './pdfLayout';
+import { getImageId, getPrintImageSide, LOGO_IMAGE_ID, planPdfPages } from './pdfLayout';
+import { CANVAS_LABEL_PT, planCanvasPage } from './pdfPages/canvas';
 import type { PdfWorkerRequest, PdfWorkerResponse } from './pdfWorker';
 
 export interface PdfBuildInput {
@@ -63,17 +59,6 @@ export function createPdfBuilder(): PdfBuilder {
     return image;
   }
 
-  /** Logo and frame uploads with an alpha channel lie on the white page: flattening them looks the same. */
-  async function flattenUpload(dataUrl: string): Promise<string> {
-    if (!isSlowPng(dataUrl)) return dataUrl;
-    const image = await cached(`upload:${dataUrl}`, async () => ({
-      dataUrl: await flattenImage(dataUrl),
-      width: 0,
-      height: 0,
-    }));
-    return image.dataUrl;
-  }
-
   async function prepare(input: PdfBuildInput, signal: AbortSignal): Promise<PdfWorkerRequest> {
     const { options, patterns, canvases, surfaces } = input;
     const checkAborted = () => {
@@ -83,7 +68,6 @@ export function createPdfBuilder(): PdfBuilder {
     if (plan.length === 0) throw new Error('Nothing is selected for the export');
 
     const maxSide = getPrintImageSide(options.paperSize);
-    const hasFrame = Boolean(options.customFrameDataUrl);
     // Custom logos are decoded asynchronously; drawing needs them ready
     await preloadPatternLogos([...patterns, ...surfaces]);
 
@@ -98,38 +82,31 @@ export function createPdfBuilder(): PdfBuilder {
     for (const page of plan) {
       if (page.kind === 'screens') {
         for (const p of page.screens) {
-          const opaque = isScreenImageOpaque(p, hasFrame);
-          await add(p.id, screenImageKey(p, maxSide, opaque), () => renderPatternImage(p, maxSide, opaque));
+          await add(getImageId('screen', p.id), screenImageKey(p, maxSide), () => renderPatternImage(p, maxSide));
         }
       } else if (page.kind === 'canvas') {
         const { canvas } = page;
-        await add(canvas.id, canvasImageKey(canvas, patterns, maxSide), () =>
-          renderCanvasImage(canvas, patterns, maxSide),
+        const size = getCanvasExportSize(canvas, patterns);
+        // An empty canvas cannot be selected in the dialog; the drawing reports it
+        const aspect = size ? size.width / size.height : 1;
+        const rows = getItemRects(canvas.items, patterns).length;
+        const printedWidth = planCanvasPage(aspect, rows).picture.w;
+        const labelSize = size ? (CANVAS_LABEL_PT * size.width) / printedWidth : 0;
+        await add(getImageId('canvas', canvas.id), canvasImageKey(canvas, patterns, maxSide, labelSize), () =>
+          renderCanvasImage(canvas, patterns, maxSide, labelSize),
         );
       } else if (page.kind === 'surface') {
         const { surface } = page;
-        await add(surfaceImageId(surface.id), surfaceImageKey(surface, maxSide), () =>
+        await add(getImageId('surface', surface.id), surfaceImageKey(surface, maxSide), () =>
           renderSurfaceImage(surface, maxSide),
         );
       }
     }
 
     const logo = options.metadata.companyLogoUrl;
-    const frame = options.customFrameDataUrl;
-    const request: PdfWorkerRequest = {
-      options: {
-        ...options,
-        customFrameDataUrl: frame && (await flattenUpload(frame)),
-        // Over a custom frame the logo must stay transparent
-        metadata: { ...options.metadata, companyLogoUrl: logo && !frame ? await flattenUpload(logo) : logo },
-      },
-      patterns,
-      canvases,
-      surfaces,
-      images,
-    };
+    if (logo) await add(LOGO_IMAGE_ID, `logo:${logo}`, () => loadOpaqueImage(logo));
     checkAborted();
-    return request;
+    return { options, patterns, canvases, surfaces, images };
   }
 
   function write(request: PdfWorkerRequest, signal: AbortSignal): Promise<Blob> {

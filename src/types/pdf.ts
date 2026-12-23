@@ -1,11 +1,19 @@
+/** Longest notice that is stored and printed. */
+export const NOTICE_MAX_LENGTH = 300;
+
+/** Most pictures of a title cover. */
+export const MAX_COVER_PICTURES = 4;
+
 export interface PdfProjectMetadata {
-  projectName: string;      // Project name, e.g. "Lexus Launch - Pixel Map"
-  venue?: string;           // Venue, e.g. "Car Launch Event"
-  drawnBy: string;          // Author of the drawing, e.g. "Aleksei Vlasov"
+  projectName: string;      // Project name, e.g. "Product Launch"
+  client: string;           // Client, printed with the venue
+  venue?: string;           // Venue, e.g. "Expo Hall"
+  drawnBy: string;          // Author of the drawing
   date: string;             // Export/creation date (YYYY-MM-DD)
   version: string;          // Version, e.g. "1.2"
   companyName?: string;     // Company name
   companyLogoUrl?: string;  // Company logo as a data URL (uploaded as a file)
+  notice: string;           // Notice of the title block, "{company}" stands for the company name
 }
 
 // Editable content of the "File Delivery Specification" page
@@ -30,6 +38,17 @@ export interface DeliverySpec {
 export type PdfLayoutMode = 'single_per_page' | 'multi_per_page';
 export type PdfPaperSize = 'A4' | 'A3';
 
+/** `title`: project title with pictures. `full`: one picture over the whole sheet. */
+export type PdfCoverKind = 'title' | 'full';
+
+/** A cover picture, already scaled to print size. */
+export interface CoverPicture {
+  id: string;
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
 export interface PdfExportOptions {
   // One screen or several screens per page
   layoutMode: PdfLayoutMode;
@@ -37,10 +56,13 @@ export interface PdfExportOptions {
   selectedScreenIds: string[];   // Ids of the selected screens
   selectedCanvasIds: string[];   // Ids of the selected canvases
   selectedSurfaceIds: string[];  // Ids of the selected projection surfaces
+  includeCover: boolean;         // Add a cover as the first page
+  coverKind: PdfCoverKind;
+  coverPictures: readonly CoverPicture[];
   includeDeliverySpec: boolean;  // Add the media server specification page (Disguise/Notch/HAP)
   paperSize: PdfPaperSize;       // Landscape page size
-  customFrameDataUrl?: string;   // Optional user-uploaded frame (full-page image behind the content)
-  frameMarginMm: number;         // Inner margin kept free of content when a custom frame is used
   deliverySpec?: DeliverySpec;   // Editable content of the last page, used when includeDeliverySpec is on
+  linkText: string;              // Text of the test pictures download link on the specification page
+  linkUrl: string;               // Its address; only an http(s) address is printed
   metadata: PdfProjectMetadata;  // Metadata for the title block
 }

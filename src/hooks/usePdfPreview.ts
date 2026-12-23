@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTextEntry } from '../lib/domFocus';
 import { createLatestRunner, type LatestRunner } from '../lib/latestRunner';
 import { createPdfBuilder, type PdfBuildInput } from '../services/pdfBuilder';
-import { pdfFileName, planPdfPages, validatePdfOptions } from '../services/pdfLayout';
+import { pdfFileName, planContentPages, validatePdfOptions } from '../services/pdfLayout';
 
 /** Text is rebuilt after a pause in typing; a click is rebuilt almost at once. */
 const TYPING_DELAY_MS = 300;
@@ -24,7 +24,7 @@ interface PdfPreviewState {
 }
 
 const hasNoContent = ({ options, patterns, canvases, surfaces }: PdfBuildInput) =>
-  planPdfPages({ ...options, includeDeliverySpec: false }, patterns, canvases, surfaces).length === 0;
+  planContentPages(options, patterns, canvases, surfaces).length === 0;
 
 /** Builds the PDF again after every change of the input; only the latest input counts. */
 export function usePdfPreview({ options, patterns, canvases, surfaces }: PdfBuildInput) {

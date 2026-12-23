@@ -1,30 +1,28 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Download, Loader2, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Download, Loader2, X } from 'lucide-react';
 import { usePdfPreview } from '../hooks/usePdfPreview';
+import { coverPictureStore } from '../lib/coverPictures';
 import { trapTabKey } from '../lib/domFocus';
 import type { DomainId } from '../lib/domains';
 import { saveBlob } from '../lib/exportPng';
-import { readImageAsDataUrl } from '../lib/imageFile';
 import { getContentRows, getInitialSelection, summarizeContent } from '../lib/pdfContent';
-import { createDefaultDeliverySpec, createDeliverySpecField } from '../services/deliverySpec';
-import { getMissingMetadata, pdfFileName, validatePdfOptions, type RequiredMetadata } from '../services/pdfLayout';
+import { pdfFileName, validatePdfOptions } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import { useSurfaces } from '../store/useSurfaces';
-import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfLayoutMode } from '../types/pdf';
-import NumberField from './NumberField';
+import type { PdfExportOptions, PdfLayoutMode } from '../types/pdf';
 import PdfContentList from './PdfContentList';
 import PdfPreview from './PdfPreview';
-import SidebarSectionHeader from './SidebarSectionHeader';
-import TextField from './TextField';
+import PdfCoverSection from './pdf/PdfCoverSection';
+import PdfDeliverySection from './pdf/PdfDeliverySection';
+import PdfSection from './pdf/PdfSection';
+import PdfTitleBlockSection from './pdf/PdfTitleBlockSection';
 import Button from './ui/Button';
-import Checkbox from './ui/Checkbox';
 import IconButton from './ui/IconButton';
 import SegmentedControl, { type Segment } from './ui/SegmentedControl';
-import StableLabel from './ui/StableLabel';
-import { fieldClass, labelClass } from './ui/styles';
+import { labelClass } from './ui/styles';
 
 type LayoutChoice = 'single' | 'multi-2' | 'multi-3' | 'multi-4';
 
@@ -42,10 +40,6 @@ const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
 
 const SAVE_DELAY_MS = 400;
 
-const inputClass = `min-h-control py-1 ${fieldClass}`;
-/** Grouped block (delivery spec editor): field surface inside the dialog panel. */
-const boxClass = 'rounded-control border border-line bg-field';
-
 function getLayoutChoice(s: Pick<PdfSettings, 'layoutMode' | 'screensPerPage'>): LayoutChoice {
   if (s.layoutMode === 'single_per_page') return 'single';
   return `multi-${s.screensPerPage}` as LayoutChoice;
@@ -54,189 +48,6 @@ function getLayoutChoice(s: Pick<PdfSettings, 'layoutMode' | 'screensPerPage'>):
 function applyLayoutChoice(choice: LayoutChoice): { layoutMode: PdfLayoutMode; screensPerPage?: number } {
   if (choice === 'single') return { layoutMode: 'single_per_page' };
   return { layoutMode: 'multi_per_page', screensPerPage: Number(choice.slice(6)) };
-}
-
-function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2.5">
-      <SidebarSectionHeader title={title} actions={actions} />
-      {children}
-    </section>
-  );
-}
-
-/** File picker for the logo and the frame: PNG/JPEG only, shows a preview and a remove button. */
-function ImageUpload({
-  label,
-  value,
-  onChange,
-  revision,
-}: {
-  label: string;
-  value?: string;
-  onChange: (dataUrl: string | undefined) => void;
-  /** Changes with every change of the export settings; the message of a failed upload then disappears. */
-  revision: unknown;
-}) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  // A new object per attempt: the same message twice in a row is still a new error
-  const [error, setError] = useState<{ message: string } | null>(null);
-  const [seen, setSeen] = useState(revision);
-  if (seen !== revision) {
-    setSeen(revision);
-    setError(null);
-  }
-  // Once per message: the user may scroll away while it is shown
-  const alertRef = useRef<HTMLParagraphElement | null>(null);
-  useEffect(() => {
-    if (error !== null) alertRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [error]);
-  const noun = label.toLowerCase();
-  return (
-    <div className="relative flex items-center gap-3">
-      <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-control-sm border border-field-line bg-white">
-        {value ? (
-          <img src={value} alt={`${label} preview`} className="max-h-full max-w-full object-contain" />
-        ) : (
-          <span className="text-caption text-fg-subtle">none</span>
-        )}
-      </div>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/png,image/jpeg"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (!file) return;
-          readImageAsDataUrl(file).then(
-            (url) => {
-              setError(null);
-              onChange(url);
-            },
-            (err: unknown) =>
-              setError({ message: err instanceof Error ? err.message : 'The image could not be loaded.' }),
-          );
-        }}
-      />
-      <Button size="sm" icon={<Upload size={16} aria-hidden />} onClick={() => inputRef.current?.click()}>
-        <StableLabel label={`${value ? 'Replace' : 'Upload'} ${noun}`} options={[`Replace ${noun}`, `Upload ${noun}`]} />
-      </Button>
-      {value && (
-        <Button size="sm" icon={<Trash2 size={16} aria-hidden />} onClick={() => onChange(undefined)}>
-          Remove
-        </Button>
-      )}
-      {error && (
-        // Floats over what follows, so nothing moves, and lets clicks through
-        <p
-          role="alert"
-          ref={alertRef}
-          className="pointer-events-none absolute inset-x-0 top-full z-10 mt-1 rounded-control-sm border border-danger/40 bg-(--danger-bg) px-2 py-1 text-caption text-danger shadow-popover"
-        >
-          {error.message}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function DeliverySpecEditor({ spec, onChange }: { spec: DeliverySpec; onChange: (spec: DeliverySpec) => void }) {
-  const updateField = (index: number, patch: Partial<DeliverySpecField>) =>
-    onChange({ ...spec, fields: spec.fields.map((f, i) => (i === index ? { ...f, ...patch } : f)) });
-  const removeField = (index: number) => onChange({ ...spec, fields: spec.fields.filter((_, i) => i !== index) });
-  const addField = (label: string) =>
-    onChange({ ...spec, fields: [...spec.fields, createDeliverySpecField(label, crypto.randomUUID())] });
-
-  return (
-    <div className={`flex flex-col gap-3 p-3 ${boxClass}`}>
-      <p className="text-caption text-fg-subtle">
-        Tick the lines that go onto the last page. Every value can be edited; a link is printed as a clickable URL.
-      </p>
-      <ul className="flex flex-col gap-2">
-        {spec.fields.map((f, i) => (
-          <li key={f.id} className="grid grid-cols-[auto_1fr_auto] items-start gap-2">
-            <Checkbox
-              checked={f.enabled}
-              onChange={(enabled) => updateField(i, { enabled })}
-              aria-label={`Include ${f.label || 'field'} on the last page`}
-              className="mt-1"
-            />
-            <div className="grid min-w-0 grid-cols-2 gap-1.5">
-              <input
-                value={f.label}
-                onChange={(e) => updateField(i, { label: e.target.value })}
-                onFocus={(e) => e.currentTarget.select()}
-                aria-label="Field name"
-                placeholder="Name"
-                className={inputClass}
-              />
-              <input
-                value={f.value}
-                onChange={(e) => updateField(i, { value: e.target.value })}
-                onFocus={(e) => e.currentTarget.select()}
-                aria-label={`${f.label || 'Field'} value`}
-                placeholder="Value"
-                className={inputClass}
-              />
-              <input
-                value={f.url ?? ''}
-                onChange={(e) => updateField(i, { url: e.target.value })}
-                onFocus={(e) => e.currentTarget.select()}
-                aria-label={`${f.label || 'Field'} download link`}
-                placeholder="Download link (optional)"
-                className={`${inputClass} col-span-2`}
-              />
-            </div>
-            <IconButton
-              danger
-              label={`Remove ${f.label || 'field'}`}
-              icon={<Trash2 size={16} aria-hidden />}
-              onClick={() => removeField(i)}
-              className="mt-0.5"
-            />
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => addField('')}>
-          Add field
-        </Button>
-        <Button size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => addField('Codec')}>
-          Add codec
-        </Button>
-        <Button size="sm" icon={<RotateCcw size={16} aria-hidden />} onClick={() => onChange(createDefaultDeliverySpec())}>
-          Reset to defaults
-        </Button>
-      </div>
-
-      <Checkbox checked={spec.namingEnabled} onChange={(namingEnabled) => onChange({ ...spec, namingEnabled })}>
-        Naming structure and example
-      </Checkbox>
-      <TextField
-        label="Naming structure"
-        value={spec.namingStructure}
-        onChange={(namingStructure) => onChange({ ...spec, namingStructure })}
-      />
-      <TextField
-        label="Example"
-        value={spec.namingExample}
-        onChange={(namingExample) => onChange({ ...spec, namingExample })}
-      />
-
-      <Checkbox checked={spec.commentsEnabled} onChange={(commentsEnabled) => onChange({ ...spec, commentsEnabled })}>
-        Comments
-      </Checkbox>
-      <textarea
-        value={spec.comments}
-        onChange={(e) => onChange({ ...spec, comments: e.target.value })}
-        aria-label="Comments"
-        rows={5}
-        className={`scroll-stable ${inputClass}`}
-      />
-    </div>
-  );
 }
 
 export default function PdfExportModal({ domain, onClose }: { domain: DomainId; onClose: () => void }) {
@@ -250,12 +61,12 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     // The project name of the open project is the default PDF project name
     return { ...loaded, metadata: { ...loaded.metadata, projectName: projectName || loaded.metadata.projectName } };
   });
+  const coverPictures = useSyncExternalStore(coverPictureStore.subscribe, coverPictureStore.get);
   const contentRows = useMemo(() => getContentRows(patterns, canvases, surfaces), [patterns, canvases, surfaces]);
   const [selection, setSelection] = useState(() => getInitialSelection(contentRows, domain));
   const contentSummary = summarizeContent(contentRows, selection);
   const [downloading, setDownloading] = useState(false);
   const downloadingRef = useRef(false);
-  const [specOpen, setSpecOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const meta = settings.metadata;
@@ -266,19 +77,19 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
       selectedScreenIds: selection.screens,
       selectedCanvasIds: selection.canvases,
       selectedSurfaceIds: selection.surfaces,
+      includeCover: settings.includeCover,
+      coverKind: settings.coverKind,
+      coverPictures,
       includeDeliverySpec: settings.includeDeliverySpec,
       paperSize: settings.paperSize,
-      customFrameDataUrl: settings.customFrameDataUrl,
-      frameMarginMm: settings.frameMarginMm,
       deliverySpec: settings.deliverySpec,
+      linkText: settings.linkText,
+      linkUrl: settings.linkUrl,
       metadata: settings.metadata,
     }),
-    [settings, selection],
+    [settings, selection, coverPictures],
   );
   const problems = validatePdfOptions(options, patterns, canvases, surfaces);
-  // Short text under the field itself; the footer keeps the full sentences
-  const missing = getMissingMetadata(meta);
-  const requiredError = (field: RequiredMetadata) => (missing.includes(field) ? 'Required' : '');
 
   // Remember the settings between exports (debounced, the logo can be large); closing saves at once
   const settingsRef = useRef(settings);
@@ -292,6 +103,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   const preview = usePdfPreview({ options, patterns, canvases, surfaces });
   const buildFailed = preview.error !== null && !preview.building;
 
+  const update = (patch: Partial<PdfSettings>) => setSettings((s) => ({ ...s, ...patch }));
   const setMeta = (patch: Partial<PdfSettings['metadata']>) =>
     setSettings((s) => ({ ...s, metadata: { ...s.metadata, ...patch } }));
 
@@ -369,7 +181,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
         <div className="grid min-h-0 flex-1 grid-cols-[400px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
           {/* The right padding plus the scrollbar gutter equal the left padding */}
           <div className="scroll-stable flex flex-col gap-6 py-5 pr-[calc(1.25rem-var(--scrollbar-w))] pl-5">
-            <Section
+            <PdfSection
               title="Content"
               actions={
                 <span className="text-caption text-fg-muted tabular">
@@ -378,9 +190,9 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
               }
             >
               <PdfContentList rows={contentRows} selection={selection} onChange={setSelection} domain={domain} />
-            </Section>
+            </PdfSection>
 
-            <Section title="Page layout">
+            <PdfSection title="Page layout">
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <span id="pdf-layout-label" className={labelClass}>
@@ -391,7 +203,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
                     aria-labelledby="pdf-layout-label"
                     options={LAYOUT_CHOICES}
                     value={getLayoutChoice(settings)}
-                    onChange={(choice) => setSettings((s) => ({ ...s, ...applyLayoutChoice(choice) }))}
+                    onChange={(choice) => update(applyLayoutChoice(choice))}
                   />
                 </div>
                 <div className="flex min-w-0 flex-col gap-1.5">
@@ -403,112 +215,24 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
                     aria-labelledby="pdf-paper-label"
                     options={PAPER_CHOICES}
                     value={settings.paperSize}
-                    onChange={(paperSize) => setSettings((s) => ({ ...s, paperSize }))}
+                    onChange={(paperSize) => update({ paperSize })}
                   />
                 </div>
               </div>
-            </Section>
+            </PdfSection>
 
-            <Section title="Title block">
-              <TextField
-                label="Project name"
-                value={meta.projectName}
-                onChange={(projectName) => setMeta({ projectName })}
-                error={requiredError('projectName')}
-              />
-              <TextField
-                label="Venue (printed as Description)"
-                value={meta.venue ?? ''}
-                onChange={(venue) => setMeta({ venue })}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <TextField
-                  label="Drawn by"
-                  value={meta.drawnBy}
-                  onChange={(drawnBy) => setMeta({ drawnBy })}
-                  error={requiredError('drawnBy')}
-                />
-                <TextField
-                  label="Version"
-                  value={meta.version}
-                  onChange={(version) => setMeta({ version })}
-                  error={requiredError('version')}
-                />
-                <TextField
-                  label="Company name"
-                  value={meta.companyName ?? ''}
-                  onChange={(companyName) => setMeta({ companyName })}
-                />
-                <label className={`flex min-w-0 flex-col gap-1.5 ${labelClass}`}>
-                  Date
-                  <input
-                    type="date"
-                    value={meta.date}
-                    onChange={(e) => setMeta({ date: e.target.value })}
-                    className={`h-control ${fieldClass}`}
-                  />
-                </label>
-              </div>
-              <ImageUpload
-                label="Logo"
-                value={meta.companyLogoUrl}
-                onChange={(companyLogoUrl) => setMeta({ companyLogoUrl })}
-                revision={options}
-              />
-            </Section>
+            <PdfCoverSection
+              enabled={settings.includeCover}
+              kind={settings.coverKind}
+              pictures={coverPictures}
+              onEnabledChange={(includeCover) => update({ includeCover })}
+              onKindChange={(coverKind) => update({ coverKind })}
+              revision={options}
+            />
 
-            <Section title="Custom frame">
-              <p className="text-caption text-fg-subtle">
-                Optional full-page image drawn behind every page instead of the built-in border. The content stays
-                inside the margin below.
-              </p>
-              <ImageUpload
-                label="Frame"
-                value={settings.customFrameDataUrl}
-                onChange={(customFrameDataUrl) => setSettings((s) => ({ ...s, customFrameDataUrl }))}
-                revision={options}
-              />
-              {settings.customFrameDataUrl && (
-                <div className="w-40">
-                  <NumberField
-                    label="Inner margin (mm)"
-                    min={0}
-                    max={100}
-                    integer={false}
-                    value={settings.frameMarginMm}
-                    onChange={(frameMarginMm) => setSettings((s) => ({ ...s, frameMarginMm }))}
-                  />
-                </div>
-              )}
-            </Section>
+            <PdfTitleBlockSection meta={meta} onChange={setMeta} revision={options} />
 
-            <Section title="Delivery specification">
-              <Checkbox
-                checked={settings.includeDeliverySpec}
-                onChange={(includeDeliverySpec) => {
-                  setSettings((s) => ({ ...s, includeDeliverySpec }));
-                  if (includeDeliverySpec) setSpecOpen(true);
-                }}
-              >
-                Add delivery specification page
-              </Checkbox>
-              {settings.includeDeliverySpec && (
-                <>
-                  <Button size="sm" className="self-start" onClick={() => setSpecOpen((o) => !o)}>
-                    <StableLabel
-                      label={`${specOpen ? 'Hide' : 'Edit'} specification`}
-                      options={['Hide specification', 'Edit specification']}
-                    />
-                  </Button>
-                  {specOpen && (
-                    <DeliverySpecEditor
-                      spec={settings.deliverySpec}
-                      onChange={(deliverySpec) => setSettings((s) => ({ ...s, deliverySpec }))}
-                    />
-                  )}
-                </>
-              )}
-            </Section>
+            <PdfDeliverySection settings={settings} onChange={update} />
           </div>
 
           <PdfPreview

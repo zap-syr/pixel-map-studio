@@ -2,87 +2,117 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import type { PdfExportOptions } from '../types/pdf';
 import { createDefaultDeliverySpec } from './deliverySpec';
-import { buildDocumentDefinition } from './PdfGenerator';
-import { createDefaultPdfMetadata, planPdfPages, surfaceImageId } from './pdfLayout';
+import { buildDocumentDefinition, buildSheets, type PdfFont } from './PdfGenerator';
+import { createDefaultPdfMetadata, getImageId, LOGO_IMAGE_ID, planPdfPages } from './pdfLayout';
+import type { Sheet } from './pdfPages/sheet';
 
 const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
+const font: PdfFont = { measure: (text, size) => text.length * size * 0.55, ascent: () => 0.9 };
+
+const textsOf = (sheet: Sheet | undefined) =>
+  (sheet?.items ?? []).flatMap((i) => (i.kind === 'text' ? [i.text] : []));
+
 function setup(patch: Partial<PdfExportOptions> = {}) {
   const patterns = [createDefaultPattern({ id: 'a', screenName: 'A' }), createDefaultPattern({ id: 'b', screenName: 'B' })];
+  const surfaces = [createDefaultSurface({ id: 's', name: 'Wall', mode: 'projectors' })];
+  const canvases = [{ id: 'c', name: 'Main', items: [{ id: 'i', patternId: 'a', x: 0, y: 0 }] }];
   const options: PdfExportOptions = {
     layoutMode: 'single_per_page',
     selectedScreenIds: ['a', 'b'],
     selectedCanvasIds: [],
     selectedSurfaceIds: [],
+    includeCover: false,
+    coverKind: 'title',
+    coverPictures: [],
     includeDeliverySpec: true,
     paperSize: 'A4',
-    frameMarginMm: 15,
     deliverySpec: createDefaultDeliverySpec(),
-    metadata: { ...createDefaultPdfMetadata('Lexus'), drawnBy: 'Me' },
+    linkText: 'Pixel Grids',
+    linkUrl: '',
+    metadata: { ...createDefaultPdfMetadata('Launch'), drawnBy: 'Me', date: '2026-08-14' },
     ...patch,
   };
-  const images = new Map(patterns.map((p) => [p.id, { dataUrl: pixel, width: 3840, height: 1920 }]));
-  const plan = planPdfPages(options, patterns, [], []);
+  const image = { dataUrl: pixel, width: 3840, height: 1920 };
+  const images = new Map([
+    ...patterns.map((p) => [getImageId('screen', p.id), image] as const),
+    [getImageId('surface', 's'), image],
+    [getImageId('canvas', 'c'), image],
+  ]);
+  const plan = planPdfPages(options, patterns, canvases, surfaces);
   return { options, patterns, images, plan };
 }
 
+const sheetsOf = (patch: Partial<PdfExportOptions> = {}) => {
+  const { options, patterns, images, plan } = setup(patch);
+  return buildSheets(options, plan, patterns, images, font.measure);
+};
+
+describe('buildSheets', () => {
+  it('titles every page and numbers it, the cover included', () => {
+    const sheets = sheetsOf({ includeCover: true, selectedCanvasIds: ['c'], selectedSurfaceIds: ['s'] });
+    expect(sheets.map((s) => s.title)).toEqual([
+      'Cover',
+      'Screen Details',
+      'Screen Details',
+      'Canvas Layout',
+      'Projection Surface',
+      'File Delivery Specification',
+    ]);
+    sheets.forEach((sheet, i) => {
+      expect(textsOf(sheet)).toEqual(expect.arrayContaining([sheet.title, String(i + 1), 'of 6', '14 Aug 2026']));
+    });
+  });
+
+  it('prints neither border nor title block on a full page cover, which still counts', () => {
+    const picture = { id: 'p', dataUrl: pixel, width: 100, height: 50 };
+    const [cover, next] = sheetsOf({ includeCover: true, coverKind: 'full', coverPictures: [picture] });
+    expect(cover?.items).toEqual([expect.objectContaining({ kind: 'image', key: 'cover:p', cover: true })]);
+    expect(textsOf(next)).toContain('2');
+  });
+
+  it('puts the logo of the title block on every page', () => {
+    const { options, patterns, images, plan } = setup();
+    images.set(LOGO_IMAGE_ID, { dataUrl: pixel, width: 300, height: 100 });
+    for (const sheet of buildSheets(options, plan, patterns, images, font.measure)) {
+      expect(sheet.items).toContainEqual(expect.objectContaining({ kind: 'image', key: LOGO_IMAGE_ID }));
+    }
+  });
+});
+
+type Node = Record<string, unknown> & { absolutePosition?: { x: number; y: number } };
+
 describe('buildDocumentDefinition', () => {
-  it('creates a landscape A4 document with one content block per page', () => {
-    const { options, patterns, images, plan } = setup();
-    const doc = buildDocumentDefinition(options, plan, patterns, images);
+  const definition = (patch: Partial<PdfExportOptions> = {}) => {
+    const { options, patterns, images, plan } = setup(patch);
+    return buildDocumentDefinition(options, plan, patterns, images, font);
+  };
+
+  it('creates a landscape A4 document that breaks before every following page', () => {
+    const doc = definition();
     expect(doc.pageSize).toEqual({ width: 841.89, height: 595.28 });
-    expect(Array.isArray(doc.content)).toBe(true);
-    // Two screen pages and the delivery specification: later pages start with a page break
-    const breaks = (doc.content as unknown as Array<Record<string, unknown>>).filter((c) => c.pageBreak === 'before');
-    expect(breaks).toHaveLength(2);
+    const content = doc.content as unknown as Node[];
+    // Two screen pages and the delivery specification
+    expect(content.filter((c) => c.pageBreak === 'before')).toHaveLength(2);
+    expect(content.every((c) => c.pageBreak === 'before' || c.absolutePosition)).toBe(true);
   });
 
-  it('uses the A3 size and scales the margins', () => {
-    const { options, patterns, images, plan } = setup({ paperSize: 'A3' });
-    const doc = buildDocumentDefinition(options, plan, patterns, images);
-    expect(doc.pageSize).toEqual({ width: 1190.55, height: 841.89 });
-    const margins = doc.pageMargins as number[];
-    expect(margins[0]).toBeGreaterThan(30);
+  it('scales every position and size for A3', () => {
+    const textOf = (paper: 'A4' | 'A3') =>
+      (definition({ paperSize: paper }).content as unknown as Node[]).find((c) => c.text === 'A');
+    const a4 = textOf('A4');
+    const a3 = textOf('A3');
+    const s = 1190.55 / 841.89;
+    expect(a3?.fontSize).toBeCloseTo((a4?.fontSize as number) * s);
+    expect(a3?.absolutePosition?.x).toBeCloseTo(a4!.absolutePosition!.x * s);
+    expect(a3?.absolutePosition?.y).toBeCloseTo(a4!.absolutePosition!.y * s);
   });
 
-  it('draws the custom frame as the page background instead of the built-in border', () => {
-    const { options, patterns, images, plan } = setup({ customFrameDataUrl: pixel });
-    const doc = buildDocumentDefinition(options, plan, patterns, images);
-    const background = (doc.background as unknown as () => Record<string, unknown>)();
-    expect(background.image).toBe(pixel);
-  });
-
-  it('gives a split surface a page with its picture and a projector table that may break', () => {
-    const { options, patterns, images } = setup({ selectedScreenIds: [], includeDeliverySpec: false });
-    const surface = createDefaultSurface({ id: 's', mode: 'projectors' });
-    const plan = planPdfPages({ ...options, selectedSurfaceIds: ['s'] }, patterns, [], [surface]);
-    images.set(surfaceImageId('s'), { dataUrl: pixel, width: 4992, height: 1200 });
-    const content = buildDocumentDefinition(options, plan, patterns, images).content as unknown as Array<
-      Record<string, unknown>
-    >;
-    expect(content.some((c) => c.image === pixel)).toBe(true);
-    const table = content.at(-1)?.table as { headerRows: number; dontBreakRows: boolean; body: unknown[] };
-    expect(table).toMatchObject({ headerRows: 2, keepWithHeaderRows: 2, dontBreakRows: true });
-    expect(table.body).toHaveLength(5);
-    expect(table.body[0]).toMatchObject([{ text: 'SURFACE 1 - projectors', colSpan: 6 }, {}, {}, {}, {}, {}]);
-  });
-
-  it('keeps a single projector in one piece and cuts a long name in the caption', () => {
-    const { options, patterns, images } = setup({ selectedScreenIds: [], includeDeliverySpec: false });
-    const surface = createDefaultSurface({ id: 's', mode: 'projectors', across: 1, name: 'WIDE '.repeat(80) });
-    const plan = planPdfPages({ ...options, selectedSurfaceIds: ['s'] }, patterns, [], [surface]);
-    const content = buildDocumentDefinition(options, plan, patterns, images).content as unknown as Array<
-      Record<string, unknown>
-    >;
-    const table = content.at(-1)?.table as { keepWithHeaderRows: number; body: Array<Array<{ text?: string }>> };
-    expect(table.keepWithHeaderRows).toBe(1);
-    expect(table.body[0]?.[0]?.text).toMatch(/^WIDE .*\.\.\. - projectors$/);
-  });
-
-  it('puts page numbers into the footer', () => {
-    const { options, patterns, images, plan } = setup();
-    const doc = buildDocumentDefinition(options, plan, patterns, images);
-    const footer = (doc.footer as (page: number, count: number) => unknown)(2, 5);
-    expect(JSON.stringify(footer)).toContain('2 of 5');
+  it('keeps every picture once and links the test pictures', () => {
+    const doc = definition({ linkUrl: 'https://files.example.com/x' });
+    expect(doc.images).toHaveProperty([getImageId('screen', 'a')]);
+    expect(doc.content).toContainEqual(
+      expect.objectContaining({ text: 'Pixel Grids', link: 'https://files.example.com/x' }),
+    );
   });
 });

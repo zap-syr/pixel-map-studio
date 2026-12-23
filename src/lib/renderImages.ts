@@ -1,19 +1,23 @@
+/**
+ * The pictures of the PDF, drawn straight at print size: no canvas is ever as large as the content, so the
+ * size limits of the PNG exports do not apply.
+ */
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
-import { getCanvasLimitError, getTotalResolution } from './calc';
-import { getBounds, getCanvasResolution, getItemRects } from './canvasCalc';
-import { drawCanvasLayout } from './exportCanvas';
+import { getTotalResolution } from './calc';
+import { drawCanvasLayout, getCanvasExportSize } from './exportCanvas';
 import { drawPattern } from './drawPattern';
 import { drawSurfacePicture, releaseCanvas } from './drawProjection';
-import { canvasToPngBlob } from './exportPng';
+import { blobToDataUrl } from './imageFile';
+import { isSlowPng } from './pdfImages';
 import { getSurfaceMetrics } from './projection';
 import { encodeRgbPng } from './rgbPng';
 
-/** An image for the PDF: PNG data URL plus the native resolution of the content. */
+/** An image for the PDF: a data URL plus the native resolution of the content. */
 export interface RenderedImage {
   dataUrl: string;
-  /** Native resolution of the screen or canvas, in px. */
+  /** Native resolution of the screen, canvas or upload, in px. */
   width: number;
   height: number;
 }
@@ -35,50 +39,44 @@ function createScaledCanvas(width: number, height: number, maxSide: number) {
   return { canvas, ctx };
 }
 
-function toDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error('Failed to read the rendered image'));
-    reader.readAsDataURL(blob);
-  });
-}
-
 /**
  * PNG without an alpha channel, composited on white. The content is drawn on a normal canvas first: text drawn
  * straight onto an opaque one may get colored subpixel antialiasing.
  */
-function toOpaquePngDataUrl(source: CanvasImageSource, width: number, height: number): Promise<string> {
+export function toOpaquePngDataUrl(source: CanvasImageSource, width: number, height: number): Promise<string> {
   const { canvas, ctx } = createCanvas(width, height, { alpha: false, willReadFrequently: true });
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(source, 0, 0);
+  ctx.drawImage(source, 0, 0, width, height);
   // An older browser keeps the alpha channel: a slower build, the same document
   if (typeof CompressionStream === 'undefined') return Promise.resolve(canvas.toDataURL('image/png'));
   const { data } = ctx.getImageData(0, 0, width, height);
-  return encodeRgbPng(data, width, height).then(toDataUrl);
+  releaseCanvas(canvas);
+  return encodeRgbPng(data, width, height).then(blobToDataUrl);
 }
 
-/** The same picture as `dataUrl` on the white page, without the alpha channel. */
-export async function flattenImage(dataUrl: string): Promise<string> {
+/** An uploaded picture with its size; one with an alpha channel is flattened on the white page. */
+export async function loadOpaqueImage(dataUrl: string): Promise<RenderedImage> {
   const image = new Image();
   image.src = dataUrl;
   await image.decode();
-  return toOpaquePngDataUrl(image, image.naturalWidth, image.naturalHeight);
+  const { naturalWidth: width, naturalHeight: height } = image;
+  return { dataUrl: isSlowPng(dataUrl) ? await toOpaquePngDataUrl(image, width, height) : dataUrl, width, height };
+}
+
+/** Flattens a finished drawing and frees its canvas. */
+async function finish(canvas: HTMLCanvasElement, width: number, height: number): Promise<RenderedImage> {
+  const dataUrl = await toOpaquePngDataUrl(canvas, canvas.width, canvas.height);
+  releaseCanvas(canvas);
+  return { dataUrl, width, height };
 }
 
 /** Renders a screen directly at print size (no native-size canvas, no TL label). */
-export async function renderPatternImage(p: PatternConfig, maxSide: number, opaque: boolean): Promise<RenderedImage> {
+export async function renderPatternImage(p: PatternConfig, maxSide: number): Promise<RenderedImage> {
   const { width, height } = getTotalResolution(p);
-  const limitError = getCanvasLimitError(width, height);
-  if (limitError) throw new Error(`${p.screenName || 'Untitled'}: ${limitError}`);
   const { canvas, ctx } = createScaledCanvas(width, height, maxSide);
   drawPattern(ctx, p);
-  const dataUrl = opaque
-    ? await toOpaquePngDataUrl(canvas, canvas.width, canvas.height)
-    : // Not `toDataURL`: it blocks the main thread while it compresses
-      await canvasToPngBlob(canvas).then(toDataUrl);
-  return { dataUrl, width, height };
+  return finish(canvas, width, height);
 }
 
 /**
@@ -87,33 +85,23 @@ export async function renderPatternImage(p: PatternConfig, maxSide: number, opaq
 export async function renderSurfaceImage(s: SurfaceConfig, maxSide: number): Promise<RenderedImage> {
   const metrics = getSurfaceMetrics(s);
   const { width, height } = metrics;
-  const limitError = getCanvasLimitError(width, height);
-  if (limitError) throw new Error(`${s.name || 'Untitled'}: ${limitError}`);
   const scale = Math.min(1, maxSide / Math.max(width, height));
   // Rounded down: a canvas larger than the drawing would end in a half transparent row
   const { canvas, ctx } = createCanvas(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
   drawSurfacePicture(ctx, s, metrics, { scale });
-  // The picture has no transparent parts
-  const dataUrl = await toOpaquePngDataUrl(canvas, canvas.width, canvas.height);
-  releaseCanvas(canvas);
-  return { dataUrl, width, height };
+  return finish(canvas, width, height);
 }
 
-/** Renders the composed canvas (with TL labels) at print size. */
+/** Renders the composed canvas at print size, with TL labels of `labelSize` canvas px. */
 export async function renderCanvasImage(
   canvasProject: CanvasProject,
   patterns: readonly PatternConfig[],
   maxSide: number,
+  labelSize: number,
 ): Promise<RenderedImage> {
-  const bounds = getBounds(getItemRects(canvasProject.items, patterns).map((r) => r.rect));
-  if (!bounds) throw new Error(`The canvas "${canvasProject.name}" is empty`);
-  const size = getCanvasResolution(bounds);
-  const limitError = getCanvasLimitError(size.width, size.height);
-  if (limitError) throw new Error(`${canvasProject.name}: ${limitError}`);
-
+  const size = getCanvasExportSize(canvasProject, patterns);
+  if (!size) throw new Error(`The canvas "${canvasProject.name}" is empty`);
   const { canvas, ctx } = createScaledCanvas(size.width, size.height, maxSide);
-  drawCanvasLayout(ctx, canvasProject, patterns, { transparent: false });
-  // The layout has a black background, so flattening changes nothing but the file format
-  const dataUrl = await toOpaquePngDataUrl(canvas, canvas.width, canvas.height);
-  return { dataUrl, width: size.width, height: size.height };
+  drawCanvasLayout(ctx, canvasProject, patterns, { transparent: false, labelSize });
+  return finish(canvas, size.width, size.height);
 }

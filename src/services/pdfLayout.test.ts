@@ -8,9 +8,9 @@ import {
   createDefaultPdfMetadata,
   getEnabledSpecFields,
   getPageScale,
-  getScreenGrid,
   getScreenSpec,
   getSurfaceSpec,
+  isWebAddress,
   pdfFileName,
   planPdfPages,
   validatePdfOptions,
@@ -30,9 +30,13 @@ function options(patch: Partial<PdfExportOptions> = {}): PdfExportOptions {
     selectedScreenIds: patterns.map((p) => p.id),
     selectedCanvasIds: [],
     selectedSurfaceIds: [],
+    includeCover: false,
+    coverKind: 'title',
+    coverPictures: [],
     includeDeliverySpec: false,
     paperSize: 'A4',
-    frameMarginMm: 15,
+    linkText: '',
+    linkUrl: '',
     metadata: { ...createDefaultPdfMetadata('Lexus'), drawnBy: 'Me' },
     ...patch,
   };
@@ -83,6 +87,20 @@ describe('planPdfPages', () => {
   it('accepts a document of surfaces only', () => {
     const only = options({ selectedScreenIds: [], selectedSurfaceIds: ['s0'] });
     expect(validatePdfOptions(only, patterns, canvases, surfaces)).toEqual([]);
+  });
+
+  it('puts the cover first, only when there is content', () => {
+    const one = options({ includeCover: true, includeDeliverySpec: true, selectedScreenIds: ['p0'] });
+    expect(planPdfPages(one, patterns, canvases, surfaces).map((p) => p.kind)).toEqual(['cover', 'screens', 'spec']);
+    expect(planPdfPages({ ...one, selectedScreenIds: [] }, patterns, canvases, surfaces)).toEqual([]);
+  });
+
+  it('asks for the picture of a full page cover', () => {
+    const full = options({ includeCover: true, coverKind: 'full' });
+    expect(validatePdfOptions(full, patterns, canvases, surfaces)).toEqual(['Add a picture for the full page cover.']);
+    const picture = { id: 'p', dataUrl: '', width: 1, height: 1 };
+    expect(validatePdfOptions({ ...full, coverPictures: [picture] }, patterns, canvases, surfaces)).toEqual([]);
+    expect(validatePdfOptions({ ...full, includeCover: false }, patterns, canvases, surfaces)).toEqual([]);
   });
 
   it('adds the delivery specification as the last page, only when there is content', () => {
@@ -141,7 +159,8 @@ describe('helpers', () => {
     const spec = getScreenSpec(createDefaultPattern({ screenName: 'CENTER' }));
     expect(spec).toEqual({
       name: 'CENTER',
-      size: '10 x 5 m (10000 x 5000 mm)',
+      size: '10 x 5 m',
+      sizeMm: '10000 x 5000 mm',
       panelSize: '500 x 500 mm',
       panelResolution: '192 x 192 px',
       configuration: '20 x 10',
@@ -149,9 +168,12 @@ describe('helpers', () => {
     });
   });
 
-  it('chooses the grid by the number of screens', () => {
-    expect(getScreenGrid(2)).toEqual({ cols: 1, rows: 2, params: 'side' });
-    expect(getScreenGrid(4)).toEqual({ cols: 2, rows: 2, params: 'below' });
+  it('accepts only http and https addresses', () => {
+    expect(isWebAddress(' https://example.com/a?b=1 ')).toBe(true);
+    expect(isWebAddress('HTTP://example.com')).toBe(true);
+    for (const bad of ['', 'https://', 'example.com', 'ftp://example.com', 'javascript:alert(1)', 'https://a b']) {
+      expect(isWebAddress(bad)).toBe(false);
+    }
   });
 
   it('describes a simple surface without projector facts', () => {

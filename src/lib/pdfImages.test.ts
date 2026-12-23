@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternConfig } from '../types/pattern';
 import { createDefaultPattern } from './defaults';
-import { canvasImageKey, createSizedCache, isScreenImageOpaque, isSlowPng, screenImageKey } from './pdfImages';
+import { canvasImageKey, createSizedCache, isSlowPng, screenImageKey } from './pdfImages';
 
 const screen = (patch: Partial<PatternConfig> = {}) => createDefaultPattern({ id: 'a', screenName: 'A', ...patch });
 
 describe('screenImageKey', () => {
   it('changes with every input of the image and with nothing else', () => {
-    const base = screenImageKey(screen(), 2500, true);
-    expect(screenImageKey(screen({ id: 'other' }), 2500, true)).toBe(base);
-    expect(screenImageKey(screen({ screenName: 'B' }), 2500, true)).not.toBe(base);
-    expect(screenImageKey(screen({ removedPanels: ['1,1'] }), 2500, true)).not.toBe(base);
-    expect(screenImageKey(screen(), 3500, true)).not.toBe(base);
-    expect(screenImageKey(screen(), 2500, false)).not.toBe(base);
+    const base = screenImageKey(screen(), 2500);
+    expect(screenImageKey(screen({ id: 'other' }), 2500)).toBe(base);
+    expect(screenImageKey(screen({ screenName: 'B' }), 2500)).not.toBe(base);
+    expect(screenImageKey(screen({ removedPanels: ['1,1'] }), 2500)).not.toBe(base);
+    expect(screenImageKey(screen(), 3500)).not.toBe(base);
   });
 });
 
@@ -21,19 +20,12 @@ describe('canvasImageKey', () => {
 
   it('depends on the item positions and on the screens, not on the canvas name', () => {
     const patterns = [screen()];
-    const base = canvasImageKey(canvas(0), patterns, 2500);
-    expect(canvasImageKey({ ...canvas(0), name: 'Other' }, patterns, 2500)).toBe(base);
-    expect(canvasImageKey(canvas(10), patterns, 2500)).not.toBe(base);
-    expect(canvasImageKey(canvas(0), [screen({ cols: 3 })], 2500)).not.toBe(base);
-    expect(canvasImageKey(canvas(0), patterns, 3500)).not.toBe(base);
-  });
-});
-
-describe('isScreenImageOpaque', () => {
-  it('keeps transparency only for removed panels over a custom frame', () => {
-    expect(isScreenImageOpaque({ removedPanels: [] }, true)).toBe(true);
-    expect(isScreenImageOpaque({ removedPanels: ['1,1'] }, false)).toBe(true);
-    expect(isScreenImageOpaque({ removedPanels: ['1,1'] }, true)).toBe(false);
+    const base = canvasImageKey(canvas(0), patterns, 2500, 80);
+    expect(canvasImageKey({ ...canvas(0), name: 'Other' }, patterns, 2500, 80)).toBe(base);
+    expect(canvasImageKey(canvas(10), patterns, 2500, 80)).not.toBe(base);
+    expect(canvasImageKey(canvas(0), [screen({ cols: 3 })], 2500, 80)).not.toBe(base);
+    expect(canvasImageKey(canvas(0), patterns, 3500, 80)).not.toBe(base);
+    expect(canvasImageKey(canvas(0), patterns, 2500, 90)).not.toBe(base);
   });
 });
 

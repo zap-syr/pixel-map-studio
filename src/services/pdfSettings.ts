@@ -1,17 +1,31 @@
-import type { DeliverySpec, PdfLayoutMode, PdfPaperSize, PdfProjectMetadata } from '../types/pdf';
+import {
+  NOTICE_MAX_LENGTH,
+  type DeliverySpec,
+  type PdfCoverKind,
+  type PdfLayoutMode,
+  type PdfPaperSize,
+  type PdfProjectMetadata,
+} from '../types/pdf';
 import { createDefaultDeliverySpec } from './deliverySpec';
 import { createDefaultPdfMetadata, normalizeScreensPerPage } from './pdfLayout';
 
 const STORAGE_KEY = 'pixelmap-studio:pdf-settings';
 
-/** The part of the export options that is remembered between exports (selection of content is not). */
+export const DEFAULT_LINK_TEXT = 'Pixel Grids';
+
+/**
+ * The part of the export options that is remembered between exports (selection of content is not, and the cover
+ * pictures are too large for the storage).
+ */
 export interface PdfSettings {
   layoutMode: PdfLayoutMode;
   screensPerPage: number;
   paperSize: PdfPaperSize;
+  includeCover: boolean;
+  coverKind: PdfCoverKind;
   includeDeliverySpec: boolean;
-  frameMarginMm: number;
-  customFrameDataUrl?: string;
+  linkText: string;
+  linkUrl: string;
   metadata: PdfProjectMetadata;
   deliverySpec: DeliverySpec;
 }
@@ -21,8 +35,11 @@ export function createDefaultPdfSettings(projectName = ''): PdfSettings {
     layoutMode: 'single_per_page',
     screensPerPage: 2,
     paperSize: 'A4',
+    includeCover: false,
+    coverKind: 'title',
     includeDeliverySpec: false,
-    frameMarginMm: 15,
+    linkText: DEFAULT_LINK_TEXT,
+    linkUrl: '',
     metadata: createDefaultPdfMetadata(projectName),
     deliverySpec: createDefaultDeliverySpec(),
   };
@@ -62,25 +79,28 @@ export function sanitizePdfSettings(raw: unknown, projectName = ''): PdfSettings
   const base = createDefaultPdfSettings(projectName);
   if (!isObject(raw)) return base;
   const meta = isObject(raw.metadata) ? raw.metadata : {};
-  const margin = typeof raw.frameMarginMm === 'number' && raw.frameMarginMm >= 0 && raw.frameMarginMm <= 100;
   const dataUrl = (v: unknown) => (typeof v === 'string' && v.startsWith('data:image/') ? v : undefined);
   return {
     // Older settings may hold the removed "canvas_per_page" mode, it falls back to the default
     layoutMode: raw.layoutMode === 'multi_per_page' ? 'multi_per_page' : base.layoutMode,
     screensPerPage: normalizeScreensPerPage(typeof raw.screensPerPage === 'number' ? raw.screensPerPage : undefined),
     paperSize: raw.paperSize === 'A3' ? 'A3' : 'A4',
+    includeCover: bool(raw.includeCover, base.includeCover),
+    coverKind: raw.coverKind === 'full' ? 'full' : base.coverKind,
     includeDeliverySpec: bool(raw.includeDeliverySpec, base.includeDeliverySpec),
-    frameMarginMm: margin ? (raw.frameMarginMm as number) : base.frameMarginMm,
-    customFrameDataUrl: dataUrl(raw.customFrameDataUrl),
+    linkText: str(raw.linkText, base.linkText),
+    linkUrl: str(raw.linkUrl, base.linkUrl),
     metadata: {
       // The date is always today's; the other fields come from the last export
       projectName: str(meta.projectName, base.metadata.projectName) || projectName,
+      client: str(meta.client, ''),
       venue: str(meta.venue, ''),
       drawnBy: str(meta.drawnBy, ''),
       date: base.metadata.date,
       version: str(meta.version, base.metadata.version),
       companyName: str(meta.companyName, ''),
       companyLogoUrl: dataUrl(meta.companyLogoUrl),
+      notice: str(meta.notice, base.metadata.notice).slice(0, NOTICE_MAX_LENGTH),
     },
     deliverySpec: sanitizeDeliverySpec(raw.deliverySpec),
   };
@@ -100,6 +120,6 @@ export function savePdfSettings(settings: PdfSettings): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   } catch {
-    // Quota exceeded (big logo or frame) or storage unavailable: remembering is a convenience only
+    // Quota exceeded (a big logo) or storage unavailable: remembering is a convenience only
   }
 }

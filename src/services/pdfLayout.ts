@@ -33,10 +33,6 @@ export function getPrintImageSide(paper: PdfPaperSize): number {
   return PRINT_IMAGE_SIDE[paper];
 }
 
-export function mmToPt(mm: number): number {
-  return (mm * 72) / 25.4;
-}
-
 function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
@@ -45,9 +41,28 @@ export function formatIsoDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+export const DEFAULT_NOTICE =
+  'This drawing is the property of {company}. It may not be copied, reproduced or disclosed without written ' +
+  'consent. It is for reference only and subject to approval. All work must follow local safety and building ' +
+  'regulations.';
+
 /** Empty metadata: today's date, version 1.0, project name taken from the project. */
 export function createDefaultPdfMetadata(projectName = '', now = new Date()): PdfProjectMetadata {
-  return { projectName, venue: '', drawnBy: '', date: formatIsoDate(now), version: '1.0', companyName: '' };
+  return {
+    projectName,
+    client: '',
+    venue: '',
+    drawnBy: '',
+    date: formatIsoDate(now),
+    version: '1.0',
+    companyName: '',
+    notice: DEFAULT_NOTICE,
+  };
+}
+
+/** Only such an address becomes the download link of the test pictures. */
+export function isWebAddress(address: string): boolean {
+  return /^https?:\/\/\S+$/i.test(address.trim());
 }
 
 /** PixelMap-{projectName}-v{version}.pdf with characters unsafe for file names replaced. */
@@ -59,24 +74,11 @@ export function pdfFileName(meta: Pick<PdfProjectMetadata, 'projectName' | 'vers
 
 /** One page of the document, before it is turned into pdfmake content. */
 export type PdfPagePlan =
+  | { kind: 'cover' }
   | { kind: 'screens'; screens: PatternConfig[] }
   | { kind: 'canvas'; canvas: CanvasProject }
   | { kind: 'surface'; surface: SurfaceConfig }
   | { kind: 'spec' };
-
-/** Arrangement of several screens on one page. */
-export interface ScreenGrid {
-  cols: number;
-  rows: number;
-  /** Where the parameters of a screen go: to the right of its image or below it. */
-  params: 'side' | 'below';
-}
-
-export function getScreenGrid(screensPerPage: number): ScreenGrid {
-  if (screensPerPage >= 4) return { cols: 2, rows: 2, params: 'below' };
-  if (screensPerPage === 3) return { cols: 1, rows: 3, params: 'side' };
-  return { cols: 1, rows: 2, params: 'side' };
-}
 
 export function normalizeScreensPerPage(value: number | undefined): number {
   return value === 3 || value === 4 ? value : 2;
@@ -88,21 +90,17 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   return result;
 }
 
+type ContentOptions = Pick<
+  PdfExportOptions,
+  'layoutMode' | 'screensPerPage' | 'selectedScreenIds' | 'selectedCanvasIds' | 'selectedSurfaceIds'
+>;
+
 /**
- * Splits the selected content into pages, in the order of the project lists: first the pages
- * with screens (grouped by the layout), then one page per selected canvas, one per selected
- * surface, then the delivery specification.
+ * The pages of the selected content, in the order of the project lists: first the pages with screens (grouped
+ * by the layout), then one per selected canvas and one per selected surface.
  */
-export function planPdfPages(
-  options: Pick<
-    PdfExportOptions,
-    | 'layoutMode'
-    | 'screensPerPage'
-    | 'selectedScreenIds'
-    | 'selectedCanvasIds'
-    | 'selectedSurfaceIds'
-    | 'includeDeliverySpec'
-  >,
+export function planContentPages(
+  options: ContentOptions,
   patterns: readonly PatternConfig[],
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
@@ -118,8 +116,20 @@ export function planPdfPages(
 
   const selectedSurfaces = new Set(options.selectedSurfaceIds);
   for (const surface of surfaces) if (selectedSurfaces.has(surface.id)) pages.push({ kind: 'surface', surface });
+  return pages;
+}
 
-  if (options.includeDeliverySpec && pages.length > 0) pages.push({ kind: 'spec' });
+/** The content with the cover in front of it and the delivery specification behind; nothing without content. */
+export function planPdfPages(
+  options: ContentOptions & Pick<PdfExportOptions, 'includeCover' | 'includeDeliverySpec'>,
+  patterns: readonly PatternConfig[],
+  canvases: readonly CanvasProject[],
+  surfaces: readonly SurfaceConfig[],
+): PdfPagePlan[] {
+  const pages = planContentPages(options, patterns, canvases, surfaces);
+  if (pages.length === 0) return pages;
+  if (options.includeCover) pages.unshift({ kind: 'cover' });
+  if (options.includeDeliverySpec) pages.push({ kind: 'spec' });
   return pages;
 }
 
@@ -145,8 +155,11 @@ export function validatePdfOptions(
 ): string[] {
   const errors: string[] = getMissingMetadata(options.metadata).map((key) => REQUIRED_METADATA[key]);
 
-  const content = planPdfPages({ ...options, includeDeliverySpec: false }, patterns, canvases, surfaces);
+  const content = planContentPages(options, patterns, canvases, surfaces);
   if (content.length === 0) errors.push('Select at least one screen, canvas or surface.');
+  if (options.includeCover && options.coverKind === 'full' && options.coverPictures.length === 0) {
+    errors.push('Add a picture for the full page cover.');
+  }
   for (const page of content) {
     if (page.kind === 'canvas' && page.canvas.items.length === 0) {
       errors.push(`The canvas "${page.canvas.name}" is empty.`);
@@ -158,7 +171,9 @@ export function validatePdfOptions(
 /** Printable parameters of a screen, used in the tables of the document. */
 export interface ScreenSpec {
   name: string;
+  /** In meters. */
   size: string;
+  sizeMm: string;
   panelSize: string;
   panelResolution: string;
   configuration: string;
@@ -171,7 +186,8 @@ export function getScreenSpec(p: PatternConfig): ScreenSpec {
   const mm = (value: number) => +value.toFixed(1);
   return {
     name: p.screenName || 'Untitled',
-    size: `${+meters.width.toFixed(3)} x ${+meters.height.toFixed(3)} m (${mm(p.cols * p.physicalWidthMm)} x ${mm(p.rows * p.physicalHeightMm)} mm)`,
+    size: `${+meters.width.toFixed(3)} x ${+meters.height.toFixed(3)} m`,
+    sizeMm: `${mm(p.cols * p.physicalWidthMm)} x ${mm(p.rows * p.physicalHeightMm)} mm`,
     panelSize: `${p.physicalWidthMm} x ${p.physicalHeightMm} mm`,
     panelResolution: `${p.panelResX} x ${p.panelResY} px`,
     configuration: `${p.cols} x ${p.rows}`,
@@ -224,9 +240,12 @@ export function getSurfaceSpec(s: SurfaceConfig): SurfaceSpec {
   };
 }
 
-/** Key of a surface in the image map: a project file may give a surface the id of a screen or canvas. */
-export function surfaceImageId(id: string): string {
-  return `surface:${id}`;
+/** Key of the company logo in the image map. */
+export const LOGO_IMAGE_ID = 'logo';
+
+/** Key in the image map: a project file may give a surface the id of a screen or canvas. */
+export function getImageId(kind: 'screen' | 'canvas' | 'surface', id: string): string {
+  return `${kind}:${id}`;
 }
 
 /** Fields that go into the PDF: enabled and not empty. */

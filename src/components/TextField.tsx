@@ -11,9 +11,10 @@ interface TextFieldProps {
    * field for it, so showing or hiding the message never moves the layout; leave it out for no line at all.
    */
   error?: string;
+  disabled?: boolean;
 }
 
-export default function TextField({ label, value, onChange, placeholder, error }: TextFieldProps) {
+export default function TextField({ label, value, onChange, placeholder, error, disabled }: TextFieldProps) {
   const id = useId();
   const errorId = useId();
   const invalid = error !== undefined && error !== '';
@@ -28,6 +29,7 @@ export default function TextField({ label, value, onChange, placeholder, error }
         type="text"
         value={value}
         placeholder={placeholder}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         // Select the current value so it can be replaced right away
         onFocus={(e) => e.currentTarget.select()}
