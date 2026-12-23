@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<title>PixelMap Studio, small mark, 32 px</title>
+<defs>
+<linearGradient id="s32-field" gradientUnits="userSpaceOnUse" x1="9.600" y1="0" x2="19.200" y2="32"><stop offset="0" stop-color="#ffeee3"/><stop offset="1" stop-color="#f2ab95"/></linearGradient>
+<linearGradient id="s32-disc" gradientUnits="userSpaceOnUse" x1="13.800" y1="5" x2="18.200" y2="27"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient>
+</defs>
+<rect width="32" height="32" rx="7.400" fill="#cf7a64"/>
+<rect x="0.500" y="0.500" width="31" height="31" rx="6.900" fill="url(#s32-field)"/>
+<g fill="url(#s32-disc)"><path transform="translate(0 4)" d="M8 8.450A11 11 0 0 0 8 23.550Z"/><path transform="translate(0 1)" d="M8 8.450A11 11 0 0 1 16 5V27A11 11 0 0 1 8 23.550Z"/><path transform="translate(0 -1)" d="M16 5A11 11 0 0 1 24 8.450V23.550A11 11 0 0 1 16 27Z"/><path transform="translate(0 -4)" d="M24 8.450A11 11 0 0 1 24 23.550Z"/></g>
+<path fill="#fff" fill-opacity="0.55" d="M8 0.500h1v31H8zM16 0.500h1v31h-1zM24 0.500h1v31h-1z"/>
+</svg>

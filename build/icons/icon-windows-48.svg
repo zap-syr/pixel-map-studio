@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+<title>PixelMap Studio, Windows icon, 48 px</title>
+<defs>
+<linearGradient id="w48-disc" gradientUnits="userSpaceOnUse" x1="19.800" y1="3" x2="28.200" y2="45"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient>
+<linearGradient id="w48-glass"><stop offset="0" stop-color="#fff" stop-opacity="0.3"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#7a1420" stop-opacity="0.26"/></linearGradient>
+<g id="w48-ribs"><path transform="translate(0 6)" d="M12 6.766A21 21 0 0 0 12 41.234Z"/><path transform="translate(0 2)" d="M12 6.766A21 21 0 0 1 24 3V45A21 21 0 0 1 12 41.234Z"/><path transform="translate(0 -2)" d="M24 3A21 21 0 0 1 36 6.766V41.234A21 21 0 0 1 24 45Z"/><path transform="translate(0 -6)" d="M36 6.766A21 21 0 0 1 36 41.234Z"/></g>
+</defs>
+<use href="#w48-ribs" fill="url(#w48-disc)"/>
+<use href="#w48-ribs" fill="url(#w48-glass)"/>
+<path fill="#fff" fill-opacity="0.7" d="M12 8.800h1v34.400h-1zM24 1h1v42h-1zM36 1.500h1v33h-1z"/>
+</svg>

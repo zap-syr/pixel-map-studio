@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+<title>PixelMap Studio, small mark, 16 px</title>
+<defs>
+<linearGradient id="s16-field" gradientUnits="userSpaceOnUse" x1="4.800" y1="0" x2="9.600" y2="16"><stop offset="0" stop-color="#ffeee3"/><stop offset="1" stop-color="#f2ab95"/></linearGradient>
+<linearGradient id="s16-disc" gradientUnits="userSpaceOnUse" x1="6.900" y1="2.500" x2="9.100" y2="13.500"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient>
+</defs>
+<rect width="16" height="16" rx="3.700" fill="#cf7a64"/>
+<rect x="0.500" y="0.500" width="15" height="15" rx="3.200" fill="url(#s16-field)"/>
+<g fill="url(#s16-disc)"><path transform="translate(0 2)" d="M4 4.225A5.500 5.500 0 0 0 4 11.775Z"/><path transform="translate(0 1)" d="M4 4.225A5.500 5.500 0 0 1 8 2.500V13.500A5.500 5.500 0 0 1 4 11.775Z"/><path transform="translate(0 -1)" d="M8 2.500A5.500 5.500 0 0 1 12 4.225V11.775A5.500 5.500 0 0 1 8 13.500Z"/><path transform="translate(0 -2)" d="M12 4.225A5.500 5.500 0 0 1 12 11.775Z"/></g>
+<path fill="#fff" fill-opacity="0.4" d="M4 0.500h1v15H4zM8 0.500h1v15H8zM12 0.500h1v15h-1z"/>
+</svg>

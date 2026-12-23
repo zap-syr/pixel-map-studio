@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<title>PixelMap Studio, Windows icon, 32 px</title>
+<defs><linearGradient id="w32-disc" gradientUnits="userSpaceOnUse" x1="13.200" y1="2" x2="18.800" y2="30"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient></defs>
+<g fill="url(#w32-disc)"><path transform="translate(0 4)" d="M8 4.511A14 14 0 0 0 8 27.489Z"/><path transform="translate(0 1)" d="M8 4.511A14 14 0 0 1 16 2V30A14 14 0 0 1 8 27.489Z"/><path transform="translate(0 -1)" d="M16 2A14 14 0 0 1 24 4.511V27.489A14 14 0 0 1 16 30Z"/><path transform="translate(0 -4)" d="M24 4.511A14 14 0 0 1 24 27.489Z"/></g>
+<path fill="#fff" fill-opacity="0.65" d="M8 5.500h1v23H8zM16 1h1v28h-1zM24 1.300h1v21.400h-1z"/>
+</svg>

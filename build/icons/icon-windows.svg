@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="112 112 800 800">
+<title>PixelMap Studio, Windows icon, 64 px and up</title>
+<defs>
+<linearGradient id="wn-disc" gradientUnits="userSpaceOnUse" x1="443" y1="168" x2="581" y2="856"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient>
+<linearGradient id="wn-glass"><stop offset="0" stop-color="#7a1420" stop-opacity="0.34"/><stop offset="0.012" stop-color="#7a1420" stop-opacity="0.3"/><stop offset="0.016" stop-color="#fff" stop-opacity="0.85"/><stop offset="0.045" stop-color="#fff" stop-opacity="0.8"/><stop offset="0.075" stop-color="#fff" stop-opacity="0.36"/><stop offset="0.15" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#7a1420" stop-opacity="0.3"/></linearGradient>
+<path id="wn-rib" fill="url(#wn-glass)" d="M0 0h256v1024H0z"/>
+<clipPath id="wn-clip"><path d="M256 408.220A344 344 0 0 0 256 867.780Z"/><path d="M256 324.220A344 344 0 0 1 512 210V898A344 344 0 0 1 256 783.780Z"/><path d="M512 126A344 344 0 0 1 768 240.220V699.780A344 344 0 0 1 512 814Z"/><path d="M768 156.220A344 344 0 0 1 768 615.780Z"/></clipPath>
+</defs>
+<g fill="url(#wn-disc)"><path transform="translate(0 126)" d="M256 282.220A344 344 0 0 0 256 741.780Z"/><path transform="translate(0 42)" d="M256 282.220A344 344 0 0 1 512 168V856A344 344 0 0 1 256 741.780Z"/><path transform="translate(0 -42)" d="M512 168A344 344 0 0 1 768 282.220V741.780A344 344 0 0 1 512 856Z"/><path transform="translate(0 -126)" d="M768 282.220A344 344 0 0 1 768 741.780Z"/></g>
+<g clip-path="url(#wn-clip)"><use href="#wn-rib"/><use href="#wn-rib" x="256"/><use href="#wn-rib" x="512"/><use href="#wn-rib" x="768"/></g>
+</svg>

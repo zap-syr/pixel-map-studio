@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<title>PixelMap Studio, macOS icon, light</title>
+<defs>
+<path id="ml-plate" d="M361 0H663C767 0 819 0 875 18C936 40 984 88 1006 149C1024 205 1024 257 1024 361V663C1024 767 1024 819 1006 875C984 936 936 984 875 1006C819 1024 767 1024 663 1024H361C257 1024 205 1024 149 1006C88 984 40 936 18 875C0 819 0 767 0 663V361C0 257 0 205 18 149C40 88 88 40 149 18C205 0 257 0 361 0Z"/>
+<clipPath id="ml-clip"><use href="#ml-plate"/></clipPath>
+<linearGradient id="ml-field" gradientUnits="userSpaceOnUse" x1="307" y1="0" x2="614" y2="1024"><stop offset="0" stop-color="#ffeee3"/><stop offset="1" stop-color="#f2ab95"/></linearGradient>
+<radialGradient id="ml-glow" gradientUnits="userSpaceOnUse" cx="512" cy="560" r="494"><stop offset="0.494" stop-color="#ff5a2a" stop-opacity="0.49"/><stop offset="0.595" stop-color="#ff5a2a" stop-opacity="0.42"/><stop offset="0.646" stop-color="#ff5a2a" stop-opacity="0.346"/><stop offset="0.696" stop-color="#ff5a2a" stop-opacity="0.25"/><stop offset="0.747" stop-color="#ff5a2a" stop-opacity="0.154"/><stop offset="0.798" stop-color="#ff5a2a" stop-opacity="0.08"/><stop offset="0.848" stop-color="#ff5a2a" stop-opacity="0.033"/><stop offset="0.899" stop-color="#ff5a2a" stop-opacity="0.011"/><stop offset="1" stop-color="#ff5a2a" stop-opacity="0"/></radialGradient>
+<linearGradient id="ml-disc" gradientUnits="userSpaceOnUse" x1="443" y1="168" x2="581" y2="856"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient>
+<linearGradient id="ml-glass"><stop offset="0" stop-color="#7a1420" stop-opacity="0.34"/><stop offset="0.012" stop-color="#7a1420" stop-opacity="0.3"/><stop offset="0.016" stop-color="#fff" stop-opacity="0.85"/><stop offset="0.045" stop-color="#fff" stop-opacity="0.8"/><stop offset="0.075" stop-color="#fff" stop-opacity="0.36"/><stop offset="0.15" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#7a1420" stop-opacity="0.3"/></linearGradient>
+<linearGradient id="ml-rim" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="0.4" stop-color="#fff" stop-opacity="0.2"/><stop offset="1" stop-color="#fff" stop-opacity="0.45"/></linearGradient>
+<path id="ml-rib" fill="url(#ml-glass)" d="M0 0h256v1024H0z"/>
+</defs>
+<g clip-path="url(#ml-clip)">
+<path fill="url(#ml-field)" d="M0 0h1024v1024H0z"/>
+<g transform="translate(0 126)"><path fill="url(#ml-glow)" d="M0-126h256v1024H0z"/><path fill="url(#ml-disc)" d="M256 282.220A344 344 0 0 0 256 741.780Z"/></g>
+<g transform="translate(0 42)"><path fill="url(#ml-glow)" d="M256-42h256v1024H256z"/><path fill="url(#ml-disc)" d="M256 282.220A344 344 0 0 1 512 168V856A344 344 0 0 1 256 741.780Z"/></g>
+<g transform="translate(0 -42)"><path fill="url(#ml-glow)" d="M512 42h256v1024H512z"/><path fill="url(#ml-disc)" d="M512 168A344 344 0 0 1 768 282.220V741.780A344 344 0 0 1 512 856Z"/></g>
+<g transform="translate(0 -126)"><path fill="url(#ml-glow)" d="M768 126h256v1024H768z"/><path fill="url(#ml-disc)" d="M768 282.220A344 344 0 0 1 768 741.780Z"/></g>
+<use href="#ml-rib"/><use href="#ml-rib" x="256"/><use href="#ml-rib" x="512"/><use href="#ml-rib" x="768"/>
+<use href="#ml-plate" fill="none" stroke="#a8432f" stroke-opacity="0.45" stroke-width="18"/>
+<use href="#ml-plate" fill="none" stroke="url(#ml-rim)" stroke-width="10"/>
+</g>
+</svg>
