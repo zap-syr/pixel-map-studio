@@ -1,29 +1,10 @@
-import { Fragment, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { Upload } from 'lucide-react';
 import { readImageAsDataUrl } from '../lib/imageFile';
-import { MARK_SLICES, MARK_STOPS, MARK_VIEW_BOX } from '../lib/logoMark';
 import { LOGO_RESET_PATCH, logoUploadPatch, summarizeLogo, type LogoFields } from '../lib/patternElements';
+import LogoMark from './LogoMark';
 import Button from './ui/Button';
 import Tooltip from './ui/Tooltip';
-
-/** The mark drawn into patterns until an image is uploaded. */
-function DefaultLogoMark() {
-  const id = useId();
-  return (
-    <svg className="size-4" viewBox={MARK_VIEW_BOX} aria-hidden>
-      {MARK_SLICES.map(({ path, gradient }, i) => (
-        <Fragment key={path}>
-          <linearGradient id={`${id}-${i}`} gradientUnits="userSpaceOnUse" {...gradient}>
-            {MARK_STOPS.map(([offset, color]) => (
-              <stop key={offset} offset={offset} stopColor={color} />
-            ))}
-          </linearGradient>
-          <path d={path} fill={`url(#${id}-${i})`} />
-        </Fragment>
-      ))}
-    </svg>
-  );
-}
 
 interface LogoControlProps {
   /** What the logo applies to (the active screen or surface, or the multi-selection of screens). */
@@ -71,7 +52,7 @@ export default function LogoControl({ targets, onChange }: LogoControlProps) {
     <div className="relative">
       <div className="flex min-h-control items-center gap-2 rounded-control bg-field py-1 pr-1 pl-2">
         <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-raised">
-          {summary.url ? <img src={summary.url} alt="" className="size-full object-contain" /> : <DefaultLogoMark />}
+          {summary.url ? <img src={summary.url} alt="" className="size-full object-contain" /> : <LogoMark className="size-4" />}
         </span>
         <Tooltip content={summary.name} onlyWhenTruncated className="min-w-0 flex-1">
           <span className="w-full min-w-0 truncate text-caption text-fg-muted">{summary.name}</span>

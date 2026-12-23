@@ -165,6 +165,13 @@ function pageContent(items: readonly PageItem[], s: number, font: PdfFont): Cont
         ...(item.link ? { link: item.link } : {}),
         absolutePosition: { x: item.x * s, y: (item.y - font.ascent(item.bold) * item.size) * s },
       });
+    } else if (item.kind === 'svg') {
+      images.push({
+        svg: item.svg,
+        width: item.box.w * s,
+        height: item.box.h * s,
+        absolutePosition: { x: item.box.x * s, y: item.box.y * s },
+      });
     } else {
       // A side of zero would make pdfmake fall back to the size of the file
       const width = Math.max(0.1, item.box.w * s);

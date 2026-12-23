@@ -38,6 +38,14 @@ export const MARK_SLICES = SLICES.map(({ cy, x0, x1 }) => {
   };
 });
 
+/** The mark as an SVG document, for the PDF, where it has to stay sharp at any paper size. */
+export const MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEW_BOX}">${MARK_SLICES.map(
+  ({ path, gradient: { x1, y1, x2, y2 } }, i) =>
+    `<linearGradient id="s${i}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">` +
+    MARK_STOPS.map(([offset, color]) => `<stop offset="${offset}" stop-color="${color}"/>`).join('') +
+    `</linearGradient><path d="${path}" fill="url(#s${i})"/>`,
+).join('')}</svg>`;
+
 /** A box for the mark of height `h` around the middle cx, cy. */
 export function getMarkBox(cx: number, cy: number, h: number): Box {
   const w = h * MARK_RATIO;

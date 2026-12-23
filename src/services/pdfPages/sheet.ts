@@ -44,6 +44,8 @@ export type PageItem =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; width: number; color: string }
   /** `y` is the baseline and `x` the left end of the text. */
   | { kind: 'text'; x: number; y: number; text: string; size: number; bold: boolean; color: string; link?: string }
+  /** A vector drawing, stretched to the box. */
+  | { kind: 'svg'; svg: string; box: Box }
   /** With `cover` the picture fills the box and is cropped around its center, otherwise it is stretched to it. */
   | { kind: 'image'; key: string; box: Box; cover?: boolean };
 

@@ -3,6 +3,7 @@ import { RotateCcw, Trash2, Upload } from 'lucide-react';
 import { readImageAsDataUrl } from '../../lib/imageFile';
 import { DEFAULT_NOTICE, getMissingMetadata, type RequiredMetadata } from '../../services/pdfLayout';
 import { NOTICE_MAX_LENGTH, type PdfProjectMetadata } from '../../types/pdf';
+import LogoMark from '../LogoMark';
 import TextField from '../TextField';
 import Button from '../ui/Button';
 import StableLabel from '../ui/StableLabel';
@@ -33,7 +34,11 @@ function LogoUpload({
         {value ? (
           <img src={value} alt="Logo preview" className="max-h-full max-w-full object-contain" />
         ) : (
-          <span className="text-caption text-fg-subtle">none</span>
+          // Without an upload the title block prints the logo of the app
+          <span className="flex flex-col items-center text-caption text-fg-subtle">
+            <LogoMark className="size-5" />
+            default
+          </span>
         )}
       </div>
       <input

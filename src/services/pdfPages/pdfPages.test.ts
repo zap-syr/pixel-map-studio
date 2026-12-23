@@ -4,9 +4,9 @@ import { createDefaultDeliverySpec } from '../deliverySpec';
 import { createDefaultPdfMetadata, DEFAULT_NOTICE, getSurfaceSpec } from '../pdfLayout';
 import { canvasSheets, planCanvasPage } from './canvas';
 import { arrangePictures, coverSheet } from './cover';
-import { buildFrame, getCellWidths, getNoticeLines, NOTICE_MAX_LINES } from './frame';
+import { buildFrame, CELL_WIDTHS, getNoticeLines, NOTICE_MAX_LINES } from './frame';
 import { screensSheet, type ScreenEntry } from './screens';
-import { AREA, contain, fitText, formatPrintDate, STRIP_Y, wrapText, type Measure, type PageItem, type Sheet } from './sheet';
+import { AREA, contain, fitText, formatPrintDate, INNER_INSET, STRIP_H, STRIP_Y, wrapText, type Measure, type PageItem, type Sheet } from './sheet';
 import { specSheets } from './spec';
 import { projectorsCaption, surfaceSheets } from './surface';
 import { splitRows } from './table';
@@ -91,16 +91,30 @@ describe('title block', () => {
     }
   });
 
-  it('gives the logo cell to the notice and the project without logo and company', () => {
-    expect(getCellWidths(false)).toMatchObject({ notice: 270, logo: 0, project: 232 });
-    const sum = (w: Record<string, number>) => Object.values(w).reduce((a, b) => a + b, 0);
-    expect(sum(getCellWidths(false))).toBeCloseTo(sum(getCellWidths(true)));
-  });
-
   const frame = (patch: Partial<typeof meta>) => words(buildFrame(measure, { ...meta, ...patch }, null, 'Cover', 1, 3));
 
-  it('prints the company name where the logo is missing, and no empty client or venue', () => {
-    expect(frame({ companyName: 'Studio' })).toContain('Studio');
+  it('shows the logo of the app, inside its cell, only without an uploaded one', () => {
+    const items = buildFrame(measure, { ...meta, companyName: 'Acme' }, null, 'Cover', 1, 3);
+    expect(words(items)).toEqual(expect.arrayContaining(['PixelMap', 'Studio']));
+    // The typed name stays in the notice and gets no cell of its own
+    expect(words(items)).not.toContain('Acme');
+    expect(words(items).join(' ')).toContain('Acme');
+
+    const [mark] = items.flatMap((i) => (i.kind === 'svg' ? [i] : []));
+    const studio = texts(items).find((t) => t.text === 'Studio')!;
+    const left = INNER_INSET + CELL_WIDTHS.notice;
+    const right = studio.x + measure(studio.text, studio.size, studio.bold);
+    expect(mark!.box.x - left).toBeCloseTo(left + CELL_WIDTHS.logo - right);
+    expect(mark!.box.x).toBeGreaterThan(left);
+    expect(mark!.box.y + mark!.box.h / 2).toBeCloseTo(STRIP_Y + STRIP_H / 2);
+
+    const own = buildFrame(measure, meta, { key: 'logo', aspect: 3 }, 'Cover', 1, 3);
+    expect(own.some((i) => i.kind === 'svg')).toBe(false);
+    expect(words(own)).not.toContain('PixelMap');
+    expect(own).toContainEqual(expect.objectContaining({ kind: 'image', key: 'logo' }));
+  });
+
+  it('prints no empty client or venue', () => {
     expect(frame({ client: 'Client', venue: '' })).toContain('Client');
     expect(frame({ client: 'Client', venue: 'Hall' })).toContain('Client, Hall');
   });

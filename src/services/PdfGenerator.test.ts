@@ -109,6 +109,15 @@ describe('buildDocumentDefinition', () => {
     expect(a3?.absolutePosition?.y).toBeCloseTo(a4!.absolutePosition!.y * s);
   });
 
+  it('writes the logo of the app as a vector, scaled with the paper', () => {
+    const markOf = (paper: 'A4' | 'A3') =>
+      (definition({ paperSize: paper }).content as unknown as Node[]).find((c) => typeof c.svg === 'string')!;
+    const s = 1190.55 / 841.89;
+    expect(markOf('A4').svg).toContain('<path');
+    expect(markOf('A3').height).toBeCloseTo((markOf('A4').height as number) * s);
+    expect(markOf('A3').absolutePosition?.x).toBeCloseTo(markOf('A4').absolutePosition!.x * s);
+  });
+
   it('keeps every picture once and links the test pictures', () => {
     const doc = definition({ linkUrl: 'https://files.example.com/x' });
     expect(doc.images).toHaveProperty([getImageId('screen', 'a')]);

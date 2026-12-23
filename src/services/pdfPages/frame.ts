@@ -1,4 +1,5 @@
 /** The double border and the title block strip of a page (pure). */
+import { getMarkBox, MARK_RATIO, MARK_SVG } from '../../lib/logoMark';
 import type { PdfProjectMetadata } from '../../types/pdf';
 import { NOTICE_MAX_LENGTH } from '../../types/pdf';
 import {
@@ -28,6 +29,11 @@ export const NOTICE_MAX_LINES = 5;
 const NOTICE_SIZE = 6.5;
 const NOTICE_LINE = 7.8;
 
+/** The logo of the app, sized to leave the cell the air of an uploaded one (about 94 of its 112 pt). */
+const APP_MARK_H = 17;
+const APP_NAME_SIZE = 10;
+const APP_LOGO_GAP = 3.6;
+
 export interface FrameLogo {
   key: string;
   /** Width / height. */
@@ -49,15 +55,21 @@ export function getNoticeLines(measure: Measure, notice: string, companyName: st
   return [...lines.slice(0, NOTICE_MAX_LINES - 1), fitText(measure, rest, width, NOTICE_SIZE, false).text];
 }
 
-/** Without a logo and a company name their cell disappears and its width goes to two others. */
-export function getCellWidths(hasLogoCell: boolean): typeof CELL_WIDTHS {
-  if (hasLogoCell) return CELL_WIDTHS;
-  return {
-    ...CELL_WIDTHS,
-    notice: CELL_WIDTHS.notice + CELL_WIDTHS.logo / 2,
-    logo: 0,
-    project: CELL_WIDTHS.project + CELL_WIDTHS.logo / 2,
-  };
+/** The mark and the name of the app, centered on cx, cy: what the logo cell shows without an uploaded logo. */
+function appLogo(measure: Measure, cx: number, cy: number): PageItem[] {
+  const first = 'PixelMap ';
+  const second = 'Studio';
+  const markW = APP_MARK_H * MARK_RATIO;
+  const firstW = measure(first, APP_NAME_SIZE, true);
+  const x = cx - (markW + APP_LOGO_GAP + firstW + measure(second, APP_NAME_SIZE, false)) / 2;
+  const nameX = x + markW + APP_LOGO_GAP;
+  // Half the height of the capitals (0.71 of the size) below the middle
+  const baseline = cy + 0.355 * APP_NAME_SIZE;
+  return [
+    { kind: 'svg', svg: MARK_SVG, box: getMarkBox(x + markW / 2, cy, APP_MARK_H) },
+    ...textItem(measure, nameX, baseline, first, APP_NAME_SIZE, { bold: true }),
+    ...textItem(measure, nameX + firstW, baseline, second, APP_NAME_SIZE, { color: COLORS.muted }),
+  ];
 }
 
 function borders(): PageItem[] {
@@ -79,9 +91,7 @@ export function buildFrame(
 ): PageItem[] {
   const y0 = STRIP_Y;
   const bottom = PAGE_H - INNER_INSET;
-  const company = singleLine(meta.companyName ?? '');
-  const hasLogoCell = logo !== null || company !== '';
-  const widths = getCellWidths(hasLogoCell);
+  const widths = CELL_WIDTHS;
 
   const items: PageItem[] = [...borders(), lineItem(INNER_INSET, y0, PAGE_W - INNER_INSET, y0, 0.8)];
   let x = INNER_INSET;
@@ -101,23 +111,16 @@ export function buildFrame(
     text(cx + 6, y0 + 39, content, 8, { max: width - 12, min: 7 });
 
   let at = cell(widths.notice);
-  const lines = getNoticeLines(measure, meta.notice, company, widths.notice - 12);
+  const lines = getNoticeLines(measure, meta.notice, meta.companyName ?? '', widths.notice - 12);
   const top = y0 + (STRIP_H - lines.length * NOTICE_LINE) / 2;
   lines.forEach((line, i) => text(at + 6, top + 6 + i * NOTICE_LINE, line, NOTICE_SIZE, { color: COLORS.muted }));
 
-  if (hasLogoCell) {
-    at = cell(widths.logo);
-    if (logo) {
-      const slot: Box = { x: at + 8, y: y0 + 7, w: widths.logo - 16, h: STRIP_H - 14 };
-      items.push({ kind: 'image', key: logo.key, box: contain(slot, logo.aspect) });
-    } else {
-      text(at + widths.logo / 2, y0 + 27, company, 11, {
-        bold: true,
-        align: 'center',
-        max: widths.logo - 12,
-        min: 7,
-      });
-    }
+  at = cell(widths.logo);
+  if (logo) {
+    const slot: Box = { x: at + 8, y: y0 + 7, w: widths.logo - 16, h: STRIP_H - 14 };
+    items.push({ kind: 'image', key: logo.key, box: contain(slot, logo.aspect) });
+  } else {
+    items.push(...appLogo(measure, at + widths.logo / 2, y0 + STRIP_H / 2));
   }
 
   at = cell(widths.project);
