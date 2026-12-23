@@ -53,6 +53,16 @@ export default {
   },
   dmg: {
     artifactName: 'PixelMapStudio-macOS-${arch}.${ext}',
+    // The default adds the processor to the name of the volume
+    title: '${productName} ${version}',
+    // The size of the window is that of the picture; background@2x.png next to it is found by its name
+    background: 'build/dmg/background.png',
+    iconSize: 128,
+    iconTextSize: 13,
+    contents: [
+      { x: 180, y: 198 },
+      { x: 480, y: 198, type: 'link', path: '/Applications' },
+    ],
     writeUpdateInfo: false,
   },
 };

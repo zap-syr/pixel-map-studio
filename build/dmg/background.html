@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PixelMap Studio DMG background</title>
+<!-- Source of background.png (660 x 432) and background@2x.png (1320 x 864) next to it.
+     Finder draws the icons and their labels on top, at the places set in electron-builder.config.mjs: the app
+     centered at (180, 198), the Applications link at (480, 198), icon size 128. It writes the labels in black, so
+     the ground is light. The window is as high as the picture including its title bar, which hides the last 32 px:
+     nothing but the ground may be there. Render, once with each scale (needs the network for the font):
+     chrome --headless --hide-scrollbars --window-size=660,432 --force-device-scale-factor=1|2 --screenshot=... -->
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=block" rel="stylesheet">
+<style>
+html,body{margin:0;width:660px;height:432px;overflow:hidden}
+body{position:relative;font-family:'Instrument Sans',sans-serif;background:radial-gradient(ellipse 420px 240px at 50% 198px,#ffffff,rgba(255,255,255,0)),linear-gradient(#f7f3f1,#ece4e0)}
+.logo{position:absolute;left:177px;top:36px;width:312px;height:67px}
+.arrow{position:absolute;left:282px;top:174px;width:96px;height:48px}
+.hint{position:absolute;left:0;right:0;top:340px;text-align:center;font-size:13px;color:#5c5c66}
+</style>
+</head>
+<body>
+<svg class="logo" viewBox="0 0 520 112" aria-hidden="true">
+<defs>
+<linearGradient id="disc" gradientUnits="userSpaceOnUse" x1="443" y1="168" x2="581" y2="856"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient>
+<linearGradient id="glass"><stop offset="0" stop-color="#7a1420" stop-opacity="0.3"/><stop offset="0.016" stop-color="#fff" stop-opacity="0.85"/><stop offset="0.045" stop-color="#fff" stop-opacity="0.8"/><stop offset="0.075" stop-color="#fff" stop-opacity="0.36"/><stop offset="0.15" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#7a1420" stop-opacity="0.3"/></linearGradient>
+<path id="rib" fill="url(#glass)" d="M0 0h256v1024H0z"/>
+<clipPath id="clip"><path d="M256 408.220A344 344 0 0 0 256 867.780Z"/><path d="M256 324.220A344 344 0 0 1 512 210V898A344 344 0 0 1 256 783.780Z"/><path d="M512 126A344 344 0 0 1 768 240.220V699.780A344 344 0 0 1 512 814Z"/><path d="M768 156.220A344 344 0 0 1 768 615.780Z"/></clipPath>
+</defs>
+<svg x="8" y="8" width="85.600" height="96" viewBox="168 126 688 772">
+<g fill="url(#disc)"><path transform="translate(0 126)" d="M256 282.220A344 344 0 0 0 256 741.780Z"/><path transform="translate(0 42)" d="M256 282.220A344 344 0 0 1 512 168V856A344 344 0 0 1 256 741.780Z"/><path transform="translate(0 -42)" d="M512 168A344 344 0 0 1 768 282.220V741.780A344 344 0 0 1 512 856Z"/><path transform="translate(0 -126)" d="M768 282.220A344 344 0 0 1 768 741.780Z"/></g>
+<g clip-path="url(#clip)"><use href="#rib"/><use href="#rib" x="256"/><use href="#rib" x="512"/><use href="#rib" x="768"/></g>
+</svg>
+<text x="114" y="75" font-family="'Instrument Sans',sans-serif" font-size="56" letter-spacing="-1.680" fill="#17171a" font-weight="600">PixelMap <tspan font-weight="400" fill="#5c5c66">Studio</tspan></text>
+</svg>
+<svg class="arrow" viewBox="0 0 96 48" fill="none" stroke="url(#line)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<defs><linearGradient id="line" gradientUnits="userSpaceOnUse" x1="6" y1="0" x2="90" y2="0"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient></defs>
+<path d="M6 24H89M71 6L89 24L71 42"/>
+</svg>
+<div class="hint">Drag PixelMap Studio to the Applications folder to install it</div>
+</body>
+</html>
