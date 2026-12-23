@@ -114,7 +114,8 @@ export default function FloatingLayer({
     <div
       {...rest}
       ref={setRefs}
-      className={`fixed z-[70] w-max overflow-y-auto overscroll-contain transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) ${
+      // no-drag: a popover can lie over the drag region of the desktop title bar
+      className={`fixed z-[70] w-max [-webkit-app-region:no-drag] overflow-y-auto overscroll-contain transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) ${
         shown ? 'translate-y-0 opacity-100' : `${hiddenOffset} opacity-0`
       } ${className}`}
       style={{

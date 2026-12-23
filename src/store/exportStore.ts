@@ -49,15 +49,16 @@ export function createExportStore() {
      */
     async run(
       job: ExportJob,
-      work: (setProgress: (text: string) => void) => Promise<void>,
+      // A result of false means the user cancelled: nothing was saved, so nothing is reported
+      work: (setProgress: (text: string) => void) => Promise<unknown>,
       label?: string,
     ): Promise<boolean> {
       if (state.job !== null) return false;
       clearTimeout(doneTimer);
       setState({ job, progress: null, error: null, label });
       try {
-        await work((text) => setState({ ...state, progress: text }));
-        if (job === 'batch') {
+        const result = await work((text) => setState({ ...state, progress: text }));
+        if (job === 'batch' && result !== false) {
           setState({ job: null, progress: 'Done', error: null });
           doneTimer = setTimeout(() => {
             if (state.job === null && state.progress === 'Done') setState({ ...state, progress: null });

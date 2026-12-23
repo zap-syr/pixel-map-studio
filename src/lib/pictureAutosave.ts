@@ -8,6 +8,8 @@ import type { PictureStorage } from './pictureStorage';
 export interface PictureAutosave {
   /** Stores the pictures that are not stored yet and calls `writeProject`, after `waitMs` at the latest. */
   save: (pictures: ReadonlyMap<string, string>, writeProject: () => void) => Promise<void>;
+  /** Resolves once the storage has nothing left to write. */
+  settled: () => Promise<void>;
   /** Reads the pictures of the given ids; the ones that cannot be read are left out. */
   load: (ids: Iterable<string>) => Promise<Map<string, string>>;
   /** Deletes every stored picture that is not in `referenced` and was not used by this autosave. */
@@ -131,6 +133,7 @@ export function createPictureAutosave(
         if (mine === latest) writeProject();
       });
     },
+    settled: () => running ?? Promise.resolve(),
     async load(ids) {
       const found = new Map<string, string>();
       await Promise.all(

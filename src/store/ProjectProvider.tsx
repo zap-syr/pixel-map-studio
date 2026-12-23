@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AUTOSAVE_HINT, AUTOSAVE_KEY, PICTURE_WARNING, nextAutosaveWarning, tryAutosave } from '../lib/autosave';
 import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { getHeldData } from '../lib/deletion';
+import { onFlush } from '../lib/flush';
 import StartupNotice from '../components/StartupNotice';
 import { createPictureAutosave, joinPictureTabs } from '../lib/pictureAutosave';
 import { createIndexedDbPictureStorage } from '../lib/pictureStorage';
@@ -146,9 +147,26 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
   }, [initial]);
 
+  /** The autosave that is still waiting for its delay, and the one started last. */
+  const pendingSave = useRef<(() => void) | null>(null);
+  const lastSave = useRef<Promise<void>>(Promise.resolve());
+
+  // Before the desktop window closes, nothing may still be waiting
+  useEffect(
+    () =>
+      onFlush(async () => {
+        pendingSave.current?.();
+        await lastSave.current;
+        await pictureAutosave.settled();
+      }),
+    [],
+  );
+
   // Debounced autosave: selection and view state are not part of the saved project
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const save = () => {
+      clearTimeout(timer);
+      pendingSave.current = null;
       const data: ProjectData = {
         name: state.projectName,
         patterns: state.patterns,
@@ -163,7 +181,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         customPages: state.customPages,
       };
       // The pictures are stored first, so the JSON never refers to one that is not there yet
-      void pictureAutosave.save(collectPictures(data), () => {
+      lastSave.current = pictureAutosave.save(collectPictures(data), () => {
         // Quota exceeded or blocked storage: the work goes on, the UI shows a warning (see AutosaveWarning)
         // (the storage object is only touched inside tryAutosave, because even reading `localStorage` can throw)
         const result = tryAutosave(
@@ -176,7 +194,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         // The same warning again keeps its object, so nothing renders for it
         setProjectWarning((current) => (current?.reason === warning?.reason ? current : warning));
       });
-    }, AUTOSAVE_DELAY_MS);
+    };
+    pendingSave.current = save;
+    const timer = setTimeout(save, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [
     state.projectName,

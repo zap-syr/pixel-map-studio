@@ -10,6 +10,6 @@ export default defineConfig({
   optimizeDeps: { include: ['pdfmake/build/pdfmake', 'pdfmake/build/vfs_fonts'] },
   test: {
     // Agent worktrees live under .claude/ and carry their own copies of the tests
-    exclude: [...configDefaults.exclude, '.claude/**'],
+    exclude: [...configDefaults.exclude, '.claude/**', 'dist-electron/**', 'release/**'],
   },
 })

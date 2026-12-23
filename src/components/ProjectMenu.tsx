@@ -75,7 +75,7 @@ export default function ProjectMenu() {
 
   const openPicker = () => inputRef.current?.click();
 
-  const handleExport = () => {
+  const handleExport = async () => {
     // A name still being typed counts: commit it and save under the visible name
     const typedName = readPendingProjectName(projectName);
     if (typedName) setProjectName(typedName);
@@ -95,8 +95,16 @@ export default function ProjectMenu() {
       setMessage({ kind: 'error', text: 'The project is too large to save. Remove some pictures and try again.' });
       return;
     }
-    saveBlob(new Blob([text], { type: 'application/json' }), fileName);
-    const saved = `Project saved as ${fileName}.`;
+    let savedName: string | null;
+    try {
+      savedName = await saveBlob(new Blob([text], { type: 'application/json' }), fileName);
+    } catch (err) {
+      setMessage({ kind: 'error', text: `The project was not saved. ${err instanceof Error ? err.message : ''}`.trim() });
+      return;
+    }
+    // Cancelled in the save dialog of the desktop app
+    if (savedName === null) return;
+    const saved = `Project saved as ${savedName}.`;
     if (missing === 0) setMessage({ kind: 'info', text: saved });
     else {
       // Stays until dismissed: the file holds less than the project should
@@ -159,7 +167,7 @@ export default function ProjectMenu() {
       e.preventDefault();
       if (e.repeat || isModalOpen()) return;
       if (isOpen) latest.current.openPicker();
-      else latest.current.handleExport();
+      else void latest.current.handleExport();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -232,7 +240,7 @@ export default function ProjectMenu() {
         </Button>
       </Tooltip>
       <Tooltip content="Save project" shortcut="Ctrl+S" side="bottom">
-        <Button variant="ghost" size="sm" onClick={handleExport}>
+        <Button variant="ghost" size="sm" onClick={() => void handleExport()}>
           Save
         </Button>
       </Tooltip>

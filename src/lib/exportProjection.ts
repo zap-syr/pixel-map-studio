@@ -89,21 +89,21 @@ function renderProjectorBlob({ surface, index }: ProjectorTarget): Promise<Blob>
 
 /** Renders the whole surface at native resolution and downloads it as PNG. */
 export async function downloadSurfacePng(s: SurfaceConfig): Promise<void> {
-  saveBlob(await renderSurfaceBlob(s), surfaceFileName(s));
+  await saveBlob(await renderSurfaceBlob(s), surfaceFileName(s));
 }
 
 /** Downloads the image of one projector. */
 export async function downloadProjectorPng(target: ProjectorTarget): Promise<void> {
-  saveBlob(await renderProjectorBlob(target), projectorFileName(target));
+  await saveBlob(await renderProjectorBlob(target), projectorFileName(target));
 }
 
 /** One PNG per surface; a failing surface (for example a too large one) does not stop the batch. */
 export async function downloadSurfacesPng(
   surfaces: readonly SurfaceConfig[],
   onProgress?: (done: number, total: number) => void,
-): Promise<void> {
+): Promise<boolean> {
   const names = uniqueSurfaceFileNames(surfaces);
-  await downloadBatch(
+  return downloadBatch(
     surfaces.map((s, i) => {
       const fileName = names[i] ?? surfaceFileName(s);
       return { fileName, label: fileName, render: () => renderSurfaceBlob(s) };
@@ -116,9 +116,9 @@ export async function downloadSurfacesPng(
 export async function downloadProjectorsPng(
   targets: readonly ProjectorTarget[],
   onProgress?: (done: number, total: number) => void,
-): Promise<void> {
+): Promise<boolean> {
   const names = uniqueProjectorFileNames(targets);
-  await downloadBatch(
+  return downloadBatch(
     targets.map((target, i) => {
       const fileName = names[i] ?? projectorFileName(target);
       return { fileName, label: fileName, render: () => renderProjectorBlob(target) };

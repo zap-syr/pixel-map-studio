@@ -255,7 +255,7 @@
  * Window chrome (Electron readiness, no effect in a normal browser).
  * The top bar is the drag region; interactive elements inside it opt out. Side insets follow the platform
  * title bar area (Window Controls Overlay / Electron titleBarOverlay) and fall back to the normal padding.
- * A future Electron preload sets data-platform="darwin" on <html> to reserve room for the macOS traffic lights.
+ * The desktop app sets data-platform on <html> (lib/platform.ts); "darwin" reserves room for the traffic lights.
  */
 .app-titlebar {
   -webkit-app-region: drag;
@@ -269,6 +269,14 @@
 
 :root[data-platform="darwin"] .app-titlebar {
   padding-left: max(80px, env(titlebar-area-x, 0px));
+}
+
+/*
+ * A full-window dialog starts below the window buttons of the desktop app, which are drawn over the page.
+ * In a browser there is no title bar area and the 1.5rem of the dialog stays.
+ */
+.app-modal-layer {
+  padding-top: max(1.5rem, calc(env(titlebar-area-height, 0px) + 0.5rem));
 }
 
 html,

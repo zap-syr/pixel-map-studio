@@ -148,7 +148,7 @@ export async function downloadCanvasPng(
 ): Promise<void> {
   const blob = await renderCanvasBlob(canvas, patterns, options);
   const size = getCanvasExportSize(canvas, patterns);
-  saveBlob(blob, canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0));
+  await saveBlob(blob, canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0));
 }
 
 /**
@@ -160,9 +160,9 @@ export async function downloadCanvasesPng(
   patterns: readonly PatternConfig[],
   options: { transparent: boolean },
   onProgress?: (done: number, total: number) => void,
-): Promise<void> {
+): Promise<boolean> {
   const names = uniqueCanvasFileNames(canvases, patterns);
-  await downloadBatch(
+  return downloadBatch(
     canvases.map((canvas, index) => ({
       fileName: names[index] ?? `Grid-canvas-${index + 1}.png`,
       label: canvas.name || 'Untitled',

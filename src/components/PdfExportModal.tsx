@@ -6,6 +6,7 @@ import { createCustomPage } from '../lib/customPages';
 import { trapTabKey } from '../lib/domFocus';
 import type { DomainId } from '../lib/domains';
 import { saveBlob } from '../lib/exportPng';
+import { onFlush } from '../lib/flush';
 import { getContentRows, getInitialSelection, summarizeContent, type ContentSelection } from '../lib/pdfContent';
 import { pdfFileName, validatePdfOptions } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
@@ -125,6 +126,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     return () => clearTimeout(timer);
   }, [settings]);
   useEffect(() => () => savePdfSettings(settingsRef.current), []);
+  useEffect(() => onFlush(() => savePdfSettings(settingsRef.current)), []);
 
   const preview = usePdfPreview({ options, patterns, canvases, surfaces, customPages });
   const buildFailed = preview.error !== null && !preview.building;
@@ -217,7 +219,13 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     setDownloading(true);
     const file = await preview.getCurrentFile();
     // A required field may have been cleared while waiting
-    if (file && file.problems.length === 0) saveBlob(file.blob, file.fileName);
+    if (file && file.problems.length === 0) {
+      try {
+        await saveBlob(file.blob, file.fileName);
+      } catch (err) {
+        showNotice(`The PDF was not saved. ${err instanceof Error ? err.message : ''}`.trim());
+      }
+    }
     downloadingRef.current = false;
     setDownloading(false);
   };
@@ -272,7 +280,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-black/60 p-6">
+    <div className="app-modal-layer fixed inset-0 z-50 flex bg-black/60 px-6 pb-6">
       <div
         ref={dialogRef}
         tabIndex={-1}

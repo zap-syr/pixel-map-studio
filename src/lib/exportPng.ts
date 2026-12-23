@@ -2,6 +2,7 @@ import type { PatternConfig } from '../types/pattern';
 import { formatResolution, getCanvasLimitError, getTotalResolution } from './calc';
 import { drawPattern } from './drawPattern';
 import { preloadPatternLogos } from './logoImage';
+import { getDesktop, openBatchFolder, saveNative, type BatchWriter } from './platform';
 
 /** Pause between consecutive downloads so the browser does not block the burst. */
 const DOWNLOAD_DELAY_MS = 300;
@@ -70,26 +71,40 @@ interface BatchJob {
 }
 
 /**
- * Renders and downloads one file after another.
+ * Renders and saves one file after another. In the desktop app the folder for all of them is asked for first;
+ * false means the user cancelled that and nothing was saved.
  * A failing job does not stop the batch; the error lists all failures at the end.
  */
 export async function downloadBatch(
   jobs: readonly BatchJob[],
   onProgress?: (done: number, total: number) => void,
-): Promise<void> {
+): Promise<boolean> {
+  const desktop = getDesktop();
+  let write: BatchWriter = async (blob, fileName) => {
+    await saveBlob(blob, fileName);
+  };
+  // A single file gets the ordinary save dialog
+  if (desktop && jobs.length > 1) {
+    const chosen = await openBatchFolder(desktop, jobs.map((job) => job.fileName));
+    if (!chosen) return false;
+    write = chosen;
+  }
+
   const failures: string[] = [];
 
   for (const [index, job] of jobs.entries()) {
     try {
-      saveBlob(await job.render(), job.fileName);
+      await write(await job.render(), job.fileName);
     } catch (err) {
       failures.push(`${job.label}: ${err instanceof Error ? err.message : 'export failed'}`);
     }
     onProgress?.(index + 1, jobs.length);
-    if (index < jobs.length - 1) await sleep(DOWNLOAD_DELAY_MS);
+    // Only the browser needs the pause
+    if (!desktop && index < jobs.length - 1) await sleep(DOWNLOAD_DELAY_MS);
   }
 
   if (failures.length > 0) throw new Error(`Failed to save ${failures.length} file(s):\n${failures.join('\n')}`);
+  return true;
 }
 
 /** Renders the pattern at native resolution into an offscreen canvas and encodes it as PNG. */
@@ -105,7 +120,13 @@ async function renderPatternBlob(p: PatternConfig): Promise<Blob> {
   return canvasToPngBlob(canvas);
 }
 
-export function saveBlob(blob: Blob, fileName: string): void {
+/**
+ * Saves a file: a download in the browser, the native save dialog in the desktop app. Returns the name it was
+ * saved under, null when the user cancelled the dialog.
+ */
+export async function saveBlob(blob: Blob, fileName: string): Promise<string | null> {
+  const desktop = getDesktop();
+  if (desktop) return saveNative(desktop, blob, fileName);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -114,11 +135,12 @@ export function saveBlob(blob: Blob, fileName: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return fileName;
 }
 
 /** Renders the pattern at native resolution and downloads it as PNG. */
 export async function downloadPatternPng(p: PatternConfig): Promise<void> {
-  saveBlob(await renderPatternBlob(p), patternFileName(p));
+  await saveBlob(await renderPatternBlob(p), patternFileName(p));
 }
 
 /**
@@ -128,9 +150,9 @@ export async function downloadPatternPng(p: PatternConfig): Promise<void> {
 export async function downloadPatternsPng(
   patterns: readonly PatternConfig[],
   onProgress?: (done: number, total: number) => void,
-): Promise<void> {
+): Promise<boolean> {
   const names = uniqueFileNames(patterns);
-  await downloadBatch(
+  return downloadBatch(
     patterns.map((p, index) => {
       const fileName = names[index] ?? patternFileName(p);
       return { fileName, label: fileName, render: () => renderPatternBlob(p) };
