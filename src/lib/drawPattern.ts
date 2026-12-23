@@ -3,7 +3,17 @@ import { formatResolution, getTotalResolution } from './calc';
 import { boldFont, contrastColor, drawColorBars, drawCustomLogo, resolveLogo } from './drawShared';
 import type { LogoImage } from './logoImage';
 import { drawMark } from './logoMark';
-import { findLogoPanel, getCornerNumberPosition, getPanelMarkBox, shrinkClear, type LogoPanel } from './logoPanel';
+import {
+  findLogoPanel,
+  findNumberCorner,
+  getCornerNumberPosition,
+  getCornerNumberSize,
+  getPanelMarkBox,
+  getPanelNumberSize,
+  shrinkClear,
+  type NumberCorner,
+  type PanelIndex,
+} from './logoPanel';
 import { panelKey } from './panels';
 import {
   fitFontSize,
@@ -74,7 +84,7 @@ function drawCheckerboard(
   ctx: CanvasRenderingContext2D,
   p: PatternConfig,
   markRemoved: boolean,
-  logoPanel: LogoPanel | null,
+  logoPanel: PlacedLogo | null,
 ): void {
   const removed = new Set(p.removedPanels);
   const mainColor = THEMES[p.colorTheme].main;
@@ -119,8 +129,7 @@ function drawCheckerboard(
   // Pass 3: panel coordinates on top of the frames
   const labelOnMain = contrastColor(mainColor);
   const labelOnDark = contrastColor(DARK_CELL_COLOR);
-  const fontSize = Math.max(8, Math.round(Math.min(p.panelResX, p.panelResY) * 0.18));
-  ctx.font = boldFont(fontSize);
+  ctx.font = boldFont(getPanelNumberSize(p));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let row = 0; row < p.rows; row++) {
@@ -132,9 +141,9 @@ function drawCheckerboard(
   }
 
   if (!logoPanel) return;
-  const { x, y } = getCornerNumberPosition(p, logoPanel);
-  ctx.font = boldFont(fontSize * 0.7);
-  ctx.textAlign = 'left';
+  const { x, y, align } = getCornerNumberPosition(p, logoPanel, logoPanel.corner);
+  ctx.font = boldFont(getCornerNumberSize(p));
+  ctx.textAlign = align;
   ctx.fillStyle = labelOnDark;
   ctx.fillText(`${logoPanel.row + 1},${logoPanel.col + 1}`, x, y);
 }
@@ -276,7 +285,7 @@ function measureText(ctx: CanvasRenderingContext2D, text: string, fontSize: numb
 const WIDEST_OFFSET_LABEL = 'TL:00000,00000';
 
 /** What the default logo must not touch: the name, the color bars and the two corner labels. */
-function getTextBoxes(ctx: CanvasRenderingContext2D, p: PatternConfig): Box[] {
+function getTextBoxes(ctx: CanvasRenderingContext2D, p: PatternConfig, stamp = formatResolution(p)): Box[] {
   const { width, height } = getTotalResolution(p);
   const blocked: Box[] = [];
 
@@ -290,16 +299,34 @@ function getTextBoxes(ctx: CanvasRenderingContext2D, p: PatternConfig): Box[] {
 
   const { fontSize, margin } = getCornerLabelMetrics(width, height);
   const labelH = margin + fontSize;
-  const stampW = margin + measureText(ctx, formatResolution(p), fontSize);
+  const stampW = margin + measureText(ctx, stamp, fontSize);
   blocked.push({ x: 0, y: height - labelH, w: stampW, h: labelH });
   blocked.push({ x: 0, y: 0, w: margin + measureText(ctx, WIDEST_OFFSET_LABEL, fontSize), h: labelH });
 
   return blocked;
 }
 
-function findPatternLogoPanel(ctx: CanvasRenderingContext2D, p: PatternConfig): LogoPanel | null {
-  const { width, height } = getTotalResolution(p);
-  return findLogoPanel(p, getTextBoxes(ctx, p), getCornerCircles(p, width, height));
+/** The panel with the default logo, the corner of its number and the box of the mark. */
+type PlacedLogo = PanelIndex & { corner: NumberCorner; mark: Box };
+
+function placeDefaultLogo(
+  ctx: CanvasRenderingContext2D,
+  p: PatternConfig,
+  { logoPlaceFrom, resolutionStamp }: DrawPatternOptions,
+): PlacedLogo | null {
+  const from = logoPlaceFrom ?? p;
+  const { width, height } = getTotalResolution(from);
+  const panel = findLogoPanel(from, getTextBoxes(ctx, from), getCornerCircles(from, width, height));
+  if (!panel) return null;
+  const { row, col, small, corner } = panel;
+  const mark = getPanelMarkBox(p, panel, small);
+  if (!logoPlaceFrom) return { row, col, corner, mark };
+
+  // The preview draws the texts at another share of the panel: give way to them, or leave the logo out
+  const texts = getTextBoxes(ctx, p, resolutionStamp);
+  const shrunk = shrinkClear(mark, texts);
+  const clearCorner = shrunk && findNumberCorner(p, panel, texts, shrunk, corner);
+  return shrunk && clearCorner ? { row, col, corner: clearCorner, mark: shrunk } : null;
 }
 
 export interface DrawPatternOptions {
@@ -333,7 +360,7 @@ export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig, opt
   ctx.save();
 
   const logo = resolveLogo(p, options.logoImage);
-  const logoPanel = logo === 'default' ? findPatternLogoPanel(ctx, options.logoPlaceFrom ?? p) : null;
+  const logoPanel = logo === 'default' ? placeDefaultLogo(ctx, p, options) : null;
 
   drawCheckerboard(ctx, p, options.markRemovedPanels ?? false, logoPanel);
   drawCalibration(ctx, p, width, height);
@@ -347,10 +374,8 @@ export function drawPattern(ctx: CanvasRenderingContext2D, p: PatternConfig, opt
     if (stack.bars) drawColorBars(ctx, stack.bars);
   }
 
-  if (logoPanel) {
-    const mark = getPanelMarkBox(p, logoPanel, logoPanel.small);
-    drawMark(ctx, options.logoPlaceFrom ? shrinkClear(mark, getTextBoxes(ctx, p)) : mark);
-  } else if (logo && logo !== 'default') {
+  if (logoPanel) drawMark(ctx, logoPanel.mark);
+  else if (logo && logo !== 'default') {
     drawCustomLogo(ctx, logo, getLogoBox(width, height, { width: logo.naturalWidth, height: logo.naturalHeight }));
   }
 

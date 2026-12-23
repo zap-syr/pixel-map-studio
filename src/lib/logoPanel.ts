@@ -15,9 +15,27 @@ export interface PanelIndex {
   col: number;
 }
 
-/** The panel chosen for the logo, and whether only the smaller mark fits the screen. */
+/** The corner of the panel that its number moves to, the best first. */
+const NUMBER_CORNERS = ['tl', 'tr', 'bl', 'br'] as const;
+
+export type NumberCorner = (typeof NUMBER_CORNERS)[number];
+
+/** The panel chosen for the logo, whether only the smaller mark fits the screen, and where its number goes. */
 export interface LogoPanel extends PanelIndex {
   small: boolean;
+  corner: NumberCorner;
+}
+
+/** On smaller panels the number runs into the mark. */
+const MIN_PANEL_SIDE = 18;
+
+/** Font size of the panel numbers; the one in the logo panel is drawn at 70% of it. */
+export function getPanelNumberSize(p: Grid): number {
+  return Math.max(8, Math.round(Math.min(p.panelResX, p.panelResY) * 0.18));
+}
+
+export function getCornerNumberSize(p: Grid): number {
+  return getPanelNumberSize(p) * 0.7;
 }
 
 /**
@@ -36,21 +54,61 @@ export function getPanelMarkBox(p: Grid, { row, col }: PanelIndex, small = false
 }
 
 /**
- * The mark made smaller around its middle until it is clear of `blocked`. For the preview, whose cells can have
- * other proportions than the export: the texts then take another share of the panel that the export chose.
+ * The mark made smaller around its middle until it is clear of `blocked`, or null when it cannot get clear. For
+ * the preview, whose cells can have other proportions than the export: the texts then take another share of the
+ * panel that the export chose.
  */
-export function shrinkClear(mark: Box, blocked: readonly Box[]): Box {
+export function shrinkClear(mark: Box, blocked: readonly Box[]): Box | null {
   let box = mark;
-  while (box.h * 0.9 >= MIN_MARK_HEIGHT && blocked.some((b) => overlaps(box, b))) {
+  while (blocked.some((b) => overlaps(box, b))) {
+    if (box.h * 0.9 < MIN_MARK_HEIGHT) return null;
     box = getMarkBox(box.x + box.w / 2, box.y + box.h / 2, box.h * 0.9);
   }
   return box;
 }
 
-/** Where the number goes in the panel with the mark: its left end and middle, measured from the shorter side. */
-export function getCornerNumberPosition(p: Grid, { row, col }: PanelIndex): { x: number; y: number } {
+/**
+ * Where the number goes in the panel with the mark: its outer end and middle, measured from the shorter side.
+ * The lower corners sit a little closer to the edge, as the mark is below the middle.
+ */
+export function getCornerNumberPosition(
+  p: Grid,
+  { row, col }: PanelIndex,
+  corner: NumberCorner = 'tl',
+): { x: number; y: number; align: 'left' | 'right' } {
   const side = Math.min(p.panelResX, p.panelResY);
-  return { x: col * p.panelResX + side * 0.08, y: row * p.panelResY + side * 0.14 };
+  const left = corner === 'tl' || corner === 'bl';
+  const top = corner === 'tl' || corner === 'tr';
+  return {
+    x: left ? col * p.panelResX + side * 0.08 : (col + 1) * p.panelResX - side * 0.08,
+    y: top ? row * p.panelResY + side * 0.14 : (row + 1) * p.panelResY - side * 0.1,
+    align: left ? 'left' : 'right',
+  };
+}
+
+/** The room the corner number takes. Its width is that of the bold digits and comma of Arial, rounded up. */
+export function getCornerNumberBox(p: Grid, panel: PanelIndex, corner: NumberCorner): Box {
+  const { x, y, align } = getCornerNumberPosition(p, panel, corner);
+  const size = getCornerNumberSize(p);
+  const digits = String(panel.row + 1).length + String(panel.col + 1).length;
+  const w = (digits * 0.56 + 0.28) * size;
+  const h = size * 0.75;
+  return { x: align === 'left' ? x : x - w, y: y - h / 2, w, h };
+}
+
+/** The first corner, `preferred` before the others, where the number is clear of `blocked` and of the mark. */
+export function findNumberCorner(
+  p: Grid,
+  panel: PanelIndex,
+  blocked: readonly Box[],
+  mark: Box,
+  preferred: NumberCorner = 'tl',
+): NumberCorner | null {
+  const free = (corner: NumberCorner) => {
+    const box = getCornerNumberBox(p, panel, corner);
+    return !overlaps(box, mark) && !blocked.some((b) => overlaps(box, b));
+  };
+  return [preferred, ...NUMBER_CORNERS].find(free) ?? null;
 }
 
 function overlaps(a: Box, b: Box): boolean {
@@ -66,9 +124,10 @@ function reachesCircle(box: Box, [cx, cy]: readonly [number, number], radius: nu
 
 /**
  * The panel for the logo: with the larger mark if any panel takes it, else with the smaller one. Null when
- * neither finds room or the mark would be too small.
+ * neither finds room, or the mark or the panels would be too small.
  */
 export function findLogoPanel(p: Grid, blocked: readonly Box[], circles: CornerCircles): LogoPanel | null {
+  if (!(Math.min(p.panelResX, p.panelResY) >= MIN_PANEL_SIDE)) return null;
   const removed = new Set(p.removedPanels);
   for (const small of [false, true]) {
     if (small && getPanelMarkHeight(p, true) === getPanelMarkHeight(p)) break;
@@ -80,8 +139,9 @@ export function findLogoPanel(p: Grid, blocked: readonly Box[], circles: CornerC
 
 /**
  * The first usable dark panel for one size of the mark, looking from the bottom row upwards and in each row from
- * right to left: not removed, the mark clear of `blocked` (texts and color bars) and, if any panel allows it, of
- * the corner circles.
+ * right to left: not removed, the mark clear of `blocked` (texts and color bars), a corner of the panel clear
+ * for its number and, if any panel allows it, the mark clear of the corner circles. The number counts even when
+ * numbers are off, so that the logo stays put when they are switched.
  */
 function findPanelFor(
   p: Grid,
@@ -89,11 +149,11 @@ function findPanelFor(
   removed: ReadonlySet<string>,
   blocked: readonly Box[],
   circles: CornerCircles,
-): PanelIndex | null {
+): (PanelIndex & { corner: NumberCorner }) | null {
   const h = getPanelMarkHeight(p, small);
   if (!(h >= MIN_MARK_HEIGHT)) return null;
   const air = h * 0.1;
-  let onCircle: PanelIndex | null = null;
+  let onCircle: (PanelIndex & { corner: NumberCorner }) | null = null;
   for (let row = p.rows - 1; row >= 0; row--) {
     for (let col = p.cols - 1; col >= 0; col--) {
       // The dark cells of the checkerboard
@@ -101,8 +161,10 @@ function findPanelFor(
       const mark = getPanelMarkBox(p, { row, col }, small);
       const box = { x: mark.x - air, y: mark.y - air, w: mark.w + air * 2, h: mark.h + air * 2 };
       if (blocked.some((b) => overlaps(box, b))) continue;
-      if (!circles.centers.some((center) => reachesCircle(box, center, circles.radius))) return { row, col };
-      onCircle ??= { row, col };
+      const corner = findNumberCorner(p, { row, col }, blocked, mark);
+      if (!corner) continue;
+      if (!circles.centers.some((center) => reachesCircle(box, center, circles.radius))) return { row, col, corner };
+      onCircle ??= { row, col, corner };
     }
   }
   return onCircle;

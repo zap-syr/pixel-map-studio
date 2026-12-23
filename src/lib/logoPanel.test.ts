@@ -16,12 +16,14 @@ function placed(overrides: Partial<PatternConfig>, options: Parameters<typeof dr
   const rec = recordingContext();
   const p = screen(overrides);
   drawPattern(rec.ctx, p, options);
-  if (!rec.count('createLinearGradient') || !rec.values('textAlign').includes('left')) return null;
+  if (rec.count('createLinearGradient') < 4) return null;
   const corner = rec.calls.find((c) => {
     if (c.name !== 'fillText' || !/^\d+,\d+$/.test(String(c.args[0]))) return false;
     const [row, col] = String(c.args[0]).split(',').map(Number) as [number, number];
-    const { x, y } = getCornerNumberPosition(p, { row: row - 1, col: col - 1 });
-    return c.args[1] === x && c.args[2] === y;
+    return (['tl', 'tr', 'bl', 'br'] as const).some((at) => {
+      const { x, y } = getCornerNumberPosition(p, { row: row - 1, col: col - 1 }, at);
+      return c.args[1] === x && c.args[2] === y;
+    });
   });
   return corner ? String(corner.args[0]) : null;
 }
@@ -112,17 +114,37 @@ describe('mark and number in the panel', () => {
   it('takes the smaller mark before giving up the logo', () => {
     const p = screen({ cols: 2, rows: 2 });
     const none = { radius: 0, centers: [] };
-    expect(findLogoPanel(p, [], none)).toEqual({ row: 1, col: 0, small: false });
+    expect(findLogoPanel(p, [], none)).toEqual({ row: 1, col: 0, small: false, corner: 'tl' });
     // A text just above the middle of the lower panel row that only the larger mark reaches
     const low = getPanelMarkBox(p, { row: 1, col: 0 }, true).y;
     const text = { x: 0, y: 0, w: 384, h: low - 6 };
-    expect(findLogoPanel(p, [text], none)).toEqual({ row: 1, col: 0, small: true });
+    expect(findLogoPanel(p, [text], none)).toEqual({ row: 1, col: 0, small: true, corner: 'bl' });
+  });
+
+  it('moves the number to the next free corner, and gives the panel up without one', () => {
+    const p = screen({ cols: 2, rows: 1 });
+    const panel = { row: 0, col: 1 };
+    const none = { radius: 0, centers: [] };
+    const top = { x: 0, y: 0, w: 384, h: 40 };
+    expect(findLogoPanel(p, [], none)?.corner).toBe('tl');
+    expect(findLogoPanel(p, [{ x: 192, y: 0, w: 90, h: 40 }], none)?.corner).toBe('tr');
+    expect(findLogoPanel(p, [top], none)?.corner).toBe('bl');
+    const texts = [top, { x: 192, y: 170, w: 90, h: 22 }];
+    expect(findLogoPanel(p, texts, none)).toMatchObject({ ...panel, corner: 'br' });
+    expect(findLogoPanel(p, [top, { x: 0, y: 170, w: 384, h: 22 }], none)).toBeNull();
+  });
+
+  it('gives no logo on panels too small to hold both', () => {
+    const none = { radius: 0, centers: [] };
+    expect(findLogoPanel(screen({ cols: 20, rows: 10, panelResX: 17, panelResY: 17 }), [], none)).toBeNull();
+    expect(findLogoPanel(screen({ cols: 20, rows: 10, panelResX: 18, panelResY: 18 }), [], none)).not.toBeNull();
   });
 
   it('shrinks around its middle to clear a text of the preview', () => {
     const mark = getPanelMarkBox(p, { row: 9, col: 16 });
     const text = { x: mark.x - 100, y: mark.y - 100, w: 400, h: 110 };
-    const box = shrinkClear(mark, [text]);
+    const box = shrinkClear(mark, [text])!;
+    expect(shrinkClear(mark, [{ x: 0, y: 0, w: 1e5, h: 1e5 }])).toBeNull();
     expect(box.y).toBeGreaterThanOrEqual(text.y + text.h);
     expect(box.x + box.w / 2).toBeCloseTo(mark.x + mark.w / 2);
     expect(box.y + box.h / 2).toBeCloseTo(mark.y + mark.h / 2);
