@@ -44,6 +44,7 @@ export type PdfCoverKind = 'title' | 'full';
 /** A cover picture, already scaled to print size. */
 export interface CoverPicture {
   id: string;
+  /** Empty when the picture could not be found in the storage. */
   dataUrl: string;
   width: number;
   height: number;
@@ -56,6 +57,7 @@ export interface PdfExportOptions {
   selectedScreenIds: string[];   // Ids of the selected screens
   selectedCanvasIds: string[];   // Ids of the selected canvases
   selectedSurfaceIds: string[];  // Ids of the selected projection surfaces
+  selectedPageIds: string[];     // Ids of the selected custom pages
   includeCover: boolean;         // Add a cover as the first page
   coverKind: PdfCoverKind;
   coverPictures: readonly CoverPicture[];

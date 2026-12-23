@@ -16,6 +16,8 @@ interface PdfPreviewProps {
   error: string | null;
   /** Nothing is selected: a hint takes the place of the pages. */
   empty: boolean;
+  /** A page to scroll to, once, as soon as the file that holds it is on screen; `id` tells the pages apart. */
+  focusPage?: { id: string; index: number } | null;
 }
 
 const NO_PAGES: PagesViewState = { page: 0, pageCount: 0, zoom: 1, fit: true };
@@ -25,7 +27,7 @@ const LIMIT_CLASS =
   'aria-disabled:cursor-not-allowed aria-disabled:text-fg-disabled aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-disabled';
 
 /** Toolbar and pages of the PDF preview. Every part of the toolbar has a fixed place and width. */
-export default function PdfPreview({ file, building, error, empty }: PdfPreviewProps) {
+export default function PdfPreview({ file, building, error, empty, focusPage }: PdfPreviewProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<PdfPagesView | null>(null);
@@ -64,6 +66,17 @@ export default function PdfPreview({ file, building, error, empty }: PdfPreviewP
   useEffect(() => {
     if (empty) viewRef.current?.clear();
   }, [empty]);
+
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusPage) {
+      scrolledTo.current = null;
+      return;
+    }
+    if (building || painted !== file || scrolledTo.current === focusPage.id) return;
+    scrolledTo.current = focusPage.id;
+    viewRef.current?.showPage(focusPage.index);
+  }, [focusPage, building, painted, file]);
 
   const updating = !empty && (building || (file !== null && painted !== file));
   const hasPages = view.pageCount > 0;
@@ -173,7 +186,7 @@ export default function PdfPreview({ file, building, error, empty }: PdfPreviewP
         </div>
         {(empty || (!hasPages && !message)) && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-app p-6 text-center text-body text-fg-subtle">
-            {empty ? 'Select at least one screen, canvas or surface to see the document.' : 'Building the preview...'}
+            {empty ? 'Select at least one screen, canvas, surface or custom page to see the document.' : 'Building the preview...'}
           </div>
         )}
         {message && !empty && (

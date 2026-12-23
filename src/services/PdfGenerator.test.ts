@@ -22,6 +22,7 @@ function setup(patch: Partial<PdfExportOptions> = {}) {
     selectedScreenIds: ['a', 'b'],
     selectedCanvasIds: [],
     selectedSurfaceIds: [],
+    selectedPageIds: [],
     includeCover: false,
     coverKind: 'title',
     coverPictures: [],

@@ -13,6 +13,8 @@ export interface PdfFile {
   fileName: string;
   /** What still prevents the download (missing fields); the preview is built anyway. */
   problems: string[];
+  /** Index of the first page of each custom page, by its id. */
+  pageStarts: Record<string, number>;
 }
 
 interface PdfPreviewState {
@@ -23,16 +25,19 @@ interface PdfPreviewState {
   error: string | null;
 }
 
-const hasNoContent = ({ options, patterns, canvases, surfaces }: PdfBuildInput) =>
-  planContentPages(options, patterns, canvases, surfaces).length === 0;
+const hasNoContent = ({ options, patterns, canvases, surfaces, customPages }: PdfBuildInput) =>
+  planContentPages(options, patterns, canvases, surfaces, customPages).length === 0;
 
 /** Builds the PDF again after every change of the input; only the latest input counts. */
-export function usePdfPreview({ options, patterns, canvases, surfaces }: PdfBuildInput) {
+export function usePdfPreview({ options, patterns, canvases, surfaces, customPages }: PdfBuildInput) {
   const [state, setState] = useState<PdfPreviewState>({ file: null, settled: null, error: null });
   const runnerRef = useRef<LatestRunner<PdfBuildInput, PdfFile | null> | null>(null);
   const inputRef = useRef<PdfBuildInput | null>(null);
   const started = useRef(false);
-  const input = useMemo(() => ({ options, patterns, canvases, surfaces }), [options, patterns, canvases, surfaces]);
+  const input = useMemo(
+    () => ({ options, patterns, canvases, surfaces, customPages }),
+    [options, patterns, canvases, surfaces, customPages],
+  );
   const empty = hasNoContent(input);
 
   useEffect(() => {
@@ -41,9 +46,9 @@ export function usePdfPreview({ options, patterns, canvases, surfaces }: PdfBuil
       run: async (next, signal) => {
         if (hasNoContent(next)) return null;
         return {
-          blob: await builder.build(next, signal),
+          ...(await builder.build(next, signal)),
           fileName: pdfFileName(next.options.metadata),
-          problems: validatePdfOptions(next.options, next.patterns, next.canvases, next.surfaces),
+          problems: validatePdfOptions(next.options, next.patterns, next.canvases, next.surfaces, next.customPages),
         };
       },
       onResult: (file) => setState({ file, settled: inputRef.current, error: null }),
@@ -83,6 +88,7 @@ export function usePdfPreview({ options, patterns, canvases, surfaces }: PdfBuil
 
   return {
     file: empty ? null : (state.file?.blob ?? null),
+    pageStarts: empty ? undefined : state.file?.pageStarts,
     building: !empty && state.settled !== input,
     error: empty ? null : state.error,
     empty,

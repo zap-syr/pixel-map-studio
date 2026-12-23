@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { createCustomPage, createDefaultCover, createPagePicture } from '../lib/customPages';
+import { createDefaultPattern } from '../lib/defaults';
+import { describeDeletion } from '../lib/deletion';
+import { projectReducer, type ProjectState } from './projectReducer';
+
+const picture = (id: string) => createPagePicture({ id, fileName: `${id}.png`, width: 10, height: 10, dataUrl: 'data:x' });
+const coverPicture = (id: string) => ({ id, dataUrl: 'data:x', width: 1, height: 1 });
+
+function setup(): ProjectState {
+  const pattern = createDefaultPattern({ id: 'p1' });
+  return {
+    projectName: 'Test',
+    patterns: [pattern],
+    screenGroups: [],
+    screenOrder: [{ type: 'screen', id: 'p1' }],
+    activeId: 'p1',
+    canvases: [{ id: 'c1', name: 'Canvas 1', items: [] }],
+    activeCanvasId: 'c1',
+    selectedItemIds: [],
+    surfaces: [],
+    activeSurfaceId: '',
+    cover: createDefaultCover(),
+    customPages: [],
+    lastDeletion: null,
+    deletionCount: 0,
+  };
+}
+
+const withPages = (...ids: string[]) =>
+  ids.reduce((s, id) => projectReducer(s, { type: 'pages/add', page: createCustomPage(id) }), setup());
+
+const ids = (s: ProjectState) => s.customPages.map((p) => p.id);
+const pictureIds = (s: ProjectState) => s.customPages[0]?.pictures.map((p) => p.id);
+
+describe('custom page actions', () => {
+  it('adds, updates and duplicates right after the source', () => {
+    let s = withPages('a', 'b');
+    s = projectReducer(s, { type: 'pages/update', pageId: 'a', patch: { titleKind: 'own', ownTitle: 'Mine' } });
+    s = projectReducer(s, { type: 'pages/duplicate', sourceId: 'a', id: 'a2' });
+    expect(ids(s)).toEqual(['a', 'a2', 'b']);
+    expect(s.customPages[1]).toMatchObject({ titleKind: 'own', ownTitle: 'Mine' });
+    expect(projectReducer(s, { type: 'pages/duplicate', sourceId: 'x', id: 'y' })).toBe(s);
+  });
+
+  it('adds up to four pictures and replaces, edits, moves and removes them', () => {
+    let s = withPages('a');
+    const pictures = ['1', '2', '3', '4', '5'].map(picture);
+    s = projectReducer(s, { type: 'pages/addPictures', pageId: 'a', pictures });
+    expect(pictureIds(s)).toEqual(['1', '2', '3', '4']);
+    s = projectReducer(s, { type: 'pages/movePicture', pageId: 'a', pictureId: '2', step: -1 });
+    s = projectReducer(s, { type: 'pages/removePicture', pageId: 'a', pictureId: '3' });
+    s = projectReducer(s, { type: 'pages/replacePicture', pageId: 'a', pictureId: '4', picture: picture('9') });
+    s = projectReducer(s, { type: 'pages/updatePicture', pageId: 'a', pictureId: '9', patch: { name: 'Nine' } });
+    expect(pictureIds(s)).toEqual(['2', '1', '9']);
+    expect(s.customPages[0]?.pictures[2]?.name).toBe('Nine');
+  });
+
+  it('removes a page and puts it back where it was', () => {
+    const s = withPages('a', 'b', 'c');
+    const removed = projectReducer(s, { type: 'pages/remove', id: 'b' });
+    expect(ids(removed)).toEqual(['a', 'c']);
+    const deletion = removed.lastDeletion!;
+    expect(describeDeletion(deletion)).toEqual({ before: 'Deleted "', name: 'Untitled page', after: '"' });
+    const restored = projectReducer(removed, { type: 'deletion/undo', id: deletion.id });
+    expect(restored.customPages).toEqual(s.customPages);
+    expect(projectReducer(s, { type: 'pages/remove', id: 'x' })).toBe(s);
+  });
+
+  it('keeps the cover', () => {
+    let s = projectReducer(setup(), { type: 'cover/update', patch: { enabled: true, kind: 'full' } });
+    s = projectReducer(s, { type: 'cover/addPictures', pictures: ['1', '2'].map(coverPicture) });
+    s = projectReducer(s, { type: 'cover/movePicture', id: '2', step: -1 });
+    s = projectReducer(s, { type: 'cover/replacePicture', id: '1', picture: coverPicture('3') });
+    s = projectReducer(s, { type: 'cover/removePicture', id: '2' });
+    expect(s.cover).toEqual({ enabled: true, kind: 'full', pictures: [coverPicture('3')] });
+  });
+
+  it('takes the cover of an added project only when there is none yet', () => {
+    const append = (s: ProjectState, id: string) =>
+      projectReducer(s, {
+        type: 'project/append',
+        patterns: [],
+        screenGroups: [],
+        screenOrder: [],
+        canvases: [],
+        surfaces: [],
+        cover: { enabled: true, kind: 'title', pictures: [coverPicture(id)] },
+        customPages: [createCustomPage(id)],
+      });
+    const first = append(setup(), 'x');
+    expect(first.cover.pictures).toEqual([coverPicture('x')]);
+    const second = append(first, 'y');
+    expect(second.cover.pictures).toEqual([coverPicture('x')]);
+    expect(ids(second)).toEqual(['x', 'y']);
+  });
+});

@@ -3,6 +3,7 @@ import { nextCopyName } from '../lib/copyName';
 import {
   captureCanvasDeletion,
   captureItemsDeletion,
+  capturePagesDeletion,
   captureScreensDeletion,
   captureSurfacesDeletion,
   restoreDeletion,
@@ -10,6 +11,7 @@ import {
   type ListSelection,
 } from '../lib/deletion';
 import { nextNumberedName } from '../lib/names';
+import { hydratePictures } from '../lib/projectPictures';
 import {
   addScreenToLayout,
   createGroup,
@@ -22,7 +24,9 @@ import {
   ungroup,
 } from '../lib/screenGroups';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
+import { pagesReducer, type PagesAction } from './pagesReducer';
 import { patternsReducer, type PatternsAction } from './patternsReducer';
+import type { CustomPage, ProjectCover } from '../types/customPage';
 import { ensureSurfaces, removeSurfaces, surfacesReducer, type SurfacesAction } from './surfacesReducer';
 import type { PatternConfig } from '../types/pattern';
 import type { ProjectData } from '../types/project';
@@ -45,6 +49,10 @@ export interface ProjectState {
   /** Projection surfaces, never empty. */
   surfaces: SurfaceConfig[];
   activeSurfaceId: string;
+  /** Cover of the PDF. */
+  cover: ProjectCover;
+  /** Own pages of the PDF, in their printed order. */
+  customPages: CustomPage[];
   /** The deletion that can still be undone; never saved. Only the last one is kept. */
   lastDeletion: Deletion | null;
   /** Numbers the deletions, so every record has its own identity. */
@@ -106,7 +114,10 @@ export type ProjectIoAction =
   | { type: 'project/rename'; name: string }
   /** Replaces the whole project (import in "Replace" mode). */
   | { type: 'project/replace'; project: ProjectData }
-  /** Appends imported screens, their groups, canvases and surfaces (their ids must already be unique). */
+  /**
+   * Appends imported screens, their groups, canvases, surfaces and custom pages (their ids must already be
+   * unique). The imported cover is taken only when the current one has no pictures.
+   */
   | {
       type: 'project/append';
       patterns: PatternConfig[];
@@ -114,7 +125,15 @@ export type ProjectIoAction =
       screenOrder: ScreenOrderEntry[];
       canvases: CanvasProject[];
       surfaces: SurfaceConfig[];
+      cover: ProjectCover;
+      customPages: CustomPage[];
     };
+
+/** Removes a custom page (it can be undone). */
+export type PageRemoveAction = { type: 'pages/remove'; id: string };
+
+/** Puts the picture data back after a load (from the storage of the autosave). */
+export type HydrateAction = { type: 'pictures/hydrate'; pictures: ReadonlyMap<string, string> };
 
 /** Removes surfaces; `listSelection` is the selection of the surfaces list, for the undo. */
 export type SurfaceRemoveAction = { type: 'surfaces/remove'; ids: readonly string[]; listSelection?: ListSelection };
@@ -127,6 +146,9 @@ export type ProjectAction =
   | ProjectIoAction
   | SurfacesAction
   | SurfaceRemoveAction
+  | PagesAction
+  | PageRemoveAction
+  | HydrateAction
   | DeletionAction;
 
 function getLayout(state: ProjectState): ScreenLayout {
@@ -224,6 +246,29 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
       const removed = removeSurfaces(state, action.ids);
       return recorded(state, removed, (id) => captureSurfacesDeletion(id, state, removed, action.listSelection));
     }
+
+    case 'cover/update':
+    case 'cover/addPictures':
+    case 'cover/replacePicture':
+    case 'cover/removePicture':
+    case 'cover/movePicture':
+    case 'pages/add':
+    case 'pages/update':
+    case 'pages/duplicate':
+    case 'pages/addPictures':
+    case 'pages/replacePicture':
+    case 'pages/updatePicture':
+    case 'pages/removePicture':
+    case 'pages/movePicture':
+      return pagesReducer(state, action);
+
+    case 'pages/remove': {
+      const removed = { ...state, customPages: state.customPages.filter((p) => p.id !== action.id) };
+      return recorded(state, removed, (id) => capturePagesDeletion(id, state, removed));
+    }
+
+    case 'pictures/hydrate':
+      return hydratePictures(state, action.pictures);
 
     case 'canvas/add': {
       const canvas = action.autoName
@@ -404,6 +449,8 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
           activeCanvasId: project.activeCanvasId,
           selectedItemIds: [],
           ...ensureSurfaces(project.surfaces, project.activeSurfaceId),
+          cover: project.cover,
+          customPages: project.customPages,
           // The undo record belongs to the project that is being closed
           lastDeletion: null,
         },
@@ -414,7 +461,13 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
 
     case 'project/append':
       return applyNormalizedLayout(
-        { ...state, canvases: [...state.canvases, ...action.canvases], surfaces: [...state.surfaces, ...action.surfaces] },
+        {
+          ...state,
+          canvases: [...state.canvases, ...action.canvases],
+          surfaces: [...state.surfaces, ...action.surfaces],
+          customPages: [...state.customPages, ...action.customPages],
+          cover: state.cover.pictures.length === 0 && action.cover.pictures.length > 0 ? action.cover : state.cover,
+        },
         {
           groups: [...state.screenGroups, ...action.screenGroups],
           order: [...state.screenOrder, ...action.screenOrder],

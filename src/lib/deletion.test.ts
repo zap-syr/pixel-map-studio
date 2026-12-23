@@ -44,6 +44,7 @@ function make(rows: (string | string[])[], extra: Partial<DeletableState> = {}):
     selectedItemIds: [],
     surfaces: [],
     activeSurfaceId: '',
+    customPages: [],
     ...extra,
   };
 }

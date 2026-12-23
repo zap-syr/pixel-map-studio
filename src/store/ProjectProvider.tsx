@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
-import { AUTOSAVE_KEY, nextAutosaveWarning, tryAutosave } from '../lib/autosave';
+import { AUTOSAVE_HINT, AUTOSAVE_KEY, PICTURE_WARNING, nextAutosaveWarning, tryAutosave } from '../lib/autosave';
+import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { getHeldData } from '../lib/deletion';
+import { createPictureAutosave, whenOnlyTab } from '../lib/pictureAutosave';
+import { createIndexedDbPictureStorage } from '../lib/pictureStorage';
 import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
+import { collectPictures, stripPictureData } from '../lib/projectPictures';
 import { nextGroupName } from '../lib/screenGroups';
 import type { CanvasProject } from '../types/canvas';
 import { DEFAULT_PROJECT_NAME, type ProjectData } from '../types/project';
 import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
+import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
 import { projectReducer, type ProjectState } from './projectReducer';
@@ -15,18 +20,31 @@ import { ensureSurfaces } from './surfacesReducer';
 
 const AUTOSAVE_DELAY_MS = 500;
 
+let picturesFailed = false;
+/** One for the app: it remembers which pictures are stored, so none is written twice. */
+const pictureAutosave = createPictureAutosave(createIndexedDbPictureStorage(), (failed) => {
+  picturesFailed = failed;
+});
+let cleanedUp = false;
+
 function createCanvas(index: number): CanvasProject {
   return { id: crypto.randomUUID(), name: `Canvas ${index}`, items: [] };
 }
 
-function createInitialState(): ProjectState {
+interface InitialState {
+  state: ProjectState;
+  /** The state is the autosaved project (only then are unused pictures deleted). */
+  restored: boolean;
+}
+
+function createInitialState(): InitialState {
   // Restore the autosaved project when there is a valid one
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
     if (saved) {
-      const result = parseProjectFile(saved);
+      const result = parseProjectFile(saved, undefined, true);
       if (result.ok) {
-        return {
+        const state: ProjectState = {
           projectName: result.project.name,
           patterns: result.project.patterns,
           screenGroups: result.project.screenGroups,
@@ -36,9 +54,12 @@ function createInitialState(): ProjectState {
           activeCanvasId: result.project.activeCanvasId,
           selectedItemIds: [],
           ...ensureSurfaces(result.project.surfaces, result.project.activeSurfaceId),
+          cover: result.project.cover,
+          customPages: result.project.customPages,
           lastDeletion: null,
           deletionCount: 0,
         };
+        return { state, restored: true };
       }
     }
   } catch {
@@ -47,7 +68,7 @@ function createInitialState(): ProjectState {
 
   const pattern = createDefaultPattern();
   const canvas = createCanvas(1);
-  return {
+  const state: ProjectState = {
     projectName: DEFAULT_PROJECT_NAME,
     patterns: [pattern],
     screenGroups: [],
@@ -57,17 +78,40 @@ function createInitialState(): ProjectState {
     activeCanvasId: canvas.id,
     selectedItemIds: [],
     ...ensureSurfaces([], ''),
+    cover: createDefaultCover(),
+    customPages: [],
     lastDeletion: null,
     deletionCount: 0,
   };
+  return { state, restored: false };
 }
 
 /** Holds the whole project state: patterns (generator) and canvases (interactive canvas). */
 export function ProjectProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(projectReducer, undefined, createInitialState);
+  const [initial] = useState(createInitialState);
+  const [state, dispatch] = useReducer(projectReducer, initial.state);
   const [projectEpoch, setProjectEpoch] = useState(0);
-  // Reason of the last failed autosave; cleared as soon as an attempt succeeds again
-  const [autosaveWarning, setAutosaveWarning] = useState<string | null>(null);
+  // What the last autosave could not store; cleared as soon as an attempt succeeds again
+  const [autosaveWarning, setAutosaveWarning] = useState<ProjectContextValue['autosaveWarning']>(null);
+  // A project with pictures is shown once they are read, so none of them ever looks missing for a moment
+  const [ready, setReady] = useState(() => collectPictures(initial.state).size === 0);
+
+  useEffect(() => {
+    const ids = [...collectPictures(initial.state).keys()];
+    let cancelled = false;
+    void pictureAutosave.load(ids).then((pictures) => {
+      if (cancelled) return;
+      dispatch({ type: 'pictures/hydrate', pictures });
+      setReady(true);
+    });
+    if (initial.restored && !cleanedUp) {
+      cleanedUp = true;
+      void whenOnlyTab(() => pictureAutosave.collectGarbage(new Set(ids)));
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [initial]);
 
   // Debounced autosave: selection and view state are not part of the saved project
   useEffect(() => {
@@ -82,15 +126,23 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         activeCanvasId: state.activeCanvasId,
         surfaces: state.surfaces,
         activeSurfaceId: state.activeSurfaceId,
+        cover: state.cover,
+        customPages: state.customPages,
       };
-      // Quota exceeded or blocked storage: the work goes on, the UI shows a warning (see AutosaveWarning)
-      // (the storage object is only touched inside tryAutosave, because even reading `localStorage` can throw)
-      const result = tryAutosave(
-        { setItem: (key, value) => localStorage.setItem(key, value) },
-        AUTOSAVE_KEY,
-        () => JSON.stringify(createProjectFile(data)),
-      );
-      setAutosaveWarning(nextAutosaveWarning(result));
+      // The pictures are stored first, so the JSON never refers to one that is not there yet
+      void pictureAutosave.save(collectPictures(data), () => {
+        // Quota exceeded or blocked storage: the work goes on, the UI shows a warning (see AutosaveWarning)
+        // (the storage object is only touched inside tryAutosave, because even reading `localStorage` can throw)
+        const result = tryAutosave(
+          { setItem: (key, value) => localStorage.setItem(key, value) },
+          AUTOSAVE_KEY,
+          () => JSON.stringify(createProjectFile(stripPictureData(data))),
+        );
+        const reason = nextAutosaveWarning(result);
+        const warning = reason ? { reason, hint: AUTOSAVE_HINT } : picturesFailed ? PICTURE_WARNING : null;
+        // The same warning again keeps its object, so nothing renders for it
+        setAutosaveWarning((current) => (current?.reason === warning?.reason ? current : warning));
+      });
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [
@@ -103,7 +155,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.activeCanvasId,
     state.surfaces,
     state.activeSurfaceId,
+    state.cover,
+    state.customPages,
   ]);
+
+  const pagesValue = useMemo<PagesContextValue>(
+    () => ({ cover: state.cover, customPages: state.customPages, dispatch }),
+    [state.cover, state.customPages],
+  );
 
   const surfacesValue = useMemo<SurfacesContextValue>(() => {
     const activeSurface = state.surfaces.find((s) => s.id === state.activeSurfaceId) ?? state.surfaces[0];
@@ -227,6 +286,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         activeCanvasId: state.activeCanvasId,
         surfaces: state.surfaces,
         activeSurfaceId: state.activeSurfaceId,
+        cover: state.cover,
+        customPages: state.customPages,
       }),
       replaceProject: (project) => {
         setProjectEpoch((n) => n + 1);
@@ -242,6 +303,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
             screenGroups: [...state.screenGroups, ...held.screenGroups],
             canvases: [...state.canvases, ...held.canvases],
             surfaces: [...state.surfaces, ...held.surfaces],
+            cover: state.cover,
+            customPages: [...state.customPages, ...held.customPages],
           }),
         );
         dispatch({
@@ -251,17 +314,23 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           screenOrder: merged.screenOrder,
           canvases: merged.canvases,
           surfaces: merged.surfaces,
+          cover: merged.cover,
+          customPages: merged.customPages,
         });
       },
     }),
     [state, autosaveWarning, projectEpoch],
   );
 
+  if (!ready) return null;
+
   return (
     <PatternsContext.Provider value={patternsValue}>
       <CanvasesContext.Provider value={canvasesValue}>
         <SurfacesContext.Provider value={surfacesValue}>
-          <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+          <PagesContext.Provider value={pagesValue}>
+            <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+          </PagesContext.Provider>
         </SurfacesContext.Provider>
       </CanvasesContext.Provider>
     </PatternsContext.Provider>

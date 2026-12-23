@@ -64,6 +64,43 @@ export async function loadOpaqueImage(dataUrl: string): Promise<RenderedImage> {
   return { dataUrl: isSlowPng(dataUrl) ? await toOpaquePngDataUrl(image, width, height) : dataUrl, width, height };
 }
 
+/** A small transparent picture is enlarged to about this long side, so the checkerboard behind it is fine enough. */
+const CHECKED_MIN_SIDE = 1000;
+const CHECKER_DARK = '#d1d5db';
+
+function drawCheckerboard(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  const square = Math.max(8, Math.round(Math.max(width, height) / 150));
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  const tile = createCanvas(square * 2, square * 2);
+  tile.ctx.fillStyle = CHECKER_DARK;
+  tile.ctx.fillRect(square, 0, square, square);
+  tile.ctx.fillRect(0, square, square, square);
+  const pattern = ctx.createPattern(tile.canvas, 'repeat');
+  if (!pattern) return;
+  ctx.fillStyle = pattern;
+  ctx.fillRect(0, 0, width, height);
+}
+
+/**
+ * A picture of a custom page. An opaque one goes in as it is stored; transparent areas get a light
+ * checkerboard, so that a mask is seen on the white page. `width` and `height` are those of the original file.
+ */
+export async function renderPagePicture(dataUrl: string, width: number, height: number): Promise<RenderedImage> {
+  if (!isSlowPng(dataUrl)) return { dataUrl, width, height };
+  const image = new Image();
+  image.src = dataUrl;
+  await image.decode();
+  const { naturalWidth, naturalHeight } = image;
+  // Whole steps without smoothing keep the edges of a small mask
+  const scale = Math.max(1, Math.floor(CHECKED_MIN_SIDE / Math.max(naturalWidth, naturalHeight)));
+  const { canvas, ctx } = createCanvas(naturalWidth * scale, naturalHeight * scale);
+  drawCheckerboard(ctx, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = scale === 1;
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return finish(canvas, width, height);
+}
+
 /** Flattens a finished drawing and frees its canvas. */
 async function finish(canvas: HTMLCanvasElement, width: number, height: number): Promise<RenderedImage> {
   const dataUrl = await toOpaquePngDataUrl(canvas, canvas.width, canvas.height);

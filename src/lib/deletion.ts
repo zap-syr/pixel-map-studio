@@ -3,9 +3,11 @@
  * undoing it puts only the deleted objects back into the current state: edits made in between stay.
  */
 import type { CanvasItem, CanvasProject } from '../types/canvas';
+import type { CustomPage, ProjectCover } from '../types/customPage';
 import type { PatternConfig } from '../types/pattern';
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 import type { SurfaceConfig } from '../types/surface';
+import { createDefaultCover, getPageLabel } from './customPages';
 import { sortByLayout } from './screenGroups';
 
 /** The part of the project state that deletions change. */
@@ -19,6 +21,7 @@ export interface DeletableState {
   selectedItemIds: string[];
   surfaces: SurfaceConfig[];
   activeSurfaceId: string;
+  customPages: CustomPage[];
 }
 
 /** The multi-selection of the screens or surfaces list at the moment of a deletion (it is UI state, not project state). */
@@ -51,6 +54,12 @@ type DeletedObjects =
       checked: boolean;
     }
   | { kind: 'canvasItems'; names: string[]; places: CanvasPlaces[] }
+  | {
+      kind: 'pages';
+      pages: CustomPage[];
+      /** The list before the deletion, which gives the places to restore. */
+      pageIds: readonly string[];
+    }
   | {
       kind: 'surfaces';
       surfaces: SurfaceConfig[];
@@ -159,6 +168,13 @@ export function captureSurfacesDeletion(
   };
 }
 
+export function capturePagesDeletion(id: number, before: DeletableState, after: DeletableState): Deletion | null {
+  const kept = new Set(after.customPages.map((p) => p.id));
+  const pages = before.customPages.filter((p) => !kept.has(p.id));
+  if (pages.length === 0) return null;
+  return { kind: 'pages', id, pages, pageIds: before.customPages.map((p) => p.id), ...changedView(before, after) };
+}
+
 /** Index right after the nearest previous neighbor that is still there, else before the nearest next one. */
 function neighborIndex(previous: readonly string[], key: string, current: readonly string[]): number | null {
   const at = previous.indexOf(key);
@@ -256,6 +272,14 @@ export function restoreDeletion<S extends DeletableState>(state: S, deletion: De
       surfaces = insert(surfaces, index, surface);
     }
     next = { ...state, surfaces };
+  } else if (deletion.kind === 'pages') {
+    let customPages = state.customPages;
+    for (const page of deletion.pages) {
+      if (customPages.some((p) => p.id === page.id)) continue;
+      const index = neighborIndex(deletion.pageIds, page.id, customPages.map((p) => p.id)) ?? 0;
+      customPages = insert(customPages, index, page);
+    }
+    next = { ...state, customPages };
   } else if (!state.canvases.some((c) => c.id === deletion.canvas.id)) {
     const known = new Set(state.patterns.map((p) => p.id));
     const canvas = { ...deletion.canvas, items: deletion.canvas.items.filter((i) => known.has(i.patternId)) };
@@ -289,10 +313,12 @@ export function describeDeletion(deletion: Deletion): { before: string; name: st
         ? [deletion.canvas.name]
         : deletion.kind === 'surfaces'
           ? deletion.surfaces.map((s) => s.name)
-          : deletion.names;
+          : deletion.kind === 'pages'
+            ? deletion.pages.map(getPageLabel)
+            : deletion.names;
   const verb = deletion.kind === 'canvasItems' ? 'Removed' : 'Deleted';
   const place = deletion.kind === 'canvasItems' ? ' from the canvas' : '';
-  const noun = deletion.kind === 'surfaces' ? 'surfaces' : 'screens';
+  const noun = deletion.kind === 'surfaces' ? 'surfaces' : deletion.kind === 'pages' ? 'pages' : 'screens';
   if (names.length > 1) return { before: `${verb} ${names.length} ${noun}${place}`, name: '', after: '' };
   return { before: `${verb} "`, name: names[0] || 'Untitled', after: `"${place}` };
 }
@@ -303,9 +329,19 @@ export function getHeldData(deletion: Deletion | null): {
   screenGroups: ScreenGroup[];
   canvases: CanvasProject[];
   surfaces: SurfaceConfig[];
+  cover: ProjectCover;
+  customPages: CustomPage[];
 } {
-  const none = { patterns: [], screenGroups: [], canvases: [], surfaces: [] };
+  const none = {
+    patterns: [],
+    screenGroups: [],
+    canvases: [],
+    surfaces: [],
+    cover: createDefaultCover(),
+    customPages: [],
+  };
   if (!deletion) return none;
+  if (deletion.kind === 'pages') return { ...none, customPages: deletion.pages };
   if (deletion.kind === 'canvas') return { ...none, canvases: [deletion.canvas] };
   if (deletion.kind === 'surfaces') return { ...none, surfaces: deletion.surfaces };
   const canvases = deletion.places.map((place) => ({

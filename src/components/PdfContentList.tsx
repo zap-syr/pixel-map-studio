@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useState, type MouseEvent } from 'react';
+import { ChevronDown, Copy, Pencil, Trash2 } from 'lucide-react';
 import {
   CONTENT_KINDS,
   getDomainKinds,
@@ -13,12 +13,25 @@ import {
 } from '../lib/pdfContent';
 import type { DomainId } from '../lib/domains';
 import Checkbox from './ui/Checkbox';
+import Menu from './ui/Menu';
 import Tooltip from './ui/Tooltip';
 
-const TITLES: Record<ContentKind, string> = { screens: 'Screens', canvases: 'Canvases', surfaces: 'Surfaces' };
+const TITLES: Record<ContentKind, string> = {
+  screens: 'Screens',
+  canvases: 'Canvases',
+  surfaces: 'Surfaces',
+  pages: 'Custom pages',
+};
 
 const rowClass = 'flex min-h-row items-center gap-2 rounded-control pr-2 transition-colors duration-(--dur-1)';
 const rowFill = (selected: boolean) => (selected ? 'bg-selected' : 'hover:bg-hover');
+
+/** What the menu of a custom page row does. */
+export interface PageRowActions {
+  onEdit: (id: string) => void;
+  onDuplicate: (id: string) => void;
+  onDelete: (id: string) => void;
+}
 
 interface PdfContentListProps {
   rows: ContentRows;
@@ -26,13 +39,14 @@ interface PdfContentListProps {
   onChange: (selection: ContentSelection) => void;
   /** The domain the dialog was opened from: its sections start expanded. */
   domain: DomainId;
+  pageActions: PageRowActions;
 }
 
 /**
- * Screens, canvases and surfaces of the document in one box. Its height follows the window only, never what is
- * expanded or selected, so nothing below it moves.
+ * The content of the document in one box. Its height follows the window only, never what is expanded or
+ * selected, so nothing below it moves.
  */
-export default function PdfContentList({ rows, selection, onChange, domain }: PdfContentListProps) {
+export default function PdfContentList({ rows, selection, onChange, domain, pageActions }: PdfContentListProps) {
   const [open, setOpen] = useState<ReadonlySet<ContentKind>>(() => new Set(getDomainKinds(domain)));
   const all = summarizeContent(rows, selection);
 
@@ -43,11 +57,22 @@ export default function PdfContentList({ rows, selection, onChange, domain }: Pd
       return next;
     });
 
+  // A double click on the row, not on its menu, edits the page
+  const editOnDoubleClick = (e: MouseEvent, id: string) => {
+    if (e.target instanceof Element && !e.target.closest('button, [role="menu"]')) pageActions.onEdit(id);
+  };
+
   const renderRow = (kind: ContentKind, row: ContentRow) => {
     const checked = !row.disabled && selection[kind].includes(row.id);
+    const page = kind === 'pages';
     return (
       // pl-3, like "Select all": the box sits where the textless one of a projector row does
-      <li key={row.id} className={`${rowClass} pl-3 ${row.disabled ? '' : rowFill(checked)}`}>
+      <li
+        key={row.id}
+        data-page-row={page ? row.id : undefined}
+        onDoubleClick={page ? (e) => editOnDoubleClick(e, row.id) : undefined}
+        className={`${rowClass} pl-3 ${page ? 'pr-1!' : ''} ${row.disabled ? '' : rowFill(checked)}`}
+      >
         <Tooltip content={row.label} onlyWhenTruncated className="min-w-0 flex-1">
           {/* The whole row is the label, so the name toggles and there is one tab stop */}
           <Checkbox
@@ -68,6 +93,36 @@ export default function PdfContentList({ rows, selection, onChange, domain }: Pd
             </span>
           </Checkbox>
         </Tooltip>
+        {page && (
+          <Menu
+            label={`Actions for ${row.label}`}
+            items={[
+              {
+                type: 'item',
+                id: 'edit',
+                label: 'Edit',
+                icon: <Pencil size={16} aria-hidden />,
+                onSelect: () => pageActions.onEdit(row.id),
+              },
+              {
+                type: 'item',
+                id: 'duplicate',
+                label: 'Duplicate',
+                icon: <Copy size={16} aria-hidden />,
+                onSelect: () => pageActions.onDuplicate(row.id),
+              },
+              { type: 'separator', id: 'separator' },
+              {
+                type: 'item',
+                id: 'delete',
+                label: 'Delete',
+                icon: <Trash2 size={16} aria-hidden />,
+                danger: true,
+                onSelect: () => pageActions.onDelete(row.id),
+              },
+            ]}
+          />
+        )}
       </li>
     );
   };

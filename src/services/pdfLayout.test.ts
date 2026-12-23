@@ -31,6 +31,7 @@ function options(patch: Partial<PdfExportOptions> = {}): PdfExportOptions {
     selectedScreenIds: patterns.map((p) => p.id),
     selectedCanvasIds: [],
     selectedSurfaceIds: [],
+    selectedPageIds: [],
     includeCover: false,
     coverKind: 'title',
     coverPictures: [],
@@ -99,8 +100,11 @@ describe('planPdfPages', () => {
   it('asks for the picture of a full page cover', () => {
     const full = options({ includeCover: true, coverKind: 'full' });
     expect(validatePdfOptions(full, patterns, canvases, surfaces)).toEqual(['Add a picture for the full page cover.']);
-    const picture = { id: 'p', dataUrl: '', width: 1, height: 1 };
+    const picture = { id: 'p', dataUrl: 'data:image/png;base64,AAAA', width: 1, height: 1 };
     expect(validatePdfOptions({ ...full, coverPictures: [picture] }, patterns, canvases, surfaces)).toEqual([]);
+    // A picture that was not found is not printed
+    const lost = { ...full, coverPictures: [{ ...picture, dataUrl: '' }] };
+    expect(validatePdfOptions(lost, patterns, canvases, surfaces)).toHaveLength(1);
     expect(validatePdfOptions({ ...full, includeCover: false }, patterns, canvases, surfaces)).toEqual([]);
   });
 

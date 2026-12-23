@@ -6,6 +6,7 @@ import { saveBlob } from '../lib/exportPng';
 import { formatCount, joinList } from '../lib/names';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { matchesModShortcut } from '../lib/shortcuts';
+import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
 import { PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
 import { readPendingProjectName } from './projectNameDom';
@@ -14,7 +15,8 @@ import IconButton from './ui/IconButton';
 import Tooltip from './ui/Tooltip';
 import { isMacPlatform } from './ui/textHelpers';
 
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** The pictures of the cover and the custom pages are inside the file; a longer text would not fit a string. */
+const MAX_FILE_BYTES = 500 * 1024 * 1024;
 const NOTICE_MS = 6000;
 
 interface PendingImport {
@@ -38,6 +40,7 @@ function hasFiles(e: DragEvent): boolean {
  */
 export default function ProjectMenu() {
   const { projectName, setProjectName, getProjectData, replaceProject, addProject } = useProject();
+  const { cover } = usePages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const openButtonRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -76,7 +79,15 @@ export default function ProjectMenu() {
     if (typedName) setProjectName(typedName);
     const data = { ...getProjectData(), ...(typedName ? { name: typedName } : {}) };
     const fileName = projectFileName(data.name);
-    saveBlob(new Blob([JSON.stringify(createProjectFile(data), null, 2)], { type: 'application/json' }), fileName);
+    let text: string;
+    try {
+      text = JSON.stringify(createProjectFile(data), null, 2);
+    } catch {
+      // Longer than a string can be: only the pictures can take that much
+      setMessage({ kind: 'error', text: 'The project is too large to save. Remove some pictures and try again.' });
+      return;
+    }
+    saveBlob(new Blob([text], { type: 'application/json' }), fileName);
     setMessage({ kind: 'info', text: `Project saved as ${fileName}.` });
   };
 
@@ -162,13 +173,21 @@ export default function ProjectMenu() {
     if (!pending) return;
     if (mode === 'replace') replaceProject(pending.project);
     else addProject(pending.project);
-    const { patterns, canvases, surfaces } = pending.project;
+    const { patterns, canvases, surfaces, customPages } = pending.project;
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
     // An opened project always has a surface, so they are only worth a word when they are added to the others
     if (mode === 'add' && surfaces.length > 0) added.push(formatCount(surfaces.length, 'surface'));
+    if (customPages.length > 0) added.push(formatCount(customPages.length, 'custom page'));
+    // The reducer takes the cover of the file only into a project without cover pictures
+    const coverNote =
+      mode === 'add' && pending.project.cover.pictures.length > 0
+        ? cover.pictures.length > 0
+          ? ' The cover of the current project was kept.'
+          : ' The cover was taken from the file.'
+        : '';
     setMessage({
       kind: 'info',
-      text: `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${pending.fileName}".`,
+      text: `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${pending.fileName}".${coverNote}`,
     });
     closeDialog();
   };
@@ -233,7 +252,10 @@ export default function ProjectMenu() {
                 {pending.fileName} ("{pending.project.name}"): {formatScreenCount(pending.project.patterns.length)},{' '}
                 {formatCount(pending.project.canvases.length, 'canvas', 'canvases')}
                 {/* "Replace project" drops the current surfaces, so the file says how many it brings */}
-                {pending.project.surfaces.length > 0 && `, ${formatCount(pending.project.surfaces.length, 'surface')}`}.
+                {pending.project.surfaces.length > 0 && `, ${formatCount(pending.project.surfaces.length, 'surface')}`}
+                {pending.project.customPages.length > 0 &&
+                  `, ${formatCount(pending.project.customPages.length, 'custom page')}`}
+                {pending.project.cover.pictures.length > 0 && ', a cover'}.
               </p>
             </div>
 

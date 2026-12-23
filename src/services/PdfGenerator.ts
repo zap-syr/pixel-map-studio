@@ -19,6 +19,7 @@ import {
 } from './pdfLayout';
 import { canvasSheets } from './pdfPages/canvas';
 import { coverImageKey, coverSheet } from './pdfPages/cover';
+import { customSheet } from './pdfPages/custom';
 import { buildFrame, type FrameLogo } from './pdfPages/frame';
 import { screensSheet } from './pdfPages/screens';
 import type { Measure, PageItem, Sheet } from './pdfPages/sheet';
@@ -91,6 +92,8 @@ function contentSheets(
         const key = getImageId('surface', page.surface.id);
         return surfaceSheets(measure, { spec: getSurfaceSpec(page.surface), key, aspect: aspect(key) });
       }
+      case 'custom':
+        return [customSheet(measure, page.page, (key) => images.has(key))];
       case 'spec':
         return options.deliverySpec
           ? specSheets(measure, options.deliverySpec, options.linkText, options.linkUrl)
@@ -184,9 +187,13 @@ export function buildDocumentDefinition(
   patterns: readonly PatternConfig[],
   images: Images,
   font: PdfFont,
+  /** Gets the finished pages, for what has to be known about them besides the document. */
+  onSheets?: (sheets: readonly Sheet[]) => void,
 ): TDocumentDefinitions {
   const s = getPageScale(options.paperSize);
-  const content = buildSheets(options, plan, patterns, images, font.measure).flatMap((sheet, i) => [
+  const sheets = buildSheets(options, plan, patterns, images, font.measure);
+  onSheets?.(sheets);
+  const content = sheets.flatMap((sheet, i) => [
     ...(i > 0 ? [{ text: '', pageBreak: 'before' as const }] : []),
     ...pageContent(sheet.items, s, font),
   ]);

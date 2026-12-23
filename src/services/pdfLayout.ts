@@ -5,6 +5,7 @@ import { formatDecimal } from '../lib/projectionLayout';
 import { describeImageSize, getSeamParts } from '../lib/projectorText';
 import { formatMetersShort, formatPixelMm } from '../lib/surfaceText';
 import type { CanvasProject } from '../types/canvas';
+import type { CustomPage } from '../types/customPage';
 import type { PatternConfig } from '../types/pattern';
 import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfPaperSize, PdfProjectMetadata } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
@@ -95,6 +96,7 @@ export type PdfPagePlan =
   | { kind: 'screens'; screens: PatternConfig[] }
   | { kind: 'canvas'; canvas: CanvasProject }
   | { kind: 'surface'; surface: SurfaceConfig }
+  | { kind: 'custom'; page: CustomPage }
   | { kind: 'spec' };
 
 export function normalizeScreensPerPage(value: number | undefined): number {
@@ -109,18 +111,20 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 
 type ContentOptions = Pick<
   PdfExportOptions,
-  'layoutMode' | 'screensPerPage' | 'selectedScreenIds' | 'selectedCanvasIds' | 'selectedSurfaceIds'
+  'layoutMode' | 'screensPerPage' | 'selectedScreenIds' | 'selectedCanvasIds' | 'selectedSurfaceIds' | 'selectedPageIds'
 >;
 
 /**
  * The pages of the selected content, in the order of the project lists: first the pages with screens (grouped
- * by the layout), then one per selected canvas and one per selected surface.
+ * by the layout), then one per selected canvas, surface and custom page. A custom page without a picture is
+ * left out.
  */
 export function planContentPages(
   options: ContentOptions,
   patterns: readonly PatternConfig[],
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
+  customPages: readonly CustomPage[] = [],
 ): PdfPagePlan[] {
   const pages: PdfPagePlan[] = [];
   const selectedScreens = new Set(options.selectedScreenIds);
@@ -133,6 +137,11 @@ export function planContentPages(
 
   const selectedSurfaces = new Set(options.selectedSurfaceIds);
   for (const surface of surfaces) if (selectedSurfaces.has(surface.id)) pages.push({ kind: 'surface', surface });
+
+  const selectedPages = new Set(options.selectedPageIds);
+  for (const page of customPages) {
+    if (selectedPages.has(page.id) && page.pictures.length > 0) pages.push({ kind: 'custom', page });
+  }
   return pages;
 }
 
@@ -142,8 +151,9 @@ export function planPdfPages(
   patterns: readonly PatternConfig[],
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
+  customPages: readonly CustomPage[] = [],
 ): PdfPagePlan[] {
-  const pages = planContentPages(options, patterns, canvases, surfaces);
+  const pages = planContentPages(options, patterns, canvases, surfaces, customPages);
   if (pages.length === 0) return pages;
   if (options.includeCover) pages.unshift({ kind: 'cover' });
   if (options.includeDeliverySpec) pages.push({ kind: 'spec' });
@@ -169,12 +179,14 @@ export function validatePdfOptions(
   patterns: readonly PatternConfig[],
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
+  customPages: readonly CustomPage[] = [],
 ): string[] {
   const errors: string[] = getMissingMetadata(options.metadata).map((key) => REQUIRED_METADATA[key]);
 
-  const content = planContentPages(options, patterns, canvases, surfaces);
-  if (content.length === 0) errors.push('Select at least one screen, canvas or surface.');
-  if (options.includeCover && options.coverKind === 'full' && options.coverPictures.length === 0) {
+  const content = planContentPages(options, patterns, canvases, surfaces, customPages);
+  if (content.length === 0) errors.push('Select at least one screen, canvas, surface or custom page.');
+  // A picture that is missing after a reload is not printed
+  if (options.includeCover && options.coverKind === 'full' && !options.coverPictures.some((p) => p.dataUrl)) {
     errors.push('Add a picture for the full page cover.');
   }
   for (const page of content) {
@@ -261,7 +273,7 @@ export function getSurfaceSpec(s: SurfaceConfig): SurfaceSpec {
 export const LOGO_IMAGE_ID = 'logo';
 
 /** Key in the image map: a project file may give a surface the id of a screen or canvas. */
-export function getImageId(kind: 'screen' | 'canvas' | 'surface', id: string): string {
+export function getImageId(kind: 'screen' | 'canvas' | 'surface' | 'picture', id: string): string {
   return `${kind}:${id}`;
 }
 

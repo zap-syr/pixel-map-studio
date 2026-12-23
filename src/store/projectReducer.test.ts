@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
 import type { CanvasProject } from '../types/canvas';
 import { projectReducer, type ProjectState } from './projectReducer';
@@ -19,6 +20,8 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
       selectedItemIds: [],
       surfaces: [],
       activeSurfaceId: '',
+      cover: createDefaultCover(),
+      customPages: [],
       lastDeletion: null,
       deletionCount: 0,
     },
@@ -81,6 +84,8 @@ describe('projectReducer: project import', () => {
         activeCanvasId: 'cx',
         surfaces: [],
         activeSurfaceId: '',
+        cover: createDefaultCover(),
+        customPages: [],
       },
     });
     expect(s.patterns.map((p) => p.id)).toEqual(['x']);
@@ -100,6 +105,8 @@ describe('projectReducer: project import', () => {
       screenOrder: [{ type: 'screen', id: 'x' }],
       canvases: [{ id: 'cx', name: 'CX', items: [] }],
       surfaces: [],
+      cover: createDefaultCover(),
+      customPages: [],
     });
     expect(s.patterns).toHaveLength(3);
     expect(s.canvases.map((c) => c.id)).toEqual(['c1', 'cx']);
@@ -337,6 +344,8 @@ describe('projectReducer: screen groups and list order', () => {
       selectedItemIds: [],
       surfaces: [],
       activeSurfaceId: '',
+      cover: createDefaultCover(),
+      customPages: [],
       lastDeletion: null,
       deletionCount: 0,
     };
@@ -450,6 +459,8 @@ describe('projectReducer: screen groups and list order', () => {
         activeCanvasId: 'cx',
         surfaces: [],
         activeSurfaceId: '',
+        cover: createDefaultCover(),
+        customPages: [],
       },
     });
     expect(names(s)).toBe('yx');
@@ -462,6 +473,8 @@ describe('projectReducer: screen groups and list order', () => {
       screenOrder: [{ type: 'group', id: 'gz' }],
       canvases: [],
       surfaces: [],
+      cover: createDefaultCover(),
+      customPages: [],
     });
     expect(names(s)).toBe('yxz');
     expect(s.screenGroups.map((g) => g.id)).toEqual(['gx', 'gz']);
@@ -535,6 +548,8 @@ describe('projectReducer: undo of a deletion', () => {
       screenOrder: [],
       canvases: [{ id: 'c9', name: 'Nine', items: [] }],
       surfaces: [],
+      cover: createDefaultCover(),
+      customPages: [],
     });
     expect(appended.lastDeletion?.id).toBe(id);
 
@@ -550,6 +565,8 @@ describe('projectReducer: undo of a deletion', () => {
         activeCanvasId: 'c1',
         surfaces: [],
         activeSurfaceId: '',
+        cover: createDefaultCover(),
+        customPages: [],
       },
     });
     expect(replaced.lastDeletion).toBeNull();

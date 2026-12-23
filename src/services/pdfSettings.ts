@@ -1,7 +1,6 @@
 import {
   NOTICE_MAX_LENGTH,
   type DeliverySpec,
-  type PdfCoverKind,
   type PdfLayoutMode,
   type PdfPaperSize,
   type PdfProjectMetadata,
@@ -14,15 +13,13 @@ const STORAGE_KEY = 'pixelmap-studio:pdf-settings';
 export const DEFAULT_LINK_TEXT = 'Pixel Grids';
 
 /**
- * The part of the export options that is remembered between exports (selection of content is not, and the cover
- * pictures are too large for the storage).
+ * The part of the export options that is remembered between exports (selection of content is not; the cover
+ * belongs to the project).
  */
 export interface PdfSettings {
   layoutMode: PdfLayoutMode;
   screensPerPage: number;
   paperSize: PdfPaperSize;
-  includeCover: boolean;
-  coverKind: PdfCoverKind;
   includeDeliverySpec: boolean;
   linkText: string;
   linkUrl: string;
@@ -35,8 +32,6 @@ export function createDefaultPdfSettings(projectName = ''): PdfSettings {
     layoutMode: 'single_per_page',
     screensPerPage: 2,
     paperSize: 'A4',
-    includeCover: false,
-    coverKind: 'title',
     includeDeliverySpec: false,
     linkText: DEFAULT_LINK_TEXT,
     linkUrl: '',
@@ -85,8 +80,6 @@ export function sanitizePdfSettings(raw: unknown, projectName = ''): PdfSettings
     layoutMode: raw.layoutMode === 'multi_per_page' ? 'multi_per_page' : base.layoutMode,
     screensPerPage: normalizeScreensPerPage(typeof raw.screensPerPage === 'number' ? raw.screensPerPage : undefined),
     paperSize: raw.paperSize === 'A3' ? 'A3' : 'A4',
-    includeCover: bool(raw.includeCover, base.includeCover),
-    coverKind: raw.coverKind === 'full' ? 'full' : base.coverKind,
     includeDeliverySpec: bool(raw.includeDeliverySpec, base.includeDeliverySpec),
     linkText: str(raw.linkText, base.linkText),
     linkUrl: str(raw.linkUrl, base.linkUrl),

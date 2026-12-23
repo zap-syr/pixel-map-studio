@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { describeDeletion, getHeldData } from '../lib/deletion';
 import type { ProjectData } from '../types/project';
@@ -19,6 +20,8 @@ function setup(...ids: string[]): ProjectState {
     selectedItemIds: [],
     surfaces: ids.map(surface),
     activeSurfaceId: ids[0] ?? '',
+    cover: createDefaultCover(),
+    customPages: [],
     lastDeletion: null,
     deletionCount: 0,
   };
@@ -114,6 +117,8 @@ describe('surfaces of an imported project', () => {
       activeCanvasId: 'c1',
       surfaces,
       activeSurfaceId,
+      cover: createDefaultCover(),
+      customPages: [],
     };
   };
 
@@ -133,6 +138,8 @@ describe('surfaces of an imported project', () => {
       screenOrder: [],
       canvases: [],
       surfaces: [surface('x')],
+      cover: createDefaultCover(),
+      customPages: [],
     });
     expect([names(s), s.activeSurfaceId]).toEqual([['A', 'X'], 'a']);
   });

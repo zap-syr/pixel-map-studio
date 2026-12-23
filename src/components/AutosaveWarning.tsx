@@ -1,5 +1,4 @@
 import { TriangleAlert } from 'lucide-react';
-import { AUTOSAVE_HINT } from '../lib/autosave';
 import { useProject } from '../store/useProject';
 
 /**
@@ -18,7 +17,7 @@ export default function AutosaveWarning() {
       <TriangleAlert size={16} aria-hidden className="mt-px shrink-0 text-warning" />
       <p>
         <span className="font-medium">Autosave failed: </span>
-        {autosaveWarning}. {AUTOSAVE_HINT}
+        {autosaveWarning.reason}. {autosaveWarning.hint}
       </p>
     </div>
   );

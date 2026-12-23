@@ -34,6 +34,11 @@ export function surfaceImageKey(s: SurfaceConfig, maxSide: number): string {
   return JSON.stringify(['surface', maxSide, getSurfaceRasterKey(s)]);
 }
 
+/** An uploaded picture never changes under its id, so the data itself is not part of the key. */
+export function pictureImageKey(id: string, maxSide: number): string {
+  return JSON.stringify(['picture', maxSide, id]);
+}
+
 /**
  * True for a PNG data URL with an alpha channel (color type 4 or 6) or interlacing. pdfmake splits and
  * recompresses such an image in JS, which would be most of its run time; an opaque PNG goes in as it is.

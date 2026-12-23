@@ -9,6 +9,8 @@ import {
   type ProjectFile,
 } from '../types/project';
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
+import type { BasedOn } from '../types/customPage';
+import { sanitizeCustomContent } from './customPageFile';
 import { createDefaultPattern } from './defaults';
 import { sanitizeFileNamePart } from './exportPng';
 import {
@@ -23,6 +25,7 @@ import {
 } from './fileFields';
 import { formatCount } from './names';
 import { pruneRemovedPanels } from './panels';
+import { collectPictures } from './projectPictures';
 import { normalizeLayout, sortByLayout } from './screenGroups';
 import { sanitizeSurfaces } from './surfaceFile';
 
@@ -55,6 +58,8 @@ export function createProjectFile(data: ProjectData, now = new Date()): ProjectF
     activeCanvasId: data.activeCanvasId,
     surfaces: data.surfaces,
     activeSurfaceId: data.activeSurfaceId,
+    cover: data.cover,
+    customPages: data.customPages,
   };
 }
 
@@ -205,9 +210,14 @@ function sanitizeCanvas(
 
 /**
  * Parses and validates the text of a project file. Anything that is not a PixelMap Studio file
- * gives a readable error; recoverable problems are repaired and reported as warnings.
+ * gives a readable error; recoverable problems are repaired and reported as warnings. `withoutData` is for the
+ * autosave, which keeps the picture data elsewhere.
  */
-export function parseProjectFile(text: string, newId: IdFactory = () => crypto.randomUUID()): ParseResult {
+export function parseProjectFile(
+  text: string,
+  newId: IdFactory = () => crypto.randomUUID(),
+  withoutData = false,
+): ParseResult {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -265,6 +275,8 @@ export function parseProjectFile(text: string, newId: IdFactory = () => crypto.r
   const surfaces = sanitizeSurfaces(file.surfaces, newId, warnings);
   const activeSurface = surfaces.find((s) => s.id === file.activeSurfaceId) ?? surfaces[0];
 
+  const { cover, customPages } = sanitizeCustomContent(file, newId, warnings, withoutData);
+
   return {
     ok: true,
     project: {
@@ -277,6 +289,8 @@ export function parseProjectFile(text: string, newId: IdFactory = () => crypto.r
       activeCanvasId: activeCanvas?.id ?? '',
       surfaces,
       activeSurfaceId: activeSurface?.id ?? '',
+      cover,
+      customPages,
     },
     warnings,
   };
@@ -289,12 +303,20 @@ export interface TakenIds {
   canvasIds: ReadonlySet<string>;
   itemIds: ReadonlySet<string>;
   surfaceIds: ReadonlySet<string>;
+  pageIds: ReadonlySet<string>;
+  /** Data by picture id. */
+  pictures: ReadonlyMap<string, string>;
 }
 
-type MergeFields = Pick<ProjectData, 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces'>;
+type MergeFields = Pick<
+  ProjectData,
+  'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'cover' | 'customPages'
+>;
 
-export function getTakenIds(data: Pick<ProjectData, 'patterns' | 'screenGroups' | 'canvases' | 'surfaces'>): TakenIds {
+export function getTakenIds(data: Omit<MergeFields, 'screenOrder'>): TakenIds {
   return {
+    pageIds: new Set(data.customPages.map((p) => p.id)),
+    pictures: collectPictures(data),
     surfaceIds: new Set(data.surfaces.map((s) => s.id)),
     patternIds: new Set(data.patterns.map((p) => p.id)),
     groupIds: new Set(data.screenGroups.map((g) => g.id)),
@@ -329,15 +351,54 @@ export function remapForMerge(
       ? ({ type: 'screen', id: patternIdMap.get(e.id) ?? e.id } as const)
       : ({ type: 'group', id: groupIdMap.get(e.id) ?? e.id } as const),
   );
-  const canvases = incoming.canvases.map((c) => ({
-    ...c,
-    id: taken.canvasIds.has(c.id) ? newId() : c.id,
-    items: c.items.map((i) => ({
-      ...i,
-      id: taken.itemIds.has(i.id) ? newId() : i.id,
-      patternId: patternIdMap.get(i.patternId) ?? i.patternId,
-    })),
+  const canvasIdMap = new Map<string, string>();
+  const canvases = incoming.canvases.map((c) => {
+    const id = taken.canvasIds.has(c.id) ? newId() : c.id;
+    canvasIdMap.set(c.id, id);
+    return {
+      ...c,
+      id,
+      items: c.items.map((i) => ({
+        ...i,
+        id: taken.itemIds.has(i.id) ? newId() : i.id,
+        patternId: patternIdMap.get(i.patternId) ?? i.patternId,
+      })),
+    };
+  });
+  const surfaceIdMap = new Map<string, string>();
+  const surfaces = incoming.surfaces.map((s) => {
+    const id = taken.surfaceIds.has(s.id) ? newId() : s.id;
+    surfaceIdMap.set(s.id, id);
+    return { ...s, id };
+  });
+
+  // The same id with the same data is the same picture and stays shared
+  const pictureIdMap = new Map<string, string>();
+  const pictureId = (picture: { id: string; dataUrl: string }) => {
+    let id = pictureIdMap.get(picture.id);
+    if (id === undefined) {
+      const current = taken.pictures.get(picture.id);
+      id = current === undefined || current === picture.dataUrl ? picture.id : newId();
+      pictureIdMap.set(picture.id, id);
+    }
+    return id;
+  };
+  const cover = { ...incoming.cover, pictures: incoming.cover.pictures.map((p) => ({ ...p, id: pictureId(p) })) };
+
+  const idMaps = { screen: patternIdMap, canvas: canvasIdMap, surface: surfaceIdMap };
+  const takenByKind = { screen: taken.patternIds, canvas: taken.canvasIds, surface: taken.surfaceIds };
+  const basedOn = (source: BasedOn | null): BasedOn | null => {
+    if (!source) return null;
+    const id = idMaps[source.kind].get(source.id);
+    if (id !== undefined) return { kind: source.kind, id };
+    // Gone in the imported project: it must not attach itself to an object of this one
+    return takenByKind[source.kind].has(source.id) ? null : source;
+  };
+  const customPages = incoming.customPages.map((page) => ({
+    ...page,
+    id: taken.pageIds.has(page.id) ? newId() : page.id,
+    pictures: page.pictures.map((p) => ({ ...p, id: pictureId(p), basedOn: basedOn(p.basedOn) })),
   }));
-  const surfaces = incoming.surfaces.map((s) => (taken.surfaceIds.has(s.id) ? { ...s, id: newId() } : s));
-  return { patterns, screenGroups, screenOrder, canvases, surfaces };
+
+  return { patterns, screenGroups, screenOrder, canvases, surfaces, cover, customPages };
 }

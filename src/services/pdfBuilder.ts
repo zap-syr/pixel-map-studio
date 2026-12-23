@@ -2,32 +2,35 @@ import { getItemRects } from '../lib/canvasCalc';
 import { getCanvasExportSize } from '../lib/exportCanvas';
 import { createAbortError } from '../lib/latestRunner';
 import { preloadPatternLogos } from '../lib/logoImage';
-import { canvasImageKey, createSizedCache, screenImageKey, surfaceImageKey } from '../lib/pdfImages';
+import { canvasImageKey, createSizedCache, pictureImageKey, screenImageKey, surfaceImageKey } from '../lib/pdfImages';
 import {
   loadOpaqueImage,
   renderCanvasImage,
+  renderPagePicture,
   renderPatternImage,
   renderSurfaceImage,
   type RenderedImage,
 } from '../lib/renderImages';
 import type { CanvasProject } from '../types/canvas';
+import type { CustomPage } from '../types/customPage';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
 import { getImageId, getPrintImageSide, LOGO_IMAGE_ID, planPdfPages } from './pdfLayout';
 import { CANVAS_LABEL_PT, planCanvasPage } from './pdfPages/canvas';
-import type { PdfWorkerRequest, PdfWorkerResponse } from './pdfWorker';
+import type { PdfOutput, PdfWorkerRequest, PdfWorkerResponse } from './pdfWorker';
 
 export interface PdfBuildInput {
   options: PdfExportOptions;
   patterns: readonly PatternConfig[];
   canvases: readonly CanvasProject[];
   surfaces: readonly SurfaceConfig[];
+  customPages: readonly CustomPage[];
 }
 
 export interface PdfBuilder {
   /** Renders the selected content and produces the PDF file. */
-  build: (input: PdfBuildInput, signal: AbortSignal) => Promise<Blob>;
+  build: (input: PdfBuildInput, signal: AbortSignal) => Promise<PdfOutput>;
   /** Stops the worker and frees the cached images. */
   dispose: () => void;
 }
@@ -60,11 +63,11 @@ export function createPdfBuilder(): PdfBuilder {
   }
 
   async function prepare(input: PdfBuildInput, signal: AbortSignal): Promise<PdfWorkerRequest> {
-    const { options, patterns, canvases, surfaces } = input;
+    const { options, patterns, canvases, surfaces, customPages } = input;
     const checkAborted = () => {
       if (signal.aborted) throw createAbortError();
     };
-    const plan = planPdfPages(options, patterns, canvases, surfaces);
+    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages);
     if (plan.length === 0) throw new Error('Nothing is selected for the export');
 
     const maxSide = getPrintImageSide(options.paperSize);
@@ -100,19 +103,36 @@ export function createPdfBuilder(): PdfBuilder {
         await add(getImageId('surface', surface.id), surfaceImageKey(surface, maxSide), () =>
           renderSurfaceImage(surface, maxSide),
         );
+      } else if (page.kind === 'custom') {
+        for (const { id, dataUrl, width, height } of page.page.pictures) {
+          // A missing picture has no image: the page says so
+          if (!dataUrl) continue;
+          await add(getImageId('picture', id), pictureImageKey(id, maxSide), () =>
+            renderPagePicture(dataUrl, width, height),
+          );
+        }
       }
     }
 
     const logo = options.metadata.companyLogoUrl;
     if (logo) await add(LOGO_IMAGE_ID, `logo:${logo}`, () => loadOpaqueImage(logo));
     checkAborted();
-    return { options, patterns, canvases, surfaces, images };
+    // The worker gets the pictures as images only; a missing cover picture is left out
+    const coverPictures = options.coverPictures.filter((p) => p.dataUrl);
+    return {
+      options: { ...options, coverPictures },
+      patterns,
+      canvases,
+      surfaces,
+      customPages: customPages.map((page) => ({ ...page, pictures: page.pictures.map((p) => ({ ...p, dataUrl: '' })) })),
+      images,
+    };
   }
 
-  function write(request: PdfWorkerRequest, signal: AbortSignal): Promise<Blob> {
+  function write(request: PdfWorkerRequest, signal: AbortSignal): Promise<PdfOutput> {
     worker ??= new Worker(new URL('./pdfWorker.ts', import.meta.url), { type: 'module' });
     const running = worker;
-    return new Promise<Blob>((resolve, reject) => {
+    return new Promise<PdfOutput>((resolve, reject) => {
       const finish = () => {
         signal.removeEventListener('abort', onAbort);
         running.onmessage = null;
@@ -126,7 +146,7 @@ export function createPdfBuilder(): PdfBuilder {
       };
       running.onmessage = (event: MessageEvent<PdfWorkerResponse>) => {
         finish();
-        if ('blob' in event.data) resolve(event.data.blob);
+        if ('blob' in event.data) resolve(event.data);
         else reject(new Error(event.data.error));
       };
       running.onerror = () => {

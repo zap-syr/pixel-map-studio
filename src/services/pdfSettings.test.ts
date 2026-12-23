@@ -4,10 +4,8 @@ import { DEFAULT_NOTICE } from './pdfLayout';
 import { createDefaultPdfSettings, sanitizePdfSettings } from './pdfSettings';
 
 describe('sanitizePdfSettings', () => {
-  it('has defaults for the cover, the test pictures and the title block', () => {
+  it('has defaults for the test pictures and the title block', () => {
     expect(createDefaultPdfSettings('X')).toMatchObject({
-      includeCover: false,
-      coverKind: 'title',
       linkText: 'Pixel Grids',
       linkUrl: '',
       metadata: { client: '', notice: DEFAULT_NOTICE },
@@ -24,22 +22,18 @@ describe('sanitizePdfSettings', () => {
 
   it('keeps valid values and replaces malformed ones', () => {
     const settings = sanitizePdfSettings({
-      includeCover: true,
-      coverKind: 'full',
       linkText: '',
       linkUrl: 'https://example.com',
       metadata: { client: 'Client', notice: '' },
     });
     expect(settings).toMatchObject({
-      includeCover: true,
-      coverKind: 'full',
       linkText: '',
       linkUrl: 'https://example.com',
       metadata: { client: 'Client', notice: '' },
     });
+    // The cover moved into the project
+    expect(sanitizePdfSettings({ includeCover: true })).not.toHaveProperty('includeCover');
     const broken = sanitizePdfSettings({
-      includeCover: 'yes',
-      coverKind: 'poster',
       linkText: 5,
       linkUrl: null,
       metadata: { client: {}, notice: 7 },

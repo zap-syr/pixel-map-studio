@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { AutosaveWarningText } from '../lib/autosave';
 import type { Deletion } from '../lib/deletion';
 import type { ProjectData } from '../types/project';
 
@@ -6,8 +7,8 @@ export interface ProjectContextValue {
   projectName: string;
   /** Grows with every replaceProject: view state tied to the old project (canvas zoom) must not carry over. */
   projectEpoch: number;
-  /** Why the last autosave to localStorage failed (for example a full quota); null while autosave works. */
-  autosaveWarning: string | null;
+  /** What the last autosave could not store (for example a full quota); null while autosave works. */
+  autosaveWarning: AutosaveWarningText | null;
   /** The deletion that can still be undone. */
   lastDeletion: Deletion | null;
   undoDeletion: (id: number) => void;

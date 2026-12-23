@@ -6,6 +6,17 @@ export type AutosaveResult = { ok: true } | { ok: false; reason: string };
 /** Hint shown with every autosave warning. */
 export const AUTOSAVE_HINT = 'Changes are not stored in this browser. Save the project file to keep your work.';
 
+export interface AutosaveWarningText {
+  reason: string;
+  hint: string;
+}
+
+/** The project is stored, but the pictures of the cover or the custom pages are not. */
+export const PICTURE_WARNING: AutosaveWarningText = {
+  reason: 'The pictures could not be stored in this browser',
+  hint: 'They are gone after a reload. Save the project file to keep them.',
+};
+
 function hasProp<K extends string>(value: unknown, key: K): value is Record<K, unknown> {
   return typeof value === 'object' && value !== null && key in value;
 }

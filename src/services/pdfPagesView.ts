@@ -14,6 +14,7 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import {
   MAX_PDF_ZOOM,
   MIN_PDF_ZOOM,
+  PAGE_GAP,
   clampScroll,
   currentPage,
   fitWidthZoom,
@@ -52,6 +53,8 @@ export interface PdfPagesView {
   zoomBy: (factor: number) => void;
   /** An exact zoom, or 'fit' to follow the width of the view. */
   setZoom: (zoom: number | 'fit') => void;
+  /** Scrolls the page with this index to the top of the view. */
+  showPage: (index: number) => void;
   destroy: () => void;
 }
 
@@ -360,6 +363,12 @@ export function createPdfPagesView(
     setZoom(next) {
       mode = next === 'fit' ? next : clampScale(next, MIN_PDF_ZOOM, MAX_PDF_ZOOM);
       relayout();
+    },
+    showPage(index) {
+      const box = shown?.layout.pages[index];
+      if (!shown || !box) return;
+      scroller.scrollTop = clampScroll(box.top - PAGE_GAP, shown.layout.height, scroller.clientHeight);
+      update();
     },
     destroy() {
       observer.disconnect();

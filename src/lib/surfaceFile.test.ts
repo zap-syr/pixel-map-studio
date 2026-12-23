@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectData } from '../types/project';
 import { SURFACE_ELEMENT_KEYS, type SurfaceConfig } from '../types/surface';
+import { createDefaultCover } from './customPages';
 import { createDefaultPattern, createDefaultSurface } from './defaults';
 import { createProjectFile, getTakenIds, parseProjectFile, remapForMerge } from './projectFile';
 
@@ -21,6 +22,8 @@ function sample(surfaces: SurfaceConfig[]): ProjectData {
     activeCanvasId: 'c1',
     surfaces,
     activeSurfaceId: surfaces[surfaces.length - 1]?.id ?? '',
+    cover: createDefaultCover(),
+    customPages: [],
   };
 }
 

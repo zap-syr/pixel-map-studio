@@ -1,21 +1,23 @@
 // Rules of the content list of the PDF dialog: its rows, counts and selection (pure).
 import type { CanvasProject } from '../types/canvas';
+import type { CustomPage } from '../types/customPage';
 import type { PatternConfig } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
 import { getTotalResolution } from './calc';
 import { formatScreenCount } from './canvasLibrary';
+import { getPageLabel, getPageMeta } from './customPages';
 import type { DomainId } from './domains';
 import { formatDecimal } from './projectionLayout';
 
 /** In the order of the pages. */
-export const CONTENT_KINDS = ['screens', 'canvases', 'surfaces'] as const;
+export const CONTENT_KINDS = ['screens', 'canvases', 'surfaces', 'pages'] as const;
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
 export interface ContentRow {
   id: string;
   label: string;
   meta: string;
-  /** Cannot be exported (an empty canvas): never selected and not counted. */
+  /** Cannot be exported (an empty canvas, a page without a picture): never selected and not counted. */
   disabled: boolean;
 }
 
@@ -27,6 +29,7 @@ export function getContentRows(
   patterns: readonly PatternConfig[],
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
+  customPages: readonly CustomPage[],
 ): ContentRows {
   return {
     screens: patterns.map((p) => {
@@ -45,14 +48,20 @@ export function getContentRows(
       meta: `${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)} m`,
       disabled: false,
     })),
+    pages: customPages.map((page) => ({
+      id: page.id,
+      label: getPageLabel(page),
+      meta: getPageMeta(page),
+      disabled: page.pictures.length === 0,
+    })),
   };
 }
 
 const enabledIds = (rows: readonly ContentRow[]) => rows.filter((r) => !r.disabled).map((r) => r.id);
 
-/** The sections of the domain the dialog is opened from. */
+/** The sections selected for the domain the dialog is opened from; own pages were made for the document. */
 export function getDomainKinds(domain: DomainId): readonly ContentKind[] {
-  return domain === 'projection' ? ['surfaces'] : ['screens', 'canvases'];
+  return domain === 'projection' ? ['surfaces', 'pages'] : ['screens', 'canvases', 'pages'];
 }
 
 /**
@@ -62,7 +71,7 @@ export function getDomainKinds(domain: DomainId): readonly ContentKind[] {
 export function getInitialSelection(rows: ContentRows, domain: DomainId): ContentSelection {
   const kinds = getDomainKinds(domain);
   const pick = (kind: ContentKind) => (kinds.includes(kind) ? enabledIds(rows[kind]) : []);
-  return { screens: pick('screens'), canvases: pick('canvases'), surfaces: pick('surfaces') };
+  return { screens: pick('screens'), canvases: pick('canvases'), surfaces: pick('surfaces'), pages: pick('pages') };
 }
 
 export interface ContentSummary {
