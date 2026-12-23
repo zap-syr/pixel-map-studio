@@ -20,15 +20,9 @@ const DOMAIN_SEGMENTS: ReadonlyArray<Segment<DomainId>> = DOMAINS.map((d) => ({
   ariaLabel: d.enabled || !d.hint ? undefined : `${d.label}, ${d.hint.toLowerCase()}`,
 }));
 
+/** The browser tab icon: drawn on whole pixels at 16 px, the size it has here. */
 function AppMark() {
-  return (
-    <svg className="size-4 shrink-0" viewBox="0 0 24 24" aria-hidden>
-      <rect x="2" y="2" width="9" height="9" rx="2" className="fill-fg" />
-      <rect x="13" y="2" width="9" height="9" rx="2" className="fill-primary" />
-      <rect x="2" y="13" width="9" height="9" rx="2" className="fill-field-line" />
-      <rect x="13" y="13" width="9" height="9" rx="2" className="fill-fg-subtle" />
-    </svg>
-  );
+  return <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" draggable={false} className="size-4 shrink-0" />;
 }
 
 /** 44 px application bar: project identity (left), workspace domain (center), project actions (right). */
