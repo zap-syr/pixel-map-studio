@@ -47,18 +47,16 @@ export type PageItem =
   /** With `cover` the picture fills the box and is cropped around its center, otherwise it is stretched to it. */
   | { kind: 'image'; key: string; box: Box; cover?: boolean };
 
-export type SheetTitle =
-  | 'Cover'
-  | 'Screen Details'
-  | 'Canvas Layout'
-  | 'Projection Surface'
-  | 'File Delivery Specification';
+/** The title in the strip; a custom page may carry one of its own. */
+export type SheetTitle = string;
 
 export interface Sheet {
   title: SheetTitle;
   items: PageItem[];
   /** False for a full page picture, which has neither border nor title block. */
   framed: boolean;
+  /** The custom page it shows, so that the preview can scroll to it. */
+  pageId?: string;
 }
 
 /** Width of a text in points, as it is printed. */
