@@ -267,6 +267,19 @@
   -webkit-app-region: no-drag;
 }
 
+/*
+ * The region is inherited: dialogs and messages rendered inside the bar would move the window instead of taking the
+ * mouse. "initial" keeps the bar itself draggable under a full-window layer ("none" would act as "no-drag"); a dialog
+ * that reaches over the bar wins.
+ */
+.app-titlebar .fixed {
+  -webkit-app-region: initial;
+}
+
+.app-titlebar [role="dialog"] {
+  -webkit-app-region: no-drag;
+}
+
 :root[data-platform="darwin"] .app-titlebar {
   padding-left: max(80px, env(titlebar-area-x, 0px));
 }
