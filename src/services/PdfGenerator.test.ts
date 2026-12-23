@@ -62,8 +62,21 @@ describe('buildDocumentDefinition', () => {
     >;
     expect(content.some((c) => c.image === pixel)).toBe(true);
     const table = content.at(-1)?.table as { headerRows: number; dontBreakRows: boolean; body: unknown[] };
-    expect(table).toMatchObject({ headerRows: 1, dontBreakRows: true });
-    expect(table.body).toHaveLength(4);
+    expect(table).toMatchObject({ headerRows: 2, keepWithHeaderRows: 2, dontBreakRows: true });
+    expect(table.body).toHaveLength(5);
+    expect(table.body[0]).toMatchObject([{ text: 'SURFACE 1 - projectors', colSpan: 6 }, {}, {}, {}, {}, {}]);
+  });
+
+  it('keeps a single projector in one piece and cuts a long name in the caption', () => {
+    const { options, patterns, images } = setup({ selectedScreenIds: [], includeDeliverySpec: false });
+    const surface = createDefaultSurface({ id: 's', mode: 'projectors', across: 1, name: 'WIDE '.repeat(80) });
+    const plan = planPdfPages({ ...options, selectedSurfaceIds: ['s'] }, patterns, [], [surface]);
+    const content = buildDocumentDefinition(options, plan, patterns, images).content as unknown as Array<
+      Record<string, unknown>
+    >;
+    const table = content.at(-1)?.table as { keepWithHeaderRows: number; body: Array<Array<{ text?: string }>> };
+    expect(table.keepWithHeaderRows).toBe(1);
+    expect(table.body[0]?.[0]?.text).toMatch(/^WIDE .*\.\.\. - projectors$/);
   });
 
   it('puts page numbers into the footer', () => {

@@ -1,5 +1,6 @@
 import type { Content, ContentTable, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces';
 import { getBounds, getItemRects, getOffsetLabel } from '../lib/canvasCalc';
+import { ellipsize } from '../lib/projectorText';
 import type { RenderedImage } from '../lib/renderImages';
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
@@ -222,12 +223,25 @@ function canvasPage(
   ];
 }
 
-/** Smallest share of the content height the picture of a surface keeps; a long table continues on the next page. */
-const SURFACE_PICTURE_SHARE = 0.45;
+/** The picture of a surface shrinks down to this share of the content height to keep its tables on one page. */
+const SURFACE_PICTURE_MIN = 0.3;
+/** The share it gets when the tables continue on the next page anyway. */
+const SURFACE_PICTURE_SPLIT = 0.45;
 
-/** Lines a text takes in a column, from an average Roboto glyph width: only to reserve room under the picture. */
+/** Width of a text from rough Roboto glyph widths, on the wide side: the worker cannot measure it. */
+function approxWidth(text: string, fontSize: number): number {
+  let em = 0;
+  for (const char of text) {
+    if (/[MW@%\u2E80-\uFFFF]/.test(char)) em += 0.92;
+    else if (/\p{Lu}/u.test(char)) em += 0.68;
+    else em += 0.56;
+  }
+  return em * fontSize;
+}
+
+/** Lines a text takes in a column: only to reserve room under the picture. */
 function lineCount(text: string, width: number, fontSize: number): number {
-  return Math.max(1, Math.ceil((text.length * fontSize * 0.56) / Math.max(1, width)));
+  return Math.max(1, Math.ceil(approxWidth(text, fontSize) / Math.max(1, width)));
 }
 
 /**
@@ -239,44 +253,78 @@ function breakLongWords(text: string, width: number, fontSize: number): { wordBr
   return longest * fontSize * 0.7 > width ? { wordBreak: 'break-all' } : {};
 }
 
-/** Width of the text in one of `count` equal columns of a table over the whole page. */
-function columnWidth(count: number, g: Geometry): number {
-  return g.availW / count - 8.5;
+/** Width of the text in a cell over `span` of `count` equal columns of a table over the whole page. */
+function columnWidth(count: number, g: Geometry, span = 1): number {
+  return (g.availW * span) / count - 8.5;
 }
 
-/** Height of the title, the tables and the gaps of a surface page. */
-function surfaceTextHeight(spec: SurfaceSpec, columns: number, g: Geometry): number {
+/** The projector table lies on the columns of the table above it: name 2, resolution 1, position 1, blend 2. */
+const PROJECTOR_SPANS = [2, 1, 1, 2] as const;
+const SPLIT_COLUMNS = 6;
+
+/** A row of the projector table, with the empty cells that pdfmake wants behind a spanning one. */
+function spanRow(cells: readonly TableCell[]): TableCell[] {
+  return cells.flatMap((cell, i) => {
+    const colSpan = PROJECTOR_SPANS[i] ?? 1;
+    return [{ ...(cell as object), colSpan } as TableCell, ...Array.from({ length: colSpan - 1 }, () => ({}))];
+  });
+}
+
+/** `<surface> - projectors` on one line, so that a continued page tells whose table it is. */
+function projectorsCaption(name: string, g: Geometry): string {
+  const suffix = ' - projectors';
+  const fontSize = 7.5 * g.s;
+  const room = g.availW - 8.5 - approxWidth(suffix, fontSize);
+  return `${ellipsize(name.replace(/\s+/g, ' '), room, (text) => approxWidth(text, fontSize))}${suffix}`;
+}
+
+/**
+ * Heights of what is under and above the picture on a surface page: up to the end of the first table, up to
+ * the first two rows of the projector table, and the whole.
+ */
+function surfaceTextHeight(
+  spec: SurfaceSpec,
+  columns: number,
+  g: Geometry,
+): { summary: number; start: number; all: number } {
   const lineH = 1.18;
   const rowH = (lines: number) => lines * 8 * g.s * lineH + 5.5;
   const title = lineCount(spec.name, g.availW, 14 * g.s) * 14 * g.s * lineH + 6 * g.s;
   const summary = 8 * g.s + rowH(1) + rowH(lineCount(spec.name, columnWidth(columns, g), 8 * g.s));
-  if (!spec.projectors) return title + summary;
+  const top = title + summary;
+  if (!spec.projectors) return { summary: top, start: top, all: top };
   const facts = 8 * g.s * lineH + 12 * g.s;
-  const rows = spec.projectors.rows.reduce(
-    (sum, row) => sum + rowH(lineCount(row.name, columnWidth(4, g), 8 * g.s)),
-    rowH(1),
-  );
-  return title + summary + facts + rows;
+  const nameW = columnWidth(SPLIT_COLUMNS, g, PROJECTOR_SPANS[0]);
+  const rows = spec.projectors.rows.map((row) => rowH(lineCount(row.name, nameW, 8 * g.s)));
+  // With the caption and the column titles
+  const head = top + facts + 2 * rowH(1);
+  const sum = (heights: readonly number[]) => heights.reduce((total, h) => total + h, head);
+  return { summary: top, start: sum(rows.slice(0, 2)), all: sum(rows) };
 }
 
 function surfacePage(surface: SurfaceSpec, img: RenderedImage | undefined, g: Geometry, pageBreak: boolean): Content[] {
   const split = surface.projectors;
   const columns: Array<[string, string]> = [
     ['Name', surface.name],
-    ['Size (m)', surface.size],
+    ['Size', surface.size],
     ['Resolution', surface.resolution],
-    ['Pixel Size (mm)', surface.pixelSize],
+    ['Pixel Size', surface.pixelSize],
   ];
   if (split) columns.push(['Projectors', split.grid], ['Overlap', split.overlap]);
-  const pictureH = Math.max(
-    g.availH * SURFACE_PICTURE_SHARE,
-    g.availH - surfaceTextHeight(surface, columns.length, g) - 16 * g.s,
-  );
+  // Everything on one page if the picture keeps a sensible height; a wide one needs less than that anyway
+  const heights = surfaceTextHeight(surface, columns.length, g);
+  const rest = g.availH - heights.all - 16 * g.s;
+  const natural = img ? (g.availW * img.height) / img.width : 0;
+  const fits = rest >= Math.min(g.availH * SURFACE_PICTURE_MIN, natural);
+  // The first table always stays under the picture, so a very long name takes room from the picture
+  const pictureH = Math.min(fits ? rest : g.availH * SURFACE_PICTURE_SPLIT, g.availH - heights.summary - 16 * g.s);
+  // A table that cannot start under the picture takes the facts above it along to the next page
+  const tableMoves = !fits && heights.start + Math.min(pictureH, natural) > g.availH;
 
-  const nameCell = (name: string, count: number) =>
+  const nameCell = (name: string, width: number) =>
     ({
       ...(valueCell(name, g) as object),
-      ...breakLongWords(name, columnWidth(count, g), 8 * g.s),
+      ...breakLongWords(name, width, 8 * g.s),
     }) as TableCell;
 
   const content: Content[] = [
@@ -289,11 +337,16 @@ function surfacePage(surface: SurfaceSpec, img: RenderedImage | undefined, g: Ge
       margin: [0, 8 * g.s, 0, 0],
       layout: tableLayout,
       table: {
+        headerRows: 1,
+        keepWithHeaderRows: 1,
+        dontBreakRows: true,
         widths: columns.map(() => '*'),
         body: [
           columns.map(([title]) => headerCell(title, g)),
           // The name comes first
-          columns.map(([, value], i) => (i === 0 ? nameCell(value, columns.length) : valueCell(value, g))),
+          columns.map(([, value], i) =>
+            i === 0 ? nameCell(value, columnWidth(columns.length, g)) : valueCell(value, g),
+          ),
         ],
       },
     },
@@ -313,20 +366,28 @@ function surfacePage(surface: SurfaceSpec, img: RenderedImage | undefined, g: Ge
     fontSize: 8 * g.s,
     preserveLeadingSpaces: true,
     margin: [0, 8 * g.s, 0, 4 * g.s],
+    ...(tableMoves ? { pageBreak: 'before' as const } : {}),
   });
   content.push({
     layout: tableLayout,
     table: {
-      headerRows: 1,
-      keepWithHeaderRows: 1,
+      headerRows: 2,
+      // Never the header with a single row at the foot of a page. No more than there are: pdfmake drops the table
+      keepWithHeaderRows: Math.min(2, split.rows.length),
       dontBreakRows: true,
-      widths: ['*', '*', '*', '*'],
+      widths: Array.from({ length: SPLIT_COLUMNS }, () => '*'),
       body: [
-        ['Name', 'Resolution', 'Position', split.seamTitle].map((h) => headerCell(h, g)),
-        ...split.rows.map((r) => [
-          nameCell(r.name, 4),
-          ...[r.resolution, r.position, r.seam].map((v) => valueCell(v, g)),
-        ]),
+        [
+          { ...(headerCell(projectorsCaption(surface.name, g), g) as object), colSpan: SPLIT_COLUMNS } as TableCell,
+          ...Array.from({ length: SPLIT_COLUMNS - 1 }, () => ({})),
+        ],
+        spanRow(['Name', 'Resolution', 'Position (px)', split.seamTitle].map((h) => headerCell(h, g))),
+        ...split.rows.map((r) =>
+          spanRow([
+            nameCell(r.name, columnWidth(SPLIT_COLUMNS, g, PROJECTOR_SPANS[0])),
+            ...[r.resolution, r.position, r.seam].map((v) => valueCell(v, g)),
+          ]),
+        ),
       ],
     },
   });

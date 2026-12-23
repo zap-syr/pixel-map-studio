@@ -202,9 +202,9 @@ export function getSurfaceSpec(s: SurfaceConfig): SurfaceSpec {
   const metrics = getSurfaceMetrics(s);
   return {
     name: s.name || 'Untitled',
-    size: `${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)}`,
+    size: `${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)} m`,
     resolution: `${metrics.width} x ${metrics.height} px`,
-    pixelSize: formatPixelMm(metrics.mPerPx),
+    pixelSize: `${formatPixelMm(metrics.mPerPx)} mm`,
     projectors: metrics.simple
       ? null
       : {

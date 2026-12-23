@@ -157,9 +157,9 @@ describe('helpers', () => {
   it('describes a simple surface without projector facts', () => {
     expect(getSurfaceSpec(createDefaultSurface({ name: 'Wall' }))).toEqual({
       name: 'Wall',
-      size: '10 x 4',
+      size: '10 x 4 m',
       resolution: '2700 x 1080 px',
-      pixelSize: '3.7',
+      pixelSize: '3.7 mm',
       projectors: null,
     });
   });
