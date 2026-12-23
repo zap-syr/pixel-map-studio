@@ -103,36 +103,6 @@ A project holds the screens, canvases, surfaces, cover and custom pages in one `
 
 There are no accounts, no analytics and no uploads: your projects and pictures stay on your computer.
 
-## At a glance
-
-| Item | Limit or option |
-|---|---|
-| PNG export | Native resolution, up to 16384 px per side (about 268 million pixels in total) |
-| Projectors per surface | Up to 8 across x 4 down, all identical |
-| Overlap | 0 to 50% of the projector image |
-| PDF paper | A4 or A3, landscape |
-| Custom PDF pages | Up to 200, with up to 4 pictures each |
-| Own logo on patterns | PNG or JPEG |
-
-## Keyboard and mouse
-
-On macOS, use `Cmd` in place of `Ctrl`.
-
-| Action | Input |
-|---|---|
-| Zoom at the cursor / pan | Mouse wheel / middle button drag |
-| Zoom in, zoom out | `+`, `-` |
-| Fit to window, actual size | `Shift+1`, `Shift+0` |
-| Remove or restore a panel | `Ctrl+click` (drag for several) |
-| Select screens on the canvas | Drag on empty space, `Shift+click`, `Ctrl+A` |
-| Move selected screens | Arrow keys: 1 px, with `Shift`: 10 px |
-| Move without snapping | `Alt` while dragging |
-| Remove selected screens from the canvas | `Delete` |
-| Rename in a list | Double-click or `F2` |
-| Duplicate screens or surfaces in a list | `Ctrl+D` |
-| Undo a deletion, while the notice is shown | `Ctrl+Z` |
-| Open, save a project | `Ctrl+O`, `Ctrl+S` |
-
 ## Desktop versions
 
 Desktop versions for Windows and macOS are published on the [Releases page](https://github.com/zap-syr/pixel-map-studio/releases/latest).
