@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { createDefaultDeliverySpec, createDeliverySpecField } from '../../services/deliverySpec';
-import { isWebAddress } from '../../services/pdfLayout';
+import { getAddressProblem, getWebLink } from '../../services/pdfLayout';
 import type { PdfSettings } from '../../services/pdfSettings';
 import type { DeliverySpec, DeliverySpecField } from '../../types/pdf';
 import TextField from '../TextField';
@@ -123,8 +123,13 @@ interface PdfDeliverySectionProps {
 export default function PdfDeliverySection({ settings, onChange }: PdfDeliverySectionProps) {
   const [specOpen, setSpecOpen] = useState(false);
   const { includeDeliverySpec: included, linkText, linkUrl } = settings;
-  const address = linkUrl.trim();
-  const badAddress = included && address !== '' && !isWebAddress(address);
+  const problem = included ? getAddressProblem(linkUrl) : null;
+  const hint = !included
+    ? 'Printed on the delivery specification page.'
+    : (problem ??
+      (getWebLink(linkUrl)
+        ? 'Printed as "Download - link text", clickable.'
+        : 'Without an address the download line is not printed.'));
   const open = included && specOpen;
 
   return (
@@ -154,12 +159,8 @@ export default function PdfDeliverySection({ settings, onChange }: PdfDeliverySe
         />
       </div>
       {/* One reserved line, so a warning moves nothing */}
-      <p role="status" className={`h-4 truncate text-caption ${badAddress ? 'text-warning' : 'text-fg-subtle'}`}>
-        {badAddress
-          ? 'Not printed: the address must start with https://'
-          : isWebAddress(address)
-            ? 'Printed as "Download - link text", clickable.'
-            : 'Without an address the download line is not printed.'}
+      <p role="status" className={`h-4 truncate text-caption ${problem ? 'text-warning' : 'text-fg-subtle'}`}>
+        {hint}
       </p>
       <Button size="sm" className="self-start" disabled={!included} onClick={() => setSpecOpen((o) => !o)}>
         <StableLabel
