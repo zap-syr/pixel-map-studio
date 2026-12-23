@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultPattern } from './defaults';
 import { drawPattern } from './drawPattern';
-import { findLogoPanel, getCornerNumberPosition, getPanelMarkBox, getPanelMarkHeight } from './logoPanel';
+import { findLogoPanel, getCornerNumberPosition, getPanelMarkBox, getPanelMarkHeight, shrinkClear } from './logoPanel';
 import { recordingContext } from './testCanvas';
 import type { PatternConfig } from '../types/pattern';
 
@@ -59,7 +59,8 @@ describe('panel of the default logo', () => {
   });
 
   it('finds room on one column and one row', () => {
-    expect(placed({ cols: 1, rows: 10 })).toBe('10,1');
+    // The bottom panel of the column lies in the two bottom circles
+    expect(placed({ cols: 1, rows: 10 })).toBe('8,1');
     expect(placed({ cols: 10, rows: 1 })).toBe('1,8');
   });
 
@@ -98,8 +99,34 @@ describe('mark and number in the panel', () => {
     expect(y).toBeCloseTo(192 + 192 * 0.14);
   });
 
-  it('is no higher than a corner logo on screens of few large panels', () => {
-    expect(getPanelMarkHeight(screen({ cols: 2, rows: 2 }))).toBeCloseTo(384 * 0.24 * 0.34);
+  it('is held down on screens of few large panels, but not under 30% of the panel', () => {
+    const few = screen({ cols: 2, rows: 2 });
+    expect(getPanelMarkHeight(few)).toBeCloseTo(192 * 0.3);
+    expect(getPanelMarkHeight(few, true)).toBeCloseTo(384 * 0.24 * 0.34);
+    // A wall of many panels never needs the floor
+    const wall = screen({ cols: 20, rows: 10 });
+    expect(getPanelMarkHeight(wall)).toBeCloseTo(192 * 0.56);
+    expect(getPanelMarkHeight(wall, true)).toBe(getPanelMarkHeight(wall));
+  });
+
+  it('takes the smaller mark before giving up the logo', () => {
+    const p = screen({ cols: 2, rows: 2 });
+    const none = { radius: 0, centers: [] };
+    expect(findLogoPanel(p, [], none)).toEqual({ row: 1, col: 0, small: false });
+    // A text just above the middle of the lower panel row that only the larger mark reaches
+    const low = getPanelMarkBox(p, { row: 1, col: 0 }, true).y;
+    const text = { x: 0, y: 0, w: 384, h: low - 6 };
+    expect(findLogoPanel(p, [text], none)).toEqual({ row: 1, col: 0, small: true });
+  });
+
+  it('shrinks around its middle to clear a text of the preview', () => {
+    const mark = getPanelMarkBox(p, { row: 9, col: 16 });
+    const text = { x: mark.x - 100, y: mark.y - 100, w: 400, h: 110 };
+    const box = shrinkClear(mark, [text]);
+    expect(box.y).toBeGreaterThanOrEqual(text.y + text.h);
+    expect(box.x + box.w / 2).toBeCloseTo(mark.x + mark.w / 2);
+    expect(box.y + box.h / 2).toBeCloseTo(mark.y + mark.h / 2);
+    expect(shrinkClear(mark, [])).toEqual(mark);
   });
 
   it('is not drawn under 8 px', () => {
