@@ -49,12 +49,29 @@ export function ellipsize(text: string, maxWidth: number, measure: (text: string
   if (measure(text) <= maxWidth) return text;
   // By code points, so a pair of surrogates is never split
   const letters = Array.from(text);
-  while (letters.length > 0) {
-    letters.pop();
-    const cut = `${letters.join('').trimEnd()}...`;
-    if (measure(cut) <= maxWidth) return cut;
+  const cut = (count: number) => `${letters.slice(0, count).join('').trimEnd()}...`;
+  const count = longestFit(letters.length - 1, (n) => measure(cut(n)) <= maxWidth);
+  return count > 0 || measure(cut(0)) <= maxWidth ? cut(count) : '';
+}
+
+/**
+ * The largest count from 1 to `max` that fits, 0 when not even one does. Longer never fits where shorter does
+ * not; the measuring stays near the answer, so very long texts stay fast.
+ */
+export function longestFit(max: number, fits: (count: number) => boolean): number {
+  let low = 0;
+  let high = 1;
+  while (high <= max && fits(high)) {
+    low = high;
+    high *= 2;
   }
-  return '';
+  high = Math.min(high, max + 1);
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (fits(middle)) low = middle;
+    else high = middle;
+  }
+  return low;
 }
 
 /** A name that fits into the small figures of the sidebar. */

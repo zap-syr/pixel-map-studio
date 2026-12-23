@@ -1,6 +1,6 @@
 /** "File Delivery Specification": labelled blocks that continue on the next page when they are long (pure). */
 import type { DeliverySpec } from '../../types/pdf';
-import { getEnabledSpecFields, isWebAddress } from '../pdfLayout';
+import { getEnabledSpecFields, getWebLink } from '../pdfLayout';
 import {
   AREA,
   COLORS,
@@ -50,17 +50,23 @@ function textParts(measure: Measure, text: string): Part[] {
   }));
 }
 
+/** The address as typed; clickable when it is a web address. */
 function urlParts(measure: Measure, url: string): Part[] {
+  const href = getWebLink(url);
   return wrapText(measure, url, VALUE_W, URL_SIZE, false).map((line) => ({
     height: URL_LINE_H,
-    draw: (y) => link(measure, VALUE_X, y + URL_SIZE, line, URL_SIZE, url, false),
+    draw: (y) =>
+      href
+        ? link(measure, VALUE_X, y + URL_SIZE, line, URL_SIZE, href, false)
+        : textItem(measure, VALUE_X, y + URL_SIZE, line, URL_SIZE),
   }));
 }
 
 /** The "Download - link text" line of the test pictures; null without a usable address. */
 function downloadBlock(measure: Measure, linkText: string, linkUrl: string): Block | null {
   const url = linkUrl.trim();
-  if (!isWebAddress(url)) return null;
+  const href = getWebLink(url);
+  if (!href) return null;
   const size = 15;
   const prefix = 'Download - ';
   const indent = measure(prefix, size, true);
@@ -73,7 +79,7 @@ function downloadBlock(measure: Measure, linkText: string, linkUrl: string): Blo
         height: 24,
         draw: (y) => [
           ...textItem(measure, LABEL_X, y + size, 'Download -', size, { bold: true }),
-          ...link(measure, LABEL_X + indent, y + size, text, size, url, true),
+          ...link(measure, LABEL_X + indent, y + size, text, size, href, true),
         ],
       },
     ],

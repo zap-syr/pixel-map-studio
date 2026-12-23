@@ -48,6 +48,21 @@ describe('sheet helpers', () => {
     expect(wrapText(measure, 'x'.repeat(12), 30, 10, false)).toEqual(['xxxxx', 'xxxxx', 'xx']);
   });
 
+  it('cuts a very long word with a few measurements per line', () => {
+    let measured = 0;
+    const counting: Measure = (text, size, bold) => {
+      measured += text.length;
+      return measure(text, size, bold);
+    };
+    const word = 'x'.repeat(5000);
+    expect(wrapText(counting, word, 300, 10, false).join('')).toBe(word);
+    // Linear in the length of the word; shortening it letter by letter would read millions
+    expect(measured).toBeLessThan(word.length * 30);
+    measured = 0;
+    expect(fitText(counting, word, 300, 10, false).text.endsWith('...')).toBe(true);
+    expect(measured).toBeLessThan(word.length * 3);
+  });
+
   it('prints dates as day, month, year', () => {
     expect(formatPrintDate('2026-08-14')).toBe('14 Aug 2026');
     expect(formatPrintDate('2026-01-05')).toBe('5 Jan 2026');
@@ -141,6 +156,30 @@ describe('screen details', () => {
         }
       }
     }
+  });
+
+  it('gives a page with fewer screens the free room and keeps its type sizes', () => {
+    const sheet = (count: number, perPage: number) =>
+      screensSheet(
+        measure,
+        Array.from({ length: count }, (_, i) => entry(`s${i}`, 1)),
+        perPage,
+      );
+    const pictures = (s: Sheet) => s.items.flatMap((i) => (i.kind === 'image' ? [i.box] : []));
+    const nameSize = (s: Sheet) => texts(s.items)[0]!.size;
+    for (const perPage of [2, 3, 4]) {
+      const [only] = pictures(sheet(1, perPage));
+      // Centered on the whole page
+      expect(only!.x + only!.w / 2).toBeCloseTo(AREA.x + AREA.w / 2);
+      expect(nameSize(sheet(1, perPage))).toBe(nameSize(sheet(perPage, perPage)));
+    }
+    // Two square screens go side by side, as with two per page; three of four keep the grid
+    for (const perPage of [3, 4]) {
+      const [first, second] = pictures(sheet(2, perPage));
+      expect(second!.y).toBeCloseTo(first!.y);
+      expect(second!.x).toBeGreaterThan(first!.x + first!.w);
+    }
+    expect(pictures(sheet(3, 4))).toEqual(pictures(sheet(4, 4)).slice(0, 3));
   });
 
   it('puts two wide screens above each other and two tall ones side by side', () => {
@@ -256,6 +295,18 @@ describe('delivery specification', () => {
     );
   });
 
+  it('writes link annotations percent encoded and keeps the typed text', () => {
+    const typed = 'https://example.com/\u043f\u0443\u0442\u044c';
+    const href = 'https://example.com/%D0%BF%D1%83%D1%82%D1%8C';
+    const fields = [
+      { ...spec.fields[0]!, enabled: true, value: '', url: typed },
+      { ...spec.fields[1]!, enabled: true, value: '', url: 'www.example.com' },
+    ];
+    const items = specSheets(measure, { ...spec, fields }, '', typed).flatMap((s) => texts(s.items));
+    expect(items.filter((t) => t.text === typed).map((t) => t.link)).toEqual([href, href]);
+    expect(items.find((t) => t.text === 'www.example.com')?.link).toBeUndefined();
+  });
+
   it('continues a long specification without losing a line', () => {
     const comments = Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n');
     const sheets = specSheets(measure, { ...spec, comments }, 'Pixel Grids', 'https://example.com');
@@ -289,6 +340,28 @@ describe('cover', () => {
         });
       }
     }
+  });
+
+  it('keeps a very tall picture visible next to very wide ones', () => {
+    const aspects = [20, 1 / 20, 16 / 9, 16 / 9];
+    const boxes = arrangePictures(AREA, aspects, 10);
+    // 1:20 cannot be wider than the height of the page divided by 20
+    boxes.forEach((b, i) => {
+      expect(b.w / b.h).toBeCloseTo(aspects[i]!);
+      expect(Math.min(b.w, b.h)).toBeGreaterThan(15);
+      expect(b.x + b.w).toBeLessThanOrEqual(AREA.x + AREA.w + 0.01);
+      expect(b.y + b.h).toBeLessThanOrEqual(AREA.y + AREA.h + 0.01);
+      for (const o of boxes.slice(i + 1)) expect(o.x >= b.x + b.w || o.y >= b.y + b.h).toBe(true);
+    });
+  });
+
+  it('gives a long project name a second line before it is cut', () => {
+    const name = 'A long project name '.repeat(5).trim();
+    const lines = (projectName: string) =>
+      words(coverSheet(measure, 'title', [], { ...meta, projectName, date: '' }).items);
+    expect(lines(name)).toHaveLength(2);
+    expect(lines(name).join(' ')).toBe(name);
+    expect(lines('word '.repeat(100))[1]!.endsWith('...')).toBe(true);
   });
 
   it('is a clean title page without pictures and a placeholder for a missing full page picture', () => {

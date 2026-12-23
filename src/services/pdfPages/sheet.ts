@@ -2,7 +2,7 @@
  * The drawing model of the PDF pages (pure). Every page is a flat list of shapes, texts and images placed in
  * points of an A4 page; A3 is the same list scaled up when the document is written.
  */
-import { ellipsize } from '../../lib/projectorText';
+import { ellipsize, longestFit } from '../../lib/projectorText';
 
 export const PAGE_W = 841.89;
 export const PAGE_H = 595.28;
@@ -105,13 +105,17 @@ export function wrapText(measure: Measure, text: string, maxWidth: number, size:
       }
       if (line) lines.push(line);
       line = word;
+      if (fits(line)) continue;
       // By code points, so a pair of surrogates is never split
-      while (!fits(line) && Array.from(line).length > 1) {
-        const letters = Array.from(line);
-        let count = letters.length - 1;
-        while (count > 1 && !fits(letters.slice(0, count).join(''))) count--;
-        lines.push(letters.slice(0, count).join(''));
-        line = letters.slice(count).join('');
+      const letters = Array.from(word);
+      let start = 0;
+      for (;;) {
+        const piece = (count: number) => letters.slice(start, start + count).join('');
+        const count = Math.max(1, longestFit(letters.length - start, (n) => fits(piece(n))));
+        line = piece(count);
+        start += count;
+        if (start >= letters.length) break;
+        lines.push(line);
       }
     }
     lines.push(line);

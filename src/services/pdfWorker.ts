@@ -8,6 +8,7 @@ import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
+import { printedWidth, type EmbeddedFont } from './pdfFontWidth';
 import { buildDocumentDefinition, type PdfFont } from './PdfGenerator';
 import { planPdfPages } from './pdfLayout';
 
@@ -29,7 +30,7 @@ interface FontProvider {
     family: string,
     bold: boolean,
     italics: boolean,
-  ) => { ascender: number; widthOfString: (text: string, size: number) => number };
+  ) => EmbeddedFont & { ascender: number };
 }
 
 /** The exact widths of the glyphs that are printed: texts are placed and cut by them. */
@@ -40,7 +41,7 @@ async function loadFont(): Promise<PdfFont> {
   const bold = document.provideFont('Roboto', true, false);
   const face = (isBold: boolean) => (isBold ? bold : regular);
   return {
-    measure: (text, size, isBold) => face(isBold).widthOfString(text, size),
+    measure: (text, size, isBold) => printedWidth(face(isBold), text, size),
     ascent: (isBold) => face(isBold).ascender / 1000,
   };
 }

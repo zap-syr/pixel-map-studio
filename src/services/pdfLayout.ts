@@ -15,8 +15,6 @@ const PAGE_SIZES_PT: Record<PdfPaperSize, { width: number; height: number }> = {
   A3: { width: 1190.55, height: 841.89 },
 };
 
-export const SCREENS_PER_PAGE_CHOICES = [2, 3, 4] as const;
-
 /** Long side of the images placed into the PDF, so the file stays small. */
 const PRINT_IMAGE_SIDE: Record<PdfPaperSize, number> = { A4: 2500, A3: 3500 };
 
@@ -60,9 +58,28 @@ export function createDefaultPdfMetadata(projectName = '', now = new Date()): Pd
   };
 }
 
-/** Only such an address becomes the download link of the test pictures. */
-export function isWebAddress(address: string): boolean {
-  return /^https?:\/\/\S+$/i.test(address.trim());
+/**
+ * The percent encoded ASCII form of an http or https address, the only kind that becomes a link; null for
+ * anything else. PDF link annotations cannot carry other characters.
+ */
+export function getWebLink(address: string): string | null {
+  try {
+    const url = new URL(address.trim());
+    // Chrome percent encodes a space or the like in the host instead of refusing the address
+    if (url.hostname.includes('%')) return null;
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Why an address is not printed; null for a usable or an empty one. */
+export function getAddressProblem(address: string): string | null {
+  const trimmed = address.trim();
+  if (!trimmed || getWebLink(trimmed)) return null;
+  return /^https?:/i.test(trimmed)
+    ? 'Not printed: this is not a valid address'
+    : 'Not printed: the address must start with http:// or https://';
 }
 
 /** PixelMap-{projectName}-v{version}.pdf with characters unsafe for file names replaced. */

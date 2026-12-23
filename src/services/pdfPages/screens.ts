@@ -115,10 +115,14 @@ function arrangements(count: number, perPage: number): Array<[Box[], Mode]> {
   return [[grid(count, 2, 2), 'stack']];
 }
 
-/** The arrangement that gives the pictures of this page the most room wins. */
+/**
+ * The arrangement that gives the pictures of this page the most room wins. A last page with one or two screens
+ * is arranged for that many, with the type sizes of the chosen count.
+ */
 export function screensSheet(measure: Measure, screens: readonly ScreenEntry[], perPage: number): Sheet {
   let best: { area: number; items: PageItem[] } | null = null;
-  for (const [cells, mode] of arrangements(screens.length, perPage)) {
+  const places = screens.length <= 2 ? screens.length : perPage;
+  for (const [cells, mode] of arrangements(screens.length, places)) {
     const made = screens.map((screen, i) => screenCell(measure, cells[i]!, screen, perPage, mode));
     const area = made.reduce((total, m) => total + m.area, 0);
     if (best && area <= best.area * 1.02) continue;

@@ -10,7 +10,8 @@ import {
   getPageScale,
   getScreenSpec,
   getSurfaceSpec,
-  isWebAddress,
+  getAddressProblem,
+  getWebLink,
   pdfFileName,
   planPdfPages,
   validatePdfOptions,
@@ -168,12 +169,20 @@ describe('helpers', () => {
     });
   });
 
-  it('accepts only http and https addresses', () => {
-    expect(isWebAddress(' https://example.com/a?b=1 ')).toBe(true);
-    expect(isWebAddress('HTTP://example.com')).toBe(true);
+  it('links only http and https addresses, percent encoded', () => {
+    expect(getWebLink(' https://example.com/a?b=1 ')).toBe('https://example.com/a?b=1');
+    expect(getWebLink('HTTP://example.com')).toBe('http://example.com/');
+    expect(getWebLink('https://example.com/my files/\u0444')).toBe('https://example.com/my%20files/%D1%84');
     for (const bad of ['', 'https://', 'example.com', 'ftp://example.com', 'javascript:alert(1)', 'https://a b']) {
-      expect(isWebAddress(bad)).toBe(false);
+      expect(getWebLink(bad)).toBeNull();
     }
+  });
+
+  it('names the real problem of an address', () => {
+    expect(getAddressProblem('  ')).toBeNull();
+    expect(getAddressProblem(' http://example.com/a b ')).toBeNull();
+    expect(getAddressProblem('example.com')).toContain('must start with http:// or https://');
+    expect(getAddressProblem('https://a b')).toContain('not a valid address');
   });
 
   it('describes a simple surface without projector facts', () => {

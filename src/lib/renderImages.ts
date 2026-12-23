@@ -43,7 +43,7 @@ function createScaledCanvas(width: number, height: number, maxSide: number) {
  * PNG without an alpha channel, composited on white. The content is drawn on a normal canvas first: text drawn
  * straight onto an opaque one may get colored subpixel antialiasing.
  */
-export function toOpaquePngDataUrl(source: CanvasImageSource, width: number, height: number): Promise<string> {
+function toOpaquePngDataUrl(source: CanvasImageSource, width: number, height: number): Promise<string> {
   const { canvas, ctx } = createCanvas(width, height, { alpha: false, willReadFrequently: true });
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
