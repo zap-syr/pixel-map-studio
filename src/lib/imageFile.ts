@@ -22,19 +22,34 @@ async function assertDecodable(file: Blob): Promise<void> {
   }
 }
 
-/** Reads a PNG or JPEG file (up to about 1 MB) as a data URL; rejects with a readable message otherwise. */
-export async function readImageAsDataUrl(file: File, maxBytes = MAX_IMAGE_BYTES): Promise<string> {
+const formatLimit = (bytes: number) =>
+  bytes > MAX_IMAGE_BYTES ? `${Math.round(bytes / MAX_IMAGE_BYTES)} MB` : `${Math.round(bytes / 1024)} KB`;
+
+/**
+ * A PNG or JPEG file up to `maxBytes` as a blob of its real type; rejects with a readable message otherwise.
+ */
+export async function checkImageFile(file: File, maxBytes: number): Promise<Blob> {
   if (!ALLOWED_TYPES.includes(file.type)) {
     throw new Error(UNSUPPORTED);
   }
   if (file.size > maxBytes) {
-    throw new Error(`The image is too large (limit ${Math.round(maxBytes / 1024)} KB).`);
+    throw new Error(`The image is too large (limit ${formatLimit(maxBytes)}).`);
   }
   // The file type comes from the extension: a renamed WebP would pass and then fail the PDF build
   const type = detectImageType(new Uint8Array(await file.slice(0, 8).arrayBuffer()));
   if (!type) throw new Error(UNSUPPORTED);
   const image = file.slice(0, file.size, type);
   await assertDecodable(image);
+  return image;
+}
+
+/** Reads a PNG or JPEG file (up to about 1 MB) as a data URL; rejects with a readable message otherwise. */
+export async function readImageAsDataUrl(file: File, maxBytes = MAX_IMAGE_BYTES): Promise<string> {
+  const image = await checkImageFile(file, maxBytes);
+  return blobToDataUrl(image);
+}
+
+export function blobToDataUrl(image: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));

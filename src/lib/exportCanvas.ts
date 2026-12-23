@@ -1,8 +1,10 @@
-import type { CanvasProject } from '../types/canvas';
+import type { CanvasProject, Rect } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import { getBounds, getCanvasResolution, getItemRects, getOffsetLabel } from './canvasCalc';
+import { placeCanvasLabels } from './canvasLabels';
 import { getCanvasLimitError } from './calc';
 import { drawPattern } from './drawPattern';
+import { boldFont } from './drawShared';
 import { preloadPatternLogos } from './logoImage';
 import { canvasToPngBlob, createDrawingCanvas, downloadBatch, sanitizeFileNamePart, saveBlob, uniquePngNames } from './exportPng';
 import { getExportLabel, getExportTargets } from './exportTargets';
@@ -11,15 +13,38 @@ export function canvasFileName(canvas: CanvasProject, width: number, height: num
   return `Grid-${sanitizeFileNamePart(canvas.name, 'canvas')}-${width}x${height}.png`;
 }
 
+/** Labels of a given size over the finished picture, instead of the ones each screen draws by its own size. */
+function drawPrintLabels(
+  ctx: CanvasRenderingContext2D,
+  rects: readonly Rect[],
+  texts: readonly string[],
+  fontSize: number,
+): void {
+  ctx.save();
+  ctx.font = boldFont(100);
+  const labels = placeCanvasLabels(rects, texts, fontSize, (text) => ctx.measureText(text).width / 100);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (const { box, fontSize: size, text } of labels) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+    ctx.fillRect(box.x, box.y, box.width, box.height);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = boldFont(size);
+    ctx.fillText(text, box.x + size * 0.3, box.y + box.height / 2);
+  }
+  ctx.restore();
+}
+
 /**
  * Draws the canvas layout (black or transparent background, every screen with its TL label)
  * with the top-left corner of the bounds at the origin. The caller sets the size and any scaling.
+ * With `labelSize` (canvas px) the labels get that size; the PDF uses it.
  */
 export function drawCanvasLayout(
   ctx: CanvasRenderingContext2D,
   canvas: CanvasProject,
   patterns: readonly PatternConfig[],
-  options: { transparent: boolean },
+  options: { transparent: boolean; labelSize?: number },
 ): { width: number; height: number } | null {
   const itemRects = getItemRects(canvas.items, patterns);
   const bounds = getBounds(itemRects.map((r) => r.rect));
@@ -30,14 +55,23 @@ export function drawCanvasLayout(
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, width, height);
   }
+  const { labelSize } = options;
   for (const { item, rect } of itemRects) {
     const pattern = patterns.find((p) => p.id === item.patternId);
     if (!pattern) continue;
     ctx.save();
     ctx.translate(rect.x - bounds.minX, rect.y - bounds.minY);
     // The TL label is added only here, in the canvas layout
-    drawPattern(ctx, pattern, { offsetLabel: getOffsetLabel(rect, bounds) });
+    drawPattern(ctx, pattern, labelSize === undefined ? { offsetLabel: getOffsetLabel(rect, bounds) } : {});
     ctx.restore();
+  }
+  if (labelSize !== undefined) {
+    drawPrintLabels(
+      ctx,
+      itemRects.map(({ rect }) => ({ ...rect, x: rect.x - bounds.minX, y: rect.y - bounds.minY })),
+      itemRects.map(({ rect }) => getOffsetLabel(rect, bounds)),
+      labelSize,
+    );
   }
   return { width, height };
 }
