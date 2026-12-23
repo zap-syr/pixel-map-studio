@@ -51,7 +51,7 @@ const PAIRS = [
 
 type PairKey = (typeof PAIRS)[number]['key'];
 
-const PAIR_ROW = 'grid grid-cols-[88px_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2';
+const PAIR_ROW = 'grid grid-cols-[96px_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2';
 
 interface PdfPageEditorProps {
   page: CustomPage;
@@ -284,7 +284,7 @@ export default function PdfPageEditor({ page, project, onBack, onFirstPicture, c
             {pairField(key, 'h', label, unit)}
           </div>
         ))}
-        <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2">
+        <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
           <span className={labelClass}>Panels</span>
           <p className={`truncate text-body tabular ${count && 'panels' in count ? 'text-fg' : 'text-fg-subtle'}`}>
             {count === null ? 'Needs a picture' : 'panels' in count ? count.panels : count.reason}

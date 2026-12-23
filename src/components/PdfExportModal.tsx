@@ -340,7 +340,15 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
         <footer className="flex h-16 shrink-0 items-center gap-3 border-t border-line px-5">
           <div className="min-w-0 flex-1 text-caption" role="status">
             {problems.length > 0 ? (
-              <p className="line-clamp-2 text-warning">{problems.join(' ')}</p>
+              <>
+                <p className={`text-warning ${autosaveWarning ? 'truncate' : 'line-clamp-2'}`}>{problems.join(' ')}</p>
+                {/* Both matter: a missing field must not hide that the pictures are not being saved */}
+                {autosaveWarning && (
+                  <p className="truncate text-warning">
+                    Autosave failed: {autosaveWarning.reason}. {autosaveWarning.hint}
+                  </p>
+                )}
+              </>
             ) : buildFailed ? (
               <p className="line-clamp-2 text-danger">
                 The PDF could not be built, see the message above the pages. Change a setting to try again.
