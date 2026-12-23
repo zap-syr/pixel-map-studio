@@ -63,6 +63,12 @@ describe('based on', () => {
     expect(applyBasedOn(null, project)).toEqual({ basedOn: null });
   });
 
+  it('leaves what was typed when the source does not know it', () => {
+    const surface = applyBasedOn({ kind: 'surface', id: 's' }, project);
+    expect(Object.keys(surface).sort()).toEqual(['basedOn', 'size']);
+    expect(applyBasedOn({ kind: 'canvas', id: 'c' }, project)).toEqual({ basedOn: { kind: 'canvas', id: 'c' } });
+  });
+
   it('lists every source, and a removed one while it is chosen', () => {
     const choices = getBasedOnChoices(project, { kind: 'surface', id: 'gone' });
     expect(choices.map((c) => c.label)).toEqual([
@@ -108,6 +114,7 @@ describe('printed data', () => {
       fields: [
         { id: '1', name: 'Pitch', value: '2.6 mm' },
         { id: '2', name: 'Empty', value: '  ' },
+        { id: '3', name: ' ', value: 'nameless' },
       ],
     });
     expect(getPageBlocks(full)).toEqual([

@@ -149,8 +149,9 @@ export function getSourceData(source: BasedOn, project: SourceProject): SourceDa
 export function applyBasedOn(source: BasedOn | null, project: SourceProject): Partial<PagePicture> {
   const data = source && getSourceData(source, project);
   if (!source || !data) return { basedOn: source };
-  const { size, panelSize, panelRes } = data;
-  return { basedOn: source, size, panelSize, panelRes };
+  // Only what the source knows: a surface has no panels, and typed data must stay
+  const known = (['size', 'panelSize', 'panelRes'] as const).filter((key) => data[key].w !== null);
+  return { basedOn: source, ...Object.fromEntries(known.map((key) => [key, data[key]])) };
 }
 
 const KIND_NAMES = { screen: 'Screen', canvas: 'Canvas', surface: 'Surface' } as const;
@@ -218,7 +219,11 @@ export const isHalfFilled = (pair: NumberPair): boolean => (pair.w === null) !==
 /** One data block of a picture as it is printed. */
 export type PageBlock = [label: string, value: string];
 
-/** The resolution, the filled built-in fields and the own fields with a value, in print order. */
+/** A value without a name would be a number nobody can read. */
+export const isNameless = (field: { name: string; value: string }): boolean =>
+  field.value.trim() !== '' && field.name.trim() === '';
+
+/** The resolution, the filled built-in fields and the own fields with a name and a value, in print order. */
 export function getPageBlocks(picture: PagePicture): PageBlock[] {
   const blocks: PageBlock[] = [['Resolution', formatPx(picture.width, picture.height)]];
   const pair = (label: string, { w, h }: NumberPair, unit: string) => {
@@ -229,6 +234,8 @@ export function getPageBlocks(picture: PagePicture): PageBlock[] {
   if ('panels' in count) blocks.push(['Panels (W x H)', count.panels]);
   pair('Panel size', picture.panelSize, 'mm');
   pair('Panel resolution', picture.panelRes, 'px');
-  for (const field of picture.fields) if (field.value.trim() !== '') blocks.push([field.name, field.value]);
+  for (const field of picture.fields) {
+    if (field.value.trim() !== '' && !isNameless(field)) blocks.push([field.name, field.value]);
+  }
   return blocks;
 }

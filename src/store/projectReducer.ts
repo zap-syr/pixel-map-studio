@@ -4,8 +4,11 @@ import {
   captureCanvasDeletion,
   captureItemsDeletion,
   capturePagesDeletion,
+  capturePictureDeletion,
   captureScreensDeletion,
   captureSurfacesDeletion,
+  getUndoBlock,
+  hydrateDeletion,
   restoreDeletion,
   type Deletion,
   type ListSelection,
@@ -26,7 +29,7 @@ import {
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import { pagesReducer, type PagesAction } from './pagesReducer';
 import { patternsReducer, type PatternsAction } from './patternsReducer';
-import type { CustomPage, ProjectCover } from '../types/customPage';
+import { MAX_CUSTOM_PAGES, type CustomPage, type ProjectCover } from '../types/customPage';
 import { ensureSurfaces, removeSurfaces, surfacesReducer, type SurfacesAction } from './surfacesReducer';
 import type { PatternConfig } from '../types/pattern';
 import type { ProjectData } from '../types/project';
@@ -229,7 +232,8 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     }
 
     case 'deletion/undo':
-      return state.lastDeletion?.id === action.id
+      // With no room for it the record stays: it can be undone once there is room
+      return state.lastDeletion?.id === action.id && getUndoBlock(state, state.lastDeletion) === null
         ? { ...restoreDeletion(state, state.lastDeletion), lastDeletion: null }
         : state;
 
@@ -250,7 +254,6 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     case 'cover/update':
     case 'cover/addPictures':
     case 'cover/replacePicture':
-    case 'cover/removePicture':
     case 'cover/movePicture':
     case 'pages/add':
     case 'pages/update':
@@ -258,9 +261,15 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     case 'pages/addPictures':
     case 'pages/replacePicture':
     case 'pages/updatePicture':
-    case 'pages/removePicture':
     case 'pages/movePicture':
       return pagesReducer(state, action);
+
+    case 'cover/removePicture':
+    case 'pages/removePicture': {
+      const removed = pagesReducer(state, action);
+      const holder = action.type === 'pages/removePicture' ? action.pageId : null;
+      return recorded(state, removed, (id) => capturePictureDeletion(id, state, removed, holder));
+    }
 
     case 'pages/remove': {
       const removed = { ...state, customPages: state.customPages.filter((p) => p.id !== action.id) };
@@ -268,7 +277,11 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     }
 
     case 'pictures/hydrate':
-      return hydratePictures(state, action.pictures);
+      // The undo record too: what was removed while the pictures were loading must come back with them
+      return {
+        ...hydratePictures(state, action.pictures),
+        lastDeletion: state.lastDeletion && hydrateDeletion(state.lastDeletion, action.pictures),
+      };
 
     case 'canvas/add': {
       const canvas = action.autoName
@@ -465,7 +478,10 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
           ...state,
           canvases: [...state.canvases, ...action.canvases],
           surfaces: [...state.surfaces, ...action.surfaces],
-          customPages: [...state.customPages, ...action.customPages],
+          customPages: [...state.customPages, ...action.customPages].slice(
+            0,
+            Math.max(state.customPages.length, MAX_CUSTOM_PAGES),
+          ),
           cover: state.cover.pictures.length === 0 && action.cover.pictures.length > 0 ? action.cover : state.cover,
         },
         {

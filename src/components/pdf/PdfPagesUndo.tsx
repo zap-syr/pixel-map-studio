@@ -1,28 +1,41 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useDeletionAnnouncement, useUndoShortcut } from '../../hooks/useUndoToast';
+import { getUndoBlock, type Deletion } from '../../lib/deletion';
+import { usePages } from '../../store/usePages';
 import { useProject } from '../../store/useProject';
 import UndoToastBox from '../UndoToastBox';
 
+/** The deletions made in the PDF dialog. */
+export type DialogDeletion = Extract<Deletion, { kind: 'pages' | 'picture' }>;
+
 interface PdfPagesUndoProps {
-  /** Puts the focus on the row of a page, or on what stands in for it. */
-  onFocusPage: (pageId: string | null) => void;
+  /** Puts the focus on what an undo brought back, or without a deletion on what stands in for a lost focus. */
+  onFocus: (deletion: DialogDeletion | null) => void;
+  /** There is no room for what was removed: the message says why. */
+  onBlocked: (message: string) => void;
 }
 
 /**
- * The offer to undo the deletion of a custom page, floating over the bottom of the preview: nothing moves and the
- * footer stays free. It ends with the dialog.
+ * The offer to undo the deletion of a custom page or of a picture, floating over the bottom of the preview:
+ * nothing moves and the footer stays free. It ends with the dialog.
  */
-export default function PdfPagesUndo({ onFocusPage }: PdfPagesUndoProps) {
+export default function PdfPagesUndo({ onFocus, onBlocked }: PdfPagesUndoProps) {
   const { lastDeletion, undoDeletion, dismissDeletion } = useProject();
-  const deletion = lastDeletion?.kind === 'pages' ? lastDeletion : null;
+  const { cover, customPages } = usePages();
+  const deletion = lastDeletion?.kind === 'pages' || lastDeletion?.kind === 'picture' ? lastDeletion : null;
 
   const undo = useCallback(
     (keyboard: boolean) => {
       if (!deletion) return;
+      const block = getUndoBlock({ cover, customPages }, deletion);
+      if (block) {
+        onBlocked(block);
+        return;
+      }
       undoDeletion(deletion.id);
-      if (keyboard) requestAnimationFrame(() => onFocusPage(deletion.pageIds[0] ?? null));
+      if (keyboard) requestAnimationFrame(() => onFocus(deletion));
     },
-    [deletion, undoDeletion, onFocusPage],
+    [deletion, cover, customPages, undoDeletion, onFocus, onBlocked],
   );
   useUndoShortcut(deletion, undo);
   const announcement = useDeletionAnnouncement(deletion);
@@ -47,7 +60,7 @@ export default function PdfPagesUndo({ onFocusPage }: PdfPagesUndoProps) {
             onUndo={undo}
             onDismiss={() => dismissDeletion(deletion.id)}
             onTimeout={() => dismissDeletion(deletion.id)}
-            onLostFocus={() => onFocusPage(null)}
+            onLostFocus={() => onFocus(null)}
           />
         </div>
       )}

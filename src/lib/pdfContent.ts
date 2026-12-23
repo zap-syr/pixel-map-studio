@@ -19,6 +19,8 @@ export interface ContentRow {
   meta: string;
   /** Cannot be exported (an empty canvas, a page without a picture): never selected and not counted. */
   disabled: boolean;
+  /** The second column names a problem. */
+  warning?: boolean;
 }
 
 export type ContentRows = Record<ContentKind, ContentRow[]>;
@@ -30,6 +32,7 @@ export function getContentRows(
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
   customPages: readonly CustomPage[],
+  picturesLoading = false,
 ): ContentRows {
   return {
     screens: patterns.map((p) => {
@@ -48,12 +51,16 @@ export function getContentRows(
       meta: `${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)} m`,
       disabled: false,
     })),
-    pages: customPages.map((page) => ({
-      id: page.id,
-      label: getPageLabel(page),
-      meta: getPageMeta(page),
-      disabled: page.pictures.length === 0,
-    })),
+    pages: customPages.map((page) => {
+      const missing = !picturesLoading && page.pictures.some((p) => !p.dataUrl);
+      return {
+        id: page.id,
+        label: getPageLabel(page),
+        meta: missing ? 'file missing' : getPageMeta(page),
+        disabled: page.pictures.length === 0,
+        ...(missing && { warning: true }),
+      };
+    }),
   };
 }
 

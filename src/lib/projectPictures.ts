@@ -13,6 +13,10 @@ export function collectPictures({ cover, customPages }: PictureOwner): Map<strin
   return pictures;
 }
 
+/** Pictures whose data is not there; a shared one counts once. */
+export const countMissingPictures = (owner: PictureOwner): number =>
+  [...collectPictures(owner).values()].filter((data) => data === '').length;
+
 function mapPictures<T extends PictureOwner>(data: T, dataUrl: (id: string, current: string) => string): T {
   const map = <P extends { id: string; dataUrl: string }>(picture: P): P => {
     const next = dataUrl(picture.id, picture.dataUrl);

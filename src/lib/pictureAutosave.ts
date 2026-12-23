@@ -1,14 +1,12 @@
 /**
  * The autosave of a project with pictures: the pictures go into their storage first, then the JSON that refers
- * to them. A picture is written once; typing and moving screens never write it again.
+ * to them. The JSON does not wait long for a slow storage; the pictures are then stored in the background and
+ * tried again after a failure. A picture is written once: typing and moving screens never write it again.
  */
 import type { PictureStorage } from './pictureStorage';
 
 export interface PictureAutosave {
-  /**
-   * Stores the pictures that are not stored yet, then calls `writeProject`. Saves run one after another, and
-   * one that was overtaken by a newer one is left out.
-   */
+  /** Stores the pictures that are not stored yet and calls `writeProject`, after `waitMs` at the latest. */
   save: (pictures: ReadonlyMap<string, string>, writeProject: () => void) => Promise<void>;
   /** Reads the pictures of the given ids; the ones that cannot be read are left out. */
   load: (ids: Iterable<string>) => Promise<Map<string, string>>;
@@ -16,41 +14,122 @@ export interface PictureAutosave {
   collectGarbage: (referenced: ReadonlySet<string>) => Promise<void>;
 }
 
-/** `onFailure` gets true while a picture of the saved project is not in the storage. */
+export interface PictureAutosaveOptions {
+  /** Gets true while a picture of the saved project is not in the storage, false once all of them are. */
+  onStatus?: (unstored: boolean) => void;
+  /** Nothing is written before this resolves. */
+  ready?: Promise<void>;
+  /** The longest the project waits for its pictures. */
+  waitMs?: number;
+  /** Pause before a failed picture is tried again; it doubles up to `maxRetryMs`. */
+  retryMs?: number;
+  maxRetryMs?: number;
+}
+
 export function createPictureAutosave(
   storage: PictureStorage,
-  onFailure: (failed: boolean) => void = () => {},
+  { onStatus = () => {}, ready = Promise.resolve(), waitMs = 1000, retryMs = 5000, maxRetryMs = 60_000 }: PictureAutosaveOptions = {},
 ): PictureAutosave {
   const stored = new Map<string, string>();
   const failed = new Map<string, string>();
-  let queue: Promise<void> = Promise.resolve();
+  /** Stored ids that left the project and came back (undo): the storage is asked whether they are still there. */
+  const toCheck = new Set<string>();
+  let wanted: ReadonlyMap<string, string> = new Map();
+  let running: Promise<void> | null = null;
+  /** A save gave up waiting and the storage has not caught up since: no further save waits. */
+  let stalled = false;
+  let failedAt = 0;
+  let delay = retryMs;
+  let retry: ReturnType<typeof setTimeout> | null = null;
   let latest = 0;
 
-  const write = async (pictures: ReadonlyMap<string, string>) => {
-    const fresh = [...pictures].filter(([id, data]) => data !== '' && stored.get(id) !== data);
-    // A failed picture is tried again only when there is something else to write, not on every edit
-    if (fresh.every(([id, data]) => failed.get(id) === data)) return;
-    for (const [id, data] of fresh) {
+  const unstored = () => [...wanted].filter(([id, data]) => data !== '' && stored.get(id) !== data);
+  const report = () => onStatus(unstored().length > 0);
+
+  const check = async () => {
+    if (toCheck.size === 0) return;
+    const ids = [...toCheck];
+    toCheck.clear();
+    let keys: Set<string>;
+    try {
+      keys = new Set(await storage.keys());
+    } catch {
+      keys = new Set();
+    }
+    for (const id of ids) if (!keys.has(id)) stored.delete(id);
+  };
+
+  const drain = async () => {
+    await ready;
+    await check();
+    const tried = new Set<string>();
+    for (;;) {
+      const next = unstored().find(([id]) => !tried.has(id));
+      if (!next) return;
+      const [id, data] = next;
+      tried.add(id);
       try {
         await storage.put(id, data);
         stored.set(id, data);
         failed.delete(id);
       } catch {
         failed.set(id, data);
+        failedAt = Date.now();
       }
     }
+  };
+
+  const write = (): Promise<void> => {
+    if (retry !== null) clearTimeout(retry);
+    retry = null;
+    running ??= drain().then(() => {
+      running = null;
+      stalled = false;
+      if (unstored().length === 0) delay = retryMs;
+      else {
+        retry = setTimeout(() => void write(), delay);
+        delay = Math.min(delay * 2, maxRetryMs);
+      }
+      report();
+    });
+    return running;
   };
 
   return {
     save(pictures, writeProject) {
       const mine = ++latest;
-      queue = queue.then(async () => {
-        if (mine !== latest) return;
-        await write(pictures);
-        onFailure([...pictures].some(([id, data]) => failed.get(id) === data));
+      for (const id of pictures.keys()) if (!wanted.has(id) && stored.has(id)) toCheck.add(id);
+      wanted = new Map(pictures);
+      const missing = unstored();
+      // Nothing to write, or only what has just failed: the retry timer takes care of that
+      const paused =
+        running === null &&
+        Date.now() - failedAt < retryMs &&
+        missing.every(([id, data]) => failed.get(id) === data);
+      if (toCheck.size === 0 && (missing.length === 0 || paused)) {
+        report();
+        writeProject();
+        return Promise.resolve();
+      }
+      const writing = write();
+      if (stalled) {
+        report();
+        writeProject();
+        return writing;
+      }
+      let timer: ReturnType<typeof setTimeout>;
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          stalled = true;
+          resolve();
+        }, waitMs);
+      });
+      return Promise.race([writing, timeout]).then(() => {
+        clearTimeout(timer);
+        report();
+        // A newer save writes a newer project
         if (mine === latest) writeProject();
       });
-      return queue;
     },
     async load(ids) {
       const found = new Map<string, string>();
@@ -68,18 +147,14 @@ export function createPictureAutosave(
       );
       return found;
     },
-    collectGarbage(referenced) {
-      // In the queue: a picture added meanwhile is stored after the clean up, never removed by it
-      queue = queue.then(async () => {
-        try {
-          for (const id of await storage.keys()) {
-            if (!referenced.has(id) && !stored.has(id)) await storage.delete(id);
-          }
-        } catch {
-          // Leftovers only take room; the next start tries again
+    async collectGarbage(referenced) {
+      try {
+        for (const id of await storage.keys()) {
+          if (!referenced.has(id) && !stored.has(id) && !wanted.has(id)) await storage.delete(id);
         }
-      });
-      return queue;
+      } catch {
+        // Leftovers only take room; the next start tries again
+      }
     },
   };
 }
@@ -87,14 +162,31 @@ export function createPictureAutosave(
 const TAB_LOCK = 'pixelmap-studio:pictures';
 
 /**
- * Runs `clean` only when no other tab of the app is open: another tab may hold pictures, in its project or its
- * undo record, that the autosave does not refer to. Every tab then holds a shared lock for as long as it lives.
+ * Every tab of the app holds a shared lock as long as it lives, taken before it writes its first picture:
+ * another tab may hold pictures, in its project or its undo record, that the autosave does not refer to.
+ * `clean` runs only when no other tab holds the lock. Resolves once this tab holds it.
  */
-export async function whenOnlyTab(clean: () => Promise<void>): Promise<void> {
+export async function joinPictureTabs(
+  locks: Pick<LockManager, 'request'> | undefined,
+  clean: (() => Promise<void>) | null,
+): Promise<void> {
   // Without the Web Locks API nothing is ever deleted
-  if (typeof navigator === 'undefined' || !navigator.locks) return;
-  await navigator.locks.request(TAB_LOCK, { ifAvailable: true }, async (lock) => {
-    if (lock) await clean();
-  });
-  void navigator.locks.request(TAB_LOCK, { mode: 'shared' }, () => new Promise<never>(() => {}));
+  if (!locks) return;
+  try {
+    if (clean) {
+      await locks.request(TAB_LOCK, { ifAvailable: true }, async (lock) => {
+        if (lock) await clean();
+      });
+    }
+    await new Promise<void>((granted, refused) => {
+      locks
+        .request(TAB_LOCK, { mode: 'shared' }, () => {
+          granted();
+          return new Promise<never>(() => {});
+        })
+        .catch(refused);
+    });
+  } catch {
+    // A refused lock only means that this tab is not protected, and cleans nothing
+  }
 }

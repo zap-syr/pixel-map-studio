@@ -105,6 +105,9 @@ describe('planPdfPages', () => {
     // A picture that was not found is not printed
     const lost = { ...full, coverPictures: [{ ...picture, dataUrl: '' }] };
     expect(validatePdfOptions(lost, patterns, canvases, surfaces)).toHaveLength(1);
+    // While they load, nothing is called missing and nothing is exported
+    const loading = { ...lost, picturesLoading: true };
+    expect(validatePdfOptions(loading, patterns, canvases, surfaces)).toEqual(['The pictures are still loading.']);
     expect(validatePdfOptions({ ...full, includeCover: false }, patterns, canvases, surfaces)).toEqual([]);
   });
 

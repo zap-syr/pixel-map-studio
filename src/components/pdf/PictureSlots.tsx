@@ -3,7 +3,6 @@ import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, ImageOff, Loader2, Plus, Trash2 } from 'lucide-react';
 import { describeFilledSlots, fillSlots } from '../../lib/fillSlots';
 import IconButton from '../ui/IconButton';
-import UploadErrorMessage from './UploadErrorMessage';
 import { useUploadError } from './uploadError';
 
 // aria-disabled instead of disabled: the button a picture was moved or removed with keeps the focus
@@ -23,8 +22,12 @@ interface PictureSlotsProps<T> {
   /** The slots and what holds them ("cover", "page"), for the accessible names and messages. */
   holder: string;
   max: number;
-  /** `dataUrl` is empty for a picture that could not be found. */
-  pictures: ReadonlyArray<{ id: string; dataUrl: string }>;
+  /** `dataUrl` is empty for a picture that could not be found, or is still being read. */
+  pictures: ReadonlyArray<{ id: string; dataUrl: string; width: number; height: number }>;
+  /** Pictures without data are still on their way, not missing. */
+  loading?: boolean;
+  /** The line under the slots; an upload message takes its place. */
+  hint: { text: string; warning: boolean };
   load: (file: File) => Promise<T>;
   onAdd: (loaded: T[]) => void;
   onReplace: (id: string, loaded: T) => void;
@@ -48,6 +51,7 @@ interface PictureSlotsProps<T> {
 /** A row of picture slots with their move and remove buttons; every button has its place all the time. */
 export default function PictureSlots<T>(props: PictureSlotsProps<T>) {
   const { holder, max, pictures, disabled = false, onSelect, selectedId, crop, badge, dimmed, checker, ref } = props;
+  const { loading = false, hint } = props;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   /** The picture the open file dialog replaces; null adds pictures. */
@@ -142,7 +146,9 @@ export default function PictureSlots<T>(props: PictureSlotsProps<T>) {
                 aria-disabled={!picture && !next}
                 aria-busy={slot === loadingSlot || undefined}
                 aria-pressed={picture && onSelect ? selected : undefined}
-                aria-label={`${action} picture ${number}${picture && !picture.dataUrl ? ', file missing' : ''}`}
+                aria-label={`${action} picture ${number}${
+                  picture && !picture.dataUrl ? (loading ? ', loading' : ', file missing') : ''
+                }`}
                 onClick={() => {
                   if (picture && onSelect) onSelect(picture.id);
                   else if (picture || next) pick(slot);
@@ -151,14 +157,18 @@ export default function PictureSlots<T>(props: PictureSlotsProps<T>) {
                   picture ? '' : 'border-dashed'
                 } ${selected ? 'outline-2 outline-offset-1 outline-primary' : ''}`}
               >
-                {slot === loadingSlot ? (
+                {slot === loadingSlot || (loading && picture && !picture.dataUrl) ? (
                   <Loader2 size={16} aria-hidden className="animate-spin" />
                 ) : picture ? (
                   picture.dataUrl ? (
+                    // As large as the picture shows, so the checkerboard lies under it only
                     <img
                       src={picture.dataUrl}
                       alt=""
-                      className={`size-full ${crop ? 'object-cover' : 'object-contain'} ${checker ? CHECKER_CLASS : ''}`}
+                      style={crop ? undefined : { aspectRatio: `${picture.width} / ${picture.height}` }}
+                      className={`${
+                        crop ? 'size-full object-cover' : picture.width / picture.height > 1.6 ? 'w-full' : 'h-full'
+                      } ${checker ? CHECKER_CLASS : ''}`}
                     />
                   ) : (
                     <ImageOff size={16} aria-hidden className="text-warning" />
@@ -216,7 +226,16 @@ export default function PictureSlots<T>(props: PictureSlotsProps<T>) {
           );
         })}
       </ul>
-      {message && <UploadErrorMessage ref={alertRef} message={message} />}
+      {/* Two lines are reserved: an upload message covers nothing and moves nothing */}
+      <p
+        ref={alertRef}
+        role={message ? 'alert' : undefined}
+        className={`mt-2.5 h-8 overflow-hidden text-caption ${
+          message ? 'text-danger' : hint.warning ? 'text-warning' : 'text-fg-subtle'
+        }`}
+      >
+        {message ?? hint.text}
+      </p>
     </div>
   );
 }

@@ -185,8 +185,12 @@ export function validatePdfOptions(
 
   const content = planContentPages(options, patterns, canvases, surfaces, customPages);
   if (content.length === 0) errors.push('Select at least one screen, canvas, surface or custom page.');
-  // A picture that is missing after a reload is not printed
-  if (options.includeCover && options.coverKind === 'full' && !options.coverPictures.some((p) => p.dataUrl)) {
+  const printsPictures =
+    content.some((page) => page.kind === 'custom') || (options.includeCover && options.coverPictures.length > 0);
+  if (options.picturesLoading && printsPictures) {
+    errors.push('The pictures are still loading.');
+  } else if (options.includeCover && options.coverKind === 'full' && !options.coverPictures.some((p) => p.dataUrl)) {
+    // A picture that is missing after a reload is not printed
     errors.push('Add a picture for the full page cover.');
   }
   for (const page of content) {

@@ -3,7 +3,8 @@ import { AUTOSAVE_HINT, AUTOSAVE_KEY, PICTURE_WARNING, nextAutosaveWarning, tryA
 import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { getHeldData } from '../lib/deletion';
-import { createPictureAutosave, whenOnlyTab } from '../lib/pictureAutosave';
+import StartupNotice from '../components/StartupNotice';
+import { createPictureAutosave, joinPictureTabs } from '../lib/pictureAutosave';
 import { createIndexedDbPictureStorage } from '../lib/pictureStorage';
 import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
 import { collectPictures, stripPictureData } from '../lib/projectPictures';
@@ -19,13 +20,43 @@ import { SurfacesContext, type SurfacesContextValue } from './SurfacesContext';
 import { ensureSurfaces } from './surfacesReducer';
 
 const AUTOSAVE_DELAY_MS = 500;
+/** The app is shown after this long even when the pictures are still being read. */
+const STARTUP_WAIT_MS = 2000;
 
-let picturesFailed = false;
+let reportUnstored: (unstored: boolean) => void = () => {};
+let allowWrites: () => void = () => {};
 /** One for the app: it remembers which pictures are stored, so none is written twice. */
-const pictureAutosave = createPictureAutosave(createIndexedDbPictureStorage(), (failed) => {
-  picturesFailed = failed;
+const pictureAutosave = createPictureAutosave(createIndexedDbPictureStorage(), {
+  onStatus: (unstored) => reportUnstored(unstored),
+  // Nothing is written before this tab holds its lock
+  ready: new Promise<void>((resolve) => (allowWrites = resolve)),
 });
-let cleanedUp = false;
+let joined = false;
+
+/** The project as it is saved now; null when there is none or it cannot be read. */
+function readSavedProject(): ProjectData | null {
+  try {
+    const saved = localStorage.getItem(AUTOSAVE_KEY);
+    const result = saved ? parseProjectFile(saved, undefined, true) : null;
+    return result?.ok ? result.project : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Takes the lock of this tab, deleting unused pictures first when it is the only one. */
+function joinTabs({ state, restored }: InitialState) {
+  if (joined) return;
+  joined = true;
+  const own = [...collectPictures(state).keys()];
+  const clean = async () => {
+    // Read under the lock: another tab may have saved since this one started
+    const saved = readSavedProject();
+    if (saved) await pictureAutosave.collectGarbage(new Set([...own, ...collectPictures(saved).keys()]));
+  };
+  // Without a restored project nothing is known about what is still used
+  void joinPictureTabs(navigator.locks, restored ? clean : null).then(allowWrites);
+}
 
 function createCanvas(index: number): CanvasProject {
   return { id: crypto.randomUUID(), name: `Canvas ${index}`, items: [] };
@@ -92,24 +123,26 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(projectReducer, initial.state);
   const [projectEpoch, setProjectEpoch] = useState(0);
   // What the last autosave could not store; cleared as soon as an attempt succeeds again
-  const [autosaveWarning, setAutosaveWarning] = useState<ProjectContextValue['autosaveWarning']>(null);
-  // A project with pictures is shown once they are read, so none of them ever looks missing for a moment
-  const [ready, setReady] = useState(() => collectPictures(initial.state).size === 0);
+  const [projectWarning, setProjectWarning] = useState<ProjectContextValue['autosaveWarning']>(null);
+  const [picturesUnstored, setPicturesUnstored] = useState(false);
+  const autosaveWarning = projectWarning ?? (picturesUnstored ? PICTURE_WARNING : null);
+  // Until they are read, pictures without data are loading, not missing
+  const [picturesLoading, setPicturesLoading] = useState(() => collectPictures(initial.state).size > 0);
+  const [waited, setWaited] = useState(false);
 
   useEffect(() => {
-    const ids = [...collectPictures(initial.state).keys()];
+    reportUnstored = setPicturesUnstored;
+    joinTabs(initial);
     let cancelled = false;
-    void pictureAutosave.load(ids).then((pictures) => {
+    void pictureAutosave.load(collectPictures(initial.state).keys()).then((pictures) => {
       if (cancelled) return;
       dispatch({ type: 'pictures/hydrate', pictures });
-      setReady(true);
+      setPicturesLoading(false);
     });
-    if (initial.restored && !cleanedUp) {
-      cleanedUp = true;
-      void whenOnlyTab(() => pictureAutosave.collectGarbage(new Set(ids)));
-    }
+    const timer = setTimeout(() => setWaited(true), STARTUP_WAIT_MS);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [initial]);
 
@@ -139,9 +172,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           () => JSON.stringify(createProjectFile(stripPictureData(data))),
         );
         const reason = nextAutosaveWarning(result);
-        const warning = reason ? { reason, hint: AUTOSAVE_HINT } : picturesFailed ? PICTURE_WARNING : null;
+        const warning = reason ? { reason, hint: AUTOSAVE_HINT } : null;
         // The same warning again keeps its object, so nothing renders for it
-        setAutosaveWarning((current) => (current?.reason === warning?.reason ? current : warning));
+        setProjectWarning((current) => (current?.reason === warning?.reason ? current : warning));
       });
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
@@ -160,8 +193,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   ]);
 
   const pagesValue = useMemo<PagesContextValue>(
-    () => ({ cover: state.cover, customPages: state.customPages, dispatch }),
-    [state.cover, state.customPages],
+    () => ({ cover: state.cover, customPages: state.customPages, picturesLoading, dispatch }),
+    [state.cover, state.customPages, picturesLoading],
   );
 
   const surfacesValue = useMemo<SurfacesContextValue>(() => {
@@ -322,7 +355,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     [state, autosaveWarning, projectEpoch],
   );
 
-  if (!ready) return null;
+  if (picturesLoading && !waited) return <StartupNotice />;
 
   return (
     <PatternsContext.Provider value={patternsValue}>

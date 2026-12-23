@@ -1,6 +1,6 @@
 /** Actions of the cover and the custom pages of the PDF. */
 import { addPictures, movePicture, removePicture, replacePicture } from '../lib/coverPictures';
-import { MAX_PAGE_PICTURES, type CustomPage, type PagePicture, type ProjectCover } from '../types/customPage';
+import { MAX_CUSTOM_PAGES, MAX_PAGE_PICTURES, type CustomPage, type PagePicture, type ProjectCover } from '../types/customPage';
 import { MAX_COVER_PICTURES, type CoverPicture } from '../types/pdf';
 
 export interface PagesState {
@@ -52,6 +52,7 @@ export function pagesReducer<S extends PagesState>(state: S, action: PagesAction
     case 'cover/movePicture':
       return withCover(state, movePicture(state.cover.pictures, action.id, action.step));
     case 'pages/add':
+      if (state.customPages.length >= MAX_CUSTOM_PAGES) return state;
       if (state.customPages.some((p) => p.id === action.page.id)) return state;
       return { ...state, customPages: [...state.customPages, action.page] };
     case 'pages/update':
@@ -59,7 +60,8 @@ export function pagesReducer<S extends PagesState>(state: S, action: PagesAction
     case 'pages/duplicate': {
       const index = state.customPages.findIndex((p) => p.id === action.sourceId);
       const source = state.customPages[index];
-      if (!source || state.customPages.some((p) => p.id === action.id)) return state;
+      if (!source || state.customPages.length >= MAX_CUSTOM_PAGES) return state;
+      if (state.customPages.some((p) => p.id === action.id)) return state;
       const customPages = [...state.customPages];
       customPages.splice(index + 1, 0, { ...source, id: action.id });
       return { ...state, customPages };

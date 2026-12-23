@@ -75,11 +75,11 @@ function showListRow(deletion: Deletion | null, state: ListState, takeFocus: boo
 /**
  * The offer to undo the last deletion, floating over the work area 12 px above the zoom toolbar. It is rendered
  * once, outside the view switch, so it keeps its place and its timer when Screens and Canvas are switched.
- * A deleted custom page is offered by the PDF dialog, where it was deleted.
+ * A deleted custom page or picture is offered by the PDF dialog, where it was deleted.
  */
 export default function UndoToast() {
   const { lastDeletion: record, undoDeletion, dismissDeletion } = useProject();
-  const lastDeletion = record?.kind === 'pages' ? null : record;
+  const lastDeletion = record?.kind === 'pages' || record?.kind === 'picture' ? null : record;
   const { activePattern, screenGroups, screenOrder } = usePatterns();
   const { setSelection } = useScreensUi();
   const { check } = useCanvasUi();

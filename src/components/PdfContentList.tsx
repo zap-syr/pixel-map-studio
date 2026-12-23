@@ -85,7 +85,7 @@ export default function PdfContentList({ rows, selection, onChange, domain, page
               <span className="min-w-0 flex-1 truncate font-medium">{row.label}</span>{' '}
               <span
                 className={`shrink-0 text-caption tabular ${
-                  checked ? 'text-fg-muted' : 'text-fg-subtle'
+                  row.warning ? 'text-warning' : checked ? 'text-fg-muted' : 'text-fg-subtle'
                 }`}
               >
                 {row.meta}

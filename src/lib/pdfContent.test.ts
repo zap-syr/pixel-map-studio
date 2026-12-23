@@ -16,7 +16,7 @@ const canvases: CanvasProject[] = [
   { id: 'c2', name: 'Spare', items: [] },
 ];
 const surfaces = [createDefaultSurface({ id: 's', widthM: 10.5, heightM: 4 })];
-const picture = createPagePicture({ id: 'x', fileName: 'mask.png', width: 100, height: 50, dataUrl: '' });
+const picture = createPagePicture({ id: 'x', fileName: 'mask.png', width: 100, height: 50, dataUrl: 'data:x' });
 const customPages = [{ ...createCustomPage('full'), pictures: [picture] }, createCustomPage('empty')];
 const rows = getContentRows(patterns, canvases, surfaces, []);
 
@@ -28,6 +28,15 @@ describe('getContentRows', () => {
       ['empty', true],
     ]);
     expect(rows.surfaces[0]?.meta).toBe('10.5 x 4 m');
+  });
+
+  it('marks a page with a missing picture, but not while the pictures load', () => {
+    const lost = [{ ...createCustomPage('lost'), pictures: [{ ...picture, dataUrl: '' }] }];
+    expect(getContentRows(patterns, canvases, surfaces, lost).pages[0]).toMatchObject({
+      meta: 'file missing',
+      warning: true,
+    });
+    expect(getContentRows(patterns, canvases, surfaces, lost, true).pages[0]?.meta).toBe('100 x 50 px');
   });
 
   it('names a custom page after its picture and disables one without', () => {

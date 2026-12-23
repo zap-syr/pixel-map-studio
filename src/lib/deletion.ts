@@ -3,11 +3,19 @@
  * undoing it puts only the deleted objects back into the current state: edits made in between stay.
  */
 import type { CanvasItem, CanvasProject } from '../types/canvas';
-import type { CustomPage, ProjectCover } from '../types/customPage';
+import {
+  MAX_CUSTOM_PAGES,
+  MAX_PAGE_PICTURES,
+  PAGE_LIMIT_MESSAGE,
+  type CustomPage,
+  type PagePicture,
+  type ProjectCover,
+} from '../types/customPage';
 import type { PatternConfig } from '../types/pattern';
+import { MAX_COVER_PICTURES, type CoverPicture } from '../types/pdf';
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 import type { SurfaceConfig } from '../types/surface';
-import { createDefaultCover, getPageLabel } from './customPages';
+import { createCustomPage, createDefaultCover, getPageLabel } from './customPages';
 import { sortByLayout } from './screenGroups';
 
 /** The part of the project state that deletions change. */
@@ -22,6 +30,7 @@ export interface DeletableState {
   surfaces: SurfaceConfig[];
   activeSurfaceId: string;
   customPages: CustomPage[];
+  cover: ProjectCover;
 }
 
 /** The multi-selection of the screens or surfaces list at the moment of a deletion (it is UI state, not project state). */
@@ -59,6 +68,14 @@ type DeletedObjects =
       pages: CustomPage[];
       /** The list before the deletion, which gives the places to restore. */
       pageIds: readonly string[];
+    }
+  | {
+      kind: 'picture';
+      /** The page it was on; null for the cover. */
+      holder: string | null;
+      picture: CoverPicture | PagePicture;
+      /** The pictures before the deletion, which give the place to restore. */
+      pictureIds: readonly string[];
     }
   | {
       kind: 'surfaces';
@@ -175,6 +192,66 @@ export function capturePagesDeletion(id: number, before: DeletableState, after: 
   return { kind: 'pages', id, pages, pageIds: before.customPages.map((p) => p.id), ...changedView(before, after) };
 }
 
+type PictureHolders = Pick<DeletableState, 'cover' | 'customPages'>;
+
+const picturesOf = (state: PictureHolders, holder: string | null): ReadonlyArray<CoverPicture | PagePicture> =>
+  holder === null ? state.cover.pictures : (state.customPages.find((p) => p.id === holder)?.pictures ?? []);
+
+/** A picture removed from the cover (`holder` null) or from a page. */
+export function capturePictureDeletion(
+  id: number,
+  before: DeletableState,
+  after: DeletableState,
+  holder: string | null,
+): Deletion | null {
+  const kept = new Set(picturesOf(after, holder).map((p) => p.id));
+  const list = picturesOf(before, holder);
+  const picture = list.find((p) => !kept.has(p.id));
+  if (!picture) return null;
+  return {
+    kind: 'picture',
+    id,
+    holder,
+    picture,
+    pictureIds: list.map((p) => p.id),
+    ...changedView(before, after),
+  };
+}
+
+/** Why the deletion cannot be undone at the moment; null when it can. */
+export function getUndoBlock(state: PictureHolders, deletion: Deletion): string | null {
+  if (deletion.kind === 'pages') {
+    return state.customPages.length + deletion.pages.length > MAX_CUSTOM_PAGES ? PAGE_LIMIT_MESSAGE : null;
+  }
+  if (deletion.kind !== 'picture') return null;
+  const max = deletion.holder === null ? MAX_COVER_PICTURES : MAX_PAGE_PICTURES;
+  if (picturesOf(state, deletion.holder).length < max) return null;
+  return `The ${deletion.holder === null ? 'cover' : 'page'} already holds ${max} pictures.`;
+}
+
+/** Puts picture data that was loaded after the deletion into the record. */
+export function hydrateDeletion(deletion: Deletion, stored: ReadonlyMap<string, string>): Deletion {
+  const fill = <P extends { id: string; dataUrl: string }>(p: P): P => ({ ...p, dataUrl: stored.get(p.id) ?? p.dataUrl });
+  if (deletion.kind === 'picture') return { ...deletion, picture: fill(deletion.picture) };
+  if (deletion.kind !== 'pages') return deletion;
+  return { ...deletion, pages: deletion.pages.map((page) => ({ ...page, pictures: page.pictures.map(fill) })) };
+}
+
+function restorePicture<S extends DeletableState>(
+  state: S,
+  { holder, picture, pictureIds }: Extract<Deletion, { kind: 'picture' }>,
+): S {
+  const list = picturesOf(state, holder);
+  if (list.some((p) => p.id === picture.id)) return state;
+  const index = neighborIndex(pictureIds, picture.id, list.map((p) => p.id)) ?? 0;
+  if (holder === null) {
+    return { ...state, cover: { ...state.cover, pictures: insert(state.cover.pictures, index, picture) } };
+  }
+  const restore = (page: CustomPage) =>
+    page.id === holder ? { ...page, pictures: insert(page.pictures, index, picture as PagePicture) } : page;
+  return { ...state, customPages: state.customPages.map(restore) };
+}
+
 /** Index right after the nearest previous neighbor that is still there, else before the nearest next one. */
 function neighborIndex(previous: readonly string[], key: string, current: readonly string[]): number | null {
   const at = previous.indexOf(key);
@@ -280,6 +357,8 @@ export function restoreDeletion<S extends DeletableState>(state: S, deletion: De
       customPages = insert(customPages, index, page);
     }
     next = { ...state, customPages };
+  } else if (deletion.kind === 'picture') {
+    next = restorePicture(state, deletion);
   } else if (!state.canvases.some((c) => c.id === deletion.canvas.id)) {
     const known = new Set(state.patterns.map((p) => p.id));
     const canvas = { ...deletion.canvas, items: deletion.canvas.items.filter((i) => known.has(i.patternId)) };
@@ -306,6 +385,11 @@ export function restoreDeletion<S extends DeletableState>(state: S, deletion: De
 
 /** Text of the toast. The name is separate so that a long one can be truncated. */
 export function describeDeletion(deletion: Deletion): { before: string; name: string; after: string } {
+  if (deletion.kind === 'picture') {
+    // Cover pictures have no name
+    if (!('name' in deletion.picture)) return { before: 'Removed a cover picture', name: '', after: '' };
+    return { before: 'Removed picture "', name: deletion.picture.name.trim() || 'Untitled', after: '"' };
+  }
   const names =
     deletion.kind === 'screens'
       ? deletion.screens.map((p) => p.screenName)
@@ -342,6 +426,12 @@ export function getHeldData(deletion: Deletion | null): {
   };
   if (!deletion) return none;
   if (deletion.kind === 'pages') return { ...none, customPages: deletion.pages };
+  if (deletion.kind === 'picture') {
+    const { holder, picture } = deletion;
+    return holder === null
+      ? { ...none, cover: { ...createDefaultCover(), pictures: [picture] } }
+      : { ...none, customPages: [{ ...createCustomPage(holder), pictures: [picture as PagePicture] }] };
+  }
   if (deletion.kind === 'canvas') return { ...none, canvases: [deletion.canvas] };
   if (deletion.kind === 'surfaces') return { ...none, surfaces: deletion.surfaces };
   const canvases = deletion.places.map((place) => ({

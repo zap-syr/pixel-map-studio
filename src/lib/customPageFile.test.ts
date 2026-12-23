@@ -4,7 +4,7 @@ import { isPictureDataUrl } from './customPageFile';
 import { createCustomPage, createDefaultCover, createPagePicture } from './customPages';
 import { createDefaultPattern } from './defaults';
 import { createProjectFile, getTakenIds, parseProjectFile, remapForMerge } from './projectFile';
-import { collectPictures, hydratePictures, stripPictureData } from './projectPictures';
+import { collectPictures, countMissingPictures, hydratePictures, stripPictureData } from './projectPictures';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ';
 
@@ -103,6 +103,13 @@ describe('cover and custom pages in a project file', () => {
 });
 
 describe('picture data of a project', () => {
+  it('counts missing pictures and keeps what is known about them in the file', () => {
+    const stripped = stripPictureData(sample());
+    expect([countMissingPictures(sample()), countMissingPictures(stripped)]).toEqual([0, 2]);
+    const picture = parse(createProjectFile(stripped)).project.customPages[0]?.pictures[0];
+    expect(picture).toMatchObject({ id: 'pic', name: 'mask', width: 100, height: 50, dataUrl: '' });
+  });
+
   it('is collected, left out and put back', () => {
     const data = sample();
     const pictures = collectPictures(data);

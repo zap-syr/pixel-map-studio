@@ -14,13 +14,14 @@ import { usePages } from '../store/usePages';
 import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
 import { useSurfaces } from '../store/useSurfaces';
+import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
 import type { PdfExportOptions, PdfLayoutMode } from '../types/pdf';
 import PdfContentList from './PdfContentList';
 import PdfPreview from './PdfPreview';
 import PdfCoverSection from './pdf/PdfCoverSection';
 import PdfDeliverySection from './pdf/PdfDeliverySection';
 import PdfPageEditor from './pdf/PdfPageEditor';
-import PdfPagesUndo from './pdf/PdfPagesUndo';
+import PdfPagesUndo, { type DialogDeletion } from './pdf/PdfPagesUndo';
 import PdfSection from './pdf/PdfSection';
 import PdfTitleBlockSection from './pdf/PdfTitleBlockSection';
 import Button from './ui/Button';
@@ -43,6 +44,7 @@ const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
 ];
 
 const SAVE_DELAY_MS = 400;
+const NOTICE_MS = 6000;
 
 /** The left column; the right padding plus the scrollbar gutter equal the left padding. */
 const COLUMN_CLASS =
@@ -65,7 +67,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   const { patterns } = usePatterns();
   const { canvases } = useCanvases();
   const { surfaces } = useSurfaces();
-  const { cover, customPages, dispatch } = usePages();
+  const { cover, customPages, picturesLoading, dispatch } = usePages();
   const { projectName, autosaveWarning } = useProject();
 
   const [settings, setSettings] = useState<PdfSettings>(() => {
@@ -74,9 +76,17 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     return { ...loaded, metadata: { ...loaded.metadata, projectName: projectName || loaded.metadata.projectName } };
   });
   const contentRows = useMemo(
-    () => getContentRows(patterns, canvases, surfaces, customPages),
-    [patterns, canvases, surfaces, customPages],
+    () => getContentRows(patterns, canvases, surfaces, customPages, picturesLoading),
+    [patterns, canvases, surfaces, customPages, picturesLoading],
   );
+  // A limit that was just hit, told in the footer
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const showNotice = useCallback((text: string) => setNotice({ text }), []);
   const [selection, setSelection] = useState(() => getInitialSelection(contentRows, domain));
   const contentSummary = summarizeContent(contentRows, selection);
   const [downloading, setDownloading] = useState(false);
@@ -95,6 +105,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
       includeCover: cover.enabled,
       coverKind: cover.kind,
       coverPictures: cover.pictures,
+      picturesLoading,
       includeDeliverySpec: settings.includeDeliverySpec,
       paperSize: settings.paperSize,
       deliverySpec: settings.deliverySpec,
@@ -102,7 +113,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
       linkUrl: settings.linkUrl,
       metadata: settings.metadata,
     }),
-    [settings, selection, cover],
+    [settings, selection, cover, picturesLoading],
   );
   const problems = validatePdfOptions(options, patterns, canvases, surfaces, customPages);
 
@@ -150,7 +161,31 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     if (!editing && mainRef.current) mainRef.current.scrollTop = mainScroll.current;
   }, [editing]);
 
+  /** What the focus goes to after an undo, or in place of a lost one. */
+  const focusRestored = (deletion: DialogDeletion | null) => {
+    if (deletion?.kind === 'picture') {
+      const { holder, picture, pictureIds } = deletion;
+      const list = `ul[aria-label="Pictures of the ${holder === null ? 'cover' : 'page'}"]`;
+      const slot = `${list} [data-slot="add-${Math.max(0, pictureIds.indexOf(picture.id))}"]`;
+      if (holder === null || holder === editingId) {
+        dialogRef.current?.querySelector<HTMLElement>(slot)?.focus();
+        return;
+      }
+    }
+    if (editing) {
+      dialogRef.current?.querySelector<HTMLElement>('[data-back]')?.focus();
+      return;
+    }
+    focusPage(deletion?.kind === 'pages' ? (deletion.pages[0]?.id ?? null) : null);
+  };
+
+  const hasRoom = () => {
+    if (customPages.length < MAX_CUSTOM_PAGES) return true;
+    showNotice(PAGE_LIMIT_MESSAGE);
+    return false;
+  };
   const addPage = () => {
+    if (!hasRoom()) return;
     const page = createCustomPage(crypto.randomUUID());
     dispatch({ type: 'pages/add', page });
     setSelection((s) => withPage(s, page.id));
@@ -159,6 +194,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   const pageActions = {
     onEdit: openEditor,
     onDuplicate: (sourceId: string) => {
+      if (!hasRoom()) return;
       const id = crypto.randomUUID();
       flushSync(() => {
         dispatch({ type: 'pages/duplicate', sourceId, id });
@@ -320,6 +356,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
               project={{ patterns, canvases, surfaces }}
               onBack={closeEditor}
               onFirstPicture={() => setSelection((s) => withPage(s, editing.id))}
+              hiddenBlocks={preview.hiddenBlocks}
               className={COLUMN_CLASS}
             />
           )}
@@ -332,14 +369,16 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
               empty={preview.empty}
               focusPage={focusedPage}
             />
-            <PdfPagesUndo onFocusPage={focusPage} />
+            <PdfPagesUndo onFocus={focusRestored} onBlocked={showNotice} />
           </div>
         </div>
 
         {/* Fixed height: two lines of messages fit, so nothing moves when they change */}
         <footer className="flex h-16 shrink-0 items-center gap-3 border-t border-line px-5">
           <div className="min-w-0 flex-1 text-caption" role="status">
-            {problems.length > 0 ? (
+            {notice ? (
+              <p className="line-clamp-2 text-warning">{notice.text}</p>
+            ) : problems.length > 0 ? (
               <>
                 <p className={`text-warning ${autosaveWarning ? 'truncate' : 'line-clamp-2'}`}>{problems.join(' ')}</p>
                 {/* Both matter: a missing field must not hide that the pictures are not being saved */}

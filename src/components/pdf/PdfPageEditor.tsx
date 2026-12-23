@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, Plus, Trash2, Upload } from 'lucide-react';
 import { loadPageFile } from '../../lib/coverPictures';
 import { MAX_OWN_FIELDS, PAIR_LIMITS } from '../../lib/customPageFile';
 import {
@@ -13,12 +13,15 @@ import {
   getBasedOnNote,
   getPanelCount,
   isHalfFilled,
+  isNameless,
   parseBasedOnValue,
   SHEET_TITLES,
   withNewFile,
   type SourceProject,
 } from '../../lib/customPages';
 import { MAX_NAME_LENGTH } from '../../lib/fileFields';
+import { formatCount } from '../../lib/names';
+import { hiddenKey } from '../../services/pdfPages/custom';
 import { usePages } from '../../store/usePages';
 import {
   MAX_PAGE_PICTURES,
@@ -29,6 +32,7 @@ import {
   type SheetTitleKind,
 } from '../../types/customPage';
 import NumberField from '../NumberField';
+import SidebarSectionHeader from '../SidebarSectionHeader';
 import TextField from '../TextField';
 import Button from '../ui/Button';
 import IconButton from '../ui/IconButton';
@@ -60,11 +64,17 @@ interface PdfPageEditorProps {
   /** The page got its first picture: from now on it can be exported. */
   onFirstPicture: () => void;
   className: string;
+  /** Data blocks that did not fit on the printed sheet, by `hiddenKey`. */
+  hiddenBlocks: Record<string, number> | undefined;
 }
 
 /** The settings of one custom page, in place of the left column of the dialog. */
-export default function PdfPageEditor({ page, project, onBack, onFirstPicture, className }: PdfPageEditorProps) {
-  const { dispatch } = usePages();
+export default function PdfPageEditor(props: PdfPageEditorProps) {
+  const { page, project, onBack, onFirstPicture, className, hiddenBlocks } = props;
+  const { picturesLoading, dispatch } = usePages();
+  // Set once a new field would be out of view: room below "Own fields" keeps its header at the top
+  const [fieldsRoom, setFieldsRoom] = useState<number>();
+  const fieldsRef = useRef<HTMLElement | null>(null);
   const { pictures } = page;
   const [selectedId, setSelectedId] = useState(pictures[0]?.id);
   const picture = pictures.find((p) => p.id === selectedId) ?? pictures[0];
@@ -101,7 +111,20 @@ export default function PdfPageEditor({ page, project, onBack, onFirstPicture, c
   const addField = () => {
     if (!picture || fields.length >= MAX_OWN_FIELDS) return;
     flushSync(() => update({ fields: [...fields, { id: crypto.randomUUID(), name: '', value: '' }] }));
+    pinFields(fields.length);
     focusField(fields.length);
+  };
+  /** With the new row out of view, "Own fields" goes to the top of the column, so its button moves only once. */
+  const pinFields = (index: number) => {
+    const column = rootRef.current;
+    const section = fieldsRef.current;
+    const input = column?.querySelectorAll('[data-field-name]')[index];
+    if (!column || !section || !input) return;
+    const view = column.getBoundingClientRect();
+    if (input.getBoundingClientRect().bottom <= view.bottom) return;
+    const padding = parseFloat(getComputedStyle(column).paddingTop);
+    flushSync(() => setFieldsRoom(column.clientHeight - 2 * padding));
+    column.scrollTop += section.getBoundingClientRect().top - view.top - padding;
   };
   const removeField = (index: number) => {
     flushSync(() => update({ fields: fields.filter((_, i) => i !== index) }));
@@ -118,7 +141,16 @@ export default function PdfPageEditor({ page, project, onBack, onFirstPicture, c
   const note = getBasedOnNote(picture, project);
   const count = picture ? getPanelCount(picture) : null;
   const half = picture !== undefined && PAIRS.some(({ key }) => isHalfFilled(picture[key]));
-  const missing = picture !== undefined && !picture.dataUrl;
+  const loading = picturesLoading && picture !== undefined && !picture.dataUrl;
+  const missing = !picturesLoading && picture !== undefined && !picture.dataUrl;
+  const fileLine = missing ? `File missing: ${picture.fileName}` : loading ? 'Loading...' : picture?.fileName;
+
+  const nameless = fields.some(isNameless);
+  const hidden = (picture && hiddenBlocks?.[hiddenKey(page.id, picture.id)]) || 0;
+  const fieldProblems = [
+    ...(nameless ? ['A value without a name is not printed.'] : []),
+    ...(hidden > 0 ? [`${formatCount(hidden, 'field')} ${hidden === 1 ? 'does' : 'do'} not fit on the sheet.`] : []),
+  ].join(' ');
 
   const pairField = (key: PairKey, half: keyof NumberPair, label: string, unit: string): ReactNode => {
     const pair = picture?.[key] ?? emptyPair();
@@ -218,6 +250,8 @@ export default function PdfPageEditor({ page, project, onBack, onFirstPicture, c
           selectedId={picture?.id}
           revision={page}
           checker
+          loading={picturesLoading}
+          hint={{ text: `PNG or JPEG, up to ${MAX_PAGE_PICTURES}. The pixel size is read from the file.`, warning: false }}
         />
       </PdfSection>
 
@@ -237,11 +271,12 @@ export default function PdfPageEditor({ page, project, onBack, onFirstPicture, c
               {picture ? formatPx(picture.width, picture.height) : 'No picture yet'}
             </p>
             <p className={`h-4 truncate text-caption ${missing ? 'text-warning' : 'text-fg-subtle'}`}>
-              {missing ? `File missing: ${picture.fileName}` : (picture?.fileName ?? 'PNG or JPEG')}
+              {fileLine ?? 'PNG or JPEG'}
             </p>
           </div>
           <Button
             size="sm"
+            icon={<Upload size={16} aria-hidden />}
             disabled={!picture}
             onClick={() => picture && slotsRef.current?.replace(pictures.indexOf(picture))}
           >
@@ -288,30 +323,42 @@ export default function PdfPageEditor({ page, project, onBack, onFirstPicture, c
           <span className={labelClass}>Panels</span>
           <p className={`truncate text-body tabular ${count && 'panels' in count ? 'text-fg' : 'text-fg-subtle'}`}>
             {count === null ? 'Needs a picture' : 'panels' in count ? count.panels : count.reason}
+            {count && 'panels' in count && <span className="ml-2 text-caption text-fg-subtle">calculated</span>}
           </p>
         </div>
       </PdfSection>
 
-      <PdfSection
-        title="Own fields"
-        actions={
-          <Button
-            ref={addFieldRef}
-            size="sm"
-            icon={<Plus size={16} aria-hidden />}
-            disabled={!picture || fields.length >= MAX_OWN_FIELDS}
-            onClick={addField}
+      <section ref={fieldsRef} style={{ minHeight: fieldsRoom }} className="flex shrink-0 flex-col gap-2.5">
+        {/* Stays at the top while a long list scrolls below it, so the button keeps its place */}
+        {/* The strip above it covers the column's padding, where rows would otherwise show while scrolling */}
+        <div className="sticky top-0 z-10 flex flex-col gap-1.5 bg-panel pb-1 before:absolute before:inset-x-0 before:-top-5 before:h-5 before:bg-panel">
+          <SidebarSectionHeader
+            title="Own fields"
+            actions={
+              <Button
+                ref={addFieldRef}
+                size="sm"
+                icon={<Plus size={16} aria-hidden />}
+                disabled={!picture || fields.length >= MAX_OWN_FIELDS}
+                onClick={addField}
+              >
+                Add field
+              </Button>
+            }
+          />
+          {/* Two lines are reserved: a warning takes the place of the hint */}
+          <p
+            role="status"
+            className={`h-8 overflow-hidden text-caption ${fieldProblems ? 'text-warning' : 'text-fg-subtle'}`}
           >
-            Add field
-          </Button>
-        }
-      >
-        {fields.length === 0 ? (
-          <p className="text-caption text-fg-subtle">A name and a value, printed with the data of the picture.</p>
-        ) : (
+            {fieldProblems || 'A name and a value, printed with the data of the picture.'}
+          </p>
+        </div>
+        {fields.length > 0 && (
           <ul className="flex flex-col gap-2">
             {fields.map((field, i) => (
-              <li key={field.id} className="flex items-center gap-2">
+              // The margin keeps a focused row clear of the sticky header
+              <li key={field.id} className="flex items-center gap-2 *:scroll-mt-24 *:scroll-mb-4">
                 <input
                   type="text"
                   data-field-name
@@ -320,7 +367,7 @@ export default function PdfPageEditor({ page, project, onBack, onFirstPicture, c
                   maxLength={MAX_NAME_LENGTH}
                   value={field.name}
                   onChange={(e) => setField(field.id, { name: e.target.value })}
-                  className={`h-control min-w-0 flex-1 ${fieldClass}`}
+                  className={`h-control min-w-0 flex-1 ${fieldClass} ${isNameless(field) ? 'border-warning!' : ''}`}
                 />
                 <input
                   type="text"
@@ -341,7 +388,7 @@ export default function PdfPageEditor({ page, project, onBack, onFirstPicture, c
             ))}
           </ul>
         )}
-      </PdfSection>
+      </section>
     </div>
   );
 }

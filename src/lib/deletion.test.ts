@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import type { ScreenGroup, ScreenOrderEntry } from '../types/screenGroup';
+import { createDefaultCover } from './customPages';
 import { createDefaultPattern } from './defaults';
 import {
   captureCanvasDeletion,
@@ -45,6 +46,7 @@ function make(rows: (string | string[])[], extra: Partial<DeletableState> = {}):
     surfaces: [],
     activeSurfaceId: '',
     customPages: [],
+    cover: createDefaultCover(),
     ...extra,
   };
 }

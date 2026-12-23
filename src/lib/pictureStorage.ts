@@ -11,10 +11,12 @@ const DB_NAME = 'pixelmap-studio';
 const STORE = 'pictures';
 /** A blocked or broken database may never answer. */
 const TIMEOUT_MS = 8000;
+/** Reading waits longer: a picture given up on is missing until the next start. */
+const READ_TIMEOUT_MS = 30_000;
 
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms = TIMEOUT_MS): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('IndexedDB did not answer')), TIMEOUT_MS);
+    const timer = setTimeout(() => reject(new Error('IndexedDB did not answer')), ms);
     promise.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }
@@ -54,7 +56,7 @@ export function createIndexedDbPictureStorage(): PictureStorage {
 
   return {
     get: (id) =>
-      withTimeout(run('readonly', (store) => store.get(id))).then((value) =>
+      withTimeout(run('readonly', (store) => store.get(id)), READ_TIMEOUT_MS).then((value) =>
         typeof value === 'string' ? value : undefined,
       ),
     put: (id, dataUrl) => withTimeout(run('readwrite', (store) => store.put(dataUrl, id))).then(() => {}),

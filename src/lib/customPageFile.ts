@@ -1,5 +1,6 @@
 /** Validation of the cover and the custom pages of a project file. */
 import {
+  MAX_CUSTOM_PAGES,
   MAX_PAGE_PICTURES,
   type BasedOn,
   type CustomPage,
@@ -20,7 +21,6 @@ const MAX_PICTURE_URL_LENGTH = 80_000_000;
 /** A side of an original file. */
 const MAX_PICTURE_SIDE = 1_000_000;
 export const MAX_OWN_FIELDS = 100;
-const MAX_PAGES = 200;
 
 export const PAIR_LIMITS = {
   size: { min: 0.001, max: 100_000, integer: false },
@@ -168,7 +168,7 @@ function sanitizePicture(raw: Json, context: Context, used: ReadonlySet<string>,
 function sanitizePages(value: unknown, context: Context): CustomPage[] {
   const usedIds = new Set<string>();
   const pages: CustomPage[] = [];
-  for (const raw of readList(value, MAX_PAGES, 'The list of custom pages', context.warnings)) {
+  for (const raw of readList(value, MAX_CUSTOM_PAGES, 'The list of custom pages', context.warnings)) {
     if (!isObject(raw)) {
       context.warnings.push('A custom page entry is not an object and was skipped.');
       continue;

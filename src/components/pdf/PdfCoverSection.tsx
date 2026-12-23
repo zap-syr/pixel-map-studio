@@ -8,11 +8,11 @@ import PictureSlots from './PictureSlots';
 
 /** The cover of the project: every control keeps its place, what cannot be used is disabled. */
 export default function PdfCoverSection({ revision }: { revision: unknown }) {
-  const { cover, dispatch } = usePages();
+  const { cover, picturesLoading, dispatch } = usePages();
   const { enabled, kind, pictures } = cover;
   const full = kind === 'full';
-  const needsPicture = enabled && full && !pictures.some((p) => p.dataUrl);
-  const missing = pictures.some((p) => !p.dataUrl);
+  const needsPicture = !picturesLoading && enabled && full && !pictures.some((p) => p.dataUrl);
+  const missing = !picturesLoading && pictures.some((p) => !p.dataUrl);
   const hint = needsPicture
     ? 'Add a picture for the full page cover.'
     : missing
@@ -45,6 +45,8 @@ export default function PdfCoverSection({ revision }: { revision: unknown }) {
       />
       <PictureSlots
         holder="cover"
+        loading={picturesLoading}
+        hint={{ text: hint, warning: needsPicture || missing }}
         max={MAX_COVER_PICTURES}
         pictures={pictures}
         load={loadCoverPicture}
@@ -60,10 +62,6 @@ export default function PdfCoverSection({ revision }: { revision: unknown }) {
         // Nothing is printed from it: cover off, or not the first one on a full page cover
         dimmed={(slot) => !enabled || (full && slot > 0)}
       />
-      {/* Two lines are reserved for every hint */}
-      <p className={`h-8 overflow-hidden text-caption ${needsPicture || missing ? 'text-warning' : 'text-fg-subtle'}`}>
-        {hint}
-      </p>
     </PdfSection>
   );
 }

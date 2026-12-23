@@ -2,6 +2,9 @@ import type { CoverPicture, PdfCoverKind } from './pdf';
 
 /** Most pictures of one custom page. */
 export const MAX_PAGE_PICTURES = 4;
+/** Most custom pages of a project. */
+export const MAX_CUSTOM_PAGES = 200;
+export const PAGE_LIMIT_MESSAGE = `A project holds up to ${MAX_CUSTOM_PAGES} custom pages.`;
 
 export type SheetTitleKind = 'pattern' | 'mask' | 'own';
 

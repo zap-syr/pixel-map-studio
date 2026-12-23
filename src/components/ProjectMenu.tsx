@@ -5,9 +5,11 @@ import { isModalOpen, trapTabKey } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
 import { formatCount, joinList } from '../lib/names';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
+import { countMissingPictures } from '../lib/projectPictures';
 import { matchesModShortcut } from '../lib/shortcuts';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
+import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
 import { PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
 import { readPendingProjectName } from './projectNameDom';
 import Button from './ui/Button';
@@ -40,7 +42,7 @@ function hasFiles(e: DragEvent): boolean {
  */
 export default function ProjectMenu() {
   const { projectName, setProjectName, getProjectData, replaceProject, addProject } = useProject();
-  const { cover } = usePages();
+  const { cover, customPages: currentPages, picturesLoading } = usePages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const openButtonRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -78,6 +80,12 @@ export default function ProjectMenu() {
     const typedName = readPendingProjectName(projectName);
     if (typedName) setProjectName(typedName);
     const data = { ...getProjectData(), ...(typedName ? { name: typedName } : {}) };
+    // Pictures without data are written as such: not while they are only on their way
+    const missing = countMissingPictures(data);
+    if (missing > 0 && picturesLoading) {
+      setMessage({ kind: 'error', text: 'The pictures are still loading. Save again in a moment.' });
+      return;
+    }
     const fileName = projectFileName(data.name);
     let text: string;
     try {
@@ -88,7 +96,14 @@ export default function ProjectMenu() {
       return;
     }
     saveBlob(new Blob([text], { type: 'application/json' }), fileName);
-    setMessage({ kind: 'info', text: `Project saved as ${fileName}.` });
+    const saved = `Project saved as ${fileName}.`;
+    if (missing === 0) setMessage({ kind: 'info', text: saved });
+    else {
+      // Stays until dismissed: the file holds less than the project should
+      const are = missing === 1 ? 'is' : 'are';
+      const text = `${saved} ${formatCount(missing, 'picture')} ${are} missing and ${are} not in the file.`;
+      setMessage({ kind: 'error', text });
+    }
   };
 
   // Keep the latest handlers for the window listeners
@@ -177,7 +192,13 @@ export default function ProjectMenu() {
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
     // An opened project always has a surface, so they are only worth a word when they are added to the others
     if (mode === 'add' && surfaces.length > 0) added.push(formatCount(surfaces.length, 'surface'));
-    if (customPages.length > 0) added.push(formatCount(customPages.length, 'custom page'));
+    // "Add to current" takes pages only up to the limit
+    const room = mode === 'add' ? Math.max(0, MAX_CUSTOM_PAGES - currentPages.length) : MAX_CUSTOM_PAGES;
+    const pages = Math.min(customPages.length, room);
+    const over = customPages.length - pages;
+    if (pages > 0) added.push(formatCount(pages, 'custom page'));
+    const limitNote =
+      over > 0 ? ` ${formatCount(over, 'custom page')} did not fit. ${PAGE_LIMIT_MESSAGE}` : '';
     // The reducer takes the cover of the file only into a project without cover pictures
     const coverNote =
       mode === 'add' && pending.project.cover.pictures.length > 0
@@ -187,7 +208,7 @@ export default function ProjectMenu() {
         : '';
     setMessage({
       kind: 'info',
-      text: `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${pending.fileName}".${coverNote}`,
+      text: `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${pending.fileName}".${coverNote}${limitNote}`,
     });
     closeDialog();
   };
