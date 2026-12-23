@@ -1,10 +1,13 @@
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
+import type { SurfaceConfig } from '../types/surface';
 import { getCanvasLimitError, getTotalResolution } from './calc';
 import { getBounds, getCanvasResolution, getItemRects } from './canvasCalc';
 import { drawCanvasLayout } from './exportCanvas';
 import { drawPattern } from './drawPattern';
+import { drawSurfacePicture, releaseCanvas } from './drawProjection';
 import { canvasToPngBlob } from './exportPng';
+import { getSurfaceMetrics } from './projection';
 import { encodeRgbPng } from './rgbPng';
 
 /** An image for the PDF: PNG data URL plus the native resolution of the content. */
@@ -75,6 +78,24 @@ export async function renderPatternImage(p: PatternConfig, maxSide: number, opaq
     ? await toOpaquePngDataUrl(canvas, canvas.width, canvas.height)
     : // Not `toDataURL`: it blocks the main thread while it compresses
       await canvasToPngBlob(canvas).then(toDataUrl);
+  return { dataUrl, width, height };
+}
+
+/**
+ * Renders the whole surface, as in its PNG (no blend ramps), at print size. The logo must be decoded before.
+ */
+export async function renderSurfaceImage(s: SurfaceConfig, maxSide: number): Promise<RenderedImage> {
+  const metrics = getSurfaceMetrics(s);
+  const { width, height } = metrics;
+  const limitError = getCanvasLimitError(width, height);
+  if (limitError) throw new Error(`${s.name || 'Untitled'}: ${limitError}`);
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  // Rounded down: a canvas larger than the drawing would end in a half transparent row
+  const { canvas, ctx } = createCanvas(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
+  drawSurfacePicture(ctx, s, metrics, { scale });
+  // The picture has no transparent parts
+  const dataUrl = await toOpaquePngDataUrl(canvas, canvas.width, canvas.height);
+  releaseCanvas(canvas);
   return { dataUrl, width, height };
 }
 

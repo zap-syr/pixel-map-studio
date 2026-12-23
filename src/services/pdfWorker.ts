@@ -8,6 +8,7 @@ import type { RenderedImage } from '../lib/renderImages';
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
+import type { SurfaceConfig } from '../types/surface';
 import { buildDocumentDefinition } from './PdfGenerator';
 import { planPdfPages } from './pdfLayout';
 
@@ -15,6 +16,7 @@ export interface PdfWorkerRequest {
   options: PdfExportOptions;
   patterns: readonly PatternConfig[];
   canvases: readonly CanvasProject[];
+  surfaces: readonly SurfaceConfig[];
   images: Map<string, RenderedImage>;
 }
 
@@ -23,10 +25,10 @@ export type PdfWorkerResponse = { blob: Blob } | { error: string };
 pdfMake.addVirtualFileSystem(vfs as never);
 
 self.onmessage = async (event: MessageEvent<PdfWorkerRequest>) => {
-  const { options, patterns, canvases, images } = event.data;
+  const { options, patterns, canvases, surfaces, images } = event.data;
   let response: PdfWorkerResponse;
   try {
-    const plan = planPdfPages(options, patterns, canvases);
+    const plan = planPdfPages(options, patterns, canvases, surfaces);
     const blob = await pdfMake.createPdf(buildDocumentDefinition(options, plan, patterns, images)).getBlob();
     response = { blob };
   } catch (err) {

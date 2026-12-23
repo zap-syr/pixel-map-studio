@@ -23,16 +23,16 @@ interface PdfPreviewState {
   error: string | null;
 }
 
-const hasNoContent = ({ options, patterns, canvases }: PdfBuildInput) =>
-  planPdfPages({ ...options, includeDeliverySpec: false }, patterns, canvases).length === 0;
+const hasNoContent = ({ options, patterns, canvases, surfaces }: PdfBuildInput) =>
+  planPdfPages({ ...options, includeDeliverySpec: false }, patterns, canvases, surfaces).length === 0;
 
 /** Builds the PDF again after every change of the input; only the latest input counts. */
-export function usePdfPreview({ options, patterns, canvases }: PdfBuildInput) {
+export function usePdfPreview({ options, patterns, canvases, surfaces }: PdfBuildInput) {
   const [state, setState] = useState<PdfPreviewState>({ file: null, settled: null, error: null });
   const runnerRef = useRef<LatestRunner<PdfBuildInput, PdfFile | null> | null>(null);
   const inputRef = useRef<PdfBuildInput | null>(null);
   const started = useRef(false);
-  const input = useMemo(() => ({ options, patterns, canvases }), [options, patterns, canvases]);
+  const input = useMemo(() => ({ options, patterns, canvases, surfaces }), [options, patterns, canvases, surfaces]);
   const empty = hasNoContent(input);
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export function usePdfPreview({ options, patterns, canvases }: PdfBuildInput) {
         return {
           blob: await builder.build(next, signal),
           fileName: pdfFileName(next.options.metadata),
-          problems: validatePdfOptions(next.options, next.patterns, next.canvases),
+          problems: validatePdfOptions(next.options, next.patterns, next.canvases, next.surfaces),
         };
       },
       onResult: (file) => setState({ file, settled: inputRef.current, error: null }),

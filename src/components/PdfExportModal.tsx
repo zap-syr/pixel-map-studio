@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Download, Loader2, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { usePdfPreview } from '../hooks/usePdfPreview';
-import { formatScreenCount } from '../lib/canvasLibrary';
 import { trapTabKey } from '../lib/domFocus';
+import type { DomainId } from '../lib/domains';
 import { saveBlob } from '../lib/exportPng';
 import { readImageAsDataUrl } from '../lib/imageFile';
+import { getContentRows, getInitialSelection, summarizeContent } from '../lib/pdfContent';
 import { createDefaultDeliverySpec, createDeliverySpecField } from '../services/deliverySpec';
 import { getMissingMetadata, pdfFileName, validatePdfOptions, type RequiredMetadata } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
 import { useCanvases } from '../store/useCanvases';
 import { usePatterns } from '../store/usePatterns';
 import { useProject } from '../store/useProject';
+import { useSurfaces } from '../store/useSurfaces';
 import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfLayoutMode } from '../types/pdf';
 import NumberField from './NumberField';
+import PdfContentList from './PdfContentList';
 import PdfPreview from './PdfPreview';
 import SidebarSectionHeader from './SidebarSectionHeader';
 import TextField from './TextField';
@@ -22,7 +25,6 @@ import IconButton from './ui/IconButton';
 import SegmentedControl, { type Segment } from './ui/SegmentedControl';
 import StableLabel from './ui/StableLabel';
 import { fieldClass, labelClass } from './ui/styles';
-import Tooltip from './ui/Tooltip';
 
 type LayoutChoice = 'single' | 'multi-2' | 'multi-3' | 'multi-4';
 
@@ -41,7 +43,7 @@ const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
 const SAVE_DELAY_MS = 400;
 
 const inputClass = `min-h-control py-1 ${fieldClass}`;
-/** Grouped block (selection lists, delivery spec editor): field surface inside the dialog panel. */
+/** Grouped block (delivery spec editor): field surface inside the dialog panel. */
 const boxClass = 'rounded-control border border-line bg-field';
 
 function getLayoutChoice(s: Pick<PdfSettings, 'layoutMode' | 'screensPerPage'>): LayoutChoice {
@@ -54,54 +56,12 @@ function applyLayoutChoice(choice: LayoutChoice): { layoutMode: PdfLayoutMode; s
   return { layoutMode: 'multi_per_page', screensPerPage: Number(choice.slice(6)) };
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2.5">
-      <SidebarSectionHeader title={title} />
+      <SidebarSectionHeader title={title} actions={actions} />
       {children}
     </section>
-  );
-}
-
-/** A titled list of checkboxes with a Select all / Select none switch. */
-function SelectionList({
-  title,
-  items,
-  selected,
-  onToggle,
-  onSetAll,
-  heightClass,
-}: {
-  title: string;
-  /** Maximum height of the list; longer lists scroll inside. */
-  heightClass: string;
-  items: ReadonlyArray<{ id: string; label: string }>;
-  selected: readonly string[];
-  onToggle: (id: string, on: boolean) => void;
-  onSetAll: (all: boolean) => void;
-}) {
-  const allSelected = items.length > 0 && items.every((i) => selected.includes(i.id));
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between">
-        <span className={labelClass}>{title}</span>
-        <Button variant="ghost" size="sm" onClick={() => onSetAll(!allSelected)}>
-          <StableLabel label={allSelected ? 'Select none' : 'Select all'} options={['Select none', 'Select all']} />
-        </Button>
-      </div>
-      <ul className={`scroll-stable flex flex-col gap-1.5 p-2 ${heightClass} ${boxClass}`}>
-        {items.map((item) => (
-          // flex: in a line box the row height would follow the baseline, which differs with the tick
-          <li key={item.id} className="flex min-w-0">
-            <Tooltip content={item.label} onlyWhenTruncated className="max-w-full min-w-0">
-              <Checkbox checked={selected.includes(item.id)} onChange={(on) => onToggle(item.id, on)}>
-                {item.label}
-              </Checkbox>
-            </Tooltip>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -279,9 +239,10 @@ function DeliverySpecEditor({ spec, onChange }: { spec: DeliverySpec; onChange: 
   );
 }
 
-export default function PdfExportModal({ onClose }: { onClose: () => void }) {
+export default function PdfExportModal({ domain, onClose }: { domain: DomainId; onClose: () => void }) {
   const { patterns } = usePatterns();
   const { canvases } = useCanvases();
+  const { surfaces } = useSurfaces();
   const { projectName } = useProject();
 
   const [settings, setSettings] = useState<PdfSettings>(() => {
@@ -289,10 +250,9 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     // The project name of the open project is the default PDF project name
     return { ...loaded, metadata: { ...loaded.metadata, projectName: projectName || loaded.metadata.projectName } };
   });
-  const [screenIds, setScreenIds] = useState<string[]>(() => patterns.map((p) => p.id));
-  const [canvasIds, setCanvasIds] = useState<string[]>(() =>
-    canvases.filter((c) => c.items.length > 0).map((c) => c.id),
-  );
+  const contentRows = useMemo(() => getContentRows(patterns, canvases, surfaces), [patterns, canvases, surfaces]);
+  const [selection, setSelection] = useState(() => getInitialSelection(contentRows, domain));
+  const contentSummary = summarizeContent(contentRows, selection);
   const [downloading, setDownloading] = useState(false);
   const downloadingRef = useRef(false);
   const [specOpen, setSpecOpen] = useState(false);
@@ -303,8 +263,9 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
     () => ({
       layoutMode: settings.layoutMode,
       screensPerPage: settings.screensPerPage,
-      selectedScreenIds: screenIds,
-      selectedCanvasIds: canvasIds,
+      selectedScreenIds: selection.screens,
+      selectedCanvasIds: selection.canvases,
+      selectedSurfaceIds: selection.surfaces,
       includeDeliverySpec: settings.includeDeliverySpec,
       paperSize: settings.paperSize,
       customFrameDataUrl: settings.customFrameDataUrl,
@@ -312,9 +273,9 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
       deliverySpec: settings.deliverySpec,
       metadata: settings.metadata,
     }),
-    [settings, screenIds, canvasIds],
+    [settings, selection],
   );
-  const problems = validatePdfOptions(options, patterns, canvases);
+  const problems = validatePdfOptions(options, patterns, canvases, surfaces);
   // Short text under the field itself; the footer keeps the full sentences
   const missing = getMissingMetadata(meta);
   const requiredError = (field: RequiredMetadata) => (missing.includes(field) ? 'Required' : '');
@@ -328,14 +289,11 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
   }, [settings]);
   useEffect(() => () => savePdfSettings(settingsRef.current), []);
 
-  const preview = usePdfPreview({ options, patterns, canvases });
+  const preview = usePdfPreview({ options, patterns, canvases, surfaces });
   const buildFailed = preview.error !== null && !preview.building;
 
   const setMeta = (patch: Partial<PdfSettings['metadata']>) =>
     setSettings((s) => ({ ...s, metadata: { ...s.metadata, ...patch } }));
-
-  const toggle = (ids: string[], id: string, on: boolean): string[] =>
-    on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id);
 
   // Saves the file the preview shows; while it is being rebuilt, the download waits for it
   const download = async () => {
@@ -411,23 +369,15 @@ export default function PdfExportModal({ onClose }: { onClose: () => void }) {
         <div className="grid min-h-0 flex-1 grid-cols-[400px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
           {/* The right padding plus the scrollbar gutter equal the left padding */}
           <div className="scroll-stable flex flex-col gap-6 py-5 pr-[calc(1.25rem-var(--scrollbar-w))] pl-5">
-            <Section title="Content">
-              <SelectionList
-                title="Screens"
-                heightClass="max-h-64"
-                items={patterns.map((p) => ({ id: p.id, label: p.screenName || 'Untitled' }))}
-                selected={screenIds}
-                onToggle={(id, on) => setScreenIds((ids) => toggle(ids, id, on))}
-                onSetAll={(all) => setScreenIds(all ? patterns.map((p) => p.id) : [])}
-              />
-              <SelectionList
-                title="Canvases (one page each)"
-                heightClass="max-h-32"
-                items={canvases.map((c) => ({ id: c.id, label: `${c.name || 'Untitled'} (${formatScreenCount(c.items.length)})` }))}
-                selected={canvasIds}
-                onToggle={(id, on) => setCanvasIds((ids) => toggle(ids, id, on))}
-                onSetAll={(all) => setCanvasIds(all ? canvases.map((c) => c.id) : [])}
-              />
+            <Section
+              title="Content"
+              actions={
+                <span className="text-caption text-fg-muted tabular">
+                  {contentSummary.selected} of {contentSummary.total} selected
+                </span>
+              }
+            >
+              <PdfContentList rows={contentRows} selection={selection} onChange={setSelection} domain={domain} />
             </Section>
 
             <Section title="Page layout">

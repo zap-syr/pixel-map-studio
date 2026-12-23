@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { CanvasProject } from '../types/canvas';
+import { createDefaultPattern, createDefaultSurface } from './defaults';
+import {
+  getContentRows,
+  getInitialSelection,
+  summarizeContent,
+  toggleContentKinds,
+  toggleContentRow,
+} from './pdfContent';
+
+const patterns = [createDefaultPattern({ id: 'p', screenName: '' })];
+const canvases: CanvasProject[] = [
+  { id: 'c1', name: 'Main', items: [{ id: 'i', patternId: 'p', x: 0, y: 0 }] },
+  { id: 'c2', name: 'Spare', items: [] },
+];
+const surfaces = [createDefaultSurface({ id: 's', widthM: 10.5, heightM: 4 })];
+const rows = getContentRows(patterns, canvases, surfaces);
+
+describe('getContentRows', () => {
+  it('describes every row and disables empty canvases', () => {
+    expect(rows.screens[0]).toEqual({ id: 'p', label: 'Untitled', meta: '3840 x 1920 px', disabled: false });
+    expect(rows.canvases.map((r) => [r.meta, r.disabled])).toEqual([
+      ['1 screen', false],
+      ['empty', true],
+    ]);
+    expect(rows.surfaces[0]?.meta).toBe('10.5 x 4 m');
+  });
+});
+
+describe('selection', () => {
+  it('starts with the content of the domain the dialog was opened from', () => {
+    expect(getInitialSelection(rows, 'led')).toEqual({ screens: ['p'], canvases: ['c1'], surfaces: [] });
+    expect(getInitialSelection(rows, 'projection')).toEqual({ screens: [], canvases: [], surfaces: ['s'] });
+  });
+
+  it('does not count empty canvases, so everything can be selected', () => {
+    const all = toggleContentKinds(rows, getInitialSelection(rows, 'led'));
+    expect(all.canvases).toEqual(['c1']);
+    expect(summarizeContent(rows, all)).toEqual({ selected: 3, total: 3, checked: true, indeterminate: false });
+  });
+
+  it('selects all of a partly selected set and clears a fully selected one', () => {
+    const partly = getInitialSelection(rows, 'led');
+    expect(summarizeContent(rows, partly)).toMatchObject({ selected: 2, indeterminate: true });
+    const all = toggleContentKinds(rows, partly);
+    expect(toggleContentKinds(rows, all)).toEqual({ screens: [], canvases: [], surfaces: [] });
+  });
+
+  it('toggles one section without touching the others', () => {
+    const next = toggleContentKinds(rows, getInitialSelection(rows, 'led'), ['surfaces']);
+    expect(next).toEqual({ screens: ['p'], canvases: ['c1'], surfaces: ['s'] });
+  });
+
+  it('toggles one row', () => {
+    const start = getInitialSelection(rows, 'led');
+    const off = toggleContentRow(start, 'screens', 'p');
+    expect(off.screens).toEqual([]);
+    expect(toggleContentRow(off, 'screens', 'p').screens).toEqual(['p']);
+  });
+
+  it('leaves a section without selectable rows unchecked', () => {
+    const empty = getContentRows(patterns, [canvases[1] as CanvasProject], surfaces);
+    const summary = summarizeContent(empty, getInitialSelection(empty, 'led'), ['canvases']);
+    expect(summary).toEqual({ selected: 0, total: 0, checked: false, indeterminate: false });
+  });
+});

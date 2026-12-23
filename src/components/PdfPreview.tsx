@@ -173,7 +173,7 @@ export default function PdfPreview({ file, building, error, empty }: PdfPreviewP
         </div>
         {(empty || (!hasPages && !message)) && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-app p-6 text-center text-body text-fg-subtle">
-            {empty ? 'Select at least one screen or canvas to see the document.' : 'Building the preview...'}
+            {empty ? 'Select at least one screen, canvas or surface to see the document.' : 'Building the preview...'}
           </div>
         )}
         {message && !empty && (

@@ -26,7 +26,7 @@ export interface DeliverySpec {
   comments: string;              // Free multi-line text
 }
 
-/** How the selected screens are placed; every selected canvas always gets a page of its own. */
+/** How the selected screens are placed; every selected canvas and surface always gets a page of its own. */
 export type PdfLayoutMode = 'single_per_page' | 'multi_per_page';
 export type PdfPaperSize = 'A4' | 'A3';
 
@@ -36,6 +36,7 @@ export interface PdfExportOptions {
   screensPerPage?: number;       // Screens per page for multi_per_page (2, 3 or 4)
   selectedScreenIds: string[];   // Ids of the selected screens
   selectedCanvasIds: string[];   // Ids of the selected canvases
+  selectedSurfaceIds: string[];  // Ids of the selected projection surfaces
   includeDeliverySpec: boolean;  // Add the media server specification page (Disguise/Notch/HAP)
   paperSize: PdfPaperSize;       // Landscape page size
   customFrameDataUrl?: string;   // Optional user-uploaded frame (full-page image behind the content)

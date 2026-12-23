@@ -57,7 +57,7 @@ export default function TopBar({ domain, onDomainChange }: TopBarProps) {
 
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
         <ProjectMenu />
-        <PdfExportButton />
+        <PdfExportButton domain={domain} />
         <SettingsMenu />
       </div>
     </header>

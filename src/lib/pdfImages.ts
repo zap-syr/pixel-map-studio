@@ -2,8 +2,10 @@
 
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
+import type { SurfaceConfig } from '../types/surface';
 import { getItemRects } from './canvasCalc';
 import { textureKey } from './patternTexture';
+import { getSurfaceRasterKey } from './projectionRaster';
 
 /** `opaque` images are flattened on white, see `isScreenImageOpaque`. */
 export function screenImageKey(p: PatternConfig, maxSide: number, opaque: boolean): string {
@@ -18,6 +20,14 @@ export function canvasImageKey(canvas: CanvasProject, patterns: readonly Pattern
     return [rect.x, rect.y, p ? textureKey(p) : ''];
   });
   return JSON.stringify(['canvas', maxSide, items]);
+}
+
+/**
+ * The raster key of the stage in the app already holds everything that changes the picture of a surface (and
+ * a little more, which only costs a redraw).
+ */
+export function surfaceImageKey(s: SurfaceConfig, maxSide: number): string {
+  return JSON.stringify(['surface', maxSide, getSurfaceRasterKey(s)]);
 }
 
 /**

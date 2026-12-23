@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultPattern } from '../lib/defaults';
+import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import type { PdfExportOptions } from '../types/pdf';
 import { createDefaultDeliverySpec } from './deliverySpec';
 import { buildDocumentDefinition } from './PdfGenerator';
-import { createDefaultPdfMetadata, planPdfPages } from './pdfLayout';
+import { createDefaultPdfMetadata, planPdfPages, surfaceImageId } from './pdfLayout';
 
 const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
@@ -13,6 +13,7 @@ function setup(patch: Partial<PdfExportOptions> = {}) {
     layoutMode: 'single_per_page',
     selectedScreenIds: ['a', 'b'],
     selectedCanvasIds: [],
+    selectedSurfaceIds: [],
     includeDeliverySpec: true,
     paperSize: 'A4',
     frameMarginMm: 15,
@@ -21,7 +22,7 @@ function setup(patch: Partial<PdfExportOptions> = {}) {
     ...patch,
   };
   const images = new Map(patterns.map((p) => [p.id, { dataUrl: pixel, width: 3840, height: 1920 }]));
-  const plan = planPdfPages(options, patterns, []);
+  const plan = planPdfPages(options, patterns, [], []);
   return { options, patterns, images, plan };
 }
 
@@ -49,6 +50,20 @@ describe('buildDocumentDefinition', () => {
     const doc = buildDocumentDefinition(options, plan, patterns, images);
     const background = (doc.background as unknown as () => Record<string, unknown>)();
     expect(background.image).toBe(pixel);
+  });
+
+  it('gives a split surface a page with its picture and a projector table that may break', () => {
+    const { options, patterns, images } = setup({ selectedScreenIds: [], includeDeliverySpec: false });
+    const surface = createDefaultSurface({ id: 's', mode: 'projectors' });
+    const plan = planPdfPages({ ...options, selectedSurfaceIds: ['s'] }, patterns, [], [surface]);
+    images.set(surfaceImageId('s'), { dataUrl: pixel, width: 4992, height: 1200 });
+    const content = buildDocumentDefinition(options, plan, patterns, images).content as unknown as Array<
+      Record<string, unknown>
+    >;
+    expect(content.some((c) => c.image === pixel)).toBe(true);
+    const table = content.at(-1)?.table as { headerRows: number; dontBreakRows: boolean; body: unknown[] };
+    expect(table).toMatchObject({ headerRows: 1, dontBreakRows: true });
+    expect(table.body).toHaveLength(4);
   });
 
   it('puts page numbers into the footer', () => {

@@ -1,8 +1,13 @@
 import { sanitizeFileNamePart } from '../lib/exportPng';
 import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
+import { getProjectorName, getSurfaceMetrics, getThrowDistance } from '../lib/projection';
+import { formatDecimal } from '../lib/projectionLayout';
+import { describeImageSize, getSeamParts } from '../lib/projectorText';
+import { formatMetersShort, formatPixelMm } from '../lib/surfaceText';
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfPaperSize, PdfProjectMetadata } from '../types/pdf';
+import type { SurfaceConfig } from '../types/surface';
 
 /** Landscape page sizes in PDF points. */
 const PAGE_SIZES_PT: Record<PdfPaperSize, { width: number; height: number }> = {
@@ -56,6 +61,7 @@ export function pdfFileName(meta: Pick<PdfProjectMetadata, 'projectName' | 'vers
 export type PdfPagePlan =
   | { kind: 'screens'; screens: PatternConfig[] }
   | { kind: 'canvas'; canvas: CanvasProject }
+  | { kind: 'surface'; surface: SurfaceConfig }
   | { kind: 'spec' };
 
 /** Arrangement of several screens on one page. */
@@ -84,16 +90,22 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 
 /**
  * Splits the selected content into pages, in the order of the project lists: first the pages
- * with screens (grouped by the layout), then one page per selected canvas, then the delivery
- * specification. Screens and canvases can be exported together.
+ * with screens (grouped by the layout), then one page per selected canvas, one per selected
+ * surface, then the delivery specification.
  */
 export function planPdfPages(
   options: Pick<
     PdfExportOptions,
-    'layoutMode' | 'screensPerPage' | 'selectedScreenIds' | 'selectedCanvasIds' | 'includeDeliverySpec'
+    | 'layoutMode'
+    | 'screensPerPage'
+    | 'selectedScreenIds'
+    | 'selectedCanvasIds'
+    | 'selectedSurfaceIds'
+    | 'includeDeliverySpec'
   >,
   patterns: readonly PatternConfig[],
   canvases: readonly CanvasProject[],
+  surfaces: readonly SurfaceConfig[],
 ): PdfPagePlan[] {
   const pages: PdfPagePlan[] = [];
   const selectedScreens = new Set(options.selectedScreenIds);
@@ -103,6 +115,9 @@ export function planPdfPages(
 
   const selectedCanvases = new Set(options.selectedCanvasIds);
   for (const canvas of canvases) if (selectedCanvases.has(canvas.id)) pages.push({ kind: 'canvas', canvas });
+
+  const selectedSurfaces = new Set(options.selectedSurfaceIds);
+  for (const surface of surfaces) if (selectedSurfaces.has(surface.id)) pages.push({ kind: 'surface', surface });
 
   if (options.includeDeliverySpec && pages.length > 0) pages.push({ kind: 'spec' });
   return pages;
@@ -126,11 +141,12 @@ export function validatePdfOptions(
   options: PdfExportOptions,
   patterns: readonly PatternConfig[],
   canvases: readonly CanvasProject[],
+  surfaces: readonly SurfaceConfig[],
 ): string[] {
   const errors: string[] = getMissingMetadata(options.metadata).map((key) => REQUIRED_METADATA[key]);
 
-  const content = planPdfPages({ ...options, includeDeliverySpec: false }, patterns, canvases);
-  if (content.length === 0) errors.push('Select at least one screen or canvas.');
+  const content = planPdfPages({ ...options, includeDeliverySpec: false }, patterns, canvases, surfaces);
+  if (content.length === 0) errors.push('Select at least one screen, canvas or surface.');
   for (const page of content) {
     if (page.kind === 'canvas' && page.canvas.items.length === 0) {
       errors.push(`The canvas "${page.canvas.name}" is empty.`);
@@ -161,6 +177,56 @@ export function getScreenSpec(p: PatternConfig): ScreenSpec {
     configuration: `${p.cols} x ${p.rows}`,
     resolution: `${res.width} x ${res.height} px`,
   };
+}
+
+/** Printable parameters of a surface; the numbers and their formatting are the ones of the app. */
+export interface SurfaceSpec {
+  name: string;
+  size: string;
+  resolution: string;
+  pixelSize: string;
+  /** Null for a surface that is not split between projectors. */
+  projectors: {
+    grid: string;
+    overlap: string;
+    imageSize: string;
+    throwRatio: string;
+    distance: string;
+    /** "Blend", or "Overlap" while the ramps are off, as in the Projectors view. */
+    seamTitle: string;
+    rows: Array<{ name: string; resolution: string; position: string; seam: string }>;
+  } | null;
+}
+
+export function getSurfaceSpec(s: SurfaceConfig): SurfaceSpec {
+  const metrics = getSurfaceMetrics(s);
+  return {
+    name: s.name || 'Untitled',
+    size: `${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)}`,
+    resolution: `${metrics.width} x ${metrics.height} px`,
+    pixelSize: formatPixelMm(metrics.mPerPx),
+    projectors: metrics.simple
+      ? null
+      : {
+          grid: `${metrics.across} x ${metrics.down}`,
+          overlap: `${+(metrics.overlap * 100).toFixed(1)}%`,
+          imageSize: describeImageSize(metrics),
+          throwRatio: `${+s.throwRatio.toFixed(2)} : 1`,
+          distance: `${formatMetersShort(getThrowDistance(s, metrics))} m`,
+          seamTitle: s.blendRamps ? 'Blend' : 'Overlap',
+          rows: metrics.crops.map((crop) => ({
+            name: getProjectorName(s, crop.index),
+            resolution: `${crop.width} x ${crop.height} px`,
+            position: `x ${crop.x}, y ${crop.y}`,
+            seam: getSeamParts(metrics, crop).join(', ') || '-',
+          })),
+        },
+  };
+}
+
+/** Key of a surface in the image map: a project file may give a surface the id of a screen or canvas. */
+export function surfaceImageId(id: string): string {
+  return `surface:${id}`;
 }
 
 /** Fields that go into the PDF: enabled and not empty. */

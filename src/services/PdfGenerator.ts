@@ -11,9 +11,12 @@ import {
   getPageSize,
   getScreenGrid,
   getScreenSpec,
+  getSurfaceSpec,
   mmToPt,
   normalizeScreensPerPage,
+  surfaceImageId,
   type PdfPagePlan,
+  type SurfaceSpec,
 } from './pdfLayout';
 
 const TEXT_COLOR = '#111827';
@@ -219,6 +222,117 @@ function canvasPage(
   ];
 }
 
+/** Smallest share of the content height the picture of a surface keeps; a long table continues on the next page. */
+const SURFACE_PICTURE_SHARE = 0.45;
+
+/** Lines a text takes in a column, from an average Roboto glyph width: only to reserve room under the picture. */
+function lineCount(text: string, width: number, fontSize: number): number {
+  return Math.max(1, Math.ceil((text.length * fontSize * 0.56) / Math.max(1, width)));
+}
+
+/**
+ * pdfmake widens a table past the page for a word longer than its column, so such a name breaks anywhere.
+ * Only then: the setting would also cut ordinary words in two.
+ */
+function breakLongWords(text: string, width: number, fontSize: number): { wordBreak?: 'break-all' } {
+  const longest = Math.max(...text.split(/\s+/).map((word) => word.length));
+  return longest * fontSize * 0.7 > width ? { wordBreak: 'break-all' } : {};
+}
+
+/** Width of the text in one of `count` equal columns of a table over the whole page. */
+function columnWidth(count: number, g: Geometry): number {
+  return g.availW / count - 8.5;
+}
+
+/** Height of the title, the tables and the gaps of a surface page. */
+function surfaceTextHeight(spec: SurfaceSpec, columns: number, g: Geometry): number {
+  const lineH = 1.18;
+  const rowH = (lines: number) => lines * 8 * g.s * lineH + 5.5;
+  const title = lineCount(spec.name, g.availW, 14 * g.s) * 14 * g.s * lineH + 6 * g.s;
+  const summary = 8 * g.s + rowH(1) + rowH(lineCount(spec.name, columnWidth(columns, g), 8 * g.s));
+  if (!spec.projectors) return title + summary;
+  const facts = 8 * g.s * lineH + 12 * g.s;
+  const rows = spec.projectors.rows.reduce(
+    (sum, row) => sum + rowH(lineCount(row.name, columnWidth(4, g), 8 * g.s)),
+    rowH(1),
+  );
+  return title + summary + facts + rows;
+}
+
+function surfacePage(surface: SurfaceSpec, img: RenderedImage | undefined, g: Geometry, pageBreak: boolean): Content[] {
+  const split = surface.projectors;
+  const columns: Array<[string, string]> = [
+    ['Name', surface.name],
+    ['Size (m)', surface.size],
+    ['Resolution', surface.resolution],
+    ['Pixel Size (mm)', surface.pixelSize],
+  ];
+  if (split) columns.push(['Projectors', split.grid], ['Overlap', split.overlap]);
+  const pictureH = Math.max(
+    g.availH * SURFACE_PICTURE_SHARE,
+    g.availH - surfaceTextHeight(surface, columns.length, g) - 16 * g.s,
+  );
+
+  const nameCell = (name: string, count: number) =>
+    ({
+      ...(valueCell(name, g) as object),
+      ...breakLongWords(name, columnWidth(count, g), 8 * g.s),
+    }) as TableCell;
+
+  const content: Content[] = [
+    {
+      ...(pageTitle(surface.name, g, pageBreak) as object),
+      ...breakLongWords(surface.name, g.availW, 14 * g.s),
+    } as Content,
+    ...(img ? [image(img, g.availW, pictureH)] : []),
+    {
+      margin: [0, 8 * g.s, 0, 0],
+      layout: tableLayout,
+      table: {
+        widths: columns.map(() => '*'),
+        body: [
+          columns.map(([title]) => headerCell(title, g)),
+          // The name comes first
+          columns.map(([, value], i) => (i === 0 ? nameCell(value, columns.length) : valueCell(value, g))),
+        ],
+      },
+    },
+  ];
+  if (!split) return content;
+
+  const facts: Array<[string, string]> = [
+    ['Image per projector', split.imageSize],
+    ['Throw ratio', split.throwRatio],
+    ['Distance to the wall', split.distance],
+  ];
+  content.push({
+    text: facts.flatMap(([label, value], i) => [
+      { text: `${i > 0 ? '      ' : ''}${label}: `, color: MUTED_COLOR },
+      { text: value },
+    ]),
+    fontSize: 8 * g.s,
+    preserveLeadingSpaces: true,
+    margin: [0, 8 * g.s, 0, 4 * g.s],
+  });
+  content.push({
+    layout: tableLayout,
+    table: {
+      headerRows: 1,
+      keepWithHeaderRows: 1,
+      dontBreakRows: true,
+      widths: ['*', '*', '*', '*'],
+      body: [
+        ['Name', 'Resolution', 'Position', split.seamTitle].map((h) => headerCell(h, g)),
+        ...split.rows.map((r) => [
+          nameCell(r.name, 4),
+          ...[r.resolution, r.position, r.seam].map((v) => valueCell(v, g)),
+        ]),
+      ],
+    },
+  });
+  return content;
+}
+
 function specPage(spec: DeliverySpec, g: Geometry): Content[] {
   const content: Content[] = [
     { text: DELIVERY_SPEC_TITLE, fontSize: 16 * g.s, bold: true, pageBreak: 'before', margin: [0, 0, 0, 10 * g.s] },
@@ -322,6 +436,9 @@ export function buildDocumentDefinition(
       );
     } else if (page.kind === 'canvas') {
       content.push(...canvasPage(page.canvas, patterns, images, g, pageBreak));
+    } else if (page.kind === 'surface') {
+      const img = images.get(surfaceImageId(page.surface.id));
+      content.push(...surfacePage(getSurfaceSpec(page.surface), img, g, pageBreak));
     } else if (options.deliverySpec) {
       content.push(...specPage(options.deliverySpec, g));
     }

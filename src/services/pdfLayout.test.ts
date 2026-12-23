@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultPattern } from '../lib/defaults';
+import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
+import { getProjectorGroups } from '../lib/projectorList';
 import type { CanvasProject } from '../types/canvas';
 import type { PdfExportOptions } from '../types/pdf';
 import { createDefaultDeliverySpec } from './deliverySpec';
@@ -9,6 +10,7 @@ import {
   getPageScale,
   getScreenGrid,
   getScreenSpec,
+  getSurfaceSpec,
   pdfFileName,
   planPdfPages,
   validatePdfOptions,
@@ -19,6 +21,7 @@ const canvases: CanvasProject[] = [
   { id: 'c1', name: 'Main', items: [{ id: 'i', patternId: 'p0', x: 0, y: 0 }] },
   { id: 'c2', name: 'Empty', items: [] },
 ];
+const surfaces = ['S1', 'S2'].map((n, i) => createDefaultSurface({ id: `s${i}`, name: n }));
 
 function options(patch: Partial<PdfExportOptions> = {}): PdfExportOptions {
   return {
@@ -26,6 +29,7 @@ function options(patch: Partial<PdfExportOptions> = {}): PdfExportOptions {
     screensPerPage: 2,
     selectedScreenIds: patterns.map((p) => p.id),
     selectedCanvasIds: [],
+    selectedSurfaceIds: [],
     includeDeliverySpec: false,
     paperSize: 'A4',
     frameMarginMm: 15,
@@ -36,45 +40,62 @@ function options(patch: Partial<PdfExportOptions> = {}): PdfExportOptions {
 
 describe('planPdfPages', () => {
   it('puts one screen on every page in single mode', () => {
-    expect(planPdfPages(options(), patterns, canvases)).toHaveLength(5);
+    expect(planPdfPages(options(), patterns, canvases, surfaces)).toHaveLength(5);
   });
 
   it('groups screens by screensPerPage in multi mode', () => {
-    const pages = planPdfPages(options({ layoutMode: 'multi_per_page', screensPerPage: 2 }), patterns, canvases);
+    const two = options({ layoutMode: 'multi_per_page', screensPerPage: 2 });
+    const pages = planPdfPages(two, patterns, canvases, surfaces);
     expect(pages.map((p) => (p.kind === 'screens' ? p.screens.length : 0))).toEqual([2, 2, 1]);
-    const four = planPdfPages(options({ layoutMode: 'multi_per_page', screensPerPage: 4 }), patterns, canvases);
+    const fourUp = options({ layoutMode: 'multi_per_page', screensPerPage: 4 });
+    const four = planPdfPages(fourUp, patterns, canvases, surfaces);
     expect(four).toHaveLength(2);
   });
 
   it('keeps the project order and ignores unselected screens', () => {
-    const pages = planPdfPages(options({ selectedScreenIds: ['p3', 'p1'] }), patterns, canvases);
+    const pages = planPdfPages(options({ selectedScreenIds: ['p3', 'p1'] }), patterns, canvases, surfaces);
     expect(pages.map((p) => (p.kind === 'screens' ? p.screens[0]?.screenName : ''))).toEqual(['B', 'D']);
   });
 
   it('makes one page per selected canvas', () => {
-    const pages = planPdfPages(options({ selectedScreenIds: [], selectedCanvasIds: ['c1', 'c2'] }), patterns, canvases);
+    const both = options({ selectedScreenIds: [], selectedCanvasIds: ['c1', 'c2'] });
+    const pages = planPdfPages(both, patterns, canvases, surfaces);
     expect(pages.map((p) => p.kind)).toEqual(['canvas', 'canvas']);
   });
 
-  it('exports screens and canvases together: screens first, then canvases, then the specification', () => {
+  it('orders the pages: screens, canvases, surfaces, then the specification', () => {
     const pages = planPdfPages(
-      options({ selectedScreenIds: ['p0', 'p1'], selectedCanvasIds: ['c1'], includeDeliverySpec: true }),
+      options({
+        selectedScreenIds: ['p0', 'p1'],
+        selectedCanvasIds: ['c1'],
+        selectedSurfaceIds: ['s1', 's0'],
+        includeDeliverySpec: true,
+      }),
       patterns,
       canvases,
+      surfaces,
     );
-    expect(pages.map((p) => p.kind)).toEqual(['screens', 'screens', 'canvas', 'spec']);
+    expect(pages.map((p) => p.kind)).toEqual(['screens', 'screens', 'canvas', 'surface', 'surface', 'spec']);
+    // In list order, not in the order of the selection
+    expect(pages.flatMap((p) => (p.kind === 'surface' ? [p.surface.id] : []))).toEqual(['s0', 's1']);
+  });
+
+  it('accepts a document of surfaces only', () => {
+    const only = options({ selectedScreenIds: [], selectedSurfaceIds: ['s0'] });
+    expect(validatePdfOptions(only, patterns, canvases, surfaces)).toEqual([]);
   });
 
   it('adds the delivery specification as the last page, only when there is content', () => {
-    const pages = planPdfPages(options({ includeDeliverySpec: true, selectedScreenIds: ['p0'] }), patterns, canvases);
-    expect(pages.map((p) => p.kind)).toEqual(['screens', 'spec']);
-    expect(planPdfPages(options({ includeDeliverySpec: true, selectedScreenIds: [] }), patterns, canvases)).toEqual([]);
+    const one = options({ includeDeliverySpec: true, selectedScreenIds: ['p0'] });
+    expect(planPdfPages(one, patterns, canvases, surfaces).map((p) => p.kind)).toEqual(['screens', 'spec']);
+    const none = options({ includeDeliverySpec: true, selectedScreenIds: [] });
+    expect(planPdfPages(none, patterns, canvases, surfaces)).toEqual([]);
   });
 });
 
 describe('validatePdfOptions', () => {
   it('accepts a complete setup', () => {
-    expect(validatePdfOptions(options(), patterns, canvases)).toEqual([]);
+    expect(validatePdfOptions(options(), patterns, canvases, surfaces)).toEqual([]);
   });
 
   it('asks for the required fields and for content', () => {
@@ -82,6 +103,7 @@ describe('validatePdfOptions', () => {
       options({ selectedScreenIds: [], metadata: { ...createDefaultPdfMetadata(''), version: ' ' } }),
       patterns,
       canvases,
+      surfaces,
     );
     expect(errors.length).toBe(4);
   });
@@ -91,6 +113,7 @@ describe('validatePdfOptions', () => {
       options({ selectedScreenIds: [], selectedCanvasIds: ['c2'] }),
       patterns,
       canvases,
+      surfaces,
     );
     expect(errors).toEqual(['The canvas "Empty" is empty.']);
   });
@@ -129,6 +152,32 @@ describe('helpers', () => {
   it('chooses the grid by the number of screens', () => {
     expect(getScreenGrid(2)).toEqual({ cols: 1, rows: 2, params: 'side' });
     expect(getScreenGrid(4)).toEqual({ cols: 2, rows: 2, params: 'below' });
+  });
+
+  it('describes a simple surface without projector facts', () => {
+    expect(getSurfaceSpec(createDefaultSurface({ name: 'Wall' }))).toEqual({
+      name: 'Wall',
+      size: '10 x 4',
+      resolution: '2700 x 1080 px',
+      pixelSize: '3.7',
+      projectors: null,
+    });
+  });
+
+  it('describes the projectors of a split surface like the app does', () => {
+    const surface = createDefaultSurface({ mode: 'projectors', across: 2, down: 2, autoOverlap: false });
+    const split = getSurfaceSpec(surface).projectors;
+    expect(split).toMatchObject({ grid: '2 x 2', overlap: '15%', throwRatio: '1.2 : 1', seamTitle: 'Blend' });
+    expect(split?.rows.map((r) => r.name)).toEqual(['PJ 1', 'PJ 2', 'PJ 3', 'PJ 4']);
+    expect(split?.rows[0]?.seam).toBe('288 px right, 180 px bottom');
+    expect(split?.rows.map((r) => r.position)).toEqual(getProjectorGroups([surface])[0]?.rows.map((r) => r.position));
+  });
+
+  it('writes a dash for a projector without neighbors', () => {
+    const surface = createDefaultSurface({ mode: 'projectors', across: 1, down: 1, blendRamps: false });
+    const split = getSurfaceSpec(surface).projectors;
+    expect(split?.seamTitle).toBe('Overlap');
+    expect(split?.rows[0]?.seam).toBe('-');
   });
 
   it('skips disabled and empty delivery fields', () => {

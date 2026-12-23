@@ -1,17 +1,32 @@
 import { createAbortError } from '../lib/latestRunner';
 import { preloadPatternLogos } from '../lib/logoImage';
-import { canvasImageKey, createSizedCache, isScreenImageOpaque, isSlowPng, screenImageKey } from '../lib/pdfImages';
-import { flattenImage, renderCanvasImage, renderPatternImage, type RenderedImage } from '../lib/renderImages';
+import {
+  canvasImageKey,
+  createSizedCache,
+  isScreenImageOpaque,
+  isSlowPng,
+  screenImageKey,
+  surfaceImageKey,
+} from '../lib/pdfImages';
+import {
+  flattenImage,
+  renderCanvasImage,
+  renderPatternImage,
+  renderSurfaceImage,
+  type RenderedImage,
+} from '../lib/renderImages';
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
-import { getPrintImageSide, planPdfPages } from './pdfLayout';
+import type { SurfaceConfig } from '../types/surface';
+import { getPrintImageSide, planPdfPages, surfaceImageId } from './pdfLayout';
 import type { PdfWorkerRequest, PdfWorkerResponse } from './pdfWorker';
 
 export interface PdfBuildInput {
   options: PdfExportOptions;
   patterns: readonly PatternConfig[];
   canvases: readonly CanvasProject[];
+  surfaces: readonly SurfaceConfig[];
 }
 
 export interface PdfBuilder {
@@ -59,17 +74,18 @@ export function createPdfBuilder(): PdfBuilder {
     return image.dataUrl;
   }
 
-  async function prepare({ options, patterns, canvases }: PdfBuildInput, signal: AbortSignal): Promise<PdfWorkerRequest> {
+  async function prepare(input: PdfBuildInput, signal: AbortSignal): Promise<PdfWorkerRequest> {
+    const { options, patterns, canvases, surfaces } = input;
     const checkAborted = () => {
       if (signal.aborted) throw createAbortError();
     };
-    const plan = planPdfPages(options, patterns, canvases);
+    const plan = planPdfPages(options, patterns, canvases, surfaces);
     if (plan.length === 0) throw new Error('Nothing is selected for the export');
 
     const maxSide = getPrintImageSide(options.paperSize);
     const hasFrame = Boolean(options.customFrameDataUrl);
     // Custom logos are decoded asynchronously; drawing needs them ready
-    await preloadPatternLogos(patterns);
+    await preloadPatternLogos([...patterns, ...surfaces]);
 
     const images = new Map<string, RenderedImage>();
     const add = async (id: string, key: string, render: () => Promise<RenderedImage>) => {
@@ -90,6 +106,11 @@ export function createPdfBuilder(): PdfBuilder {
         await add(canvas.id, canvasImageKey(canvas, patterns, maxSide), () =>
           renderCanvasImage(canvas, patterns, maxSide),
         );
+      } else if (page.kind === 'surface') {
+        const { surface } = page;
+        await add(surfaceImageId(surface.id), surfaceImageKey(surface, maxSide), () =>
+          renderSurfaceImage(surface, maxSide),
+        );
       }
     }
 
@@ -104,6 +125,7 @@ export function createPdfBuilder(): PdfBuilder {
       },
       patterns,
       canvases,
+      surfaces,
       images,
     };
     checkAborted();
