@@ -9,6 +9,7 @@ import {
   removePicture,
   replacePicture,
 } from '../../lib/coverPictures';
+import { describeFilledSlots, fillSlots } from '../../lib/fillSlots';
 import { MAX_COVER_PICTURES, type CoverPicture, type PdfCoverKind } from '../../types/pdf';
 import Checkbox from '../ui/Checkbox';
 import IconButton from '../ui/IconButton';
@@ -59,18 +60,11 @@ export default function PdfCoverSection({
   const load = async (files: File[]) => {
     const target = replacing.current;
     const at = pictures.findIndex((p) => p.id === target);
-    const taken = files.slice(0, at >= 0 ? 1 : MAX_COVER_PICTURES - pictures.length);
     setLoadingSlot(at >= 0 ? at : pictures.length);
     clear();
-    const loaded: CoverPicture[] = [];
-    let failure: unknown = null;
-    for (const file of taken) {
-      try {
-        loaded.push(await loadCoverPicture(file));
-      } catch (error) {
-        failure ??= error;
-      }
-    }
+    const free = at >= 0 ? 1 : MAX_COVER_PICTURES - pictures.length;
+    const result = await fillSlots(files, free, loadCoverPicture);
+    const { loaded } = result;
     // Rendered at once: a change of the pictures clears the message, so it must come afterwards
     flushSync(() => {
       coverPictureStore.update((list) =>
@@ -80,13 +74,8 @@ export default function PdfCoverSection({
       );
       setLoadingSlot(null);
     });
-    const left = files.length - taken.length;
-    if (left > 0) {
-      const skipped = `${left} ${left === 1 ? 'picture was' : 'pictures were'} not added: the cover holds ${MAX_COVER_PICTURES}.`;
-      fail(new Error(failure instanceof Error ? `${failure.message} ${skipped}` : skipped));
-    } else if (failure !== null) {
-      fail(failure);
-    }
+    const problem = describeFilledSlots(result, 'cover', MAX_COVER_PICTURES);
+    if (problem) fail(new Error(problem));
   };
 
   /** Every slot has its buttons all the time, so the focus can go to one before the pictures are redrawn. */
