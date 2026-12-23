@@ -2,7 +2,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { Upload } from 'lucide-react';
 import { readImageAsDataUrl } from '../lib/imageFile';
 import { LOGO_RESET_PATCH, logoUploadPatch, summarizeLogo, type LogoFields } from '../lib/patternElements';
-import LogoMark from './LogoMark';
+import AppIcon from './AppIcon';
 import Button from './ui/Button';
 import Tooltip from './ui/Tooltip';
 
@@ -52,7 +52,7 @@ export default function LogoControl({ targets, onChange }: LogoControlProps) {
     <div className="relative">
       <div className="flex min-h-control items-center gap-2 rounded-control bg-field py-1 pr-1 pl-2">
         <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-raised">
-          {summary.url ? <img src={summary.url} alt="" className="size-full object-contain" /> : <LogoMark className="size-4" />}
+          {summary.url ? <img src={summary.url} alt="" className="size-full object-contain" /> : <AppIcon size={20} />}
         </span>
         <Tooltip content={summary.name} onlyWhenTruncated className="min-w-0 flex-1">
           <span className="w-full min-w-0 truncate text-caption text-fg-muted">{summary.name}</span>

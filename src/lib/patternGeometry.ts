@@ -159,31 +159,22 @@ export function getColorBarsLayout(box: Box): ColorBarsLayout | null {
   };
 }
 
-/** Most height the default logo takes inside the maximum box of a logo. */
-export function getDefaultLogoHeight(maxW: number, maxH: number): number {
-  return Math.max(18, Math.min(maxH, maxW * 0.34));
-}
-
 /** Image size scaled to fit the maximum box, keeping the aspect ratio. */
 export function fitImageBox(imageW: number, imageH: number, maxW: number, maxH: number): { w: number; h: number } {
   const scale = Math.min(maxW / imageW, maxH / imageH);
   return { w: imageW * scale, h: imageH * scale };
 }
 
-/** Largest size of a logo on a screen. */
-export function getLogoLimits(width: number, height: number): { maxW: number; maxH: number } {
-  const minSide = Math.min(width, height);
-  return { maxW: Math.min(width * 0.24, minSide * 0.42), maxH: Math.min(height * 0.13, minSide * 0.18) };
-}
-
 /**
- * Where a custom logo goes: a watermark in the bottom-right corner, small enough to stay clear of the
- * center stack and of the resolution stamp in the bottom-left corner. `image`: its natural size.
+ * Where the logo goes: a watermark in the bottom-right corner, small enough to stay clear of the
+ * center stack and of the resolution stamp in the bottom-left corner.
+ * `image`: the natural size of the logo.
  */
 export function getLogoBox(width: number, height: number, image: { width: number; height: number }): Box {
   const minSide = Math.min(width, height);
   const pad = Math.max(getBorderWidth(width, height) * 3, Math.round(minSide * 0.032));
-  const { maxW, maxH } = getLogoLimits(width, height);
+  const maxW = Math.min(width * 0.24, minSide * 0.42);
+  const maxH = Math.min(height * 0.13, minSide * 0.18);
   const size = fitImageBox(image.width, image.height, maxW, maxH);
   return { x: width - pad - size.w, y: height - pad - size.h, w: size.w, h: size.h };
 }

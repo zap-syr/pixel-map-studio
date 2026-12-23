@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SurfaceConfig } from '../types/surface';
+import { ICON_SIZE } from './appIcon';
 import { createDefaultSurface } from './defaults';
 import type { Box } from './patternGeometry';
 import { blendRamp, getSurfaceMetrics } from './projection';
@@ -14,7 +15,6 @@ import {
   getOverlapZones,
   getTextBox,
   getProjectionLogoBox,
-  getProjectionMarkPlace,
   getProjectorLabels,
   getRampStops,
   getScaleLayout,
@@ -223,22 +223,15 @@ describe('projectors', () => {
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** Every projector name of a surface next to what it must not cover, as the drawing places them. */
-function placeAll(s: SurfaceConfig, image?: { width: number; height: number }) {
+function placeAll(s: SurfaceConfig, image = ICON_SIZE) {
   const metrics = getSurfaceMetrics(s);
   const scale = s.showMeterScale ? getScaleLayout(s, metrics, measure) : null;
   const band = scale?.band ?? { x: 0, y: 0 };
   const obstacles = getLabelObstacles(metrics, getCenterLayout(s, metrics, band, measure), scale, measure);
   const { center } = obstacles;
   const blocks = [...center, ...obstacles.numbers];
-  // A custom logo keeps the corner; the default mark looks for a free cell
-  const ownBox = () =>
-    image
-      ? getProjectionLogoBox(metrics, band, image)
-      : getProjectionMarkPlace(s, metrics, measure, getCenterLayout(s, metrics, band, measure), band, {
-          ...obstacles,
-          inner: getInnerBox(metrics, band),
-        }).box;
-  const logo = s.showLogo ? ownBox() : null;
+  // By default the square app icon
+  const logo = s.showLogo ? getProjectionLogoBox(metrics, band, image) : null;
   const preferredAll = getProjectorLabels(s, metrics, measure);
   const labels = getProjectorLabels(s, metrics, measure, { ...obstacles, logo, inner: getInnerBox(metrics, band) });
   return metrics.crops.map((crop, i) => {
@@ -419,7 +412,7 @@ describe('projector names', () => {
       [5, 3],
     ] as const) {
       const s = cyc({ name: 'CYC', across, down, widthM: across * 6, heightM: 10, showLogo: true });
-      // A wide custom logo, which keeps the corner that the name of the last projector wants
+      // A wide custom logo, which reaches the name of the last projector
       const { label, preferred, logo, box } = placeAll(s, { width: 380, height: 100 }).at(-1)!;
       expect(overlaps(getTextBox(preferred, measure), logo!)).toBe(true);
       expect(label.size).toBe(preferred.size);
@@ -453,70 +446,6 @@ describe('logo box', () => {
     }
     const square = getProjectionLogoBox(metrics, band, { width: 100, height: 100 });
     expect(square.w).toBeCloseTo(square.h);
-  });
-});
-
-describe('default mark place', () => {
-  const place = (s: SurfaceConfig) => {
-    const metrics = getSurfaceMetrics(s);
-    const scale = s.showMeterScale ? getScaleLayout(s, metrics, measure) : null;
-    const band = scale?.band ?? { x: 0, y: 0 };
-    const center = getCenterLayout(s, metrics, band, measure);
-    const obstacles = { ...getLabelObstacles(metrics, center, scale, measure), inner: getInnerBox(metrics, band) };
-    const mark = getProjectionMarkPlace(s, metrics, measure, center, band, obstacles);
-    const names = getProjectorLabels(s, metrics, measure, { ...obstacles, logo: mark.box })
-      .filter((label) => label.size)
-      .map((label) => getTextBox(label, measure));
-    return { metrics, obstacles, names, ...mark };
-  };
-  /** Column and row of the grid cell around the middle of the box. */
-  const cellOf = (s: SurfaceConfig, box: Box) => {
-    const metrics = getSurfaceMetrics(s);
-    const axes = getGridAxes(s.origin, metrics.surface);
-    const cell = s.cellM / metrics.mPerPx;
-    return [Math.floor((box.x + box.w / 2 - axes.x) / cell), Math.floor((box.y + box.h / 2 - axes.y) / cell)] as const;
-  };
-  const wall = (overrides: Partial<SurfaceConfig> = {}) =>
-    surface({ widthM: 10, heightM: 4, pxPerM: 270, cellM: 1, gridChosen: true, showLogo: true, ...overrides });
-
-  it('stands in a dark cell near the bottom right, clear of the numbers', () => {
-    const s = wall();
-    const { box, contour, metrics, obstacles, names } = place(s);
-    expect(contour).toBe(0);
-    expect(box.h).toBeCloseTo(0.12 * 1080);
-    const [col, row] = cellOf(s, box);
-    expect(Math.abs(col + row) % 2).toBe(1);
-    expect(box.x + box.w / 2).toBeGreaterThan(metrics.width * 0.75);
-    expect(box.y + box.h / 2).toBeGreaterThan(metrics.height * 0.75);
-    expect(box.x + box.w).toBeLessThanOrEqual(obstacles.inner.x + obstacles.inner.w);
-    expect(box.y + box.h).toBeLessThanOrEqual(obstacles.inner.y + obstacles.inner.h);
-    for (const b of [...obstacles.center, ...obstacles.numbers, ...names]) expect(overlaps(box, b)).toBe(false);
-  });
-
-  it('stays out of the overlaps of several projectors', () => {
-    const s = cyc({ showLogo: true, cellM: 1 });
-    const { box, contour, metrics, names } = place(s);
-    expect(contour).toBe(0);
-    for (const z of getSeamZones(metrics)) expect(overlaps(box, { x: z.x, y: z.y, w: z.width, h: z.height })).toBe(false);
-    for (const b of names) expect(overlaps(box, b)).toBe(false);
-  });
-
-  it('takes the corner with a contour when the cells are too small for it', () => {
-    const { box, contour, obstacles } = place(wall({ cellM: 0.25 }));
-    expect(contour).toBeGreaterThan(0);
-    expect(box.x + box.w).toBeGreaterThan(obstacles.inner.x + obstacles.inner.w - 0.05 * 1080);
-  });
-
-  it('never covers the center block or the numbers in a dark cell, on any surface', () => {
-    for (const [widthM, heightM] of [[10, 4], [6, 10], [25, 6], [50, 2], [3, 3]] as const) {
-      for (const cellM of [0.25, 0.5, 1, 2]) {
-        for (const origin of ['c', 'tl', 'br'] as const) {
-          const { box, contour, obstacles } = place(wall({ widthM, heightM, cellM, origin }));
-          if (contour) continue;
-          for (const b of [...obstacles.center, ...obstacles.numbers]) expect(overlaps(box, b)).toBe(false);
-        }
-      }
-    }
   });
 });
 

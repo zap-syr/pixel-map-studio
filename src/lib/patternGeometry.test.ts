@@ -9,7 +9,6 @@ import {
   getCenterStack,
   getColorBarsLayout,
   getCornerCircles,
-  getDefaultLogoHeight,
   getLogoBox,
 } from './patternGeometry';
 
@@ -160,10 +159,7 @@ describe('getLogoBox', () => {
     expect(tall.h).toBeLessThanOrEqual(1920 * 0.13);
   });
 
-  it('limits the height of the default logo by the box, with a floor', () => {
-    expect(getDefaultLogoHeight(2000, 250)).toBe(250);
-    expect(getDefaultLogoHeight(500, 250)).toBeCloseTo(170);
-    expect(getDefaultLogoHeight(20, 10)).toBe(18);
+  it('scales an image to the maximum box by its longer side', () => {
     expect(fitImageBox(200, 100, 100, 100)).toEqual({ w: 100, h: 50 });
   });
 });

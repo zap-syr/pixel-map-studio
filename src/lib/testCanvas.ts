@@ -7,7 +7,7 @@ export function recordingContext() {
     get(target, prop: string) {
       if (prop in target) return target[prop];
       if (prop === 'measureText') return (text: string) => ({ width: text.length * 10 });
-      if (prop === 'createLinearGradient') {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
         return (...args: unknown[]) => {
           calls.push({ name: prop, args });
           return gradient;

@@ -55,9 +55,8 @@ describe('projection pattern toggles', () => {
     expect(drawWhole(stage({ ...allOff, showCenterCross: true })).count('arc')).toBe(2);
     expect(drawWhole(stage({ ...allOff, showCenterCircle: true })).count('arc')).toBe(1);
     expect(drawWhole(stage({ showColorBars: true })).texts()).toContain('50%');
-    // The default mark is four filled slices, each with its own gradient
-    expect(drawWhole(stage({ ...allOff, showLogo: true })).count('createLinearGradient')).toBe(4);
-    expect(drawWhole(stage(allOff)).count('createLinearGradient')).toBe(0);
+    expect(drawWhole(stage({ ...allOff, showLogo: true })).count('clip')).toBe(1);
+    expect(drawWhole(stage(allOff)).count('clip')).toBe(0);
   });
 
   it('every combination of switches draws without throwing', () => {

@@ -4,9 +4,9 @@
  */
 import type { Rect } from '../types/canvas';
 import type { SurfaceConfig } from '../types/surface';
-import { boldFont, drawColorBars, drawCustomLogo, resolveLogo } from './drawShared';
-import type { LogoImage } from './logoImage';
-import { drawMark } from './logoMark';
+import { ICON_SIZE } from './appIcon';
+import { boldFont, drawColorBars, drawLogo } from './drawShared';
+import { getPatternLogoImage, type LogoImage } from './logoImage';
 import { blendRamp, getProjectorColor, type ProjectorCrop, type SurfaceMetrics } from './projection';
 import {
   getCellPx,
@@ -19,7 +19,6 @@ import {
   getLineWidth,
   getOverlapZones,
   getProjectionLogoBox,
-  getProjectionMarkPlace,
   getProjectorLabels,
   getRampStops,
   getScaleLayout,
@@ -285,25 +284,21 @@ function drawSurfaceElements(
   if (center.name) drawOutlinedText(ctx, center.name, SCREEN_NAME_COLOR, scale);
   for (const info of center.info) drawOutlinedText(ctx, info, '#ffffff', scale, INFO_EDGE);
   if (center.bars) drawColorBars(ctx, center.bars, scale);
-  const logo = resolveLogo(s, logoImage);
-  const image = logo && logo !== 'default' ? logo : null;
-  const imageBox = image && getProjectionLogoBox(metrics, band, { width: image.naturalWidth, height: image.naturalHeight });
-  const showNames = s.showProjectorIds && !metrics.simple;
-  const obstacles =
-    showNames || logo === 'default'
-      ? { ...getLabelObstacles(metrics, center, meterScale, measure), inner: getInnerBox(metrics, band) }
-      : null;
-  const mark = logo === 'default' && obstacles ? getProjectionMarkPlace(s, metrics, measure, center, band, obstacles) : null;
-
-  if (showNames && obstacles) {
-    const names = getProjectorLabels(s, metrics, measure, { ...obstacles, logo: mark?.box ?? imageBox });
+  const logoBox = (image: { width: number; height: number }) => getProjectionLogoBox(metrics, band, image);
+  if (s.showProjectorIds && !metrics.simple) {
+    const image = logoImage ?? getPatternLogoImage(s);
+    const obstacles = {
+      ...getLabelObstacles(metrics, center, meterScale, measure),
+      inner: getInnerBox(metrics, band),
+      logo: s.showLogo ? logoBox(image ? { width: image.naturalWidth, height: image.naturalHeight } : ICON_SIZE) : null,
+    };
+    const names = getProjectorLabels(s, metrics, measure, obstacles);
     for (const { index } of labelled) {
       const name = names[index];
       if (name) drawOutlinedText(ctx, name, '#ffffff', scale);
     }
   }
-  if (mark) drawMark(ctx, mark.box, mark.contour);
-  else if (image && imageBox) drawCustomLogo(ctx, image, imageBox, scale);
+  drawLogo(ctx, s, logoBox, logoImage, scale);
 }
 
 function requireCrop(metrics: SurfaceMetrics, index: number): ProjectorCrop {

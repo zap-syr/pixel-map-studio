@@ -1,4 +1,4 @@
-/** The default logo of the patterns: the color mark of the app, four slices of a circle, without plate or text. */
+/** The color mark of the app, four slices of a circle, without plate or text. */
 import type { Box } from './patternGeometry';
 
 // Geometry on a 64 unit grid: every slice is part of a circle of one radius, each one a step higher
@@ -50,39 +50,4 @@ export const MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK
 export function getMarkBox(cx: number, cy: number, h: number): Box {
   const w = h * MARK_RATIO;
   return { x: cx - w / 2, y: cy - h / 2, w, h };
-}
-
-/** Draws the mark into a box of `getMarkBox`. `contour`: width of a white outline around it, px. */
-export function drawMark(ctx: CanvasRenderingContext2D, box: Box, contour = 0): void {
-  const k = box.h / BOUNDS.h;
-  ctx.save();
-  ctx.translate(box.x, box.y);
-  ctx.scale(k, k);
-  ctx.translate(-BOUNDS.x, -BOUNDS.y);
-
-  const trace = ({ cy, x0, x1 }: (typeof SLICES)[number]) => {
-    ctx.beginPath();
-    ctx.arc(CENTER_X, cy, RADIUS, angleAt(x0), angleAt(x1));
-    ctx.arc(CENTER_X, cy, RADIUS, -angleAt(x1), -angleAt(x0));
-    ctx.closePath();
-  };
-  // All outlines first, so that none of them runs over a neighbor
-  if (contour > 0) {
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = (contour * 2) / k;
-    for (const slice of SLICES) {
-      trace(slice);
-      ctx.stroke();
-    }
-  }
-  SLICES.forEach((slice, i) => {
-    const line = MARK_SLICES[i]!.gradient;
-    const gradient = ctx.createLinearGradient(line.x1, line.y1, line.x2, line.y2);
-    for (const [at, color] of MARK_STOPS) gradient.addColorStop(at, color);
-    ctx.fillStyle = gradient;
-    trace(slice);
-    ctx.fill();
-  });
-  ctx.restore();
 }

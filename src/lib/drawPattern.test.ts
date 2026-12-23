@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultPattern } from './defaults';
 import { drawPattern } from './drawPattern';
+import { getLogoBox } from './patternGeometry';
 import { recordingContext } from './testCanvas';
 import { PATTERN_ELEMENT_KEYS, type PatternConfig } from '../types/pattern';
 
@@ -14,7 +15,7 @@ describe('drawPattern toggles', () => {
   it('draws everything by default', () => {
     const rec = draw({});
     expect(rec.texts()).toEqual(expect.arrayContaining(['1,1', '2,4', 'CENTER', 'W', '768x384']));
-    // Center circle + four corner circles, then two arcs for each slice of the logo
+    // Center circle + four corner circles, then two arcs for each slice of the icon
     expect(rec.count('arc')).toBe(5 + 8);
   });
 
@@ -52,20 +53,34 @@ describe('drawPattern toggles', () => {
   });
 
   it('logo follows showLogo', () => {
-    // The default mark is four slices, each with its own gradient; the color bars have one more
-    expect(draw({ cols: 10, rows: 6 }).count('createLinearGradient')).toBe(5);
-    expect(draw({ cols: 10, rows: 6, showLogo: false }).count('createLinearGradient')).toBe(1);
+    expect(draw({ cols: 10, rows: 6 }).count('clip')).toBe(1);
+    expect(draw({ cols: 10, rows: 6, showLogo: false }).count('clip')).toBe(0);
   });
 
-  it('draws the custom image instead of the default emblem when it is given', () => {
+  it('keeps every panel number in the middle of its panel under the default logo', () => {
+    const numbers = (showLogo: boolean) =>
+      draw({ cols: 5, rows: 5, showLogo })
+        .calls.filter((c) => c.name === 'fillText' && /^\d+,\d+$/.test(String(c.args[0])))
+        .map((c) => c.args);
+    expect(numbers(true)).toHaveLength(25);
+    expect(numbers(true)).toEqual(numbers(false));
+  });
+
+  it('places the default logo like a square custom image', () => {
+    const rec = draw({ cols: 10, rows: 6 });
+    const box = getLogoBox(1920, 1152, { width: 1, height: 1 });
+    expect(rec.calls).toContainEqual({ name: 'translate', args: [box.x, box.y] });
+    expect(rec.calls).toContainEqual({ name: 'scale', args: [box.w / 1024, box.h / 1024] });
+  });
+
+  it('draws the custom image instead of the app icon when it is given', () => {
     const rec = recordingContext();
     const image = { naturalWidth: 400, naturalHeight: 100 } as unknown as HTMLImageElement;
     drawPattern(rec.ctx, createDefaultPattern({ cols: 4, rows: 2, customLogoUrl: 'data:image/png;base64,AAAA' }), {
       logoImage: image,
     });
     expect(rec.count('drawImage')).toBe(1);
-    // No slices of the default mark, only the ramp of the color bars
-    expect(rec.count('createLinearGradient')).toBe(1);
+    expect(rec.count('clip')).toBe(0);
   });
 
   it('every combination of toggles draws without throwing', () => {

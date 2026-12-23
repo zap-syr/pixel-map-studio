@@ -1,4 +1,5 @@
-/** Drawing pieces that the LED and the projection test pattern share: text helpers, color bars and the custom logo. */
+/** Drawing pieces that the LED and the projection test pattern share: text helpers, color bars and the logo. */
+import { drawAppIcon, ICON_SIZE } from './appIcon';
 import { getPatternLogoImage, isPatternLogoLoading, type LogoImage, type LogoSource } from './logoImage';
 import { getColorBarsLayout, type Box, type ColorBarsLayout } from './patternGeometry';
 
@@ -152,22 +153,31 @@ export function drawColorBars(ctx: CanvasRenderingContext2D, box: Box, shadowSca
 }
 
 /**
- * What to draw as the logo of a pattern or surface: the custom image, the default mark, or null when the logo
- * is off or the image is still decoding (the caller redraws when it is ready).
+ * The logo of a pattern or surface: the custom image, or the app icon. `boxFor` places it and gets the natural
+ * size of what is drawn. Nothing is drawn when the logo is off.
  */
-export function resolveLogo(source: LogoSource, logoImage?: LogoImage): LogoImage | 'default' | null {
-  if (!source.showLogo) return null;
-  if (!source.customLogoUrl) return 'default';
-  const image = logoImage ?? getPatternLogoImage(source);
-  if (image) return image;
-  return isPatternLogoLoading(source) ? null : 'default';
-}
+export function drawLogo(
+  ctx: CanvasRenderingContext2D,
+  source: LogoSource,
+  boxFor: (image: { width: number; height: number }) => Box,
+  logoImage?: LogoImage,
+  shadowScale = 1,
+): void {
+  if (!source.showLogo) return;
 
-/** A custom logo with its soft shadow. */
-export function drawCustomLogo(ctx: CanvasRenderingContext2D, image: LogoImage, box: Box, shadowScale = 1): void {
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-  ctx.shadowBlur = Math.max(2, box.h * 0.06) * shadowScale;
-  ctx.drawImage(image, box.x, box.y, box.w, box.h);
-  ctx.restore();
+  if (source.customLogoUrl) {
+    const image = logoImage ?? getPatternLogoImage(source);
+    if (image) {
+      const box = boxFor({ width: image.naturalWidth, height: image.naturalHeight });
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = Math.max(2, box.h * 0.06) * shadowScale;
+      ctx.drawImage(image, box.x, box.y, box.w, box.h);
+      ctx.restore();
+      return;
+    }
+    // Still decoding: draw nothing now, the caller redraws when the image is ready
+    if (isPatternLogoLoading(source)) return;
+  }
+  drawAppIcon(ctx, boxFor(ICON_SIZE), shadowScale);
 }
