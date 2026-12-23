@@ -51,7 +51,10 @@ export default function ExportFooter({
       )}
       {children}
       <Tooltip content={label} onlyWhenTruncated className="w-full min-w-0">
-        {/* The label may shrink and be cut; the icon (or the spinner) keeps its size */}
+        {/*
+          The icon (or the spinner) is pinned at the left, so it does not move with the length of the label; the
+          label is centered in the whole button, its symmetric padding keeps it off the icon.
+        */}
         <Button
           variant="primary"
           size="lg"
@@ -59,9 +62,9 @@ export default function ExportFooter({
           loading={loading}
           disabled={disabled}
           onClick={onExport}
-          className="w-full min-w-0 [&>span]:min-w-0 [&>svg]:shrink-0"
+          className="w-full min-w-0 [&>span]:min-w-0 [&>svg]:absolute [&>svg]:left-4"
         >
-          <span className="block truncate">{label}</span>
+          <span className="block truncate px-6">{label}</span>
         </Button>
       </Tooltip>
     </footer>
