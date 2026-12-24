@@ -209,5 +209,5 @@ export function registerFiles(isTrusted: (event: IpcMainInvokeEvent) => boolean)
   handleTrusted(isTrusted, CHANNELS.readProject, (_window, id) => readProject(id));
   handleTrusted(isTrusted, CHANNELS.saveProject, saveProject);
   handleTrusted(isTrusted, CHANNELS.answerSave, answerSave);
-  handleTrusted(isTrusted, CHANNELS.takeExternalProject,takeExternalProject);
+  handleTrusted(isTrusted, CHANNELS.takeExternalProject, takeExternalProject);
 }

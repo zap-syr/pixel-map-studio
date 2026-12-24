@@ -23,7 +23,7 @@ export interface FileSaveRequest extends Omit<SaveProjectRequest, 'data'> {
    */
   data: () => Uint8Array<ArrayBuffer>;
   /** Puts a question to the user. */
-  ask:(question: FileQuestion) => Promise<FileAnswer>;
+  ask: (question: FileQuestion) => Promise<FileAnswer>;
 }
 
 /**

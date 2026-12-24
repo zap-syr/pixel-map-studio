@@ -199,5 +199,5 @@ export function registerSaving(isTrusted: (event: IpcMainInvokeEvent) => boolean
   handle(CHANNELS.saveFile, (window, name, data) => saveFile(window, name, data));
   handle(CHANNELS.beginBatch, (window, names) => beginBatch(window, names));
   handle(CHANNELS.answerBatch, async (window, token, replace) => answerBatch(window, token, replace));
-  handle(CHANNELS.writeBatchFile,(window, id, name, data) => writeBatchFile(window, id, name, data));
+  handle(CHANNELS.writeBatchFile, (window, id, name, data) => writeBatchFile(window, id, name, data));
 }

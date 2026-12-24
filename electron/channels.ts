@@ -16,7 +16,7 @@ export const CHANNELS = {
   closeReply: 'pixelmap:close-reply',
   ping: 'pixelmap:ping',
   pong: 'pixelmap:pong',
-  closeWindow:'pixelmap:close-window',
+  closeWindow: 'pixelmap:close-window',
   command: 'pixelmap:command',
   flush: 'pixelmap:flush',
   flushed: 'pixelmap:flushed',
