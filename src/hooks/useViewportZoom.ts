@@ -70,28 +70,37 @@ export function useViewportZoom({ containerRef, containerSize, viewKey, fitView,
 
   // The pan goes on and ends wherever the mouse is
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      const g = panRef.current;
-      if (!g) return;
-      setManual({ key: g.key, view: { ...g.view, x: g.view.x + e.clientX - g.startX, y: g.view.y + e.clientY - g.startY } });
-    };
-    const onUp = () => {
+    const end = () => {
       if (!panRef.current) return;
       panRef.current = null;
       setPanCursor(false);
+    };
+    const onMove = (e: MouseEvent) => {
+      const g = panRef.current;
+      if (!g) return;
+      // A release that was not reported: the middle button is no longer down
+      if ((e.buttons & 4) === 0) {
+        end();
+        return;
+      }
+      setManual({ key: g.key, view: { ...g.view, x: g.view.x + e.clientX - g.startX, y: g.view.y + e.clientY - g.startY } });
+    };
+    // Only the middle button ends the pan, not a click of another one in between
+    const onUp = (e: MouseEvent) => {
+      if (e.button === 1) end();
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     // Over a disabled control there is no mouseup, only pointerup; another window taking over reports neither
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('blur', onUp);
+    window.addEventListener('blur', end);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('blur', onUp);
+      window.removeEventListener('blur', end);
       // A view switch in the middle of a pan
-      onUp();
+      end();
     };
   }, [setManual]);
 

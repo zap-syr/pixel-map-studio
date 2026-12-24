@@ -231,9 +231,21 @@ export default function InteractiveCanvas() {
       return { x: (clientX - (box?.left ?? 0) - v.x) / v.scale, y: (clientY - (box?.top ?? 0) - v.y) / v.scale };
     };
 
+    const end = () => {
+      if (!gestureRef.current) return;
+      gestureRef.current = null;
+      setMarquee(null);
+      setPanCursor(false);
+    };
+
     const onMove = (e: MouseEvent) => {
       const g = gestureRef.current;
       if (!g) return;
+      // A release that was not reported: the button of the gesture is no longer down
+      if ((e.buttons & (g.kind === 'pan' ? 4 : 1)) === 0) {
+        end();
+        return;
+      }
       if (g.kind === 'pan') {
         setView((v) => ({ ...v, x: g.viewX + e.clientX - g.startX, y: g.viewY + e.clientY - g.startY }));
         return;
@@ -245,25 +257,24 @@ export default function InteractiveCanvas() {
       latest.current.setSelection([...new Set([...g.base, ...hits])]);
     };
 
-    const onUp = () => {
-      if (!gestureRef.current) return;
-      gestureRef.current = null;
-      setMarquee(null);
-      setPanCursor(false);
+    // Only the button that started the gesture ends it
+    const onUp = (e: MouseEvent) => {
+      if (e.button === (gestureRef.current?.kind === 'pan' ? 1 : 0)) end();
     };
 
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     // Over a disabled control there is no mouseup, only pointerup; another window taking over reports neither
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('blur', onUp);
+    window.addEventListener('blur', end);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('blur', onUp);
-      // A view switch in the middle of a pan
-      if (gestureRef.current?.kind === 'pan') setPanCursor(false);
+      window.removeEventListener('blur', end);
+      // A view switch in the middle of a gesture
+      gestureRef.current = null;
+      setPanCursor(false);
     };
   }, [containerRef]);
 
@@ -363,9 +374,12 @@ export default function InteractiveCanvas() {
   };
 
   const handleStageMouseDown = (e: KonvaEventObject<MouseEvent>) => {
+    // Also prevents the autoscroll of a middle press that starts nothing
+    if (e.evt.button === 1) e.evt.preventDefault();
+    // A second button does not replace a running gesture
+    if (gestureRef.current) return;
     if (e.evt.button === 1) {
       // Middle button: pan the view
-      e.evt.preventDefault();
       gestureRef.current = { kind: 'pan', startX: e.evt.clientX, startY: e.evt.clientY, viewX: view.x, viewY: view.y };
       setPanCursor(true);
       return;
