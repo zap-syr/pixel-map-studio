@@ -39,6 +39,8 @@ interface MenuProps {
   align?: Align;
   /** Width of the menu, where the default (as wide as its labels, at least 176 px) does not fit. */
   menuClassName?: string;
+  /** Keys that close the menu and go on to whoever handles them (the shortcuts of its commands). */
+  closesOn?: (e: globalThis.KeyboardEvent) => boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export default function Menu({
   renderTrigger,
   align = 'end',
   menuClassName = 'min-w-44',
+  closesOn,
 }: MenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -128,6 +131,10 @@ export default function Menu({
   };
 
   const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (closesOn?.(e.nativeEvent)) {
+      close(true);
+      return;
+    }
     const current = currentEntry();
     if (isTypeaheadKey(e)) {
       const now = e.timeStamp;

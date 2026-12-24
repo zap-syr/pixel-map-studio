@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { trapTabKey } from '../../lib/domFocus';
+import { isStrayClick, isStrayKey } from '../../lib/strayInput';
 
 interface DialogProps {
   title: string;
@@ -7,32 +8,75 @@ interface DialogProps {
   description: ReactNode;
   /** Esc. */
   onCancel: () => void;
+  /** Enter while no button or field has the focus: the main action. */
+  onEnter?: () => void;
   /** Focused when the dialog opens; without it the dialog itself. */
   initialFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
-/** A small modal question: a title, a body and buttons. Keeps Tab inside and lets Esc cancel. */
-export default function Dialog({ title, description, onCancel, initialFocusRef, children }: DialogProps) {
+/**
+ * A small modal question: a title, a body and buttons. Keeps Tab inside and lets Esc cancel. A dialog that has
+ * just opened takes nothing that belongs to the action before it (see lib/strayInput.ts): give a dialog that
+ * replaces another one its own `key`, so that it opens anew.
+ */
+export default function Dialog({ title, description, onCancel, onEnter, initialFocusRef, children }: DialogProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const cancel = useRef(onCancel);
+  const openedAt = useRef(0);
+  const ownPress = useRef(false);
+  const handlers = useRef({ onCancel, onEnter });
   useEffect(() => {
-    cancel.current = onCancel;
+    handlers.current = { onCancel, onEnter };
   });
+
+  useLayoutEffect(() => {
+    openedAt.current = performance.now();
+  }, []);
 
   useEffect(() => {
     (initialFocusRef?.current ?? dialogRef.current)?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancel.current();
-      else if (dialogRef.current) trapTabKey(e, dialogRef.current);
+    // Before anything else sees the key, and before it presses the focused button
+    const onStray = (e: KeyboardEvent) => {
+      if (isStrayKey({ sinceOpenMs: performance.now() - openedAt.current, key: e.key, repeat: e.repeat })) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     };
+    const onKey = (e: KeyboardEvent) => {
+      const { onCancel, onEnter } = handlers.current;
+      if (e.key === 'Escape') onCancel();
+      else if (e.key === 'Enter' && onEnter) {
+        // A focused button or field keeps its own Enter
+        if (e.target instanceof Element && e.target.closest('button, a[href], input, textarea, select')) return;
+        e.preventDefault();
+        onEnter();
+      } else if (dialogRef.current) trapTabKey(e, dialogRef.current);
+    };
+    window.addEventListener('keydown', onStray, true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onStray, true);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [initialFocusRef]);
 
+  /** Also the press: it would move the focus, and so Enter, onto the button under the pointer. */
+  const blockStray = (e: MouseEvent) => {
+    if (e.type === 'mousedown' && e.detail === 1) ownPress.current = true;
+    const sinceOpenMs = performance.now() - openedAt.current;
+    if (isStrayClick({ sinceOpenMs, clicks: e.detail, ownPress: ownPress.current })) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      onMouseDownCapture={blockStray}
+      onClickCapture={blockStray}
+    >
       <div
         ref={dialogRef}
         tabIndex={-1}

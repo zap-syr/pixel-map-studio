@@ -10,6 +10,7 @@ import { createNewProject } from '../lib/newProject';
 import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { countMissingPictures } from '../lib/projectPictures';
+import { isStrayKey } from '../lib/strayInput';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
@@ -24,6 +25,9 @@ import { isMacPlatform } from './ui/textHelpers';
 /** The pictures of the cover and the custom pages are inside the file; a longer text would not fit a string. */
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
 const NOTICE_MS = 6000;
+
+/** Read in event handlers only; a function of its own, as the purity rule of the linter cannot tell. */
+const clock = () => performance.now();
 
 const ICONS: Record<FileCommandId, ReactNode> = {
   new: <FilePlus size={16} aria-hidden />,
@@ -78,6 +82,13 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
   const pickerMode = useRef<ImportMode>('replace');
   const saving = useRef(false);
+  /** The save that is running: every way to save joins it instead of writing the file twice. */
+  const runningSave = useRef<Promise<string | null> | null>(null);
+  const writtenKey = useRef<string | null>(null);
+  /** Grows when the project is replaced: a save that started before must not mark the new one. */
+  const replaceCount = useRef(0);
+  /** When a command or a dialog handed the focus to File. */
+  const returnedAt = useRef(0);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [savingForQuestion, setSavingForQuestion] = useState(false);
@@ -85,7 +96,15 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const [dragging, setDragging] = useState(false);
 
   // The focus goes back to File: a dialog can also come from a dropped file or a shortcut, with no opener
-  const focusMenu = () => triggerRef.current?.querySelector('button')?.focus();
+  const focusMenu = () => {
+    returnedAt.current = clock();
+    triggerRef.current?.querySelector('button')?.focus();
+  };
+
+  const replaceNow = (project: ProjectData) => {
+    replaceCount.current += 1;
+    replaceProject(project);
+  };
 
   const closeImport = () => {
     setPending(null);
@@ -107,7 +126,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   /** `note` is something to keep telling after the message of the import. */
   const finishImport = (file: PendingImport, mode: 'replace' | 'add', note = '') => {
-    if (mode === 'replace') replaceProject(file.project);
+    if (mode === 'replace') replaceNow(file.project);
     else addProject(file.project);
     const { patterns, canvases, surfaces, customPages } = file.project;
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
@@ -139,7 +158,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const replaceWith = (target: Question['target'], note = '') => {
     if (target !== 'new') finishImport(target, 'replace', note);
     else {
-      replaceProject(createNewProject());
+      replaceNow(createNewProject());
       focusMenu();
     }
   };
@@ -177,7 +196,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   };
 
   /** Writes the project file. Null when nothing was written, else what is missing in it (mostly ''). */
-  const save = async (): Promise<string | null> => {
+  const writeFile = async (): Promise<string | null> => {
+    const replacedBefore = replaceCount.current;
     const data = takeSnapshot();
     // Pictures without data are written as such: not while they are only on their way
     const missing = countMissingPictures(data);
@@ -204,7 +224,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     // Cancelled in the save dialog of the desktop app
     if (savedName === null) return null;
     // The snapshot, not the current state: what changed during the save stays unsaved
-    markSaved(data);
+    writtenKey.current = contentKey(data);
+    if (replaceCount.current === replacedBefore) markSaved(data);
     const saved = `Project saved as ${savedName}.`;
     if (missing === 0) {
       setMessage({ kind: 'info', text: saved });
@@ -217,11 +238,21 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     return `${saved} ${note}`;
   };
 
+  const save = (): Promise<string | null> => {
+    runningSave.current ??= writeFile().finally(() => {
+      runningSave.current = null;
+    });
+    return runningSave.current;
+  };
+
   const saveAndGoOn = async () => {
     if (!question || saving.current) return;
     saving.current = true;
     setSavingForQuestion(true);
-    const note = await save();
+    const earlier = runningSave.current;
+    let note = earlier ? await earlier : null;
+    // What a save that was already running did not hold is written now
+    if (note === null || contentKey(takeSnapshot()) !== writtenKey.current) note = await save();
     saving.current = false;
     setSavingForQuestion(false);
     setQuestion(null);
@@ -250,7 +281,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
           label: entry.label,
           shortcut: entry.shortcut,
           icon: ICONS[entry.id],
-          onSelect: () => run[entry.id](),
+          onSelect: () => {
+            // The menu has just put the focus back on File
+            returnedAt.current = clock();
+            run[entry.id]();
+          },
         },
   );
 
@@ -336,11 +371,20 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
           if (file) void readFile(file, pickerMode.current);
         }}
       />
-      <span ref={triggerRef} className="inline-flex shrink-0">
+      {/* The keys of the menu pass through here too: React bubbles them out of its portal */}
+      <span
+        ref={triggerRef}
+        className="inline-flex shrink-0"
+        onKeyDownCapture={(e) => {
+          const sinceOpenMs = clock() - returnedAt.current;
+          if (isStrayKey({ sinceOpenMs, key: e.key, repeat: e.repeat })) e.preventDefault();
+        }}
+      >
         <Menu
           label="File"
           align="start"
           menuClassName="min-w-60"
+          closesOn={(e) => matchFileShortcut(e, isMacPlatform()) !== null}
           items={menuItems}
           renderTrigger={(props) => (
             <Button {...props} variant="ghost" size="sm" className={props['aria-expanded'] ? 'bg-hover text-fg' : ''}>
@@ -388,6 +432,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
           {pending && (
             <Dialog
+              key="import"
               title="Import project"
               onCancel={closeImport}
               description={
@@ -440,7 +485,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
           {question && (
             <Dialog
+              key="question"
               title="Save changes?"
+              onEnter={() => void saveAndGoOn()}
               description={`"${question.name}" has unsaved changes. They will be lost if you do not save them.`}
               onCancel={closeQuestion}
               initialFocusRef={saveButtonRef}
