@@ -9,7 +9,7 @@ import { createCommandGate, fileMenu, matchFileShortcut, type FileCommandId, typ
 import { flushAll } from '../lib/flush';
 import { formatCount, joinList } from '../lib/names';
 import { createNewProject } from '../lib/newProject';
-import { createOneAtATime } from '../lib/oneAtATime';
+import { createOneAtATime, whenFree } from '../lib/oneAtATime';
 import { getDesktop } from '../lib/platform';
 import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
@@ -292,16 +292,18 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   /** `from` is the file Save can write back to. */
   const takeText = (fileName: string, text: string, mode: ImportMode, from?: DocumentRef) => {
     const read = readImport(fileName, text, from);
-    // A dialog opened while the file was read: the result would be hidden behind it, so the file is dropped
-    if (isModalOpen()) return;
-    if ('error' in read) {
-      setMessage({ kind: 'error', text: `Cannot import "${fileName}": ${read.error}` });
-      return;
-    }
-    // The handlers of now, not of when the reading started: the project may have changed meanwhile
-    if (mode === 'ask') setPending(read);
-    else if (mode === 'add') latest.current.finishImport(read, 'add');
-    else latest.current.requestReplace(read);
+    const take = () => {
+      if ('error' in read) {
+        setMessage({ kind: 'error', text: `Cannot import "${fileName}": ${read.error}` });
+        return;
+      }
+      // The handlers of now, not of when the reading started: the project may have changed meanwhile
+      if (mode === 'ask') setPending(read);
+      else if (mode === 'add') latest.current.finishImport(read, 'add');
+      else latest.current.requestReplace(read);
+    };
+    // A file that was chosen waits for New or Open to hear from its file, and for a dialog to close
+    whenFree(() => confirming.running() || isModalOpen(), take, WAITING_MS);
   };
 
   const readFile = async (file: File, mode: ImportMode) => {
@@ -542,7 +544,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     if (!opened) return;
     if (opened.status === 'opened' && busy()) {
       waited.current = true;
-      const text = `"${opened.fileName}" opens when the open dialog is closed.`;
+      // True whether a dialog, a save or the wait of New or Open is in the way
+      const text = `"${opened.fileName}" opens after the current step.`;
       setMessage((current) => (current?.text === text ? current : { kind: 'warning', text }));
       setTimeout(() => latest.current.openWaiting(), WAITING_MS);
       return;
