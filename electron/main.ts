@@ -106,6 +106,18 @@ function runCommand(id: FileCommandId): void {
   mainWindow.webContents.send(CHANNELS.command, id);
 }
 
+/** The page keeps room for the traffic lights, which full screen of macOS does not have. */
+function reportFullScreen(window: BrowserWindow): void {
+  const tell = (full: boolean) => {
+    // The window can leave full screen on its way out
+    if (!window.isDestroyed()) window.webContents.send(CHANNELS.fullScreen, full);
+  };
+  window.on('enter-full-screen', () => tell(true));
+  window.on('leave-full-screen', () => tell(false));
+  // Also a page that is loaded anew, or for a window that is in full screen by then
+  window.webContents.on('did-finish-load', () => tell(window.isFullScreen()));
+}
+
 /** Asks the page to store what it still holds, and waits for the answer. */
 function flushPage(window: BrowserWindow): Promise<void> {
   const contents = window.webContents;
@@ -156,6 +168,7 @@ function createWindow(): void {
     },
   });
   mainWindow = window;
+  if (process.platform === 'darwin') reportFullScreen(window);
 
   window.once('ready-to-show', () => {
     if (saved?.maximized) window.maximize();

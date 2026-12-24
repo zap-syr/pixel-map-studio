@@ -28,6 +28,7 @@ export function initPlatform(): void {
   if (!desktop) return;
   // The title bar makes room for the window buttons by this (see index.css)
   document.documentElement.dataset.platform = desktop.platform;
+  desktop.onFullScreen((full) => document.documentElement.toggleAttribute('data-fullscreen', full));
   desktop.onFlush(async () => {
     // A name still being typed is committed by leaving its field
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

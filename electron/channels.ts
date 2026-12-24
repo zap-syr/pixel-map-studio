@@ -18,6 +18,7 @@ export const CHANNELS = {
   pong: 'pixelmap:pong',
   closeWindow: 'pixelmap:close-window',
   command: 'pixelmap:command',
+  fullScreen: 'pixelmap:full-screen',
   flush: 'pixelmap:flush',
   flushed: 'pixelmap:flushed',
 } as const;

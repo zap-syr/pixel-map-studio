@@ -303,6 +303,11 @@ body:has(> .app-no-drag:not([role="tooltip"])) .app-titlebar {
   padding-left: max(80px, env(titlebar-area-x, 0px));
 }
 
+/* Full screen has no traffic lights, so nothing is kept free for them */
+:root[data-platform="darwin"][data-fullscreen] .app-titlebar-start {
+  padding-left: var(--space-pad);
+}
+
 /* There is no File button before the line there: its margin evens out the room before the text of the name */
 :root[data-platform="darwin"] .app-titlebar-divider {
   margin-left: 10px;

@@ -114,6 +114,8 @@ export interface DesktopBridge {
   closeWindow: () => void;
   /** Commands chosen in the system menu (macOS). */
   onCommand: (handler: ((id: FileCommandId) => void) | null) => void;
+  /** `handler` is called now and whenever the window enters or leaves full screen (macOS). */
+  onFullScreen: (handler: (fullScreen: boolean) => void) => void;
   /** The window is about to close: `handler` stores what is still pending. */
   onFlush: (handler: () => Promise<void>) => void;
 }

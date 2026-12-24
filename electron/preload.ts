@@ -15,6 +15,9 @@ let flushHandler: (() => Promise<void>) | null = null;
 let closingHandlers: ClosingHandlers | null = null;
 let externalHandler: (() => void) | null = null;
 let commandHandler: ((id: FileCommandId) => void) | null = null;
+/** Kept here: it can be told before the page asks. */
+let fullScreen = false;
+let fullScreenHandler: ((fullScreen: boolean) => void) | null = null;
 
 ipcRenderer.on(CHANNELS.flush, () => {
   const done = () => ipcRenderer.send(CHANNELS.flushed);
@@ -44,6 +47,10 @@ ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
 ipcRenderer.on(CHANNELS.ping, () => ipcRenderer.send(CHANNELS.pong));
 ipcRenderer.on(CHANNELS.externalProject, () => externalHandler?.());
 ipcRenderer.on(CHANNELS.command, (_event, id: FileCommandId) => commandHandler?.(id));
+ipcRenderer.on(CHANNELS.fullScreen, (_event, full: boolean) => {
+  fullScreen = full;
+  fullScreenHandler?.(full);
+});
 
 const open = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<OpenResult>;
 
@@ -81,6 +88,10 @@ const bridge: DesktopBridge = {
   closeWindow: () => ipcRenderer.send(CHANNELS.closeWindow),
   onCommand: (handler) => {
     commandHandler = handler;
+  },
+  onFullScreen: (handler) => {
+    fullScreenHandler = handler;
+    handler(fullScreen);
   },
   onFlush: (handler) => {
     flushHandler = handler;
