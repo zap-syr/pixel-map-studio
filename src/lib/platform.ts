@@ -3,6 +3,7 @@
  * closes. Without the desktop bridge everything is the browser's own behavior.
  */
 import type { DesktopBridge } from '../types/desktop';
+import { stopStrayContextMenu } from './contextTarget';
 import { flushAll } from './flush';
 import { askReplace } from './replaceQuestion';
 
@@ -28,6 +29,8 @@ export function initPlatform(): void {
   if (!desktop) return;
   // The title bar makes room for the window buttons by this (see index.css)
   document.documentElement.dataset.platform = desktop.platform;
+  // The browser keeps its own context menu
+  window.addEventListener('contextmenu', stopStrayContextMenu);
   desktop.onFullScreen((full) => document.documentElement.toggleAttribute('data-fullscreen', full));
   desktop.onFlush(async () => {
     // A name still being typed is committed by leaving its field

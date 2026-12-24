@@ -8,6 +8,7 @@ import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, mimeType, resolveAppFi
 import { CHANNELS } from './channels.ts';
 import { askPage, confirmClose, GONE, watchSteps } from './closing.ts';
 import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
+import { contextMenuTemplate } from './contextMenu.ts';
 import { bringForward } from './dialogs.ts';
 import { isWritable } from './documents.ts';
 import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
@@ -125,6 +126,22 @@ function reportFullScreen(window: BrowserWindow): void {
   window.webContents.on('did-finish-load', () => tell(window.isFullScreen()));
 }
 
+/** A right click opens nothing by itself in Electron. */
+function addContextMenu(window: BrowserWindow): void {
+  window.webContents.on('context-menu', (_event, params) => {
+    const template = contextMenuTemplate(params, process.platform);
+    if (template.length === 0) return;
+    Menu.buildFromTemplate(template).popup({
+      window,
+      // With its frame macOS adds Writing Tools, AutoFill and Services
+      ...(params.frame && { frame: params.frame }),
+      x: params.x,
+      y: params.y,
+      sourceType: params.menuSourceType,
+    });
+  });
+}
+
 /** Asks the page to store what it still holds, and waits for the answer. */
 function flushPage(window: BrowserWindow): Promise<void> {
   const contents = window.webContents;
@@ -176,6 +193,7 @@ function createWindow(): void {
   });
   mainWindow = window;
   if (process.platform === 'darwin') reportFullScreen(window);
+  addContextMenu(window);
 
   window.once('ready-to-show', () => {
     if (saved?.maximized) window.maximize();
