@@ -65,7 +65,7 @@ export function focusWhenEnabled(el: HTMLElement): void {
   observer.observe(el, { attributeFilter: ['disabled'] });
 }
 
-/** Ends the editing of a field.Inside a dialog the focus stays in the dialog instead of falling to the body. */
+/** Ends the editing of a field. Inside a dialog the focus stays in the dialog instead of falling to the body. */
 export function leaveField(field: HTMLElement): void {
   const dialog = field.closest<HTMLElement>('[role="dialog"]');
   if (dialog) dialog.focus({ preventScroll: true });
