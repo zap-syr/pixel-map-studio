@@ -9,6 +9,7 @@ import { createCommandGate, fileMenu, matchFileShortcut, type FileCommandId, typ
 import { flushAll } from '../lib/flush';
 import { formatCount, joinList } from '../lib/names';
 import { createNewProject } from '../lib/newProject';
+import { createOneAtATime } from '../lib/oneAtATime';
 import { getDesktop } from '../lib/platform';
 import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
@@ -46,6 +47,8 @@ const FILE_QUESTION_TITLE: Record<FileQuestion['kind'], string> = {
 };
 /** One press of a shortcut must not run its command twice (see createCommandGate). */
 const passes = createCommandGate();
+/** New or Open waiting to hear whether the file holds the project: no other command or file may start. */
+const confirming = createOneAtATime();
 
 /** Read in event handlers only; a function of its own, as the purity rule of the linter cannot tell. */
 const clock = () => performance.now();
@@ -269,15 +272,19 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
    * has not answered, it is read first; `holds` is what that read found.
    */
   const requestReplace = (target: Question['target'], holds?: boolean) => {
+    if (confirming.running()) return;
     const data = takeSnapshot();
     const bound = boundFile.current;
     const same = contentKey(data) === savedKey;
     if (same && unchecked && bound && holds === undefined) {
       const replacedBefore = replaceCount.current;
-      void within(readBack(bound.id), CLOSE_READ_MS).then((back) => {
-        if (replaceCount.current !== replacedBefore || isModalOpen()) return;
-        latest.current.requestReplace(target, back?.file?.revision === bound.revision);
-      });
+      confirming.run(
+        () => within(readBack(bound.id), CLOSE_READ_MS),
+        (back) => {
+          if (replaceCount.current !== replacedBefore || isModalOpen()) return;
+          latest.current.requestReplace(target, back?.file?.revision === bound.revision);
+        },
+      );
     } else if (same && holds !== false) replaceWith(target);
     else setQuestion({ target, name: data.name });
   };
@@ -349,7 +356,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       return;
     }
     // The native dialog: a command of the system menu could not open the one of the page
-    if (picking.current) return;
+    if (picking.current || confirming.running()) return;
     setMessage(null);
     const request = projectFiles.open();
     picking.current = request;
@@ -527,7 +534,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   };
 
   /** A dialog, or a save or open of this menu, that another command or file has to wait for. */
-  const busy = () => isModalOpen() || runningSave.current !== null || picking.current !== null;
+  const busy = () =>
+    isModalOpen() || runningSave.current !== null || picking.current !== null || confirming.running();
 
   const openWaiting = () => {
     const opened = waiting.current;
