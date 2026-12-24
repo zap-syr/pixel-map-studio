@@ -132,8 +132,8 @@ function hasFiles(e: DragEvent): boolean {
  * the dialogs, drag-and-drop of project files and the status messages.
  */
 export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
-  const { projectName, setProjectName, getProjectData, savedKey, file, markSaved, replaceProject, addProject, checkFile } =
-    useProject();
+  const { projectName, setProjectName, getProjectData, savedKey, file, unchecked, markSaved, ...project } = useProject();
+  const { replaceProject, addProject, checkFile } = project;
   /** Undefined in a browser that only reads files and downloads them. */
   const projectFiles = getProjectFiles();
   const entries = fileMenu(filePlatform(), projectFiles !== undefined);
@@ -264,10 +264,21 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     }
   };
 
-  /** Replaces the project at once, or asks first when that would lose changes. */
-  const requestReplace = (target: Question['target']) => {
+  /**
+   * Replaces the project at once, or asks first when that would lose changes. While the file of a restored project
+   * has not answered, it is read first; `holds` is what that read found.
+   */
+  const requestReplace = (target: Question['target'], holds?: boolean) => {
     const data = takeSnapshot();
-    if (contentKey(data) === savedKey) replaceWith(target);
+    const bound = boundFile.current;
+    const same = contentKey(data) === savedKey;
+    if (same && unchecked && bound && holds === undefined) {
+      const replacedBefore = replaceCount.current;
+      void within(readBack(bound.id), CLOSE_READ_MS).then((back) => {
+        if (replaceCount.current !== replacedBefore || isModalOpen()) return;
+        latest.current.requestReplace(target, back?.file?.revision === bound.revision);
+      });
+    } else if (same && holds !== false) replaceWith(target);
     else setQuestion({ target, name: data.name });
   };
 
@@ -580,9 +591,12 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     },
     state: async () => {
       const data = takeSnapshot();
-      const unsaved = contentKey(data) !== savedKey;
+      const changed = contentKey(data) !== savedKey;
       const bound = boundFile.current;
-      toldLost.current = unsaved && bound !== undefined && !(await within(readBack(bound.id), CLOSE_READ_MS));
+      // Also read where nothing changed, as long as the file of a restored project has not answered
+      const back = bound && (changed || unchecked) ? await within(readBack(bound.id), CLOSE_READ_MS) : undefined;
+      const unsaved = changed || (unchecked && bound !== undefined && back?.file?.revision !== bound.revision);
+      toldLost.current = unsaved && bound !== undefined && !back;
       return { unsaved, name: data.name, lost: toldLost.current };
     },
     save: async () => (await saveAll()) !== null,

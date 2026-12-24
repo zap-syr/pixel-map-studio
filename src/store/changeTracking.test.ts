@@ -212,6 +212,26 @@ describe('new project', () => {
     expect(unsaved(saved)).toBe(false);
   });
 
+  it('keeps over a restart that its file did not hold it, until a check finds it does', () => {
+    const file = { id: 'a', name: 'A.pixelmap', revision: 'r1' };
+    const project = richProject();
+    const opened = run(empty, { type: 'project/replace', project, file });
+    const autosave = { savedKey: opened.savedKey, file };
+    const restore = (extra: object) => ({ ...opened, ...readSavedState({ ...autosave, ...extra }) });
+
+    const outdated = restore({ outdated: true });
+    expect(unsaved(outdated)).toBe(true);
+    const checked = run(outdated, { type: 'project/checked', file: outdated.file!, same: true });
+    expect([unsaved(checked), checked.unchecked]).toEqual([false, undefined]);
+
+    // Without the mark, as in an autosave written before there was one: saved, but not yet proven
+    const plain = restore({});
+    expect([unsaved(plain), plain.unchecked]).toEqual([false, plain.file]);
+    expect(run(plain, { type: 'project/checked', file: plain.file!, same: true }).unchecked).toBeUndefined();
+    // Of 1.0.0, which had neither a key nor a file
+    expect(readSavedState({})).toEqual({ savedKey: null, file: undefined });
+  });
+
   it('is recognized whatever its ids are, until something is changed', () => {
     const project = createNewProject();
     expect(isNewProject(project)).toBe(true);

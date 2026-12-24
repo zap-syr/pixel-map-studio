@@ -23,6 +23,8 @@ export interface ProjectContextValue {
   unsaved: boolean;
   /** The file Save writes to (desktop only). */
   file: DocumentRef | undefined;
+  /** `file` was restored from the autosave and has not answered yet: `savedKey` is not proven. */
+  unchecked: boolean;
   /** A file with this snapshot was written; on the desktop it is `file`. */
   markSaved: (saved: ProjectData, file?: DocumentRef) => void;
   /** Marks the project unsaved if its file no longer holds what it is based on, or cannot be read. */

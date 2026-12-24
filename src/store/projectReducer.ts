@@ -68,6 +68,8 @@ export interface ProjectState {
   file?: DocumentRef;
   /** `file`, as long as a check found that it does not hold what `savedKey` says; another file ends it. */
   outdated?: DocumentRef;
+  /** `file`, as long as one restored from the autosave has not been read again. */
+  unchecked?: DocumentRef;
 }
 
 /** `savedKey` as far as it can be trusted: null also while the file was found not to hold it. */
@@ -494,7 +496,7 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
       // A save or another file since the check was started
       if (state.file !== action.file) return state;
       const outdated = action.same ? undefined : action.file;
-      return state.outdated === outdated ? state : { ...state, outdated };
+      return state.outdated === outdated && !state.unchecked ? state : { ...state, outdated, unchecked: undefined };
     }
 
     case 'project/replace': {

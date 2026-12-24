@@ -194,7 +194,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }, [state.outdated, state.file, checkFile]);
 
   /** What the last autosave was made of as far as files go. */
-  const stored = useRef({ savedKey: initial.state.savedKey, file: initial.state.file });
+  const stored = useRef({
+    savedKey: initial.state.savedKey,
+    outdated: initial.state.outdated !== undefined,
+    file: initial.state.file,
+  });
   /** The autosave that is still waiting for its delay, and the one started last. */
   const pendingSave = useRef<(() => void) | null>(null);
   const lastSave = useRef<Promise<void>>(Promise.resolve());
@@ -211,15 +215,17 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   );
 
   const savedKey = savedKeyOf(state);
-  // With the file in the autosave the next start checks it again. A browser keeps no file, so the finding is kept
+  // With the file in the autosave the next start checks it again, and knows until then what was found before. A
+  // browser keeps no file, so there the finding takes the place of the key
   const storedKey = getDesktop() && state.file ? state.savedKey : savedKey;
+  const storedOutdated = Boolean(getDesktop()) && savedKey !== state.savedKey;
 
   // Debounced autosave: selection and view state are not part of the saved project
   useEffect(() => {
     const save = () => {
       clearTimeout(timer);
       pendingSave.current = null;
-      stored.current = { savedKey: storedKey, file: state.file };
+      stored.current = { savedKey: storedKey, outdated: storedOutdated, file: state.file };
       const data: ProjectData = {
         name: state.projectName,
         patterns: state.patterns,
@@ -246,6 +252,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
               ...createProjectFile(stripPictureData(data)),
               savedKey: storedKey,
               file: getDesktop() ? state.file : undefined,
+              outdated: storedOutdated || undefined,
             }),
         );
         const reason = nextAutosaveWarning(result);
@@ -256,7 +263,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
     pendingSave.current = save;
     // A file was saved or opened: stored at once, so the autosave does not stay behind the file
-    const filed = stored.current.savedKey !== storedKey || stored.current.file !== state.file;
+    const filed =
+      stored.current.savedKey !== storedKey ||
+      stored.current.outdated !== storedOutdated ||
+      stored.current.file !== state.file;
     const timer = setTimeout(save, filed ? 0 : AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [
@@ -272,6 +282,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.cover,
     state.customPages,
     storedKey,
+    storedOutdated,
     state.file,
   ]);
 
@@ -393,6 +404,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       savedKey: savedKeyOf(state),
       unsaved,
       file: state.file,
+      unchecked: state.unchecked !== undefined && state.unchecked === state.file,
       markSaved: (saved, file) => dispatch({ type: 'project/saved', key: contentKey(saved), file }),
       checkFile,
       projectEpoch,

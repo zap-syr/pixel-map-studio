@@ -8,9 +8,15 @@ export type AutosaveResult = { ok: true } | { ok: false; reason: string };
 /**
  * What the autosave (already parsed) holds beside the project, so both always come from the same tab. `savedKey` is
  * the content key of the last save to a file (see lib/projectChanges.ts), null when there is none, as in an autosave
- * of 1.0.0. `file` is the file of the project, which only the desktop app stores.
+ * of 1.0.0. `file` is the file of the project, which only the desktop app stores; it is `unchecked` until it was
+ * read again, and `outdated` where it was found not to hold `savedKey` before.
  */
-export function readSavedState(raw: unknown): { savedKey: string | null; file: DocumentRef | undefined } {
+export function readSavedState(raw: unknown): {
+  savedKey: string | null;
+  file: DocumentRef | undefined;
+  unchecked?: DocumentRef;
+  outdated?: DocumentRef;
+} {
   const savedKey = hasProp(raw, 'savedKey') && typeof raw.savedKey === 'string' ? raw.savedKey : null;
   const file = hasProp(raw, 'file') ? raw.file : undefined;
   if (
@@ -24,7 +30,9 @@ export function readSavedState(raw: unknown): { savedKey: string | null; file: D
     return { savedKey, file: undefined };
   }
   const repaired = hasProp(file, 'repaired') && file.repaired === true;
-  return { savedKey, file: { id: file.id, name: file.name, revision: file.revision, ...(repaired && { repaired }) } };
+  const ref = { id: file.id, name: file.name, revision: file.revision, ...(repaired && { repaired }) };
+  const outdated = hasProp(raw, 'outdated') && raw.outdated === true;
+  return { savedKey, file: ref, unchecked: ref, ...(outdated && { outdated: ref }) };
 }
 
 /** Hint shown with every autosave warning. */
