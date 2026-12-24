@@ -41,6 +41,8 @@ not lost without a question.
 - The cursor did not change while the canvas was dragged with the middle button
 - The list of screens lost its scroll position when switching views
 - On macOS, a gap stayed at the left of the top bar in full screen
+- On Windows with a display scaling such as 125%, the window grew by a few
+  pixels with every start
 - In a browser, the last change could be lost when the page was closed or
   reloaded right after it
 - In a browser, the page stayed blank when opened from another computer over
