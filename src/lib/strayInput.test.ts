@@ -48,6 +48,10 @@ describe('stray keys', () => {
     }
   });
 
+  it('ignores Enter pressed before opening, as when the page was busy', () => {
+    expect(isStrayKey({ sinceOpenMs: -6000, key: 'Enter', repeat: false })).toBe(true);
+  });
+
   it('lets other keys pass', () => {
     expect(isStrayKey({ sinceOpenMs: 0, key: 'Escape', repeat: false })).toBe(false);
     expect(isStrayKey({ sinceOpenMs: 5000, key: 'Tab', repeat: true })).toBe(false);

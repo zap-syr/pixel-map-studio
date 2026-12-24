@@ -58,7 +58,8 @@ export default function Dialog({
     // Before anything else sees the key, and before it presses the focused button
     const onKey = (e: KeyboardEvent) => {
       if (!openDialogs.isFront(dialogRef)) return;
-      if (isStrayKey({ sinceOpenMs: performance.now() - openedAt.current, key: e.key, repeat: e.repeat })) {
+      // The time of the press, not of now: one made while the page was busy may arrive long after
+      if (isStrayKey({ sinceOpenMs: e.timeStamp - openedAt.current, key: e.key, repeat: e.repeat })) {
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -93,7 +94,7 @@ export default function Dialog({
 
   /** Also the press: it would move the focus, and so Enter, onto the button under the pointer. */
   const blockStray = (e: MouseEvent) => {
-    const sinceOpenMs = performance.now() - openedAt.current;
+    const sinceOpenMs = e.timeStamp - openedAt.current;
     const judged = judgeMouse(presses.current, { down: e.type === 'mousedown', sinceOpenMs, clicks: e.detail });
     presses.current = judged.memory;
     if (judged.stray) {
