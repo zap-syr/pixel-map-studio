@@ -18,6 +18,17 @@ export default {
   npmRebuild: false,
   // Releases are made by the GitHub workflow, never by the build
   publish: null,
+  // A double click on a project file opens it, with the icon of the app. NSIS writes this for the user or for
+  // the computer, as the installation is made; build/installer.nsh has what electron-builder leaves out
+  fileAssociations: [
+    {
+      ext: 'pixelmap',
+      name: 'PixelMap Studio project',
+      description: 'PixelMap Studio project',
+      role: 'Editor',
+      rank: 'Owner',
+    },
+  ],
   // What the app never uses is switched off in the Electron binary
   electronFuses: {
     runAsNode: false,

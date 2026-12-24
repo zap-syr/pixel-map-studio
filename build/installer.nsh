@@ -7,6 +7,16 @@
   ${if} $installMode == "all"
     SetShellVarContext all
   ${endif}
+  ; Explorer shows the icon of project files at once
+  System::Call 'shell32::SHChangeNotify(i, i, i, i) v (0x08000000, 0, 0, 0)'
+!macroend
+
+; electron-builder removes the file type on uninstall but leaves .pixelmap pointing at it
+!macro customUnInstall
+  ReadRegStr $R0 SHELL_CONTEXT "Software\Classes\.pixelmap" ""
+  ${if} $R0 == "PixelMap Studio project"
+    DeleteRegValue SHELL_CONTEXT "Software\Classes\.pixelmap" ""
+  ${endif}
 !macroend
 
 ; A silent run shows no pages, so nothing would ask for administrator rights: without them a first
