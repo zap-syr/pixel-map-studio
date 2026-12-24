@@ -2,7 +2,7 @@
   "name": "pixelmap-studio",
   "productName": "PixelMap Studio",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Test pattern generator for LED screens and projection",
   "author": "Aleksei Vlasov",
   "license": "MIT",

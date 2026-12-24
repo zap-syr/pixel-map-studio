@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.1.0] - 2026-12-24
+
+Projects now work like documents: Save writes to the same file, and changes are
+not lost without a question.
+
+### Added
+- File menu: New project, Open, Add from file, Save, Save as and Export PDF,
+  with keyboard shortcuts; on macOS also in the system menu
+- Save writes to the file the project was opened from or last saved to
+- A dot at the project name while there are changes that are not in the file
+- The question "Save changes?" before New and Open, and in the desktop versions
+  before the window is closed
+- Desktop versions: `.pixelmap` files open with a double click
+- A warning before a file is overwritten that has changed on the disk since it
+  was opened
+
+### Changed
+- The LED Wall / Projection switch stays in the center of the window at any
+  width
+- Open replaces the current project and Add from file adds to it; only a file
+  dropped into the window still asks which of the two to do
+- The Windows installer suggests installing for all users, in Program Files
+- In a browser, a batch export says that the downloads have started instead of
+  "Done"
+
+### Fixed
+- The window could not be dragged after scrolling in the PDF export dialog
+- Panels and scroll bars flickered when switching between Screens and Canvas or
+  LED Wall and Projection
+- The cursor did not change while the canvas was dragged with the middle button
+- The list of screens lost its scroll position when switching views
+- In a browser, the last change could be lost when the page was closed or
+  reloaded right after it
+- In a browser, the page stayed blank when opened from another computer over
+  plain http
+
 ## [1.0.0] - 2026-12-23
 
 First release. PixelMap Studio makes test patterns, pixel maps and PDF drawings

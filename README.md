@@ -99,7 +99,13 @@ Turn the project into a drawing set on A4 or A3 landscape, with a live preview t
 
 ## Projects
 
-A project holds the screens, canvases, surfaces, cover and custom pages in one `.pixelmap` file. The work is also saved automatically while you edit. The File menu starts a new project, opens a file, adds its content to the current one and saves. A file dropped into the window asks which of the two to do. A dot at the project name marks changes that are not saved to a file. Deleted screens, canvases and surfaces can be brought back with Undo right after the deletion.
+A project holds the screens, canvases, surfaces, cover and custom pages in one `.pixelmap` file.
+
+- Open a project, or add the screens, canvases and surfaces of another file to the current one
+- Save writes to the same file, Save as makes a new one; a dot at the project name marks changes that are not in the file yet
+- New and Open ask before unsaved changes are lost, and the desktop versions ask before closing
+- The work is also saved automatically while you edit, in case the program is interrupted
+- Deleted screens, canvases and surfaces can be brought back with Undo right after the deletion
 
 There are no accounts, no analytics and no uploads: your projects and pictures stay on your computer.
 
