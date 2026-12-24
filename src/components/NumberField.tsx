@@ -157,6 +157,8 @@ export default function NumberField({
       step(delta);
       return;
     }
+    // An unusable entry stays on screen with its reason, so it can be corrected (see lib/fieldKeys.ts)
+    if (e.key === 'Enter' && error !== null) e.preventDefault();
     if (e.key !== 'Escape') return;
     const initial = focusValue.current;
     // Claimed only when there is something to revert, so a dialog around the field can close on Escape otherwise

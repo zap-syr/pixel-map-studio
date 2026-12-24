@@ -47,18 +47,14 @@ export default function SelectionSection() {
       dy,
     );
   };
-  // A typed position moves its own axis only and returns the coordinate the selection ends up at
-  const setX = (x: number): number => {
-    if (!selectionRect || !editable) return 0;
-    const { dx } = getMoveForPosition(selectionRect, others, x, offset.y);
-    moveSelection(dx, 0);
-    return selectionRect.x + dx;
+  // A typed position moves its own axis only
+  const setX = (x: number) => {
+    if (!selectionRect || !editable) return;
+    moveSelection(getMoveForPosition(selectionRect, others, x, offset.y).dx, 0);
   };
-  const setY = (y: number): number => {
-    if (!selectionRect || !editable) return 0;
-    const { dy } = getMoveForPosition(selectionRect, others, offset.x, y);
-    moveSelection(0, dy);
-    return selectionRect.y + dy;
+  const setY = (y: number) => {
+    if (!selectionRect || !editable) return;
+    moveSelection(0, getMoveForPosition(selectionRect, others, offset.x, y).dy);
   };
 
   return (

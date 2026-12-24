@@ -18,11 +18,8 @@ interface PositionFieldProps {
   /** Where the selection really is on this axis (canvas coordinate), for Escape to go back to. */
   position: number;
   disabled?: boolean;
-  /**
-   * Moves to a typed position, a whole number from 0 to `MAX_POSITION_PX` that differs from `value`. Returns the
-   * canvas coordinate after the move.
-   */
-  onCommit: (value: number) => number;
+  /** Moves to a typed position, a whole number from 0 to `MAX_POSITION_PX` that differs from `value`. */
+  onCommit: (value: number) => void;
   /** Moves the selection by `delta` px on this axis. */
   onNudge: (delta: number) => void;
   /** Called when a negative number was typed (it is clamped to 0). */
@@ -39,9 +36,9 @@ type Message = { kind: 'error' | 'notice'; text: string };
 /**
  * Whole-number px field. Typed text commits once, on Enter or blur (typing "50" must not apply 5 and then 50) and
  * is an absolute position. Stepper buttons and arrow keys nudge the selection at once. While focused it says what
- * will happen to the text: a red reason when it cannot be used (the text goes back on blur, Enter leaves it
- * alone), amber "min 0" / "max N" when it will be clamped. Escape reverts the text and the steps made since the
- * focus or the last Enter.
+ * will happen to the text: a red reason when it cannot be used (the text goes back on blur, Enter keeps the field
+ * open), amber "min 0" / "max N" when it will be clamped. Escape reverts the text and the steps made since the
+ * focus.
  */
 export default function PositionField({
   label,
@@ -84,13 +81,12 @@ export default function PositionField({
   const beside = message?.kind === 'error' && fitsBesideStepper(message.text);
 
   /**
-   * Applies the typed text; an untouched field commits nothing. Returns false when the text cannot be used
-   * (nothing is changed then). A text equal to the shown value is applied too: a shown 0 can be a clamped one, for
-   * a selection left of or above the other screens.
+   * Applies the typed text; an untouched field commits nothing, and neither does a text that cannot be used. A text
+   * equal to the shown value is applied too: a shown 0 can be a clamped one, for a selection left of or above the
+   * other screens.
    */
-  const commit = (): boolean => {
-    if (draft === null) return true;
-    if (check.kind === 'error') return false;
+  const commit = () => {
+    if (draft === null || check.kind === 'error') return;
     const next = Math.max(0, check.value);
     if (check.kind === 'clamped') {
       setNotice(clampNotice(MAX_POSITION_PX));
@@ -99,8 +95,7 @@ export default function PositionField({
       onClamped();
     }
     setDraft(null);
-    origin.current = onCommit(next);
-    return true;
+    onCommit(next);
   };
 
   // A valid text that is not committed yet: a step then goes to that position plus or minus the step
@@ -127,13 +122,8 @@ export default function PositionField({
       e.preventDefault();
       step(delta);
     } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const hadDraft = draft !== null;
-      // An unusable text stays on screen with its reason, so it can be corrected
-      if (!commit()) return;
-      // Enter accepts the steps made so far; a typed move has already set the new origin
-      if (!hadDraft) origin.current = position;
-      e.currentTarget.select();
+      // Leaving the field commits (see lib/fieldKeys.ts); an unusable text stays on screen with its reason
+      if (draft !== null && check.kind === 'error') e.preventDefault();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       reverting.current = true;

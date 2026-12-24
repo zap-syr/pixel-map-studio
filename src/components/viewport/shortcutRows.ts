@@ -8,6 +8,7 @@ const ZOOM_ROWS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Shift+1', action: 'Fit' },
   { keys: 'Shift+0', action: 'Actual size (100%)' },
   { keys: 'Up / Down', action: 'Step a number field (Shift: 10)' },
+  { keys: 'Enter / Esc', action: 'Confirm / cancel a field' },
 ];
 
 /** Works only while the toast of a deletion is showing, in both views. */

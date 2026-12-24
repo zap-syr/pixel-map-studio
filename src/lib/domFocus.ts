@@ -15,6 +15,12 @@ export function isTextEntry(el: HTMLElement): boolean {
   return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
 }
 
+/** An input that takes typed text on one line. */
+export function isSingleLineInput(target: EventTarget | null): target is HTMLInputElement {
+  const el = target as Partial<HTMLInputElement> | null;
+  return el?.tagName === 'INPUT' && !NON_TEXT_INPUT_TYPES.has(el.type ?? '');
+}
+
 /**
  * True when a key press belongs to the focused widget (a text field or a control with its own keyboard
  * handling), so arrows, Delete and Ctrl+A of the viewport must leave it alone.
@@ -31,9 +37,24 @@ export function isModalOpen(): boolean {
 
 const TAB_STOP_SELECTOR = 'button:not([disabled]), input:not([disabled]), textarea, a[href], iframe, [tabindex]';
 
+/** The field whose editing left the focus on its dialog, so that Tab goes on from there. */
+const leftFields = new WeakMap<HTMLElement, HTMLElement>();
+
+/** `Node.DOCUMENT_POSITION_PRECEDING` and `_FOLLOWING`, written out so that the logic runs without a DOM. */
+const PRECEDING = 2;
+const FOLLOWING = 4;
+
+/** The stop after `from` in the document, or before it going `back`; wraps at the ends. */
+export function neighborStop<T extends Node>(stops: readonly T[], from: Node, back: boolean): T | undefined {
+  const side = back ? PRECEDING : FOLLOWING;
+  const beyond = stops.filter((stop) => from.compareDocumentPosition(stop) & side);
+  return back ? (beyond[beyond.length - 1] ?? stops[stops.length - 1]) : (beyond[0] ?? stops[0]);
+}
+
 /**
  * Keeps Tab inside a modal dialog: wraps at both ends, and brings the focus back in when it is on the dialog
  * itself or has fallen outside (the browser drops it to the body when the focused button becomes disabled).
+ * After a field was left, Tab goes on from its place.
  */
 export function trapTabKey(e: KeyboardEvent, dialog: HTMLElement): void {
   if (e.key !== 'Tab') return;
@@ -46,7 +67,9 @@ export function trapTabKey(e: KeyboardEvent, dialog: HTMLElement): void {
   const outside = active === dialog || !dialog.contains(active);
   if (!outside && active !== (e.shiftKey ? first : last)) return;
   e.preventDefault();
-  ((e.shiftKey ? last : first) ?? dialog).focus();
+  const from = active === dialog ? leftFields.get(dialog) : undefined;
+  const next = from && dialog.contains(from) ? neighborStop(stops, from, e.shiftKey) : e.shiftKey ? last : first;
+  (next ?? dialog).focus();
 }
 
 /**
@@ -68,8 +91,20 @@ export function focusWhenEnabled(el: HTMLElement): void {
 /** Ends the editing of a field. Inside a dialog the focus stays in the dialog instead of falling to the body. */
 export function leaveField(field: HTMLElement): void {
   const dialog = field.closest<HTMLElement>('[role="dialog"]');
-  if (dialog) dialog.focus({ preventScroll: true });
-  else field.blur();
+  if (!dialog) {
+    field.blur();
+    return;
+  }
+  dialog.focus({ preventScroll: true });
+  leftFields.set(dialog, field);
+  // Once the focus or the pointer has gone elsewhere, Tab starts from there
+  const forget = () => {
+    leftFields.delete(dialog);
+    dialog.removeEventListener('blur', forget);
+    dialog.removeEventListener('pointerdown', forget);
+  };
+  dialog.addEventListener('blur', forget);
+  dialog.addEventListener('pointerdown', forget);
 }
 
 /**
