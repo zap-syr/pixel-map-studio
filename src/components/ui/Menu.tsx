@@ -37,13 +37,22 @@ interface MenuProps {
   renderTrigger?: (props: MenuTriggerProps) => ReactNode;
   /** Horizontal alignment of the menu to the trigger. */
   align?: Align;
+  /** Width of the menu, where the default (as wide as its labels, at least 176 px) does not fit. */
+  menuClassName?: string;
 }
 
 /**
  * Dropdown menu (kebab "..."): items with icon, shortcut hint, danger style and separators. Focus moves into the
  * menu (roving items); arrows, Home/End and typeahead move, Enter or Space selects, Escape closes and returns focus.
  */
-export default function Menu({ items, label = 'More actions', className = '', renderTrigger, align = 'end' }: MenuProps) {
+export default function Menu({
+  items,
+  label = 'More actions',
+  className = '',
+  renderTrigger,
+  align = 'end',
+  menuClassName = 'min-w-44',
+}: MenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -195,7 +204,7 @@ export default function Menu({ items, label = 'More actions', className = '', re
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className={`min-w-44 ${popoverClass}`}
+          className={`${menuClassName} ${popoverClass}`}
         >
           {entries.map((entry) =>
             entry.type === 'separator' ? (

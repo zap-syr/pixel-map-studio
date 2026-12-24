@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { DOMAINS, type DomainId } from '../lib/domains';
 import { useProject } from '../store/useProject';
+import FileMenu from './FileMenu';
 import PdfExportButton from './PdfExportButton';
-import ProjectMenu from './ProjectMenu';
 import ProjectNameField from './ProjectNameField';
 import SettingsMenu from './SettingsMenu';
 import SegmentedControl, { type Segment } from './ui/SegmentedControl';
@@ -25,19 +26,23 @@ function AppMark() {
   return <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" draggable={false} className="size-4 shrink-0" />;
 }
 
-/** 44 px application bar: project identity (left), workspace domain (center), project actions (right). */
+/**
+ * 44 px application bar: File menu and project name (left), workspace domain (center), project actions (right).
+ * The side columns are equal and carry the insets, so the domain switch stands exactly in the center. Below the
+ * minimum width, where the name is at its narrowest, the bar no longer shrinks.
+ */
 export default function TopBar({ domain, onDomainChange }: TopBarProps) {
-  const { projectName, setProjectName } = useProject();
+  const { projectName, setProjectName, unsaved } = useProject();
+  const [pdfOpen, setPdfOpen] = useState(false);
 
   return (
-    <header className="app-titlebar flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel select-none">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+    <header className="app-titlebar grid h-11 min-w-[calc(454px+2*var(--space-pad))] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 border-b border-line bg-panel select-none">
+      <div className="app-titlebar-start flex min-w-0 items-center gap-1.5">
         <AppMark />
-        <h1 className="shrink-0 text-body font-semibold tracking-tight text-fg">PixelMap Studio</h1>
-        <span aria-hidden className="shrink-0 text-body text-fg-disabled">
-          /
-        </span>
-        <ProjectNameField name={projectName} onRename={setProjectName} />
+        <h1 className="sr-only">PixelMap Studio</h1>
+        <FileMenu onExportPdf={() => setPdfOpen(true)} />
+        <span aria-hidden className="h-4 w-px shrink-0 bg-popover" />
+        <ProjectNameField name={projectName} unsaved={unsaved} onRename={setProjectName} />
       </div>
 
       <SegmentedControl
@@ -49,9 +54,8 @@ export default function TopBar({ domain, onDomainChange }: TopBarProps) {
         className="shrink-0"
       />
 
-      <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
-        <ProjectMenu />
-        <PdfExportButton domain={domain} />
+      <div className="app-titlebar-end flex min-w-0 items-center justify-end gap-1">
+        <PdfExportButton domain={domain} open={pdfOpen} onOpenChange={setPdfOpen} />
         <SettingsMenu />
       </div>
     </header>

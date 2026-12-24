@@ -253,14 +253,25 @@
 
 /*
  * Window chrome (Electron readiness, no effect in a normal browser).
- * The top bar is the drag region; interactive elements inside it opt out. Side insets follow the platform
- * title bar area (Window Controls Overlay / Electron titleBarOverlay) and fall back to the normal padding.
- * The desktop app sets data-platform on <html> (lib/platform.ts); "darwin" reserves room for the traffic lights.
+ * The top bar is the drag region; interactive elements inside it opt out. The side insets belong to the two
+ * side columns, so the center of the bar stays the center of the window. They follow the platform title bar area
+ * (Window Controls Overlay / Electron titleBarOverlay, plus 8 px before native buttons on the right) and fall
+ * back to the normal padding. The desktop app sets data-platform on <html> (lib/platform.ts); "darwin" reserves
+ * room for the traffic lights.
  */
 .app-titlebar {
   -webkit-app-region: drag;
+}
+
+.app-titlebar-start {
   padding-left: max(var(--space-pad), env(titlebar-area-x, 0px));
-  padding-right: max(var(--space-pad), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+}
+
+.app-titlebar-end {
+  padding-right: max(
+    var(--space-pad),
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px)
+  );
 }
 
 .app-titlebar :is(button, input, select, textarea, a, [role="tab"], [role="radio"]) {
@@ -280,7 +291,7 @@
   -webkit-app-region: initial;
 }
 
-:root[data-platform="darwin"] .app-titlebar {
+:root[data-platform="darwin"] .app-titlebar-start {
   padding-left: max(80px, env(titlebar-area-x, 0px));
 }
 
