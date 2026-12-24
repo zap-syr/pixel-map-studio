@@ -24,6 +24,7 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
       customPages: [],
       lastDeletion: null,
       deletionCount: 0,
+      savedKey: null,
     },
     aId: a.id,
     bId: b.id,
@@ -348,6 +349,7 @@ describe('projectReducer: screen groups and list order', () => {
       customPages: [],
       lastDeletion: null,
       deletionCount: 0,
+      savedKey: null,
     };
   }
 

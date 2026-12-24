@@ -3,6 +3,19 @@ export const AUTOSAVE_KEY = 'pixelmap-studio:project';
 
 export type AutosaveResult = { ok: true } | { ok: false; reason: string };
 
+/**
+ * The content key of the last save to a file (see lib/projectChanges.ts). The autosave holds it beside the
+ * project, so both always come from the same tab. Null when there is none, as in an autosave of 1.0.0.
+ */
+export function readSavedKey(text: string): string | null {
+  try {
+    const raw: unknown = JSON.parse(text);
+    return hasProp(raw, 'savedKey') && typeof raw.savedKey === 'string' ? raw.savedKey : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Hint shown with every autosave warning. */
 export const AUTOSAVE_HINT = 'Changes are not stored in this browser. Save the project file to keep your work.';
 

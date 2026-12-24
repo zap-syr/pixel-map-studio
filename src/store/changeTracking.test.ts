@@ -1,0 +1,183 @@
+/** "Unsaved changes": what the reducer keeps as saved against the content of the state. */
+import { describe, expect, it } from 'vitest';
+import { readSavedKey } from '../lib/autosave';
+import { createCustomPage, createPagePicture } from '../lib/customPages';
+import { createNewProject, isNewProject } from '../lib/newProject';
+import { contentKey } from '../lib/projectChanges';
+import { createProjectFile, parseProjectFile } from '../lib/projectFile';
+import { hydratePictures, stripPictureData } from '../lib/projectPictures';
+import type { ProjectData } from '../types/project';
+import { getContent, projectReducer, type ProjectAction, type ProjectState } from './projectReducer';
+
+const empty: ProjectState = {
+  projectName: '',
+  patterns: [],
+  screenGroups: [],
+  screenOrder: [],
+  activeId: '',
+  canvases: [],
+  activeCanvasId: '',
+  selectedItemIds: [],
+  surfaces: [],
+  activeSurfaceId: '',
+  cover: createNewProject().cover,
+  customPages: [],
+  lastDeletion: null,
+  deletionCount: 0,
+  savedKey: null,
+};
+
+const open = (project: ProjectData, state = empty) => projectReducer(state, { type: 'project/replace', project });
+const run = (state: ProjectState, ...actions: ProjectAction[]) => actions.reduce(projectReducer, state);
+const unsaved = (state: ProjectState) => state.savedKey !== contentKey(getContent(state));
+
+/** A project with a screen logo, a group, a placed screen and pictures. */
+function richProject(): ProjectData {
+  const base = createNewProject();
+  const screen = base.patterns[0]!;
+  const page = createCustomPage('page-1');
+  page.pictures = [
+    createPagePicture({ id: 'pic-1', fileName: 'mask.png', width: 10, height: 10, dataUrl: 'data:image/png;base64,AAAA' }),
+  ];
+  return {
+    ...base,
+    patterns: [
+      {
+        ...screen,
+        removedPanels: ['1,1'],
+        customLogoUrl: `data:image/png;base64,${'A'.repeat(2000)}`,
+        customLogoName: 'logo.png',
+      },
+    ],
+    screenGroups: [{ id: 'g1', name: 'Main', collapsed: false, screenIds: [screen.id] }],
+    screenOrder: [{ type: 'group', id: 'g1' }],
+    canvases: [{ ...base.canvases[0]!, items: [{ id: 'i1', patternId: screen.id, x: 5, y: 7 }] }],
+    cover: {
+      enabled: true,
+      kind: 'title',
+      pictures: [{ id: 'cover-1', width: 10, height: 10, dataUrl: 'data:image/png;base64,BBBB' }],
+    },
+    customPages: [page],
+  };
+}
+
+describe('unsaved changes', () => {
+  it('an opened or new project is unchanged, an edit changes it and going back undoes that', () => {
+    const opened = open(richProject());
+    expect(unsaved(opened)).toBe(false);
+    const id = opened.patterns[0]!.id;
+
+    const edited = run(opened, { type: 'update', id, patch: { cols: 7 } });
+    expect(unsaved(edited)).toBe(true);
+    const back = run(edited, { type: 'update', id, patch: { cols: opened.patterns[0]!.cols } });
+    expect(unsaved(back)).toBe(false);
+  });
+
+  it('counts every part of the file', () => {
+    const opened = open(richProject());
+    const canvasItem = opened.canvases[0]!.items[0]!.id;
+    const surface = opened.surfaces[0]!.id;
+    const actions: ProjectAction[] = [
+      { type: 'project/rename', name: 'Other' },
+      { type: 'group/rename', id: 'g1', name: 'Side' },
+      { type: 'canvas/moveItem', itemId: canvasItem, x: 100, y: 100 },
+      { type: 'canvas/rename', id: opened.activeCanvasId, name: 'C' },
+      { type: 'surfaces/update', id: surface, patch: { widthM: 3 } },
+      { type: 'cover/update', patch: { enabled: false } },
+      { type: 'pages/update', pageId: 'page-1', patch: { ownTitle: 'x' } },
+      { type: 'update', id: opened.activeId, patch: { customLogoUrl: `data:image/png;base64,${'B'.repeat(2000)}` } },
+    ];
+    for (const action of actions) expect(unsaved(run(opened, action)), action.type).toBe(true);
+  });
+
+  it('ignores selection, folded groups and picture data', () => {
+    const opened = open(richProject());
+    const changed = run(
+      opened,
+      { type: 'canvas/selectAll' },
+      { type: 'group/toggle', id: 'g1', collapsed: true },
+      { type: 'pictures/hydrate', pictures: new Map([['pic-1', 'data:image/png;base64,CCCC']]) },
+    );
+    expect(unsaved(changed)).toBe(false);
+    expect(unsaved({ ...changed, activeId: 'x', activeCanvasId: 'x', activeSurfaceId: 'x' })).toBe(false);
+  });
+
+  it('what changed while a save was running stays unsaved', () => {
+    const edited = run(open(richProject()), { type: 'project/rename', name: 'Written' });
+    const key = contentKey(getContent(edited));
+    expect(unsaved(run(edited, { type: 'project/saved', key }))).toBe(false);
+    expect(unsaved(run(edited, { type: 'project/rename', name: 'Later' }, { type: 'project/saved', key }))).toBe(true);
+  });
+
+  it('adding the content of a file is a change', () => {
+    const opened = open(richProject());
+    const other = createNewProject();
+    const added = run(opened, {
+      type: 'project/append',
+      patterns: other.patterns,
+      screenGroups: [],
+      screenOrder: other.screenOrder,
+      canvases: other.canvases,
+      surfaces: [],
+      cover: other.cover,
+      customPages: [],
+    });
+    expect(unsaved(added)).toBe(true);
+  });
+
+  it('undo of a deletion makes the project unchanged again', () => {
+    const opened = open(richProject());
+    const removed = run(opened, { type: 'pages/remove', id: 'page-1' });
+    expect(unsaved(removed)).toBe(true);
+    expect(unsaved(run(removed, { type: 'deletion/undo', id: removed.lastDeletion!.id }))).toBe(false);
+  });
+
+  it('survives the autosave: the key of the reloaded project is the same', () => {
+    for (const project of [createNewProject(), richProject()]) {
+      const state = open(project);
+      const data: ProjectData = {
+        ...getContent(state),
+        activePatternId: state.activeId,
+        activeCanvasId: state.activeCanvasId,
+        activeSurfaceId: state.activeSurfaceId,
+      };
+      const text = JSON.stringify({ ...createProjectFile(stripPictureData(data)), savedKey: state.savedKey });
+      const result = parseProjectFile(text, undefined, true);
+      if (!result.ok) throw new Error(result.error);
+      expect(readSavedKey(text)).toBe(state.savedKey);
+      expect(contentKey(result.project)).toBe(state.savedKey);
+      expect(contentKey(hydratePictures(result.project, new Map()))).toBe(state.savedKey);
+    }
+  });
+
+  it('an autosave without the key, as of 1.0.0, has none', () => {
+    expect(readSavedKey(JSON.stringify(createProjectFile(createNewProject())))).toBeNull();
+    expect(readSavedKey('not json')).toBeNull();
+  });
+});
+
+describe('new project', () => {
+  it('is the project of a first start, with fresh ids', () => {
+    const a = createNewProject();
+    expect(a.name).toBe('Untitled project');
+    expect([a.patterns.length, a.canvases.length, a.surfaces.length, a.customPages.length]).toEqual([1, 1, 1, 0]);
+    expect(a.cover.pictures).toEqual([]);
+    expect(createNewProject().patterns[0]!.id).not.toBe(a.patterns[0]!.id);
+  });
+
+  it('replaces everything, surfaces, cover and pages included, and is unchanged', () => {
+    const state = open(createNewProject(), open(richProject()));
+    expect(state.customPages).toEqual([]);
+    expect(state.cover.pictures).toEqual([]);
+    expect(state.screenGroups).toEqual([]);
+    expect(unsaved(state)).toBe(false);
+  });
+
+  it('is recognized whatever its ids are, until something is changed', () => {
+    const project = createNewProject();
+    expect(isNewProject(project)).toBe(true);
+    expect(isNewProject({ ...project, name: 'Show' })).toBe(false);
+    expect(isNewProject({ ...project, patterns: [{ ...project.patterns[0]!, rows: 3 }] })).toBe(false);
+    expect(isNewProject(richProject())).toBe(false);
+  });
+});

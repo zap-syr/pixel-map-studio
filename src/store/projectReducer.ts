@@ -14,6 +14,7 @@ import {
   type ListSelection,
 } from '../lib/deletion';
 import { nextNumberedName } from '../lib/names';
+import { contentKey, type ProjectContent } from '../lib/projectChanges';
 import { hydratePictures } from '../lib/projectPictures';
 import {
   addScreenToLayout,
@@ -60,6 +61,22 @@ export interface ProjectState {
   lastDeletion: Deletion | null;
   /** Numbers the deletions, so every record has its own identity. */
   deletionCount: number;
+  /** Content key of the project as a file holds it (last save, open or new); null when no file is known to. */
+  savedKey: string | null;
+}
+
+/** The part of the state that goes into a project file and counts as a change. */
+export function getContent(state: ProjectState): ProjectContent {
+  return {
+    name: state.projectName,
+    patterns: state.patterns,
+    screenGroups: state.screenGroups,
+    screenOrder: state.screenOrder,
+    canvases: state.canvases,
+    surfaces: state.surfaces,
+    cover: state.cover,
+    customPages: state.customPages,
+  };
 }
 
 export type DeletionAction =
@@ -115,8 +132,10 @@ export type ScreenListAction =
 
 export type ProjectIoAction =
   | { type: 'project/rename'; name: string }
-  /** Replaces the whole project (import in "Replace" mode). */
+  /** Replaces the whole project (opened file or new project); it counts as unchanged. */
   | { type: 'project/replace'; project: ProjectData }
+  /** A file was written; `key` is that of the written content, so what changed meanwhile stays unsaved. */
+  | { type: 'project/saved'; key: string }
   /**
    * Appends imported screens, their groups, canvases, surfaces and custom pages (their ids must already be
    * unique). The imported cover is taken only when the current one has no pictures.
@@ -451,9 +470,12 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     case 'project/rename':
       return { ...state, projectName: action.name };
 
+    case 'project/saved':
+      return { ...state, savedKey: action.key };
+
     case 'project/replace': {
       const { project } = action;
-      return applyNormalizedLayout(
+      const replaced = applyNormalizedLayout(
         {
           ...state,
           projectName: project.name,
@@ -470,6 +492,8 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
         { groups: project.screenGroups, order: project.screenOrder },
         project.patterns,
       );
+      // Of the state, not of the file: what was repaired while loading is not a change of the user
+      return { ...replaced, savedKey: contentKey(getContent(replaced)) };
     }
 
     case 'project/append':

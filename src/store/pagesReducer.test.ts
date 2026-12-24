@@ -24,6 +24,7 @@ function setup(): ProjectState {
     customPages: [],
     lastDeletion: null,
     deletionCount: 0,
+    savedKey: null,
   };
 }
 

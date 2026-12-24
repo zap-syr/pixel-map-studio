@@ -16,6 +16,12 @@ export interface ProjectContextValue {
   setProjectName: (name: string) => void;
   /** Snapshot of the project for saving. */
   getProjectData: () => ProjectData;
+  /** Content key of what the last saved, opened or new file holds (see lib/projectChanges.ts). */
+  savedKey: string | null;
+  /** The project differs from that. */
+  unsaved: boolean;
+  /** A file with this snapshot was written. */
+  markSaved: (saved: ProjectData) => void;
   /** Replaces the whole project with an imported one. */
   replaceProject: (project: ProjectData) => void;
   /** Adds an imported project to the current one; conflicting ids are regenerated. */

@@ -1,22 +1,29 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { AUTOSAVE_HINT, AUTOSAVE_KEY, PICTURE_WARNING, nextAutosaveWarning, tryAutosave } from '../lib/autosave';
-import { createDefaultCover } from '../lib/customPages';
+import {
+  AUTOSAVE_HINT,
+  AUTOSAVE_KEY,
+  PICTURE_WARNING,
+  nextAutosaveWarning,
+  readSavedKey,
+  tryAutosave,
+} from '../lib/autosave';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { getHeldData } from '../lib/deletion';
 import { onFlush } from '../lib/flush';
 import StartupNotice from '../components/StartupNotice';
 import { createPictureAutosave, joinPictureTabs } from '../lib/pictureAutosave';
 import { createIndexedDbPictureStorage } from '../lib/pictureStorage';
+import { createCanvas, createNewProject, isNewProject } from '../lib/newProject';
+import { contentKey } from '../lib/projectChanges';
 import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
 import { collectPictures, stripPictureData } from '../lib/projectPictures';
 import { nextGroupName } from '../lib/screenGroups';
-import type { CanvasProject } from '../types/canvas';
-import { DEFAULT_PROJECT_NAME, type ProjectData } from '../types/project';
+import type { ProjectData } from '../types/project';
 import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
-import { projectReducer, type ProjectState } from './projectReducer';
+import { getContent, projectReducer, type ProjectState } from './projectReducer';
 import { SurfacesContext, type SurfacesContextValue } from './SurfacesContext';
 import { ensureSurfaces } from './surfacesReducer';
 
@@ -59,10 +66,6 @@ function joinTabs({ state, restored }: InitialState) {
   void joinPictureTabs(navigator.locks, restored ? clean : null).then(allowWrites);
 }
 
-function createCanvas(index: number): CanvasProject {
-  return { id: crypto.randomUUID(), name: `Canvas ${index}`, items: [] };
-}
-
 interface InitialState {
   state: ProjectState;
   /** The state is the autosaved project (only then are unused pictures deleted). */
@@ -90,7 +93,11 @@ function createInitialState(): InitialState {
           customPages: result.project.customPages,
           lastDeletion: null,
           deletionCount: 0,
+          savedKey: readSavedKey(saved),
         };
+        // Without a remembered save only an untouched new project counts as unchanged
+        const content = getContent(state);
+        if (state.savedKey === null && isNewProject(content)) state.savedKey = contentKey(content);
         return { state, restored: true };
       }
     }
@@ -98,22 +105,23 @@ function createInitialState(): InitialState {
     // Storage can be unavailable (private window, blocked site data): start with an empty project
   }
 
-  const pattern = createDefaultPattern();
-  const canvas = createCanvas(1);
+  const project = createNewProject();
   const state: ProjectState = {
-    projectName: DEFAULT_PROJECT_NAME,
-    patterns: [pattern],
-    screenGroups: [],
-    screenOrder: [{ type: 'screen', id: pattern.id }],
-    activeId: pattern.id,
-    canvases: [canvas],
-    activeCanvasId: canvas.id,
+    projectName: project.name,
+    patterns: project.patterns,
+    screenGroups: project.screenGroups,
+    screenOrder: project.screenOrder,
+    activeId: project.activePatternId,
+    canvases: project.canvases,
+    activeCanvasId: project.activeCanvasId,
     selectedItemIds: [],
-    ...ensureSurfaces([], ''),
-    cover: createDefaultCover(),
-    customPages: [],
+    surfaces: project.surfaces,
+    activeSurfaceId: project.activeSurfaceId,
+    cover: project.cover,
+    customPages: project.customPages,
     lastDeletion: null,
     deletionCount: 0,
+    savedKey: contentKey(project),
   };
   return { state, restored: false };
 }
@@ -187,7 +195,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         const result = tryAutosave(
           { setItem: (key, value) => localStorage.setItem(key, value) },
           AUTOSAVE_KEY,
-          () => JSON.stringify(createProjectFile(stripPictureData(data))),
+          () => JSON.stringify({ ...createProjectFile(stripPictureData(data)), savedKey: state.savedKey }),
         );
         const reason = nextAutosaveWarning(result);
         const warning = reason ? { reason, hint: AUTOSAVE_HINT } : null;
@@ -210,7 +218,12 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.activeSurfaceId,
     state.cover,
     state.customPages,
+    state.savedKey,
   ]);
+
+  // Cheap on every edit: only the objects that changed are read again
+  const currentKey = contentKey(getContent(state));
+  const unsaved = state.savedKey !== currentKey;
 
   const pagesValue = useMemo<PagesContextValue>(
     () => ({ cover: state.cover, customPages: state.customPages, picturesLoading, dispatch }),
@@ -323,6 +336,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const projectValue = useMemo<ProjectContextValue>(
     () => ({
       projectName: state.projectName,
+      savedKey: state.savedKey,
+      unsaved,
+      markSaved: (saved) => dispatch({ type: 'project/saved', key: contentKey(saved) }),
       projectEpoch,
       autosaveWarning,
       lastDeletion: state.lastDeletion,
@@ -372,7 +388,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         });
       },
     }),
-    [state, autosaveWarning, projectEpoch],
+    [state, unsaved, autosaveWarning, projectEpoch],
   );
 
   if (picturesLoading && !waited) return <StartupNotice />;
