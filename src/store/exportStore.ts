@@ -9,7 +9,7 @@ export type ExportJob = 'single' | 'batch';
 
 export interface ExportState {
   job: ExportJob | null;
-  /** Progress or summary text of a batch ("Saving 2 / 3...", then `doneText()` for a moment). */
+  /** Progress or summary text of a batch (`savingText()`, then `doneText()` for a moment). */
   progress: string | null;
   /** Error of the last export; stays until it is dismissed or the next one starts. */
   error: string | null;

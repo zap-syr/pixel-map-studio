@@ -9,9 +9,9 @@ export const RENDERING = 'Rendering...';
  */
 export const doneText = (): string => (getDesktop() ? 'Done' : 'Downloads started');
 
-/** `file` is the one being saved now, from 1. */
+/** `file` is the one being saved now, from 1. In the web the browser saves it, so only the download is named. */
 export function savingText(file: number, total: number): string {
-  return `Saving ${file} / ${total}...`;
+  return `${getDesktop() ? 'Saving' : 'Downloading'} ${file} / ${total}...`;
 }
 
 /** Progress callback of a batch: names the next file. */
