@@ -1,0 +1,31 @@
+/** What closing the window does (pure). */
+
+export interface CloseState {
+  unsaved: boolean;
+  /** Name of the project, for the question. */
+  name: string;
+}
+
+export type CloseAnswer = 'save' | 'discard' | 'cancel';
+
+/** In the order of the buttons; the first is the default, the last belongs to Esc. */
+export const CLOSE_BUTTONS = ['Save', "Don't save", 'Cancel'];
+
+export function closeAnswer(button: number): CloseAnswer {
+  return button === 0 ? 'save' : button === 1 ? 'discard' : 'cancel';
+}
+
+export function closeQuestion(name: string) {
+  return {
+    message: `Do you want to save the changes to "${name}"?`,
+    detail: "Your changes will be lost if you don't save them.",
+  };
+}
+
+/** The reply of the page to the first step; anything else means there is nothing to ask about. */
+export function parseCloseState(value: unknown): CloseState | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { unsaved, name } = value as Partial<Record<keyof CloseState, unknown>>;
+  if (typeof unsaved !== 'boolean' || typeof name !== 'string') return null;
+  return { unsaved, name: name.slice(0, 200) };
+}
