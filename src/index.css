@@ -303,7 +303,14 @@ body:has(> .app-no-drag:not([role="tooltip"])) .app-titlebar {
   padding-left: max(80px, env(titlebar-area-x, 0px));
 }
 
-/* Full screen has no traffic lights, so nothing is kept free for them */
+/*
+ * Full screen has no window buttons (Windows) and no traffic lights (macOS), so nothing is kept free for them.
+ * The area of the title bar is still reported as without them on Windows.
+ */
+:root[data-fullscreen] .app-titlebar-end {
+  padding-right: var(--space-pad);
+}
+
 :root[data-platform="darwin"][data-fullscreen] .app-titlebar-start {
   padding-left: var(--space-pad);
 }
