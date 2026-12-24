@@ -291,6 +291,14 @@
   -webkit-app-region: initial;
 }
 
+/*
+ * A drag region swallows the click that should close an open menu, list or popover, so the bar is none while one
+ * is there (they are the FloatingLayers on body, tooltips aside). The rule ends with the element, however it goes.
+ */
+body:has(> .app-no-drag:not([role="tooltip"])) .app-titlebar {
+  -webkit-app-region: no-drag;
+}
+
 :root[data-platform="darwin"] .app-titlebar-start {
   padding-left: max(80px, env(titlebar-area-x, 0px));
 }
