@@ -1,5 +1,6 @@
 /**
- * What is saved with a delay registers here, so the desktop app can store it at once before its window closes.
+ * What is saved with a delay registers here, so it can be stored at once before the page or the desktop window
+ * goes away.
  */
 type Flusher = () => void | Promise<void>;
 

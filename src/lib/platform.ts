@@ -20,6 +20,9 @@ export function getDesktop(): DesktopBridge | undefined {
 
 /** Called once at startup. */
 export function initPlatform(): void {
+  // A reload or a closed tab within the delay of an autosave must not lose the last step. What needs no waiting
+  // is written at once; a project whose pictures are still on their way keeps its previous autosave
+  window.addEventListener('pagehide', () => void flushAll());
   const desktop = getDesktop();
   if (!desktop) return;
   // The title bar makes room for the window buttons by this (see index.css)
