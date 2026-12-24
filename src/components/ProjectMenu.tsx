@@ -66,6 +66,8 @@ export default function ProjectMenu() {
       return;
     }
     const result = parseProjectFile(await file.text());
+    // A dialog opened while the file was read: the result would be hidden behind it, so the file is dropped
+    if (isModalOpen()) return;
     if (!result.ok) {
       setMessage({ kind: 'error', text: `Cannot import "${file.name}": ${result.error}` });
       return;
@@ -121,13 +123,14 @@ export default function ProjectMenu() {
     latest.current = { readFile, openPicker, handleExport };
   });
 
-  // Drag-and-drop of a project file anywhere into the window
+  // Drag-and-drop of a project file anywhere into the window, except while a modal dialog is open (dialogs are
+  // not stacked, and Ctrl+O is ignored then too)
   useEffect(() => {
     let depth = 0;
     const onEnter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       depth++;
-      setDragging(true);
+      if (!isModalOpen()) setDragging(true);
     };
     const onLeave = (e: DragEvent) => {
       if (!hasFiles(e)) return;
@@ -135,13 +138,17 @@ export default function ProjectMenu() {
       if (depth === 0) setDragging(false);
     };
     const onOver = (e: DragEvent) => {
-      if (hasFiles(e)) e.preventDefault();
+      if (!hasFiles(e)) return;
+      // Also when the file is refused: the browser must never open it
+      e.preventDefault();
+      if (e.dataTransfer && isModalOpen()) e.dataTransfer.dropEffect = 'none';
     };
     const onDrop = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
       depth = 0;
       setDragging(false);
+      if (isModalOpen()) return;
       const file = e.dataTransfer?.files[0];
       if (file) void latest.current.readFile(file);
     };
