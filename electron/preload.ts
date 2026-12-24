@@ -88,6 +88,8 @@ const bridge: DesktopBridge = {
   closeWindow: () => ipcRenderer.send(CHANNELS.closeWindow),
   onCommand: (handler) => {
     commandHandler = handler;
+    // A command that made this window waits for it
+    if (handler) ipcRenderer.send(CHANNELS.commandsReady);
   },
   showDocumentState: (unsaved, fileId) => ipcRenderer.send(CHANNELS.documentState, unsaved, fileId),
   onFullScreen: (handler) => {

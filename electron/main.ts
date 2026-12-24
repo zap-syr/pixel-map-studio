@@ -7,6 +7,7 @@ import type { FileCommandId } from '../src/lib/fileCommands.ts';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, mimeType, resolveAppFile } from './appFiles.ts';
 import { CHANNELS } from './channels.ts';
 import { askPage, confirmClose, GONE, watchSteps } from './closing.ts';
+import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
 import { bringForward } from './dialogs.ts';
 import { isWritable } from './documents.ts';
 import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
@@ -91,19 +92,25 @@ function openExternalProject(path: string | null): void {
   if (path) announceExternal();
 }
 
-/** The File entries of the macOS menu work on a window only. */
-function enableFileMenu(enabled: boolean): void {
+/** Most File entries of the macOS menu need the project of a window. */
+function enableFileMenu(hasWindow: boolean): void {
   const menu = Menu.getApplicationMenu();
   for (const id of MAC_FILE_COMMANDS) {
     const item = menu?.getMenuItemById(fileItemId(id));
-    if (item) item.enabled = enabled;
+    if (item) item.enabled = hasWindow || worksWithoutWindow(id);
   }
 }
 
+const commands = createCommandQueue((id) => mainWindow?.webContents.send(CHANNELS.command, id));
+
+/** With no window New and Open make one, and are done once its page is ready. */
 function runCommand(id: FileCommandId): void {
-  if (!mainWindow || closing) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.webContents.send(CHANNELS.command, id);
+  if (closing) return;
+  if (!mainWindow) {
+    if (!worksWithoutWindow(id)) return;
+    createWindow();
+  } else if (mainWindow.isMinimized()) mainWindow.restore();
+  commands.run(id);
 }
 
 /** The page keeps room for the traffic lights, which full screen of macOS does not have. */
@@ -173,7 +180,9 @@ function createWindow(): void {
   window.once('ready-to-show', () => {
     if (saved?.maximized) window.maximize();
     window.show();
+    commands.windowShown();
   });
+  window.webContents.on('did-navigate', () => commands.pageGone());
 
   // A minimized window does not say that it was maximized before
   let maximized = false;
@@ -237,6 +246,7 @@ function createWindow(): void {
   window.on('closed', () => {
     mainWindow = null;
     closing = false;
+    commands.windowClosed();
     enableFileMenu(false);
   });
   enableFileMenu(true);
@@ -308,6 +318,9 @@ function start(): void {
   if (first) queueExternalProject(first);
   ipcMain.on(CHANNELS.closeWindow, (event) => {
     if (event.senderFrame && isOwnUrl(event.senderFrame.url)) BrowserWindow.fromWebContents(event.sender)?.close();
+  });
+  ipcMain.on(CHANNELS.commandsReady, (event) => {
+    if (event.sender === mainWindow?.webContents) commands.pageListens();
   });
   app.on('before-quit', () => {
     quitting = true;
