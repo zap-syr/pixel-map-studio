@@ -7,6 +7,9 @@
   ${if} $installMode == "all"
     SetShellVarContext all
   ${endif}
+  ; electron-builder writes the open command with an unquoted exe path, and the default folder has spaces.
+  ; The uninstaller removes the whole key of the file type
+  WriteRegStr SHELL_CONTEXT "Software\Classes\PixelMap Studio project\shell\open\command" "" '"$appExe" "%1"'
   ; Explorer shows the icon of project files at once
   System::Call 'shell32::SHChangeNotify(i, i, i, i) v (0x08000000, 0, 0, 0)'
 !macroend
