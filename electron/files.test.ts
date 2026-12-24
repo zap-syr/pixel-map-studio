@@ -30,7 +30,7 @@ const electron = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: { getPath: () => electron.userData },
-  BrowserWindow: { fromWebContents: () => ({ id: 1 }) },
+  BrowserWindow: { fromWebContents: () => ({ id: 1, isDestroyed: () => false, flashFrame: () => {} }) },
   ipcMain: {
     handle: (channel: string, run: (event: unknown, ...args: unknown[]) => Promise<unknown>) =>
       electron.handlers.set(channel, run),

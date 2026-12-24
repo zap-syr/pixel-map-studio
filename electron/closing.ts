@@ -3,7 +3,7 @@
  * saving, the dialog is the system's. A page that crashed never keeps the window open; a busy one is waited for
  * as long as the user says.
  */
-import { app, dialog, ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron';
+import { app, ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron';
 import type { ClosingHandlers } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
 import {
@@ -14,6 +14,7 @@ import {
   closeQuestion,
   parseCloseState,
 } from './closeDecision.ts';
+import { messageBox } from './dialogs.ts';
 
 /** How long the page may take before the user is asked whether to go on waiting. */
 export const BUSY_TIMEOUT_MS = 5000;
@@ -24,7 +25,7 @@ export const GONE = Symbol('the page does not answer');
 export async function askToWait(window: BrowserWindow, signal?: AbortSignal): Promise<boolean> {
   // A sheet of a hidden window is not seen on macOS
   if (!window.isVisible()) window.show();
-  const { response } = await dialog.showMessageBox(window, {
+  const { response } = await messageBox(window, {
     type: 'warning',
     ...BUSY_QUESTION,
     buttons: BUSY_BUTTONS,
@@ -145,7 +146,7 @@ export async function confirmClose(window: BrowserWindow): Promise<CloseOutcome>
   if (!state.unsaved || window.isDestroyed()) return 'close';
 
   bringToFront(window);
-  const { response } = await dialog.showMessageBox(window, {
+  const { response } = await messageBox(window, {
     type: 'warning',
     ...closeQuestion(state.name, state.lost),
     buttons: CLOSE_BUTTONS,

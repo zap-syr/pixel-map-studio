@@ -6,10 +6,11 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
-import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import type { OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
 import { MAX_PROJECT_BYTES } from '../src/types/project.ts';
 import { CHANNELS } from './channels.ts';
+import { messageBox, openDialog, saveDialog } from './dialogs.ts';
 import {
   createRegistry,
   hashOf,
@@ -60,7 +61,7 @@ async function readProjectFile(path: string, id: string = randomUUID()): Promise
 }
 
 async function openProject(window: BrowserWindow): Promise<OpenResult> {
-  const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+  const { canceled, filePaths } = await openDialog(window, {
     defaultPath: defaultFolder(),
     filters: [{ name: PROJECT_TYPE, extensions: ['pixelmap', 'json'] }],
     properties: ['openFile'],
@@ -91,7 +92,7 @@ async function diskState(path: string): Promise<DiskState> {
 }
 
 async function ask(window: BrowserWindow, message: string, detail: string, buttons: string[], safe: string) {
-  const { response } = await dialog.showMessageBox(window, {
+  const { response } = await messageBox(window, {
     type: 'warning',
     message,
     detail,
@@ -124,7 +125,7 @@ async function saveAs(
   const defaultPath = entry
     ? join(dirname(entry.path), `${basename(entry.path, extname(entry.path))}.pixelmap`)
     : join(defaultFolder(), suggestedName);
-  const { canceled, filePath } = await dialog.showSaveDialog(window, {
+  const { canceled, filePath } = await saveDialog(window, {
     defaultPath,
     filters: [{ name: PROJECT_TYPE, extensions: ['pixelmap'] }],
   });

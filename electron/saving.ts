@@ -6,10 +6,11 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { open, readlink, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { fileReason } from '../src/lib/fileErrors.ts';
 import type { BatchStartResult, SaveResult } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
+import { messageBox, openDialog, saveDialog } from './dialogs.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
 
 const MAX_BATCH = 1000;
@@ -101,7 +102,7 @@ async function saveFile(window: BrowserWindow, name: unknown, data: unknown): Pr
   const fileName = cleanFileName(name);
   if (!fileName) return { status: 'error', message: 'This kind of file cannot be saved' };
   const extension = extensionOf(fileName);
-  const { canceled, filePath } = await dialog.showSaveDialog(window, {
+  const { canceled, filePath } = await saveDialog(window, {
     defaultPath: join(defaultFolder(), fileName),
     filters: [{ name: SAVE_TYPES[extension] ?? extension, extensions: [extension] }],
   });
@@ -123,7 +124,7 @@ async function beginBatch(window: BrowserWindow, names: unknown): Promise<BatchS
     return { status: 'error', message: 'Two of the files would get the same name. Shorten the names.' };
   }
 
-  const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+  const { canceled, filePaths } = await openDialog(window, {
     title: `Choose a folder for ${names.length} files`,
     buttonLabel: 'Save here',
     defaultPath: defaultFolder(),
@@ -135,7 +136,7 @@ async function beginBatch(window: BrowserWindow, names: unknown): Promise<BatchS
   const existing = cleaned.filter((name): name is string => name !== null && existsSync(join(folder, name)));
   if (existing.length > 0) {
     const rest = existing.length - LISTED;
-    const { response } = await dialog.showMessageBox(window, {
+    const { response } = await messageBox(window, {
       type: 'warning',
       buttons: ['Replace', 'Cancel'],
       defaultId: 1,

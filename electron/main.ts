@@ -7,6 +7,7 @@ import type { FileCommandId } from '../src/lib/fileCommands.ts';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, mimeType, resolveAppFile } from './appFiles.ts';
 import { CHANNELS } from './channels.ts';
 import { askPage, confirmClose, GONE, watchHung } from './closing.ts';
+import { bringForward } from './dialogs.ts';
 import { isWritable } from './documents.ts';
 import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
 import { fileItemId, MAC_FILE_COMMANDS, macMenu } from './menu.ts';
@@ -69,13 +70,6 @@ function writeWindowState(window: BrowserWindow, maximized: boolean): void {
   } catch {
     // The next start uses the default place
   }
-}
-
-/** A minimized or covered window comes up. */
-function bringForward(window: BrowserWindow): void {
-  if (window.isMinimized()) window.restore();
-  window.show();
-  window.focus();
 }
 
 /** Tells the page that a file waits; it takes it once it is ready. */
