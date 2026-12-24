@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { flushSync } from 'react-dom';
@@ -157,7 +157,7 @@ export default function InteractiveCanvas() {
 
   const fittedFor = useRef<string | null>(null);
   // Remembers the view of the canvas it belongs to (declared before the effect that switches canvases)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (fittedFor.current !== null) setCanvasView(fittedFor.current, view);
   }, [view, setCanvasView]);
 
@@ -171,8 +171,8 @@ export default function InteractiveCanvas() {
     [getCanvasView, fitToContent],
   );
 
-  // When the stage gets its size, and whenever another canvas is opened
-  useEffect(() => {
+  // When the stage gets its size, and whenever another canvas is opened; before the paint, so no unfitted view shows
+  useLayoutEffect(() => {
     if (size.width === 0 || fittedFor.current === viewKey) return;
     fittedFor.current = viewKey;
     openView(viewKey, bounds);

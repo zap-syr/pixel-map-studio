@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { STAGE_FONT } from '../../lib/drawStageOverlay';
+import type { Size } from '../../types/canvas';
 import type { SurfaceConfig } from '../../types/surface';
 
 /**
  * Paints the latest scene at most once per frame, whenever the surface or `redraw` changes. The paint runs
  * after the frame has been shown, so a typed character appears before a heavy picture is drawn, and states that
- * came in meanwhile are skipped.
+ * came in meanwhile are skipped. The first picture is painted at once, so a view never shows an empty stage.
  */
-export function useStagePainter<Scene>(
+export function useStagePainter<Scene extends { size: Size }>(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   scene: Scene,
   paint: (canvas: HTMLCanvasElement, scene: Scene) => void,
@@ -21,6 +22,13 @@ export function useStagePainter<Scene>(
 
   useEffect(() => {
     latest.current = { scene, paint };
+  });
+
+  const painted = useRef(false);
+  useLayoutEffect(() => {
+    if (painted.current || !canvasRef.current || !(scene.size.width > 0)) return;
+    painted.current = true;
+    paint(canvasRef.current, scene);
   });
 
   useEffect(() => {

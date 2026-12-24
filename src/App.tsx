@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import AutosaveWarning from './components/AutosaveWarning';
 import PatternCanvas from './components/PatternCanvas';
 import Sidebar from './components/Sidebar';
@@ -6,6 +6,7 @@ import SidebarFrame, { WORKSPACE_PANEL_ID } from './components/SidebarFrame';
 import TopBar from './components/TopBar';
 import UndoToast from './components/UndoToast';
 import { DEFAULT_DOMAIN, type DomainId } from './lib/domains';
+import { lazyWithPreload } from './lib/lazyWithPreload';
 import { CanvasUiProvider } from './store/CanvasUiProvider';
 import { ProjectProvider } from './store/ProjectProvider';
 import { ProjectorsUiProvider } from './store/ProjectorsUiProvider';
@@ -14,12 +15,19 @@ import { SurfacesUiProvider } from './store/SurfacesUiProvider';
 import { usePatterns } from './store/usePatterns';
 import type { AppMode, ProjectionView } from './types/app';
 
-// Konva is only downloaded when the Canvas view is opened
-const CanvasSidebar = lazy(() => import('./components/CanvasSidebar'));
-const InteractiveCanvas = lazy(() => import('./components/InteractiveCanvas'));
-// The projection code is only downloaded when its domain is opened
-const ProjectionSidebar = lazy(() => import('./components/projection/ProjectionSidebar'));
-const ProjectionStage = lazy(() => import('./components/projection/ProjectionStage'));
+// Konva and the projection code stay out of the initial bundle
+const CanvasSidebar = lazyWithPreload(() => import('./components/CanvasSidebar'));
+const InteractiveCanvas = lazyWithPreload(() => import('./components/InteractiveCanvas'));
+const ProjectionSidebar = lazyWithPreload(() => import('./components/projection/ProjectionSidebar'));
+const ProjectionStage = lazyWithPreload(() => import('./components/projection/ProjectionStage'));
+
+/** Loads the other views while the app is idle, so that their first opening does not flash a loading line. */
+function preloadViews() {
+  for (const view of [CanvasSidebar, InteractiveCanvas, ProjectionSidebar, ProjectionStage]) {
+    // A failed load is reported when the view is opened
+    view.preload().catch(() => {});
+  }
+}
 
 const loading = <p className="p-pad text-body text-fg-muted">Loading canvas...</p>;
 const loadingSurfaces = <p className="p-pad text-body text-fg-muted">Loading surfaces...</p>;
@@ -36,6 +44,16 @@ function Workspace() {
   const [projectionView, setProjectionView] = useState<ProjectionView>('surfaces');
   const projection = domain === 'projection';
   const generator = !projection && mode === 'generator';
+
+  useEffect(() => {
+    // Safari has no idle callback
+    if (!window.requestIdleCallback) {
+      const timer = window.setTimeout(preloadViews, 1000);
+      return () => window.clearTimeout(timer);
+    }
+    const idle = window.requestIdleCallback(preloadViews);
+    return () => window.cancelIdleCallback(idle);
+  }, []);
 
   return (
     <div className="flex h-full flex-col">
