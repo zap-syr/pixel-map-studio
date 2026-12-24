@@ -308,6 +308,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* A pan (lib/panCursor.ts) keeps its cursor over everything it passes. */
+:root[data-panning],
+:root[data-panning] * {
+  cursor: grabbing !important;
+}
+
 @layer base {
   :focus-visible {
     outline: 2px solid var(--focus);

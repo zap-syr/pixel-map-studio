@@ -20,6 +20,7 @@ import { getUnplacedMembers, layoutGroupRow } from '../lib/canvasLibrary';
 import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { isModalOpen, isTextEntry, isTextInput, leaveField } from '../lib/domFocus';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
+import { setPanCursor } from '../lib/panCursor';
 import { getPatternTexture } from '../lib/patternTexture';
 import { getCanvasMetrics } from '../lib/screenLabels';
 import { matchesModShortcut } from '../lib/shortcuts';
@@ -248,15 +249,21 @@ export default function InteractiveCanvas() {
       if (!gestureRef.current) return;
       gestureRef.current = null;
       setMarquee(null);
-      const container = containerRef.current;
-      if (container) container.style.cursor = '';
+      setPanCursor(false);
     };
 
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+    // Over a disabled control there is no mouseup, only pointerup; another window taking over reports neither
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('blur', onUp);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('blur', onUp);
+      // A view switch in the middle of a pan
+      if (gestureRef.current?.kind === 'pan') setPanCursor(false);
     };
   }, [containerRef]);
 
@@ -360,7 +367,7 @@ export default function InteractiveCanvas() {
       // Middle button: pan the view
       e.evt.preventDefault();
       gestureRef.current = { kind: 'pan', startX: e.evt.clientX, startY: e.evt.clientY, viewX: view.x, viewY: view.y };
-      if (containerRef.current) containerRef.current.style.cursor = 'grabbing';
+      setPanCursor(true);
       return;
     }
     if (e.evt.button !== 0 || e.target !== e.target.getStage()) return;

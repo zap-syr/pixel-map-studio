@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import { setPanCursor } from '../lib/panCursor';
 import { BUTTON_ZOOM_STEP, setViewScaleAround, zoomViewAround, type ViewTransform } from '../lib/viewZoom';
 import { useZoomShortcuts } from './useZoomShortcuts';
 import type { Size } from '../types/canvas';
@@ -77,22 +78,29 @@ export function useViewportZoom({ containerRef, containerSize, viewKey, fitView,
     const onUp = () => {
       if (!panRef.current) return;
       panRef.current = null;
-      if (containerRef.current) containerRef.current.style.cursor = '';
+      setPanCursor(false);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+    // Over a disabled control there is no mouseup, only pointerup; another window taking over reports neither
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('blur', onUp);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('blur', onUp);
+      // A view switch in the middle of a pan
+      onUp();
     };
-  }, [containerRef, setManual]);
+  }, [setManual]);
 
   /** Starts a pan when the middle button was pressed; returns false for other buttons. */
   const startPan = (e: ReactMouseEvent<HTMLElement>): boolean => {
     if (e.button !== 1) return false;
     e.preventDefault();
     panRef.current = { startX: e.clientX, startY: e.clientY, view: current, key: viewKey };
-    e.currentTarget.style.cursor = 'grabbing';
+    setPanCursor(true);
     return true;
   };
 
