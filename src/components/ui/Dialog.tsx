@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { trapTabKey } from '../../lib/domFocus';
-import { isStrayClick, isStrayKey } from '../../lib/strayInput';
+import { isStrayKey, judgeMouse, NO_PRESS } from '../../lib/strayInput';
 
 interface DialogProps {
   title: string;
@@ -24,7 +24,7 @@ export default function Dialog({ title, description, onCancel, onEnter, initialF
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const openedAt = useRef(0);
-  const ownPress = useRef(false);
+  const presses = useRef(NO_PRESS);
   const handlers = useRef({ onCancel, onEnter });
   useEffect(() => {
     handlers.current = { onCancel, onEnter };
@@ -63,9 +63,10 @@ export default function Dialog({ title, description, onCancel, onEnter, initialF
 
   /** Also the press: it would move the focus, and so Enter, onto the button under the pointer. */
   const blockStray = (e: MouseEvent) => {
-    if (e.type === 'mousedown' && e.detail === 1) ownPress.current = true;
     const sinceOpenMs = performance.now() - openedAt.current;
-    if (isStrayClick({ sinceOpenMs, clicks: e.detail, ownPress: ownPress.current })) {
+    const judged = judgeMouse(presses.current, { down: e.type === 'mousedown', sinceOpenMs, clicks: e.detail });
+    presses.current = judged.memory;
+    if (judged.stray) {
       e.preventDefault();
       e.stopPropagation();
     }
