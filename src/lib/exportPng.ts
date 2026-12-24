@@ -80,8 +80,10 @@ export async function downloadBatch(
   onProgress?: (done: number, total: number) => void,
 ): Promise<boolean> {
   const desktop = getDesktop();
+  /** The save dialog of a single file was cancelled. */
+  let cancelled = false;
   let write: BatchWriter = async (blob, fileName) => {
-    await saveBlob(blob, fileName);
+    if ((await saveBlob(blob, fileName)) === null) cancelled = true;
   };
   // A single file gets the ordinary save dialog
   if (desktop && jobs.length > 1) {
@@ -104,7 +106,7 @@ export async function downloadBatch(
   }
 
   if (failures.length > 0) throw new Error(`Failed to save ${failures.length} file(s):\n${failures.join('\n')}`);
-  return true;
+  return !cancelled;
 }
 
 /** Renders the pattern at native resolution into an offscreen canvas and encodes it as PNG. */

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { doneText } from '../lib/exportProgress';
 
 /**
  * State of the PNG exports of one view (single and batch). It lives outside React, so a running export
@@ -8,7 +9,7 @@ export type ExportJob = 'single' | 'batch';
 
 export interface ExportState {
   job: ExportJob | null;
-  /** Progress or summary text of a batch ("Saving 2 / 3...", then "Done" for a moment). */
+  /** Progress or summary text of a batch ("Saving 2 / 3...", then `doneText()` for a moment). */
   progress: string | null;
   /** Error of the last export; stays until it is dismissed or the next one starts. */
   error: string | null;
@@ -16,7 +17,7 @@ export interface ExportState {
   label?: string;
 }
 
-/** How long the "Done" text stays after a successful batch. */
+/** How long the closing text stays after a successful batch. */
 export const DONE_VISIBLE_MS = 2000;
 
 const IDLE: ExportState = { job: null, progress: null, error: null };
@@ -59,9 +60,10 @@ export function createExportStore() {
       try {
         const result = await work((text) => setState({ ...state, progress: text }));
         if (job === 'batch' && result !== false) {
-          setState({ job: null, progress: 'Done', error: null });
+          const done = doneText();
+          setState({ job: null, progress: done, error: null });
           doneTimer = setTimeout(() => {
-            if (state.job === null && state.progress === 'Done') setState({ ...state, progress: null });
+            if (state.job === null && state.progress === done) setState({ ...state, progress: null });
           }, DONE_VISIBLE_MS);
         } else {
           setState(IDLE);

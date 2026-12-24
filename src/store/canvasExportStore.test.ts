@@ -6,13 +6,20 @@ afterEach(() => {
 });
 
 describe('runCanvasExport', () => {
-  it('reports progress, keeps "Done" for a moment and then clears it', async () => {
+  it('says "Done" in the desktop app, where the files are written by then', async () => {
+    vi.stubGlobal('window', { pixelmapDesktop: {} });
+    await runCanvasExport('batch', async () => {});
+    expect(getCanvasExportState().progress).toBe('Done');
+    vi.unstubAllGlobals();
+  });
+
+  it('says that downloads have started, keeps that for a moment and then clears it', async () => {
     vi.useFakeTimers();
     await runCanvasExport('batch', async (setProgress) => {
       setProgress('Saving 1 / 2...');
       expect(getCanvasExportState()).toEqual({ job: 'batch', progress: 'Saving 1 / 2...', error: null });
     });
-    expect(getCanvasExportState()).toEqual({ job: null, progress: 'Done', error: null });
+    expect(getCanvasExportState()).toEqual({ job: null, progress: 'Downloads started', error: null });
     vi.advanceTimersByTime(DONE_VISIBLE_MS + 1);
     expect(getCanvasExportState()).toEqual({ job: null, progress: null, error: null });
   });
