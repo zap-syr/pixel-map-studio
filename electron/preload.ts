@@ -22,10 +22,18 @@ ipcRenderer.on(CHANNELS.flush, () => {
   void Promise.resolve(flushHandler?.()).then(done, done);
 });
 
+/** Answers the step that is not answered yet; only the first answer of a step is sent. */
+let answerStep: ((result: unknown) => void) | null = null;
+
 ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
   // Said at once: a page that cannot even say this hangs, and its window closes without it
   ipcRenderer.send(CHANNELS.closeStarted);
-  const reply = (result: unknown) => ipcRenderer.send(CHANNELS.closeReply, result);
+  const reply = (result: unknown) => {
+    if (answerStep !== reply) return;
+    answerStep = null;
+    ipcRenderer.send(CHANNELS.closeReply, result);
+  };
+  answerStep = reply;
   void Promise.resolve(closingHandlers?.[step]()).then(
     (result) => reply(result ?? null),
     () => reply(null),
@@ -34,7 +42,7 @@ ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
 
 // A page that hangs cannot answer this
 ipcRenderer.on(CHANNELS.ping, () => ipcRenderer.send(CHANNELS.pong));
-ipcRenderer.on(CHANNELS.externalProject,() => externalHandler?.());
+ipcRenderer.on(CHANNELS.externalProject, () => externalHandler?.());
 ipcRenderer.on(CHANNELS.command, (_event, id: FileCommandId) => commandHandler?.(id));
 
 const open = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<OpenResult>;
@@ -63,6 +71,12 @@ const bridge: DesktopBridge = {
   },
   onClosing: (handlers) => {
     closingHandlers = handlers;
+    if (handlers) return;
+    // A page that lost its handlers (a render error) will not answer: the step ends with nothing done. Looked at a
+    // moment later, as an effect that only runs again registers anew at once
+    setTimeout(() => {
+      if (!closingHandlers) answerStep?.(null);
+    });
   },
   closeWindow: () => ipcRenderer.send(CHANNELS.closeWindow),
   onCommand: (handler) => {

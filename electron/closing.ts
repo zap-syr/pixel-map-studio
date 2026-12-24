@@ -35,7 +35,8 @@ export async function askToWait(window: BrowserWindow, signal?: AbortSignal): Pr
 
 /**
  * Sends `send` to the page and waits for `reply`. Without `started`, the page has to reply within the time limit;
- * with it, only to say in that time that it has begun, as the step itself may wait for the user.
+ * with it, only to say in that time that it has begun, as the step itself may wait for the user. A page that is
+ * loaded anew has forgotten what it was asked: null, as from a page with nothing to say.
  */
 export function askPage(
   window: BrowserWindow,
@@ -59,7 +60,10 @@ export function askPage(
       if (begun) begunSteps.delete(contents);
       ipcMain.removeListener(reply, onReply);
       if (started) ipcMain.removeListener(started, onStarted);
-      if (!contents.isDestroyed()) contents.removeListener('render-process-gone', onGone);
+      if (!contents.isDestroyed()) {
+        contents.removeListener('render-process-gone', onGone);
+        contents.removeListener('did-navigate', onReload);
+      }
       resolve(result);
     };
     const onStarted = (event: IpcMainEvent) => {
@@ -72,6 +76,7 @@ export function askPage(
       if (event.sender === contents) done(result);
     };
     const onGone = () => done(GONE);
+    const onReload = () => done(null);
     const overdue = async () => {
       question = new AbortController();
       const wait = await askToWait(window, question.signal).catch(() => true);
@@ -86,6 +91,7 @@ export function askPage(
     ipcMain.on(reply, onReply);
     if (started) ipcMain.on(started, onStarted);
     contents.on('render-process-gone', onGone);
+    contents.on('did-navigate', onReload);
     arm();
     send();
   });

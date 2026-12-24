@@ -201,6 +201,22 @@ describe('closing the window', () => {
     expect(calls.includes('hide')).toBe(answer === 'discard');
   });
 
+  it.each([
+    ['ask', {}, 'stay'],
+    ['save', { ask: 'save' }, 'stay'],
+  ])('ends the step "%s" of a page that is loaded anew, with nothing done', async (step, rest, outcome) => {
+    const { window, steps } = closingWindow({ check: unsaved, ...rest });
+    let result = 'waiting';
+    void confirmClose(window).then((value) => (result = value));
+    await wait(0);
+    expect(steps.at(-1)).toBe(step);
+    contents.emit('did-navigate');
+    await wait(0);
+    expect(result).toBe(outcome);
+    expect(contents.listenerCount('did-navigate')).toBe(0);
+    expect(electron.questions).toHaveLength(0);
+  });
+
   it('waits for the answer as long as it takes, without asking about a busy page', async () => {
     const { window, steps } = closingWindow({ check: unsaved });
     let outcome = 'waiting';
