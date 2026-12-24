@@ -1,3 +1,5 @@
+import type { DocumentRef } from '../types/desktop';
+
 /** localStorage key of the autosaved project. */
 export const AUTOSAVE_KEY = 'pixelmap-studio:project';
 
@@ -13,6 +15,19 @@ export function readSavedKey(text: string): string | null {
     return hasProp(raw, 'savedKey') && typeof raw.savedKey === 'string' ? raw.savedKey : null;
   } catch {
     return null;
+  }
+}
+
+/** The file of the project, which the autosave of the desktop app holds beside it. */
+export function readSavedFile(text: string): DocumentRef | undefined {
+  try {
+    const raw: unknown = JSON.parse(text);
+    const file = hasProp(raw, 'file') ? raw.file : undefined;
+    return hasProp(file, 'id') && typeof file.id === 'string' && hasProp(file, 'name') && typeof file.name === 'string'
+      ? { id: file.id, name: file.name }
+      : undefined;
+  } catch {
+    return undefined;
   }
 }
 

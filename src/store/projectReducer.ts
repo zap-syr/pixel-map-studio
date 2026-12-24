@@ -28,6 +28,7 @@ import {
   ungroup,
 } from '../lib/screenGroups';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
+import type { DocumentRef } from '../types/desktop';
 import { pagesReducer, type PagesAction } from './pagesReducer';
 import { patternsReducer, type PatternsAction } from './patternsReducer';
 import { MAX_CUSTOM_PAGES, type CustomPage, type ProjectCover } from '../types/customPage';
@@ -63,6 +64,8 @@ export interface ProjectState {
   deletionCount: number;
   /** Content key of the project as a file holds it (last save, open or new); null when no file is known to. */
   savedKey: string | null;
+  /** The file Save writes to (desktop only); absent when the project has none. */
+  file?: DocumentRef;
 }
 
 /** The part of the state that goes into a project file and counts as a change. */
@@ -133,9 +136,12 @@ export type ScreenListAction =
 export type ProjectIoAction =
   | { type: 'project/rename'; name: string }
   /** Replaces the whole project (opened file or new project); it counts as unchanged. */
-  | { type: 'project/replace'; project: ProjectData }
-  /** A file was written; `key` is that of the written content, so what changed meanwhile stays unsaved. */
-  | { type: 'project/saved'; key: string }
+  | { type: 'project/replace'; project: ProjectData; file?: DocumentRef }
+  /**
+   * A file was written; `key` is that of the written content, so what changed meanwhile stays unsaved. `file`
+   * is the file the project belongs to from now on.
+   */
+  | { type: 'project/saved'; key: string; file?: DocumentRef }
   /**
    * Appends imported screens, their groups, canvases, surfaces and custom pages (their ids must already be
    * unique). The imported cover is taken only when the current one has no pictures.
@@ -471,7 +477,7 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
       return { ...state, projectName: action.name };
 
     case 'project/saved':
-      return { ...state, savedKey: action.key };
+      return { ...state, savedKey: action.key, ...(action.file && { file: action.file }) };
 
     case 'project/replace': {
       const { project } = action;
@@ -488,6 +494,8 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
           customPages: project.customPages,
           // The undo record belongs to the project that is being closed
           lastDeletion: null,
+          // As does its file: the new project has the one it came from, or none
+          file: action.file,
         },
         { groups: project.screenGroups, order: project.screenOrder },
         project.patterns,

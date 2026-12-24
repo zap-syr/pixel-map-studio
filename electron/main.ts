@@ -3,8 +3,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, session, shell } from 'electron';
+import type { FileCommandId } from '../src/lib/fileCommands.ts';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, mimeType, resolveAppFile } from './appFiles.ts';
 import { CHANNELS } from './channels.ts';
+import { confirmClose } from './closing.ts';
+import { isWritable } from './documents.ts';
+import { documentsStored, queueExternalProject, registerFiles } from './files.ts';
+import { fileItemId, MAC_FILE_COMMANDS, macMenu } from './menu.ts';
+import { projectFromArgv } from './openRequest.ts';
 import { registerSaving } from './saving.ts';
 import { MIN_WINDOW, parseWindowState, placeWindow, type WindowState } from './windowBounds.ts';
 
@@ -20,9 +26,15 @@ const TITLE_SYMBOLS = '#a0a0ab';
 /** The 44 px top bar without its bottom border, which stays visible under the window buttons. */
 const TITLE_BAR_HEIGHT = 43;
 const FLUSH_TIMEOUT_MS = 5000;
+/** macOS reports each file of a multiple selection by itself: only the first one is opened. */
+const SAME_SELECTION_MS = 500;
 
 let mainWindow: BrowserWindow | null = null;
 let quitting = false;
+/** The window is being closed: a question may be open. */
+let closing = false;
+/** The first window is made; before that, a file to open only waits. */
+let started = false;
 
 function isOwnUrl(url: string): boolean {
   try {
@@ -56,6 +68,45 @@ function writeWindowState(window: BrowserWindow, maximized: boolean): void {
   } catch {
     // The next start uses the default place
   }
+}
+
+/** A minimized or covered window comes up. */
+function bringForward(window: BrowserWindow): void {
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
+/** Tells the page that a file waits; it takes it once it is ready. */
+function announceExternal(): void {
+  if (mainWindow && !closing) mainWindow.webContents.send(CHANNELS.externalProject);
+}
+
+/** A project file the system asks to open. */
+function openExternalProject(path: string | null): void {
+  if (path) queueExternalProject(path);
+  if (!started) return;
+  if (!mainWindow) {
+    createWindow();
+    return;
+  }
+  bringForward(mainWindow);
+  if (path) announceExternal();
+}
+
+/** The File entries of the macOS menu work on a window only. */
+function enableFileMenu(enabled: boolean): void {
+  const menu = Menu.getApplicationMenu();
+  for (const id of MAC_FILE_COMMANDS) {
+    const item = menu?.getMenuItemById(fileItemId(id));
+    if (item) item.enabled = enabled;
+  }
+}
+
+function runCommand(id: FileCommandId): void {
+  if (!mainWindow || closing) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.webContents.send(CHANNELS.command, id);
 }
 
 /** Asks the page to store what it still holds, and waits for the answer. */
@@ -124,24 +175,57 @@ function createWindow(): void {
   });
 
   let mayClose = false;
-  let flushing = false;
+  let hung = false;
+  window.on('unresponsive', () => {
+    hung = true;
+  });
+  window.on('responsive', () => {
+    hung = false;
+  });
+
+  const close = async () => {
+    if (!(await confirmClose(window))) {
+      // Also after Cmd+Q: the app stays
+      quitting = false;
+      closing = false;
+      announceExternal();
+      return;
+    }
+    if (window.isDestroyed()) return;
+    await flushPage(window);
+    session.defaultSession.flushStorageData();
+    await documentsStored();
+    mayClose = true;
+    window.close();
+    // The quit was cancelled by preventDefault below
+    if (quitting) app.quit();
+  };
+
   window.on('close', (event) => {
     writeWindowState(window, window.isMinimized() ? maximized : window.isMaximized());
     if (mayClose) return;
     event.preventDefault();
-    if (flushing) return;
-    flushing = true;
-    void flushPage(window).then(() => {
-      session.defaultSession.flushStorageData();
-      mayClose = true;
-      window.close();
-      // The quit was cancelled by preventDefault above
-      if (quitting) app.quit();
+    if (closing) {
+      // The page stopped answering in the middle of a step
+      if (hung) window.destroy();
+      return;
+    }
+    closing = true;
+    void close().catch(() => {
+      closing = false;
     });
   });
   window.on('closed', () => {
     mainWindow = null;
+    closing = false;
+    enableFileMenu(false);
   });
+  enableFileMenu(true);
+
+  // Windows logs off or shuts down: no question, only the autosave. The project stays unsaved
+  const store = () => void flushPage(window).then(() => session.defaultSession.flushStorageData());
+  window.on('query-session-end', store);
+  window.on('session-end', store);
 
   if (!app.isPackaged) {
     window.webContents.on('before-input-event', (_event, input) => {
@@ -154,11 +238,7 @@ function createWindow(): void {
 
 function setMenu(): void {
   // Windows needs none: the edit shortcuts of text fields work without, and no key of the app is taken
-  Menu.setApplicationMenu(
-    process.platform === 'darwin'
-      ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
-      : null,
-  );
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(macMenu(runCommand)) : null);
 }
 
 function serveApp(): void {
@@ -191,11 +271,24 @@ function start(): void {
   ]);
   if (process.platform === 'win32') app.setAppUserModelId('io.github.zapsyr.pixelmapstudio');
 
-  app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+  app.on('second-instance', (_event, argv, workingDirectory, data) => {
+    // The arguments as the second start had them; Chromium may reorder those of `argv`
+    const own = (data as { argv?: unknown } | null)?.argv;
+    openExternalProject(projectFromArgv(own ?? argv, workingDirectory));
+  });
+  let lastOpenFile = 0;
+  // macOS, also before the app is ready
+  app.on('open-file', (event, path) => {
+    event.preventDefault();
+    if (!isWritable(path) || Date.now() - lastOpenFile < SAME_SELECTION_MS) return;
+    lastOpenFile = Date.now();
+    openExternalProject(path);
+  });
+  // Windows: the file of a double click is an argument
+  const first = projectFromArgv(process.argv, process.cwd());
+  if (first) queueExternalProject(first);
+  ipcMain.on(CHANNELS.closeWindow, (event) => {
+    if (event.senderFrame && isOwnUrl(event.senderFrame.url)) BrowserWindow.fromWebContents(event.sender)?.close();
   });
   app.on('before-quit', () => {
     quitting = true;
@@ -222,9 +315,13 @@ function start(): void {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
     serveApp();
-    registerSaving((event) => event.senderFrame !== null && isOwnUrl(event.senderFrame.url));
+    const isTrusted = (event: Electron.IpcMainInvokeEvent) =>
+      event.senderFrame !== null && isOwnUrl(event.senderFrame.url);
+    registerSaving(isTrusted);
+    registerFiles(isTrusted);
     setMenu();
     createWindow();
+    started = true;
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
@@ -236,6 +333,6 @@ if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', `${app.getPath('userData')} (dev)`);
 }
 
-// A second start only brings the first window forward
-if (app.requestSingleInstanceLock()) start();
+// A second start hands its file to the first one and brings that forward
+if (app.requestSingleInstanceLock({ argv: process.argv })) start();
 else app.quit();

@@ -1,30 +1,39 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { FileDown, FileInput, FilePlus, FolderOpen, Save, X } from 'lucide-react';
+import { AUTOSAVE_KEY } from '../lib/autosave';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
-import { FILE_MENU, matchFileShortcut, type FileCommandId } from '../lib/fileCommands';
+import { createCommandGate, fileMenu, matchFileShortcut, type FileCommandId, type FilePlatform } from '../lib/fileCommands';
+import { flushAll } from '../lib/flush';
 import { formatCount, joinList } from '../lib/names';
 import { createNewProject } from '../lib/newProject';
+import { getDesktop } from '../lib/platform';
 import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
+import { getProjectFiles } from '../lib/projectFiles';
 import { countMissingPictures } from '../lib/projectPictures';
 import { isStrayKey } from '../lib/strayInput';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
-import { PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
+import type { DocumentRef, OpenResult } from '../types/desktop';
+import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
 import { readPendingProjectName } from './projectNameDom';
+import { useDesktopFiles, type DesktopFileActions } from './useDesktopFiles';
 import Button from './ui/Button';
 import Dialog from './ui/Dialog';
 import IconButton from './ui/IconButton';
 import Menu, { type MenuEntry } from './ui/Menu';
 import { isMacPlatform } from './ui/textHelpers';
 
-/** The pictures of the cover and the custom pages are inside the file; a longer text would not fit a string. */
-const MAX_FILE_BYTES = 500 * 1024 * 1024;
 const NOTICE_MS = 6000;
+/** How often a file that waits for a dialog to close looks again. */
+const WAITING_MS = 300;
+const TOO_LARGE_TO_SAVE = 'The project is too large to save. Remove some pictures and try again.';
+/** One press of a shortcut must not run its command twice (see createCommandGate). */
+const passes = createCommandGate();
 
 /** Read in event handlers only; a function of its own, as the purity rule of the linter cannot tell. */
 const clock = () => performance.now();
@@ -34,8 +43,17 @@ const ICONS: Record<FileCommandId, ReactNode> = {
   open: <FolderOpen size={16} aria-hidden />,
   addFromFile: <FileInput size={16} aria-hidden />,
   save: <Save size={16} aria-hidden />,
+  saveAs: null,
   exportPdf: <FileDown size={16} aria-hidden />,
+  exit: null,
 };
+
+/** The browser's menu, or that of the desktop app on this system. */
+function filePlatform(): FilePlatform {
+  const desktop = getDesktop();
+  if (!desktop) return 'web';
+  return desktop.platform === 'darwin' ? 'mac' : 'windows';
+}
 
 /** What a chosen or dropped file is for: a dropped one asks first whether to replace or add. */
 type ImportMode = 'replace' | 'add' | 'ask';
@@ -44,6 +62,8 @@ interface PendingImport {
   fileName: string;
   project: ProjectData;
   warnings: string[];
+  /** Where it was read from, when Save can go back there (desktop). */
+  file?: DocumentRef;
 }
 
 /** What waits for the answer about unsaved changes. */
@@ -75,7 +95,11 @@ function hasFiles(e: DragEvent): boolean {
  * the dialogs, drag-and-drop of project files and the status messages.
  */
 export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
-  const { projectName, setProjectName, getProjectData, savedKey, markSaved, replaceProject, addProject } = useProject();
+  const { projectName, setProjectName, getProjectData, savedKey, file, markSaved, replaceProject, addProject } =
+    useProject();
+  /** Undefined in a browser, which only reads files and downloads them. */
+  const projectFiles = getProjectFiles();
+  const entries = fileMenu(filePlatform());
   const { cover, customPages: currentPages, picturesLoading } = usePages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLSpanElement | null>(null);
@@ -89,6 +113,15 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const replaceCount = useRef(0);
   /** When a command or a dialog handed the focus to File. */
   const returnedAt = useRef(0);
+  /** The file of the project; kept here too, as a save can follow before the next render. */
+  const boundFile = useRef(file);
+  useEffect(() => {
+    boundFile.current = file;
+  }, [file]);
+  /** The native open dialog of the desktop app, while it is shown. */
+  const picking = useRef<Promise<OpenResult> | null>(null);
+  /** A file the system asked to open that waits for a dialog to close. */
+  const waiting = useRef<OpenResult | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [savingForQuestion, setSavingForQuestion] = useState(false);
@@ -101,9 +134,10 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     triggerRef.current?.querySelector('button')?.focus();
   };
 
-  const replaceNow = (project: ProjectData) => {
+  const replaceNow = (project: ProjectData, from?: DocumentRef) => {
     replaceCount.current += 1;
-    replaceProject(project);
+    boundFile.current = from;
+    replaceProject(project, from);
   };
 
   const closeImport = () => {
@@ -126,7 +160,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   /** `note` is something to keep telling after the message of the import. */
   const finishImport = (file: PendingImport, mode: 'replace' | 'add', note = '') => {
-    if (mode === 'replace') replaceNow(file.project);
+    if (mode === 'replace') replaceNow(file.project, file.file);
     else addProject(file.project);
     const { patterns, canvases, surfaces, customPages } = file.project;
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
@@ -170,33 +204,74 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     else setQuestion({ target, name: data.name });
   };
 
-  const readFile = async (file: File, mode: ImportMode) => {
-    setMessage(null);
-    if (file.size > MAX_FILE_BYTES) {
-      setMessage({ kind: 'error', text: `"${file.name}" is too large to be a project file.` });
-      return;
-    }
-    const result = parseProjectFile(await file.text());
+  /** `from` is the file Save can write back to. */
+  const takeText = (fileName: string, text: string, mode: ImportMode, from?: DocumentRef) => {
+    const result = parseProjectFile(text);
     // A dialog opened while the file was read: the result would be hidden behind it, so the file is dropped
     if (isModalOpen()) return;
     if (!result.ok) {
-      setMessage({ kind: 'error', text: `Cannot import "${file.name}": ${result.error}` });
+      setMessage({ kind: 'error', text: `Cannot import "${fileName}": ${result.error}` });
       return;
     }
-    const read: PendingImport = { fileName: file.name, project: result.project, warnings: result.warnings };
+    const read: PendingImport = { fileName, project: result.project, warnings: result.warnings, file: from };
     // The handlers of now, not of when the reading started: the project may have changed meanwhile
     if (mode === 'ask') setPending(read);
     else if (mode === 'add') latest.current.finishImport(read, 'add');
     else latest.current.requestReplace(read);
   };
 
-  const openPicker = (mode: ImportMode) => {
-    pickerMode.current = mode;
-    inputRef.current?.click();
+  const readFile = async (file: File, mode: ImportMode) => {
+    setMessage(null);
+    if (file.size > MAX_PROJECT_BYTES) {
+      setMessage({ kind: 'error', text: `"${file.name}" is too large to be a project file.` });
+      return;
+    }
+    takeText(file.name, await file.text(), mode);
   };
 
-  /** Writes the project file. Null when nothing was written, else what is missing in it (mostly ''). */
-  const writeFile = async (): Promise<string | null> => {
+  /** A file that was read by `projectFiles`. */
+  const takeOpened = (opened: OpenResult, mode: ImportMode) => {
+    if (opened.status === 'none') return;
+    setMessage(null);
+    if (opened.status === 'error') setMessage({ kind: 'error', text: opened.message });
+    else {
+      const text = new TextDecoder().decode(opened.data);
+      takeText(opened.fileName, text, mode, { id: opened.id, name: opened.fileName });
+    }
+  };
+
+  /** A dropped file, read so that Save can write back to it where that is possible. */
+  const takeDropped = async (file: File) => {
+    const opened = await projectFiles?.openDropped(file);
+    if (opened && opened.status !== 'none') latest.current.takeOpened(opened, 'ask');
+    else await latest.current.readFile(file, 'ask');
+  };
+
+  const openPicker = async (mode: ImportMode) => {
+    if (!projectFiles) {
+      pickerMode.current = mode;
+      inputRef.current?.click();
+      return;
+    }
+    // The native dialog: a command of the system menu could not open the one of the page
+    if (picking.current) return;
+    setMessage(null);
+    const request = projectFiles.open();
+    picking.current = request;
+    let opened: OpenResult;
+    try {
+      opened = await request;
+    } finally {
+      picking.current = null;
+    }
+    latest.current.takeOpened(opened, mode);
+  };
+
+  /**
+   * Writes the project file, into the file of the project where there is one, unless `saveAs`. Null when nothing was
+   * written, else what is missing in it (mostly '').
+   */
+  const writeFile = async (saveAs: boolean): Promise<string | null> => {
     const replacedBefore = replaceCount.current;
     const data = takeSnapshot();
     // Pictures without data are written as such: not while they are only on their way
@@ -211,21 +286,36 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       text = JSON.stringify(createProjectFile(data), null, 2);
     } catch {
       // Longer than a string can be: only the pictures can take that much
-      setMessage({ kind: 'error', text: 'The project is too large to save. Remove some pictures and try again.' });
+      setMessage({ kind: 'error', text: TOO_LARGE_TO_SAVE });
       return null;
     }
     let savedName: string | null;
+    let savedFile: DocumentRef | undefined;
     try {
-      savedName = await saveBlob(new Blob([text], { type: 'application/json' }), fileName);
+      if (projectFiles) {
+        const bytes = new TextEncoder().encode(text);
+        if (bytes.length > MAX_PROJECT_BYTES) {
+          setMessage({ kind: 'error', text: TOO_LARGE_TO_SAVE });
+          return null;
+        }
+        const id = boundFile.current?.id ?? null;
+        const result = await projectFiles.save({ id, suggestedName: fileName, data: bytes, saveAs });
+        if (result.status === 'error') throw new Error(result.message);
+        savedFile = result.status === 'saved' ? { id: result.id, name: result.fileName } : undefined;
+        savedName = savedFile?.name ?? null;
+      } else savedName = await saveBlob(new Blob([text], { type: 'application/json' }), fileName);
     } catch (err) {
       setMessage({ kind: 'error', text: `The project was not saved. ${err instanceof Error ? err.message : ''}`.trim() });
       return null;
     }
-    // Cancelled in the save dialog of the desktop app
+    // Cancelled in a dialog
     if (savedName === null) return null;
     // The snapshot, not the current state: what changed during the save stays unsaved
     writtenKey.current = contentKey(data);
-    if (replaceCount.current === replacedBefore) markSaved(data);
+    if (replaceCount.current === replacedBefore) {
+      boundFile.current = savedFile;
+      markSaved(data, savedFile);
+    }
     const saved = `Project saved as ${savedName}.`;
     if (missing === 0) {
       setMessage({ kind: 'info', text: saved });
@@ -238,21 +328,31 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     return `${saved} ${note}`;
   };
 
-  const save = (): Promise<string | null> => {
-    runningSave.current ??= writeFile().finally(() => {
+  const save = (saveAs = false): Promise<string | null> => {
+    // "Save as" asks for a place of its own, after what is being written
+    if (saveAs && runningSave.current) return runningSave.current.then(() => latest.current.save(true));
+    runningSave.current ??= writeFile(saveAs).finally(() => {
       runningSave.current = null;
     });
     return runningSave.current;
+  };
+
+  /** Writes what is not yet in a file, for a question that waits for it. */
+  const saveAll = async (): Promise<string | null> => {
+    const earlier = runningSave.current;
+    let note = earlier ? await earlier : null;
+    // What a save that was already running did not hold is written now
+    if (note === null || contentKey(latest.current.takeSnapshot()) !== writtenKey.current) {
+      note = await latest.current.save();
+    }
+    return note;
   };
 
   const saveAndGoOn = async () => {
     if (!question || saving.current) return;
     saving.current = true;
     setSavingForQuestion(true);
-    const earlier = runningSave.current;
-    let note = earlier ? await earlier : null;
-    // What a save that was already running did not hold is written now
-    if (note === null || contentKey(takeSnapshot()) !== writtenKey.current) note = await save();
+    const note = await saveAll();
     saving.current = false;
     setSavingForQuestion(false);
     setQuestion(null);
@@ -266,13 +366,76 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       setMessage(null);
       requestReplace('new');
     },
-    open: () => openPicker('replace'),
-    addFromFile: () => openPicker('add'),
+    open: () => void openPicker('replace'),
+    addFromFile: () => void openPicker('add'),
     save: () => void save(),
+    saveAs: () => void save(true),
     exportPdf: onExportPdf,
+    exit: () => getDesktop()?.closeWindow(),
   };
 
-  const menuItems: MenuEntry[] = FILE_MENU.map((entry) =>
+  /** A dialog, or a save or open of this menu, that another command or file has to wait for. */
+  const busy = () => isModalOpen() || runningSave.current !== null || picking.current !== null;
+
+  const openWaiting = () => {
+    const opened = waiting.current;
+    if (!opened) return;
+    if (opened.status === 'opened' && busy()) {
+      const text = `"${opened.fileName}" opens when the open dialog is closed.`;
+      setMessage((current) => (current?.text === text ? current : { kind: 'warning', text }));
+      setTimeout(() => latest.current.openWaiting(), WAITING_MS);
+      return;
+    }
+    waiting.current = null;
+    takeOpened(opened, 'replace');
+  };
+
+  /** A file the system asked to open: like Open, once nothing is in its way. A later one takes its place. */
+  const takeExternal = (opened: OpenResult) => {
+    if (opened.status === 'none') return;
+    const idle = waiting.current === null;
+    waiting.current = opened;
+    if (idle) openWaiting();
+  };
+
+  /** "Don't save" on closing: the next start shows the file of the project, or a new one. */
+  const discardChanges = async () => {
+    const opened = boundFile.current ? await projectFiles?.read(boundFile.current.id) : undefined;
+    const read = opened?.status === 'opened' ? parseProjectFile(new TextDecoder().decode(opened.data)) : null;
+    const from = opened?.status === 'opened' && read?.ok ? { id: opened.id, name: opened.fileName } : undefined;
+    try {
+      // Should the new one not fit, the next start is a new project rather than what was discarded
+      localStorage.removeItem(AUTOSAVE_KEY);
+    } catch {
+      // Without storage there is nothing to discard
+    }
+    latest.current.replaceNow(read?.ok ? read.project : createNewProject(), from);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await flushAll();
+  };
+
+  const desktopActions: DesktopFileActions = {
+    // The system menu of macOS; the key of the command may have reached the page as well
+    command: (id) => {
+      if (busy() || !passes(id, 'menu', clock())) return;
+      setDragging(false);
+      run[id]();
+    },
+    external: takeExternal,
+    settled: async () => {
+      await picking.current?.catch(() => {});
+      await runningSave.current;
+    },
+    state: () => {
+      const data = takeSnapshot();
+      return { unsaved: contentKey(data) !== savedKey, name: data.name };
+    },
+    save: async () => (await saveAll()) !== null,
+    discard: discardChanges,
+  };
+  const actions = useRef(desktopActions);
+
+  const menuItems: MenuEntry[] = entries.map((entry) =>
     entry.type === 'separator'
       ? entry
       : {
@@ -290,10 +453,25 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   );
 
   // Keep the latest handlers for the window listeners and for what finishes later
-  const latest = useRef({ readFile, finishImport, requestReplace, run });
+  const handlers = {
+    readFile,
+    takeOpened,
+    takeDropped,
+    finishImport,
+    requestReplace,
+    replaceNow,
+    takeSnapshot,
+    save,
+    openWaiting,
+    run,
+    entries,
+  };
+  const latest = useRef(handlers);
   useEffect(() => {
-    latest.current = { readFile, finishImport, requestReplace, run };
+    latest.current = handlers;
+    actions.current = desktopActions;
   });
+  useDesktopFiles(actions);
 
   // Drag-and-drop of a project file anywhere into the window, except while a modal dialog is open (dialogs are
   // not stacked, and the shortcuts are ignored then too)
@@ -322,7 +500,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       setDragging(false);
       if (isModalOpen()) return;
       const file = e.dataTransfer?.files[0];
-      if (file) void latest.current.readFile(file, 'ask');
+      if (file) void latest.current.takeDropped(file);
     };
     window.addEventListener('dragenter', onEnter);
     window.addEventListener('dragleave', onLeave);
@@ -341,10 +519,10 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   useEffect(() => {
     const mac = isMacPlatform();
     const onKey = (e: KeyboardEvent) => {
-      const command = matchFileShortcut(e, mac);
+      const command = matchFileShortcut(e, mac, latest.current.entries);
       if (!command) return;
       e.preventDefault();
-      if (e.repeat || isModalOpen()) return;
+      if (e.repeat || isModalOpen() || !passes(command, 'key', clock())) return;
       latest.current.run[command]();
     };
     window.addEventListener('keydown', onKey);
@@ -384,7 +562,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
           label="File"
           align="start"
           menuClassName="min-w-60"
-          closesOn={(e) => matchFileShortcut(e, isMacPlatform()) !== null}
+          closesOn={(e) => matchFileShortcut(e, isMacPlatform(), entries) !== null}
           items={menuItems}
           renderTrigger={(props) => (
             <Button {...props} variant="ghost" size="sm" className={props['aria-expanded'] ? 'bg-hover text-fg' : ''}>

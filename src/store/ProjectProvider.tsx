@@ -4,6 +4,7 @@ import {
   AUTOSAVE_KEY,
   PICTURE_WARNING,
   nextAutosaveWarning,
+  readSavedFile,
   readSavedKey,
   tryAutosave,
 } from '../lib/autosave';
@@ -94,6 +95,7 @@ function createInitialState(): InitialState {
           lastDeletion: null,
           deletionCount: 0,
           savedKey: readSavedKey(saved),
+          file: readSavedFile(saved),
         };
         // Without a remembered save only an untouched new project counts as unchanged
         const content = getContent(state);
@@ -195,7 +197,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         const result = tryAutosave(
           { setItem: (key, value) => localStorage.setItem(key, value) },
           AUTOSAVE_KEY,
-          () => JSON.stringify({ ...createProjectFile(stripPictureData(data)), savedKey: state.savedKey }),
+          // A project without a file, so every one in a browser, has no `file` field
+          () =>
+            JSON.stringify({ ...createProjectFile(stripPictureData(data)), savedKey: state.savedKey, file: state.file }),
         );
         const reason = nextAutosaveWarning(result);
         const warning = reason ? { reason, hint: AUTOSAVE_HINT } : null;
@@ -219,6 +223,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.cover,
     state.customPages,
     state.savedKey,
+    state.file,
   ]);
 
   // Cheap on every edit: only the objects that changed are read again
@@ -338,7 +343,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       projectName: state.projectName,
       savedKey: state.savedKey,
       unsaved,
-      markSaved: (saved) => dispatch({ type: 'project/saved', key: contentKey(saved) }),
+      file: state.file,
+      markSaved: (saved, file) => dispatch({ type: 'project/saved', key: contentKey(saved), file }),
       projectEpoch,
       autosaveWarning,
       lastDeletion: state.lastDeletion,
@@ -358,9 +364,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         cover: state.cover,
         customPages: state.customPages,
       }),
-      replaceProject: (project) => {
+      replaceProject: (project, file) => {
         setProjectEpoch((n) => n + 1);
-        dispatch({ type: 'project/replace', project });
+        dispatch({ type: 'project/replace', project, file });
       },
       addProject: (project) => {
         // Ids held by the undo record are taken too: Undo after the import must not create duplicates

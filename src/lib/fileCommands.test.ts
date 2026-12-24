@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FILE_MENU, matchFileShortcut } from './fileCommands';
+import { createCommandGate, fileMenu, matchFileShortcut, type FilePlatform } from './fileCommands';
 
 const press = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; code: string }> = {}) => ({
   key,
@@ -11,28 +11,77 @@ const press = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; 
   ...mods,
 });
 
+const listed = (platform: FilePlatform) =>
+  fileMenu(platform).map((e) => (e.type === 'command' ? [e.label, e.shortcut].filter(Boolean).join(' ') : '|'));
+
 describe('file commands', () => {
-  it('lists the commands of the menu in its order', () => {
-    expect(FILE_MENU.map((e) => (e.type === 'command' ? e.label : '|'))).toEqual([
+  it('keeps the menu of the browser', () => {
+    expect(listed('web')).toEqual([
       'New project',
-      'Open...',
+      'Open... Ctrl+O',
       'Add from file...',
       '|',
-      'Save',
+      'Save Ctrl+S',
       '|',
       'Export PDF...',
     ]);
   });
 
+  it('adds Save as, Exit and Ctrl+N on Windows', () => {
+    expect(listed('windows')).toEqual([
+      'New project Ctrl+N',
+      'Open... Ctrl+O',
+      'Add from file...',
+      '|',
+      'Save Ctrl+S',
+      'Save as... Ctrl+Shift+S',
+      '|',
+      'Export PDF...',
+      '|',
+      'Exit Alt+F4',
+    ]);
+  });
+
+  it('has no Exit on macOS', () => {
+    expect(listed('mac')).toEqual(listed('windows').slice(0, -2));
+  });
+
   it('matches the shortcuts, with Cmd on macOS and on other layouts', () => {
-    expect(matchFileShortcut(press('o', { ctrlKey: true }), false)).toBe('open');
-    expect(matchFileShortcut(press('s', { metaKey: true }), true)).toBe('save');
-    expect(matchFileShortcut(press('\u044b', { ctrlKey: true, code: 'KeyS' }), false)).toBe('save');
+    const windows = fileMenu('windows');
+    expect(matchFileShortcut(press('o', { ctrlKey: true }), false, windows)).toBe('open');
+    expect(matchFileShortcut(press('s', { metaKey: true }), true, fileMenu('mac'))).toBe('save');
+    expect(matchFileShortcut(press('\u044b', { ctrlKey: true, code: 'KeyS' }), false, windows)).toBe('save');
+    expect(matchFileShortcut(press('n', { ctrlKey: true }), false, windows)).toBe('new');
+    expect(matchFileShortcut(press('S', { ctrlKey: true, shiftKey: true }), false, windows)).toBe('saveAs');
+    expect(matchFileShortcut(press('\u042b', { ctrlKey: true, shiftKey: true, code: 'KeyS' }), false, windows)).toBe(
+      'saveAs',
+    );
   });
 
   it('leaves every other key alone', () => {
-    expect(matchFileShortcut(press('n', { ctrlKey: true }), false)).toBeNull();
-    expect(matchFileShortcut(press('s', { ctrlKey: true, shiftKey: true }), false)).toBeNull();
-    expect(matchFileShortcut(press('s'), false)).toBeNull();
+    const web = fileMenu('web');
+    expect(matchFileShortcut(press('n', { ctrlKey: true }), false, web)).toBeNull();
+    expect(matchFileShortcut(press('s', { ctrlKey: true, shiftKey: true }), false, web)).toBeNull();
+    expect(matchFileShortcut(press('s'), false, web)).toBeNull();
+    // Alt+F4 belongs to the system
+    expect(matchFileShortcut(press('F4', { code: 'F4' }), false, fileMenu('windows'))).toBeNull();
+  });
+});
+
+describe('command gate', () => {
+  it('runs one press once, whether the page or the system menu hears it first', () => {
+    for (const [first, second] of [['key', 'menu'], ['menu', 'key']] as const) {
+      const passes = createCommandGate();
+      expect(passes('save', first, 1000)).toBe(true);
+      expect(passes('save', second, 1020)).toBe(false);
+    }
+  });
+
+  it('lets repeated and unrelated commands through', () => {
+    const passes = createCommandGate();
+    expect(passes('save', 'key', 1000)).toBe(true);
+    expect(passes('save', 'key', 1100)).toBe(true);
+    expect(passes('open', 'menu', 1110)).toBe(true);
+    expect(passes('open', 'key', 2000)).toBe(true);
   });
 });

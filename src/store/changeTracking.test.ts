@@ -1,6 +1,6 @@
 /** "Unsaved changes": what the reducer keeps as saved against the content of the state. */
 import { describe, expect, it } from 'vitest';
-import { readSavedKey } from '../lib/autosave';
+import { readSavedFile, readSavedKey } from '../lib/autosave';
 import { createCustomPage, createPagePicture } from '../lib/customPages';
 import { createNewProject, isNewProject } from '../lib/newProject';
 import { contentKey } from '../lib/projectChanges';
@@ -171,6 +171,23 @@ describe('new project', () => {
     expect(state.cover.pictures).toEqual([]);
     expect(state.screenGroups).toEqual([]);
     expect(unsaved(state)).toBe(false);
+  });
+
+  it('belongs to the file it was opened from or last saved to, and a new one to none', () => {
+    const first = { id: 'a', name: 'A.pixelmap' };
+    const second = { id: 'b', name: 'B.pixelmap' };
+    const opened = run(empty, { type: 'project/replace', project: richProject(), file: first });
+    expect(opened.file).toEqual(first);
+    // Neither a new name nor added screens move it
+    const renamed = run(opened, { type: 'project/rename', name: 'Other' });
+    expect(renamed.file).toEqual(first);
+    const saved = run(renamed, { type: 'project/saved', key: contentKey(getContent(renamed)), file: second });
+    expect(saved.file).toEqual(second);
+    expect(run(saved, { type: 'project/replace', project: createNewProject() }).file).toBeUndefined();
+
+    const autosaved = JSON.stringify({ ...createProjectFile(createNewProject()), file: second });
+    expect(readSavedFile(autosaved)).toEqual(second);
+    for (const text of ['not json', '{}', '{"file":{"id":1,"name":"x"}}']) expect(readSavedFile(text)).toBeUndefined();
   });
 
   it('is recognized whatever its ids are, until something is changed', () => {

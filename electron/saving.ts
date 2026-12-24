@@ -24,10 +24,14 @@ interface Batch {
 const batches = new Map<number, Batch & { id: string }>();
 let lastFolder: string | null = null;
 
-const defaultFolder = () => lastFolder ?? app.getPath('downloads');
+/** Where the next dialog starts. */
+export const defaultFolder = () => lastFolder ?? app.getPath('downloads');
+export function rememberFolder(folder: string): void {
+  lastFolder = folder;
+}
 
 /** Written next to the target first, so a failure never leaves half a file in place of a good one. */
-async function writeSafely(path: string, data: Uint8Array): Promise<void> {
+export async function writeSafely(path: string, data: Uint8Array): Promise<void> {
   const temp = join(dirname(path), `.${randomUUID()}.tmp`);
   try {
     await writeFile(temp, data);
@@ -116,14 +120,21 @@ async function writeBatchFile(window: BrowserWindow, id: unknown, name: unknown,
 }
 
 /** `isTrusted` checks that the call comes from the app's own page. */
+export function handleTrusted<T>(
+  isTrusted: (event: IpcMainInvokeEvent) => boolean,
+  channel: string,
+  run: (window: BrowserWindow, ...args: unknown[]) => Promise<T>,
+): void {
+  ipcMain.handle(channel, (event, ...args: unknown[]) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window || !isTrusted(event)) throw new Error('Not allowed');
+    return run(window, ...args);
+  });
+}
+
 export function registerSaving(isTrusted: (event: IpcMainInvokeEvent) => boolean): void {
-  const handle = <T>(channel: string, run: (window: BrowserWindow, ...args: unknown[]) => Promise<T>) => {
-    ipcMain.handle(channel, (event, ...args: unknown[]) => {
-      const window = BrowserWindow.fromWebContents(event.sender);
-      if (!window || !isTrusted(event)) throw new Error('Not allowed');
-      return run(window, ...args);
-    });
-  };
+  const handle = <T>(channel: string, run: (window: BrowserWindow, ...args: unknown[]) => Promise<T>) =>
+    handleTrusted(isTrusted, channel, run);
   handle(CHANNELS.saveFile, (window, name, data) => saveFile(window, name, data));
   handle(CHANNELS.beginBatch, (window, names) => beginBatch(window, names));
   handle(CHANNELS.writeBatchFile, (window, id, name, data) => writeBatchFile(window, id, name, data));

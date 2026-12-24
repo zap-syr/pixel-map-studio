@@ -9,6 +9,8 @@ export const PROJECT_FILE_VERSION = 1;
 /** Extension of project files (the content is JSON text). */
 export const PROJECT_FILE_EXTENSION = '.pixelmap';
 export const DEFAULT_PROJECT_NAME = 'Untitled project';
+/** The pictures of the cover and the custom pages are inside the file; a longer text would not fit a string. */
+export const MAX_PROJECT_BYTES = 500 * 1024 * 1024;
 
 /** The part of the application state that is saved in a project file. */
 export interface ProjectData {

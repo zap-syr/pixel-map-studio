@@ -1,0 +1,53 @@
+/**
+ * What the desktop app asks of the File menu from outside: commands of the system menu, files to open and the
+ * steps of closing the window. In a browser nothing of it happens.
+ */
+import { useEffect, type RefObject } from 'react';
+import type { FileCommandId } from '../lib/fileCommands';
+import { getDesktop } from '../lib/platform';
+import { isTextEntry, leaveField } from '../lib/domFocus';
+import type { ClosingHandlers, OpenResult } from '../types/desktop';
+
+export interface DesktopFileActions {
+  command: (id: FileCommandId) => void;
+  /** A file the system asked to open. */
+  external: (result: OpenResult) => void;
+  /** Waits until no save and no file dialog of the menu is running. */
+  settled: () => Promise<void>;
+  state: () => { unsaved: boolean; name: string };
+  save: ClosingHandlers['save'];
+  discard: ClosingHandlers['discard'];
+}
+
+/** A field that is committed on leaving it, and a save that has just ended, need a moment to reach the state. */
+const COMMIT_WAIT_MS = 50;
+const commit = () => new Promise<void>((resolve) => setTimeout(resolve, COMMIT_WAIT_MS));
+
+/** `actions` holds the handlers of the last render. */
+export function useDesktopFiles(actions: RefObject<DesktopFileActions>) {
+  useEffect(() => {
+    const desktop = getDesktop();
+    if (!desktop) return;
+    desktop.onCommand((id) => actions.current.command(id));
+    desktop.onClosing({
+      check: async () => {
+        // What is half typed counts
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && isTextEntry(active)) leaveField(active);
+        await actions.current.settled();
+        await commit();
+        return actions.current.state();
+      },
+      save: () => actions.current.save(),
+      discard: () => actions.current.discard(),
+    });
+    desktop.onExternalProject(() => {
+      void desktop.takeExternalProject().then((result) => actions.current.external(result));
+    });
+    return () => {
+      desktop.onCommand(null);
+      desktop.onClosing(null);
+      desktop.onExternalProject(null);
+    };
+  }, [actions]);
+}

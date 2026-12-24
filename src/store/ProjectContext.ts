@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { AutosaveWarningText } from '../lib/autosave';
 import type { Deletion } from '../lib/deletion';
+import type { DocumentRef } from '../types/desktop';
 import type { ProjectData } from '../types/project';
 
 export interface ProjectContextValue {
@@ -20,10 +21,12 @@ export interface ProjectContextValue {
   savedKey: string | null;
   /** The project differs from that. */
   unsaved: boolean;
-  /** A file with this snapshot was written. */
-  markSaved: (saved: ProjectData) => void;
-  /** Replaces the whole project with an imported one. */
-  replaceProject: (project: ProjectData) => void;
+  /** The file Save writes to (desktop only). */
+  file: DocumentRef | undefined;
+  /** A file with this snapshot was written; on the desktop it is `file`. */
+  markSaved: (saved: ProjectData, file?: DocumentRef) => void;
+  /** Replaces the whole project with an imported one, or a new one. */
+  replaceProject: (project: ProjectData, file?: DocumentRef) => void;
   /** Adds an imported project to the current one; conflicting ids are regenerated. */
   addProject: (project: ProjectData) => void;
 }
