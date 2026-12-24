@@ -328,6 +328,11 @@ body:has(> .app-no-drag:not([role="tooltip"])) .app-titlebar {
   padding-top: max(1.5rem, calc(env(titlebar-area-height, 0px) + 0.5rem));
 }
 
+/* As for the bar above: full screen has no window buttons, though the area of the title bar is still reported */
+:root[data-fullscreen] .app-modal-layer {
+  padding-top: 1.5rem;
+}
+
 html,
 body,
 #root {

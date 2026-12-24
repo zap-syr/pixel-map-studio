@@ -75,6 +75,15 @@ describe('window place', () => {
     expect(parseWindowState('{"bounds":{"x":1}}')).toBeNull();
     expect(parseWindowState('{"bounds":{"x":1,"y":2,"width":3,"height":4}}')?.maximized).toBe(false);
   });
+
+  it('gives whole numbers only, which is all the window takes', () => {
+    const state = parseWindowState('{"bounds":{"x":120.5,"y":-0.4,"width":1440.2,"height":899.6}}');
+    expect(state?.bounds).toEqual({ x: 121, y: 0, width: 1440, height: 900 });
+    expect(Object.is(parseWindowState('{"bounds":{"x":-0,"y":0,"width":3,"height":4}}')?.bounds.x, 0)).toBe(true);
+    for (const x of ['1e300', '-3000000000', '"5"', 'null']) {
+      expect(parseWindowState(`{"bounds":{"x":${x},"y":2,"width":3,"height":4}}`)).toBeNull();
+    }
+  });
 });
 
 describe('remembered window bounds', () => {

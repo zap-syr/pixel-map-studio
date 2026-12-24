@@ -17,13 +17,18 @@ export const DEFAULT_WINDOW = { width: 1440, height: 900 } as const;
 /** So much of the title bar must be on a display to grab the window by it. */
 const GRAB_WIDTH = 200;
 const GRAB_HEIGHT = 32;
+/** Far beyond any desktop, and still a whole number for Electron after scaling: anything larger is damage. */
+const MAX_COORDINATE = 1_000_000;
 
 export function parseWindowState(text: string): WindowState | null {
   try {
     const raw = JSON.parse(text) as { bounds?: Partial<Bounds>; maximized?: unknown };
     const { x, y, width, height } = raw.bounds ?? {};
-    if (![x, y, width, height].every((n) => Number.isFinite(n))) return null;
-    return { bounds: { x, y, width, height } as Bounds, maximized: raw.maximized === true };
+    // Electron takes whole numbers only and throws for others, -0 among them: adding 0 makes it 0
+    const numbers = [x, y, width, height].map((n) => (typeof n === 'number' ? Math.round(n) + 0 : NaN));
+    if (!numbers.every((n) => Math.abs(n) <= MAX_COORDINATE)) return null;
+    const [left, top, wide, high] = numbers as [number, number, number, number];
+    return { bounds: { x: left, y: top, width: wide, height: high }, maximized: raw.maximized === true };
   } catch {
     return null;
   }
