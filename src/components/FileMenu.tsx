@@ -118,7 +118,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const { replaceProject, addProject, checkFile } = project;
   /** Undefined in a browser that only reads files and downloads them. */
   const projectFiles = getProjectFiles();
-  const entries = fileMenu(filePlatform(), projectFiles !== undefined);
+  const platform = filePlatform();
+  const entries = fileMenu(platform, projectFiles !== undefined);
   const { cover, customPages: currentPages, picturesLoading } = usePages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLSpanElement | null>(null);
@@ -166,7 +167,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const [message, setMessage] = useState<Message | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  // The focus goes back to File: a dialog can also come from a dropped file or a shortcut, with no opener
+  // The focus goes back to File: a dialog can also come from a dropped file or a shortcut, with no opener. Where
+  // there is no File button it stays on the body, from which the shortcuts work too
   const focusMenu = () => {
     returnedAt.current = clock();
     triggerRef.current?.querySelector('button')?.focus();
@@ -752,28 +754,31 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
           if (file) void readFile(file, pickerMode.current);
         }}
       />
-      {/* The keys of the menu pass through here too: React bubbles them out of its portal */}
-      <span
-        ref={triggerRef}
-        className="inline-flex shrink-0"
-        onKeyDownCapture={(e) => {
-          const sinceOpenMs = clock() - returnedAt.current;
-          if (isStrayKey({ sinceOpenMs, key: e.key, repeat: e.repeat })) e.preventDefault();
-        }}
-      >
-        <Menu
-          label="File"
-          align="start"
-          menuClassName="min-w-60"
-          closesOn={(e) => matchFileShortcut(e, isMacPlatform(), entries) !== null}
-          items={menuItems}
-          renderTrigger={(props) => (
-            <Button {...props} variant="ghost" size="sm" className={props['aria-expanded'] ? 'bg-hover text-fg' : ''}>
-              File
-            </Button>
-          )}
-        />
-      </span>
+      {/* The desktop app on macOS has File in the system menu only */}
+      {platform !== 'mac' && (
+        // The keys of the menu pass through here too: React bubbles them out of its portal
+        <span
+          ref={triggerRef}
+          className="inline-flex shrink-0"
+          onKeyDownCapture={(e) => {
+            const sinceOpenMs = clock() - returnedAt.current;
+            if (isStrayKey({ sinceOpenMs, key: e.key, repeat: e.repeat })) e.preventDefault();
+          }}
+        >
+          <Menu
+            label="File"
+            align="start"
+            menuClassName="min-w-60"
+            closesOn={(e) => matchFileShortcut(e, isMacPlatform(), entries) !== null}
+            items={menuItems}
+            renderTrigger={(props) => (
+              <Button {...props} variant="ghost" size="sm" className={props['aria-expanded'] ? 'bg-hover text-fg' : ''}>
+                File
+              </Button>
+            )}
+          />
+        </span>
+      )}
 
       {/* Outside the title bar, which is the drag region of the desktop app (see index.css) */}
       {createPortal(

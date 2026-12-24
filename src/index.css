@@ -303,6 +303,11 @@ body:has(> .app-no-drag:not([role="tooltip"])) .app-titlebar {
   padding-left: max(80px, env(titlebar-area-x, 0px));
 }
 
+/* There is no File button before the line there: its margin evens out the room before the text of the name */
+:root[data-platform="darwin"] .app-titlebar-divider {
+  margin-left: 10px;
+}
+
 /*
  * A full-window dialog starts below the window buttons of the desktop app, which are drawn over the page.
  * In a browser there is no title bar area and the 1.5rem of the dialog stays.

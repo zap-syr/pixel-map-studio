@@ -27,9 +27,9 @@ function AppMark() {
 }
 
 /**
- * 44 px application bar: File menu and project name (left), workspace domain (center), project actions (right).
- * The side columns are equal and carry the insets, so the domain switch stands exactly in the center. Below the
- * minimum width, where the name is at its narrowest, the bar no longer shrinks.
+ * 44 px application bar: File menu (not in the desktop app on macOS) and project name (left), workspace domain
+ * (center), project actions (right). The side columns are equal and carry the insets, so the domain switch stands
+ * exactly in the center. Below the minimum width, where the name is at its narrowest, the bar no longer shrinks.
  */
 export default function TopBar({ domain, onDomainChange }: TopBarProps) {
   const { projectName, setProjectName, unsaved } = useProject();
@@ -41,7 +41,7 @@ export default function TopBar({ domain, onDomainChange }: TopBarProps) {
         <AppMark />
         <h1 className="sr-only">PixelMap Studio</h1>
         <FileMenu onExportPdf={() => setPdfOpen(true)} />
-        <span aria-hidden className="h-4 w-px shrink-0 bg-popover" />
+        <span aria-hidden className="app-titlebar-divider h-4 w-px shrink-0 bg-popover" />
         <ProjectNameField name={projectName} unsaved={unsaved} onRename={setProjectName} />
       </div>
 
