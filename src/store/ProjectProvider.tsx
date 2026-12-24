@@ -11,6 +11,7 @@ import {
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { getHeldData } from '../lib/deletion';
 import { onFlush } from '../lib/flush';
+import { getDesktop } from '../lib/platform';
 import StartupNotice from '../components/StartupNotice';
 import { createPictureAutosave, joinPictureTabs } from '../lib/pictureAutosave';
 import { createIndexedDbPictureStorage } from '../lib/pictureStorage';
@@ -197,9 +198,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         const result = tryAutosave(
           { setItem: (key, value) => localStorage.setItem(key, value) },
           AUTOSAVE_KEY,
-          // A project without a file, so every one in a browser, has no `file` field
+          // A project without a file has no `file` field, and none in a browser: its file handle ends with the page
           () =>
-            JSON.stringify({ ...createProjectFile(stripPictureData(data)), savedKey: state.savedKey, file: state.file }),
+            JSON.stringify({
+              ...createProjectFile(stripPictureData(data)),
+              savedKey: state.savedKey,
+              file: getDesktop() ? state.file : undefined,
+            }),
         );
         const reason = nextAutosaveWarning(result);
         const warning = reason ? { reason, hint: AUTOSAVE_HINT } : null;

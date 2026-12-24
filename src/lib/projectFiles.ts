@@ -1,33 +1,66 @@
 /**
  * Project files that can be written again: what the File menu needs for a project that belongs to a file. The
- * desktop app is the one implementation; without one a project is read with the file input of the page and saved
- * as a download.
+ * desktop app and a browser with the File System Access API have them; without either a project is read with the
+ * file input of the page and saved as a download.
  */
-import type { OpenResult, SaveProjectRequest, SaveProjectResult } from '../types/desktop';
+import type { DesktopBridge, OpenResult, SaveProjectRequest, SaveProjectResult } from '../types/desktop';
+import { createBrowserFiles, findPickers } from './browserFiles';
 import { getDesktop } from './platform';
+
+/** A question about the file of the project, before something else happens to it. */
+export type FileQuestion =
+  | { kind: 'changed'; name: string }
+  | { kind: 'missing'; name: string }
+  | { kind: 'unwritable'; name: string; problem: string };
+
+export type FileAnswer = 'overwrite' | 'saveAs' | 'cancel';
+
+export interface FileSaveRequest extends Omit<SaveProjectRequest, 'data'> {
+  /** Serializes the project; called only once a place to write to is certain. Throws when it is too large. */
+  data: () => Uint8Array<ArrayBuffer>;
+  /** Puts a question to the user (the desktop app asks with dialogs of the system instead). */
+  ask: (question: FileQuestion) => Promise<FileAnswer>;
+}
+
+/**
+ * `refused` is a cancel that needs a word (permission not given); `unavailable` says that the browser does not
+ * let files be written after all.
+ */
+export type FileSaveResult = SaveProjectResult | { status: 'refused'; message: string } | { status: 'unavailable' };
 
 export interface ProjectFiles {
   /** Lets the user choose a file and reads it. */
-  open: () => Promise<OpenResult>;
+  open: () => Promise<OpenResult | { status: 'unavailable' }>;
   /** Reads a dropped file; `none` when it cannot be written back to. */
-  openDropped: (file: File) => Promise<OpenResult>;
+  openDropped: (file: File, item?: DataTransferItem) => Promise<OpenResult>;
   /** Reads the file of the project again. */
   read: (id: string) => Promise<OpenResult>;
   /**
-   * Writes the file of the project, or asks for one. A file changed or gone since it was last seen is asked about
-   * here; `saved` means that it was written.
+   * Writes the file of the project, or asks for one. A file changed or gone since it was last seen is asked about;
+   * `saved` means that it was written.
    */
-  save: (request: SaveProjectRequest) => Promise<SaveProjectResult>;
+  save: (request: FileSaveRequest) => Promise<FileSaveResult>;
 }
+
+const desktopFiles = (desktop: DesktopBridge): ProjectFiles => ({
+  open: desktop.openProject,
+  openDropped: desktop.openDroppedProject,
+  read: desktop.readProject,
+  save: async ({ id, suggestedName, saveAs, data }) =>
+    desktop.saveProject({ id, suggestedName, saveAs, data: data() }),
+});
+
+/** One per page: it holds the file handles. */
+let browser: ReturnType<typeof createBrowserFiles> | undefined;
 
 export function getProjectFiles(): ProjectFiles | undefined {
   const desktop = getDesktop();
-  return (
-    desktop && {
-      open: desktop.openProject,
-      openDropped: desktop.openDroppedProject,
-      read: desktop.readProject,
-      save: desktop.saveProject,
-    }
-  );
+  if (desktop) return desktopFiles(desktop);
+  if (typeof window === 'undefined') return undefined;
+  if (!browser) {
+    const pickers = findPickers(window);
+    if (!pickers) return undefined;
+    browser = createBrowserFiles({ pickers, isActive: () => navigator.userActivation?.isActive ?? true });
+  }
+  return browser.isBlocked() ? undefined : browser;
 }

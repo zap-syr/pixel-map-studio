@@ -12,8 +12,8 @@ import { createNewProject } from '../lib/newProject';
 import { getDesktop } from '../lib/platform';
 import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
-import { getProjectFiles } from '../lib/projectFiles';
-import { countMissingPictures } from '../lib/projectPictures';
+import { getProjectFiles, type FileAnswer, type FileQuestion, type FileSaveResult } from '../lib/projectFiles';
+import { collectPictures, countMissingPictures } from '../lib/projectPictures';
 import { isStrayKey } from '../lib/strayInput';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
@@ -32,6 +32,12 @@ const NOTICE_MS = 6000;
 /** How often a file that waits for a dialog to close looks again. */
 const WAITING_MS = 300;
 const TOO_LARGE_TO_SAVE = 'The project is too large to save. Remove some pictures and try again.';
+class ProjectTooLarge extends Error {}
+const FILE_QUESTION_TITLE: Record<FileQuestion['kind'], string> = {
+  changed: 'Overwrite the file?',
+  missing: 'File not found',
+  unwritable: 'File not saved',
+};
 /** One press of a shortcut must not run its command twice (see createCommandGate). */
 const passes = createCommandGate();
 
@@ -86,6 +92,15 @@ const MESSAGE_CLASS: Record<Message['kind'], string> = {
   info: 'border-success/40 text-success',
 };
 
+function fileQuestionText(question: FileQuestion): string {
+  const name = `"${question.name}"`;
+  if (question.kind === 'changed') {
+    return `${name} was changed outside this window since it was opened or saved here. Overwriting it loses those changes.`;
+  }
+  if (question.kind === 'missing') return `${name} is no longer there. It was moved, renamed or deleted.`;
+  return `${name} could not be written. ${question.problem}`;
+}
+
 function hasFiles(e: DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files');
 }
@@ -97,9 +112,9 @@ function hasFiles(e: DragEvent): boolean {
 export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const { projectName, setProjectName, getProjectData, savedKey, file, markSaved, replaceProject, addProject } =
     useProject();
-  /** Undefined in a browser, which only reads files and downloads them. */
+  /** Undefined in a browser that only reads files and downloads them. */
   const projectFiles = getProjectFiles();
-  const entries = fileMenu(filePlatform());
+  const entries = fileMenu(filePlatform(), projectFiles !== undefined);
   const { cover, customPages: currentPages, picturesLoading } = usePages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLSpanElement | null>(null);
@@ -118,8 +133,13 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   useEffect(() => {
     boundFile.current = file;
   }, [file]);
-  /** The native open dialog of the desktop app, while it is shown. */
-  const picking = useRef<Promise<OpenResult> | null>(null);
+  /** The open dialog of the desktop app or of the browser, while it is shown. */
+  const picking = useRef<Promise<unknown> | null>(null);
+  const primaryFileRef = useRef<HTMLButtonElement | null>(null);
+  const [fileQuestion, setFileQuestion] = useState<{
+    question: FileQuestion;
+    resolve: (answer: FileAnswer) => void;
+  } | null>(null);
   /** A file the system asked to open that waits for a dialog to close. */
   const waiting = useRef<OpenResult | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
@@ -149,6 +169,19 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     if (saving.current) return;
     setQuestion(null);
     focusMenu();
+  };
+
+  const askAboutFile = async (question: FileQuestion): Promise<FileAnswer> => {
+    // Dialogs are not stacked; the one that waits for this save makes room itself
+    while (!saving.current && isModalOpen()) await new Promise((resolve) => setTimeout(resolve, WAITING_MS));
+    return new Promise((resolve) => setFileQuestion({ question, resolve }));
+  };
+
+  /** Called by the press itself: "Save as" opens the picker of the browser, which needs it. */
+  const answerFileQuestion = (answer: FileAnswer) => {
+    setFileQuestion(null);
+    focusMenu();
+    fileQuestion?.resolve(answer);
   };
 
   /** The project as it is saved: a name still being typed counts, so it is committed first. */
@@ -241,8 +274,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   };
 
   /** A dropped file, read so that Save can write back to it where that is possible. */
-  const takeDropped = async (file: File) => {
-    const opened = await projectFiles?.openDropped(file);
+  const takeDropped = async (file: File, item?: DataTransferItem) => {
+    const opened = await projectFiles?.openDropped(file, item);
     if (opened && opened.status !== 'none') latest.current.takeOpened(opened, 'ask');
     else await latest.current.readFile(file, 'ask');
   };
@@ -258,13 +291,17 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     setMessage(null);
     const request = projectFiles.open();
     picking.current = request;
-    let opened: OpenResult;
+    let opened: Awaited<typeof request>;
     try {
       opened = await request;
     } finally {
       picking.current = null;
     }
-    latest.current.takeOpened(opened, mode);
+    if (opened.status !== 'unavailable') latest.current.takeOpened(opened, mode);
+    else {
+      pickerMode.current = mode;
+      inputRef.current?.click();
+    }
   };
 
   /**
@@ -281,31 +318,50 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       return null;
     }
     const fileName = projectFileName(data.name);
-    let text: string;
-    try {
-      text = JSON.stringify(createProjectFile(data), null, 2);
-    } catch {
-      // Longer than a string can be: only the pictures can take that much
+    // Known before any dialog: choosing a file in the browser's dialog already empties it
+    const pictureLength = [...collectPictures(data).values()].reduce((sum, url) => sum + url.length, 0);
+    if (projectFiles && pictureLength > MAX_PROJECT_BYTES) {
       setMessage({ kind: 'error', text: TOO_LARGE_TO_SAVE });
       return null;
     }
-    let savedName: string | null;
+    const toText = () => {
+      try {
+        return JSON.stringify(createProjectFile(data), null, 2);
+      } catch {
+        // Longer than a string can be: only the pictures can take that much
+        throw new ProjectTooLarge();
+      }
+    };
+    const toBytes = () => {
+      const bytes = new TextEncoder().encode(toText());
+      if (bytes.length > MAX_PROJECT_BYTES) throw new ProjectTooLarge();
+      return bytes;
+    };
+    let savedName: string | null = null;
     let savedFile: DocumentRef | undefined;
+    /** A browser does not tell what became of a download. */
+    let downloaded = false;
     try {
-      if (projectFiles) {
-        const bytes = new TextEncoder().encode(text);
-        if (bytes.length > MAX_PROJECT_BYTES) {
-          setMessage({ kind: 'error', text: TOO_LARGE_TO_SAVE });
-          return null;
-        }
-        const id = boundFile.current?.id ?? null;
-        const result = await projectFiles.save({ id, suggestedName: fileName, data: bytes, saveAs });
-        if (result.status === 'error') throw new Error(result.message);
-        savedFile = result.status === 'saved' ? { id: result.id, name: result.fileName } : undefined;
-        savedName = savedFile?.name ?? null;
-      } else savedName = await saveBlob(new Blob([text], { type: 'application/json' }), fileName);
+      const id = boundFile.current?.id ?? null;
+      // Called before anything is awaited: a picker of the browser needs the press that led here
+      const result: FileSaveResult = projectFiles
+        ? await projectFiles.save({ id, suggestedName: fileName, saveAs, data: toBytes, ask: askAboutFile })
+        : { status: 'unavailable' };
+      if (result.status === 'error') throw new Error(result.message);
+      if (result.status === 'refused') setMessage({ kind: 'warning', text: result.message });
+      else if (result.status === 'saved') {
+        savedFile = { id: result.id, name: result.fileName };
+        savedName = result.fileName;
+      } else if (result.status === 'unavailable') {
+        savedName = await saveBlob(new Blob([toText()], { type: 'application/json' }), fileName);
+        downloaded = true;
+      }
     } catch (err) {
-      setMessage({ kind: 'error', text: `The project was not saved. ${err instanceof Error ? err.message : ''}`.trim() });
+      const text =
+        err instanceof ProjectTooLarge
+          ? TOO_LARGE_TO_SAVE
+          : `The project was not saved. ${err instanceof Error ? err.message : ''}`.trim();
+      setMessage({ kind: 'error', text });
       return null;
     }
     // Cancelled in a dialog
@@ -316,7 +372,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       boundFile.current = savedFile;
       markSaved(data, savedFile);
     }
-    const saved = `Project saved as ${savedName}.`;
+    const saved = downloaded ? `Download started: ${savedName}` : `Project saved as ${savedName}.`;
     if (missing === 0) {
       setMessage({ kind: 'info', text: saved });
       return '';
@@ -324,8 +380,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     // Stays until dismissed: the file holds less than the project should
     const are = missing === 1 ? 'is' : 'are';
     const note = `${formatCount(missing, 'picture')} ${are} missing and ${are} not in the file.`;
-    setMessage({ kind: 'error', text: `${saved} ${note}` });
-    return `${saved} ${note}`;
+    const full = `${saved}${downloaded ? '.' : ''} ${note}`;
+    setMessage({ kind: 'error', text: full });
+    return full;
   };
 
   const save = (saveAs = false): Promise<string | null> => {
@@ -500,7 +557,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       setDragging(false);
       if (isModalOpen()) return;
       const file = e.dataTransfer?.files[0];
-      if (file) void latest.current.takeDropped(file);
+      const item = Array.from(e.dataTransfer?.items ?? []).find((i) => i.kind === 'file');
+      if (file) void latest.current.takeDropped(file, item);
     };
     window.addEventListener('dragenter', onEnter);
     window.addEventListener('dragleave', onLeave);
@@ -608,7 +666,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
             </div>
           )}
 
-          {pending && (
+          {pending && !fileQuestion && (
             <Dialog
               key="import"
               title="Import project"
@@ -661,7 +719,28 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
             </Dialog>
           )}
 
-          {question && (
+          {fileQuestion && (
+            <Dialog
+              key={fileQuestion.question.kind}
+              title={FILE_QUESTION_TITLE[fileQuestion.question.kind]}
+              description={fileQuestionText(fileQuestion.question)}
+              onCancel={() => answerFileQuestion('cancel')}
+              onEnter={() => answerFileQuestion('saveAs')}
+              initialFocusRef={primaryFileRef}
+            >
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button onClick={() => answerFileQuestion('cancel')}>Cancel</Button>
+                {fileQuestion.question.kind === 'changed' && (
+                  <Button onClick={() => answerFileQuestion('overwrite')}>Overwrite</Button>
+                )}
+                <Button ref={primaryFileRef} variant="primary" onClick={() => answerFileQuestion('saveAs')}>
+                  Save as...
+                </Button>
+              </div>
+            </Dialog>
+          )}
+
+          {question && !fileQuestion && (
             <Dialog
               key="question"
               title="Save changes?"

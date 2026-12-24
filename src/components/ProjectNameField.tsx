@@ -40,7 +40,7 @@ export default function ProjectNameField({ name, unsaved, onRename }: ProjectNam
     if (input) setTruncated(input.scrollWidth > input.clientWidth);
   };
   // A cut name is read in full from the tooltip
-  const hint = unsaved ? UNSAVED_LABEL : truncated ? '' : 'Project name (used as the file name when saving)';
+  const hint = unsaved ? UNSAVED_LABEL : truncated ? '' : 'Project name (suggested for a new file)';
   const tooltip = [truncated ? name : '', hint].filter(Boolean).join(' - ');
 
   return (

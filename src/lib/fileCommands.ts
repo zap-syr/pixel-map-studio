@@ -14,7 +14,8 @@ export type FileMenuEntry =
   | { type: 'command'; id: FileCommandId; label: string; shortcut?: string }
   | { type: 'separator'; id: string };
 
-export function fileMenu(platform: FilePlatform): FileMenuEntry[] {
+/** `saveAs`: files can be written, so there is "Save as"; a browser that only downloads has none. */
+export function fileMenu(platform: FilePlatform, saveAs = platform !== 'web'): FileMenuEntry[] {
   const desktop = platform !== 'web';
   return [
     // A browser keeps Ctrl+N for itself
@@ -23,7 +24,7 @@ export function fileMenu(platform: FilePlatform): FileMenuEntry[] {
     { type: 'command', id: 'addFromFile', label: 'Add from file...' },
     { type: 'separator', id: 'before-save' },
     { type: 'command', id: 'save', label: 'Save', shortcut: 'Ctrl+S' },
-    ...(desktop ? [{ type: 'command', id: 'saveAs', label: 'Save as...', shortcut: 'Ctrl+Shift+S' } as const] : []),
+    ...(saveAs ? [{ type: 'command', id: 'saveAs', label: 'Save as...', shortcut: 'Ctrl+Shift+S' } as const] : []),
     { type: 'separator', id: 'before-export' },
     { type: 'command', id: 'exportPdf', label: 'Export PDF...' },
     // macOS has Quit in the menu of the app
