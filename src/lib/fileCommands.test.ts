@@ -27,6 +27,13 @@ describe('file commands', () => {
     ]);
   });
 
+  it('adds Save as in a browser that writes files, and nothing else', () => {
+    const writing = fileMenu('web', true);
+    expect(writing.map((e) => e.id)).toEqual(fileMenu('mac').map((e) => e.id));
+    expect(matchFileShortcut(press('S', { ctrlKey: true, shiftKey: true }), false, writing)).toBe('saveAs');
+    expect(matchFileShortcut(press('n', { ctrlKey: true }), false, writing)).toBeNull();
+  });
+
   it('adds Save as, Exit and Ctrl+N on Windows', () => {
     expect(listed('windows')).toEqual([
       'New project Ctrl+N',
