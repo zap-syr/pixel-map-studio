@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { DomainId } from '../lib/domains';
 import Button from './ui/Button';
 
@@ -14,11 +15,14 @@ export default function PdfExportButton({ domain }: { domain: DomainId }) {
       <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
         Export PDF
       </Button>
-      {open && (
-        <Suspense fallback={null}>
-          <PdfExportModal domain={domain} onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
+      {/* Outside the title bar, which is the drag region of the desktop app (see index.css) */}
+      {open &&
+        createPortal(
+          <Suspense fallback={null}>
+            <PdfExportModal domain={domain} onClose={() => setOpen(false)} />
+          </Suspense>,
+          document.body,
+        )}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen, trapTabKey } from '../lib/domFocus';
@@ -245,83 +246,90 @@ export default function ProjectMenu() {
         </Button>
       </Tooltip>
 
-      {message && (
-        <div
-          role={message.kind === 'error' ? 'alert' : 'status'}
-          className={`fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-3 rounded-panel border bg-raised p-3 text-body shadow-popover ${
-            message.kind === 'error' ? 'border-danger/50 text-danger' : 'border-success/40 text-success'
-          }`}
-        >
-          <p className="min-w-0 flex-1">{message.text}</p>
-          <IconButton label="Dismiss message" icon={<X size={16} aria-hidden />} onClick={() => setMessage(null)} />
-        </div>
-      )}
-
-      {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center border-4 border-dashed border-accent bg-primary/10">
-          <p className="rounded-control bg-panel px-4 py-2 text-body text-fg">Drop a {PROJECT_FILE_EXTENSION} file to open it</p>
-        </div>
-      )}
-
-      {pending && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div
-            ref={dialogRef}
-            tabIndex={-1}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="import-title"
-            className="flex w-full max-w-md flex-col gap-4 rounded-panel border border-popover bg-panel p-5 shadow-popover outline-none"
-          >
-            <div>
-              <h2 id="import-title" className="text-title font-semibold text-fg">
-                Import project
-              </h2>
-              <p className="mt-1 break-words text-body text-fg-muted">
-                {pending.fileName} ("{pending.project.name}"): {formatScreenCount(pending.project.patterns.length)},{' '}
-                {formatCount(pending.project.canvases.length, 'canvas', 'canvases')}
-                {/* "Replace project" drops the current surfaces, so the file says how many it brings */}
-                {pending.project.surfaces.length > 0 && `, ${formatCount(pending.project.surfaces.length, 'surface')}`}
-                {pending.project.customPages.length > 0 &&
-                  `, ${formatCount(pending.project.customPages.length, 'custom page')}`}
-                {pending.project.cover.pictures.length > 0 && ', a cover'}.
-              </p>
+      {/* Outside the title bar, which is the drag region of the desktop app (see index.css) */}
+      {createPortal(
+        <div className="select-none">
+          {message && (
+            <div
+              role={message.kind === 'error' ? 'alert' : 'status'}
+              className={`fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-3 rounded-panel border bg-raised p-3 text-body shadow-popover ${
+                message.kind === 'error' ? 'border-danger/50 text-danger' : 'border-success/40 text-success'
+              }`}
+            >
+              <p className="min-w-0 flex-1">{message.text}</p>
+              <IconButton label="Dismiss message" icon={<X size={16} aria-hidden />} onClick={() => setMessage(null)} />
             </div>
+          )}
 
-            {pending.warnings.length > 0 && (
-              // Focusable, so a long list can be scrolled from the keyboard
-              <ul
-                tabIndex={0}
-                aria-label="Import warnings"
-                className="scroll-stable max-h-32 list-disc rounded-control border border-warning/30 bg-warning/10 py-2 pr-3 pl-6 text-caption text-warning"
+          {/* One below the autosave warning of the app, which stays on top of the overlay */}
+          {dragging && (
+            <div className="pointer-events-none fixed inset-0 z-39 flex items-center justify-center border-4 border-dashed border-accent bg-primary/10">
+              <p className="rounded-control bg-panel px-4 py-2 text-body text-fg">Drop a {PROJECT_FILE_EXTENSION} file to open it</p>
+            </div>
+          )}
+
+          {pending && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+              <div
+                ref={dialogRef}
+                tabIndex={-1}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="import-title"
+                className="app-no-drag flex w-full max-w-md flex-col gap-4 rounded-panel border border-popover bg-panel p-5 shadow-popover outline-none"
               >
-                {pending.warnings.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            )}
+                <div>
+                  <h2 id="import-title" className="text-title font-semibold text-fg">
+                    Import project
+                  </h2>
+                  <p className="mt-1 break-words text-body text-fg-muted">
+                    {pending.fileName} ("{pending.project.name}"): {formatScreenCount(pending.project.patterns.length)},{' '}
+                    {formatCount(pending.project.canvases.length, 'canvas', 'canvases')}
+                    {/* "Replace project" drops the current surfaces, so the file says how many it brings */}
+                    {pending.project.surfaces.length > 0 && `, ${formatCount(pending.project.surfaces.length, 'surface')}`}
+                    {pending.project.customPages.length > 0 &&
+                      `, ${formatCount(pending.project.customPages.length, 'custom page')}`}
+                    {pending.project.cover.pictures.length > 0 && ', a cover'}.
+                  </p>
+                </div>
 
-            {confirmReplace && (
-              <p role="alert" className="rounded-control border border-danger/40 bg-danger/10 p-2 text-body text-danger">
-                The current project will be discarded. Replace it?
-              </p>
-            )}
+                {pending.warnings.length > 0 && (
+                  // Focusable, so a long list can be scrolled from the keyboard
+                  <ul
+                    tabIndex={0}
+                    aria-label="Import warnings"
+                    className="scroll-stable max-h-32 list-disc rounded-control border border-warning/30 bg-warning/10 py-2 pr-3 pl-6 text-caption text-warning"
+                  >
+                    {pending.warnings.map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
+                  </ul>
+                )}
 
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button onClick={closeDialog}>Cancel</Button>
-              <Button onClick={() => finishImport('add')}>Add to current</Button>
-              {confirmReplace ? (
-                <Button variant="danger" onClick={() => finishImport('replace')}>
-                  Yes, replace
-                </Button>
-              ) : (
-                <Button variant="primary" onClick={() => setConfirmReplace(true)}>
-                  Replace project
-                </Button>
-              )}
+                {confirmReplace && (
+                  <p role="alert" className="rounded-control border border-danger/40 bg-danger/10 p-2 text-body text-danger">
+                    The current project will be discarded. Replace it?
+                  </p>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button onClick={closeDialog}>Cancel</Button>
+                  <Button onClick={() => finishImport('add')}>Add to current</Button>
+                  {confirmReplace ? (
+                    <Button variant="danger" onClick={() => finishImport('replace')}>
+                      Yes, replace
+                    </Button>
+                  ) : (
+                    <Button variant="primary" onClick={() => setConfirmReplace(true)}>
+                      Replace project
+                    </Button>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          )}
+        </div>,
+        document.body,
       )}
     </>
   );

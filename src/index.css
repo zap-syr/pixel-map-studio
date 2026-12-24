@@ -268,16 +268,16 @@
 }
 
 /*
- * The region is inherited: dialogs and messages rendered inside the bar would move the window instead of taking the
- * mouse. "initial" keeps the bar itself draggable under a full-window layer ("none" would act as "no-drag"); a dialog
- * that reaches over the bar wins.
+ * A layer that can reach over the bar (dialog, popover) takes the mouse with its own box only. The region is
+ * inherited and its rectangles are not clipped by scroll areas, so content scrolled out of the layer would
+ * otherwise cut into the bar. Dialogs are rendered outside the bar for the same reason.
  */
-.app-titlebar .fixed {
-  -webkit-app-region: initial;
+.app-no-drag {
+  -webkit-app-region: no-drag;
 }
 
-.app-titlebar [role="dialog"] {
-  -webkit-app-region: no-drag;
+.app-no-drag * {
+  -webkit-app-region: initial;
 }
 
 :root[data-platform="darwin"] .app-titlebar {

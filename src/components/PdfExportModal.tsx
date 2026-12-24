@@ -280,14 +280,14 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   );
 
   return (
-    <div className="app-modal-layer fixed inset-0 z-50 flex bg-black/60 px-6 pb-6">
+    <div className="app-modal-layer fixed inset-0 z-50 flex bg-black/60 px-6 pb-6 select-none">
       <div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pdf-title"
-        className="flex min-h-0 w-full flex-col rounded-panel border border-popover bg-panel shadow-popover outline-none"
+        className="app-no-drag flex min-h-0 w-full flex-col rounded-panel border border-popover bg-panel shadow-popover outline-none"
       >
         <header className="flex items-center justify-between border-b border-line px-5 py-3">
           <h2 id="pdf-title" className="text-title font-semibold text-fg">
