@@ -2,7 +2,8 @@
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askPage, BUSY_TIMEOUT_MS, GONE } from './closing.ts';
+import { askPage, BUSY_TIMEOUT_MS, confirmClose, GONE, watchHung } from './closing.ts';
+import { CHANNELS } from './channels.ts';
 
 const electron = vi.hoisted(() => ({
   ipc: null as unknown as { emit: (channel: string, ...args: unknown[]) => void },
@@ -87,5 +88,55 @@ describe('a busy page', () => {
     contents.emit('render-process-gone');
     await wait(0);
     expect(result.value).toBe(GONE);
+  });
+});
+
+describe('a hung page', () => {
+  const hungWindow = () => {
+    const destroy = vi.fn();
+    const emitter = Object.assign(new EventEmitter(), { isVisible: () => true, isDestroyed: () => false, destroy });
+    return { emitter, destroy, press: watchHung(emitter as unknown as BrowserWindow) };
+  };
+
+  it('is asked about only while it is hung, and destroyed on request', async () => {
+    const { emitter, destroy, press } = hungWindow();
+    void press();
+    expect(electron.questions).toHaveLength(0);
+    emitter.emit('unresponsive');
+    void press();
+    void press();
+    expect(electron.questions).toHaveLength(1);
+    electron.questions[0]?.answer(1);
+    await wait(0);
+    expect(destroy).toHaveBeenCalled();
+  });
+
+  it('takes the question back when it recovers', async () => {
+    const { emitter, destroy, press } = hungWindow();
+    emitter.emit('unresponsive');
+    void press();
+    emitter.emit('responsive');
+    await wait(0);
+    expect(electron.questions[0]?.signal?.aborted).toBe(true);
+    expect(destroy).not.toHaveBeenCalled();
+  });
+
+  it('is not destroyed by an answer given as it recovered', async () => {
+    const { emitter, destroy, press } = hungWindow();
+    emitter.emit('unresponsive');
+    void press();
+    electron.questions[0]?.answer(1);
+    emitter.emit('responsive');
+    await wait(0);
+    expect(destroy).not.toHaveBeenCalled();
+  });
+});
+
+describe('a page without a project', () => {
+  it('is closed as blank', async () => {
+    const page = Object.assign(contents, {
+      send: () => queueMicrotask(() => electron.ipc.emit(CHANNELS.closeReply, event, null)),
+    });
+    expect(await confirmClose({ webContents: page } as unknown as BrowserWindow)).toBe('blank');
   });
 });

@@ -21,7 +21,7 @@ export function closeQuestion(name: string, lost = false) {
   return {
     message: `Do you want to save the changes to "${name}"?`,
     detail: lost
-      ? "The file of this project cannot be read: it was moved, deleted or damaged. If you don't save, the whole project is lost, not only the last changes."
+      ? "The file of this project could not be read. If you don't save, the whole project may be lost, not only the last changes."
       : "Your changes will be lost if you don't save them.",
   };
 }

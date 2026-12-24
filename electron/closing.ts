@@ -37,6 +37,30 @@ export async function askToWait(window: BrowserWindow, signal?: AbortSignal): Pr
 }
 
 /**
+ * For a page that stops answering in the middle of a step: the returned function, for a second press of the close
+ * button, asks whether to go on waiting. A page that recovers takes the question back, and is then never destroyed
+ * here: closing goes on with its own questions.
+ */
+export function watchHung(window: BrowserWindow): () => Promise<void> {
+  let hung = false;
+  let question: AbortController | null = null;
+  window.on('unresponsive', () => {
+    hung = true;
+  });
+  window.on('responsive', () => {
+    hung = false;
+    question?.abort();
+  });
+  return async () => {
+    if (!hung || question) return;
+    question = new AbortController();
+    const wait = await askToWait(window, question.signal);
+    question = null;
+    if (!wait && hung && !window.isDestroyed()) window.destroy();
+  };
+}
+
+/**
  * Sends `send` to the page and waits for `reply`. Without `started`, the page has to reply within the time limit;
  * with it, only to say in that time that it has begun, as the step itself may wait for the user.
  */
@@ -106,15 +130,19 @@ function bringToFront(window: BrowserWindow): void {
   if (process.platform === 'darwin') app.focus({ steal: true });
 }
 
-/** `gone`: the window closes without waiting for its page any more. */
-export type CloseOutcome = 'close' | 'stay' | 'gone';
+/**
+ * `gone`: the window closes without waiting for its page any more. `blank`: it closes, its page has no project, so
+ * it could not take a file that waits either.
+ */
+export type CloseOutcome = 'close' | 'blank' | 'stay' | 'gone';
 
 export async function confirmClose(window: BrowserWindow): Promise<CloseOutcome> {
   const checked = await runStep(window, 'check');
   if (checked === GONE) return 'gone';
   // A page without a project: nothing to ask about, the autosave stays
   const state = parseCloseState(checked);
-  if (!state?.unsaved || window.isDestroyed()) return 'close';
+  if (!state) return 'blank';
+  if (!state.unsaved || window.isDestroyed()) return 'close';
 
   bringToFront(window);
   const { response } = await dialog.showMessageBox(window, {
@@ -135,8 +163,5 @@ export async function confirmClose(window: BrowserWindow): Promise<CloseOutcome>
   // The window goes at once: what the page does to the project now is not to be watched
   window.hide();
   const discarded = await runStep(window, 'discard');
-  if (discarded === GONE) return 'gone';
-  if (discarded === true) return 'close';
-  if (!window.isDestroyed()) window.show();
-  return 'stay';
+  return discarded === GONE ? 'gone' : 'close';
 }

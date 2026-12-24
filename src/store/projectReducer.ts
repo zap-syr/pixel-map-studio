@@ -66,7 +66,13 @@ export interface ProjectState {
   savedKey: string | null;
   /** The file Save writes to (desktop only); absent when the project has none. */
   file?: DocumentRef;
+  /** `file`, as long as a check found that it does not hold what `savedKey` says; another file ends it. */
+  outdated?: DocumentRef;
 }
+
+/** `savedKey` as far as it can be trusted: null also while the file was found not to hold it. */
+export const savedKeyOf = (state: ProjectState): string | null =>
+  state.outdated && state.outdated === state.file ? null : state.savedKey;
 
 /** The part of the state that goes into a project file and counts as a change. */
 export function getContent(state: ProjectState): ProjectContent {
@@ -143,10 +149,10 @@ export type ProjectIoAction =
    */
   | { type: 'project/saved'; key: string; file?: DocumentRef }
   /**
-   * The file no longer holds what the project on screen is based on (`revision`), so it is not saved: found on
-   * start, or after a save that did not happen.
+   * The file was read again: `same` when it holds what the project on screen is based on. If not, or if it could
+   * not be read, the project is not saved; a later check can say otherwise, as of a drive that is back.
    */
-  | { type: 'project/outdated'; revision: string }
+  | { type: 'project/checked'; file: DocumentRef; same: boolean }
   /**
    * Appends imported screens, their groups, canvases, surfaces and custom pages (their ids must already be
    * unique). The imported cover is taken only when the current one has no pictures.
@@ -484,9 +490,12 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     case 'project/saved':
       return { ...state, savedKey: action.key, ...(action.file && { file: action.file }) };
 
-    case 'project/outdated':
-      // A save or another file since the check was started changed the revision
-      return state.file?.revision === action.revision ? { ...state, savedKey: null } : state;
+    case 'project/checked': {
+      // A save or another file since the check was started
+      if (state.file !== action.file) return state;
+      const outdated = action.same ? undefined : action.file;
+      return state.outdated === outdated ? state : { ...state, outdated };
+    }
 
     case 'project/replace': {
       const { project } = action;

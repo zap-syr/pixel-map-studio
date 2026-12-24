@@ -53,10 +53,10 @@ export interface ClosingHandlers {
   /** Saves the project; false when it was cancelled or failed. */
   save: () => Promise<boolean>;
   /**
-   * Puts the project back to its file, or to a new one, and stores that for the next start. False when it did not,
-   * because the file became unreadable after the question; the window then stays.
+   * Puts the project back to its file, or to a new one, and stores that for the next start. Where the file cannot be
+   * read although the question did not say so, the autosave is left as it is.
    */
-  discard: () => Promise<boolean>;
+  discard: () => Promise<void>;
 }
 
 export interface DesktopBridge {

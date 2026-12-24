@@ -7,7 +7,7 @@ import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile } from '../lib/projectFile';
 import { hydratePictures, stripPictureData } from '../lib/projectPictures';
 import type { ProjectData } from '../types/project';
-import { getContent, projectReducer, type ProjectAction, type ProjectState } from './projectReducer';
+import { getContent, projectReducer, savedKeyOf, type ProjectAction, type ProjectState } from './projectReducer';
 
 const empty: ProjectState = {
   projectName: '',
@@ -29,7 +29,7 @@ const empty: ProjectState = {
 
 const open = (project: ProjectData, state = empty) => projectReducer(state, { type: 'project/replace', project });
 const run = (state: ProjectState, ...actions: ProjectAction[]) => actions.reduce(projectReducer, state);
-const unsaved = (state: ProjectState) => state.savedKey !== contentKey(getContent(state));
+const unsaved = (state: ProjectState) => savedKeyOf(state) !== contentKey(getContent(state));
 
 /** A project with a screen logo, a group, a placed screen and pictures. */
 function richProject(): ProjectData {
@@ -195,12 +195,21 @@ describe('new project', () => {
     }
   });
 
-  it('is not saved once its file no longer holds what it is based on', () => {
+  it('is not saved while its file does not hold what it is based on', () => {
     const file = { id: 'a', name: 'A.pixelmap', revision: 'r1' };
     const opened = run(empty, { type: 'project/replace', project: richProject(), file });
-    expect(unsaved(run(opened, { type: 'project/outdated', revision: 'r1' }))).toBe(true);
-    // A check that was overtaken by a save says nothing
-    expect(unsaved(run(opened, { type: 'project/outdated', revision: 'older' }))).toBe(false);
+    const away = run(opened, { type: 'project/checked', file, same: false });
+    expect(unsaved(away)).toBe(true);
+    // The drive is back with the same content
+    const back = run(away, { type: 'project/checked', file, same: true });
+    expect(unsaved(back)).toBe(false);
+    // What was changed meanwhile stays unsaved
+    expect(unsaved(run(away, { type: 'project/rename', name: 'Other' }, { type: 'project/checked', file, same: true }))).toBe(true);
+    // A check that was overtaken by a save says nothing, and a save ends the finding
+    const older = { ...file, revision: 'older' };
+    expect(unsaved(run(opened, { type: 'project/checked', file: older, same: false }))).toBe(false);
+    const saved = run(away, { type: 'project/saved', key: contentKey(getContent(away)), file: { ...file } });
+    expect(unsaved(saved)).toBe(false);
   });
 
   it('is recognized whatever its ids are, until something is changed', () => {

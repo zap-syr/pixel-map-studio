@@ -16,6 +16,7 @@ import { getProjectFiles, type FileAnswer, type FileQuestion, type FileSaveResul
 import { countMissingPictures } from '../lib/projectPictures';
 import { isWritable } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
+import { within } from '../lib/within';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
@@ -32,6 +33,8 @@ import { isMacPlatform } from './ui/textHelpers';
 const NOTICE_MS = 6000;
 /** How often a file that waits for a dialog to close looks again. */
 const WAITING_MS = 300;
+/** How long closing waits for the file of the project; a drive that hangs must not keep the window open. */
+const CLOSE_READ_MS = 3000;
 const TOO_LARGE_TO_SAVE = 'The project is too large to save. Remove some pictures and try again.';
 class ProjectTooLarge extends Error {}
 const FILE_QUESTION_TITLE: Record<FileQuestion['kind'], string> = {
@@ -198,7 +201,13 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const askAboutFile = async (question: FileQuestion, replacedBefore: number): Promise<FileAnswer> => {
     // Dialogs are not stacked; the one that waits for this save makes room itself
     while (!saving.current && isModalOpen()) await new Promise((resolve) => setTimeout(resolve, WAITING_MS));
-    if (replaceCount.current !== replacedBefore) return 'cancel';
+    if (replaceCount.current !== replacedBefore) {
+      // Nothing to ask any more, but that it was not saved still needs saying
+      const why =
+        question.kind === 'changed' ? `"${question.name}" was changed outside this window.` : fileQuestionText(question);
+      setMessage({ kind: 'error', text: `The project was not saved. ${why}` });
+      return 'cancel';
+    }
     return new Promise((resolve) => setFileQuestion({ question, resolve }));
   };
 
@@ -406,7 +415,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
           })
         : { status: 'unavailable' };
       if (result.status === 'error') throw new Error(result.message);
-      if (result.status === 'refused' && !replaced()) setMessage({ kind: 'warning', text: result.message });
+      if (result.status === 'refused') setMessage({ kind: 'warning', text: result.message });
       else if (result.status === 'saved') {
         savedFile = { id: result.id, name: result.fileName, revision: result.revision };
         savedName = result.fileName;
@@ -419,11 +428,10 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
         err instanceof ProjectTooLarge
           ? TOO_LARGE_TO_SAVE
           : `The project was not saved. ${err instanceof Error ? err.message : ''}`.trim();
-      // The project it was for is gone, and with it what there is to say
-      if (replaced()) return null;
+      // Also said for a project that was replaced meanwhile: a chosen file may be left empty
       setMessage({ kind: 'error', text });
       // The file may have been emptied, or is not the one of the project any more: then it is not saved
-      if (bound) checkFile(bound);
+      if (bound && !replaced()) checkFile(bound);
       return null;
     }
     // Cancelled in a dialog, perhaps over a file that was changed or is gone
@@ -544,9 +552,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   /** "Don't save" on closing: the next start shows the file of the project, or a new one. */
   const discardChanges = async () => {
     const bound = boundFile.current;
-    const back = bound ? await readBack(bound.id) : null;
-    // The question did not say that all of the project would go
-    if (bound && !back && !toldLost.current) return false;
+    const back = bound ? await within(readBack(bound.id), CLOSE_READ_MS) : null;
+    // The question did not say that all of the project would go: the window closes, and the autosave stays
+    if (bound && !back && !toldLost.current) return;
     try {
       // Should the new one not fit, the next start is a new project rather than what was discarded
       localStorage.removeItem(AUTOSAVE_KEY);
@@ -556,7 +564,6 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     latest.current.replaceNow(back?.project ?? createNewProject(), back?.file);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await flushAll();
-    return true;
   };
 
   const desktopActions: DesktopFileActions = {
@@ -575,7 +582,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       const data = takeSnapshot();
       const unsaved = contentKey(data) !== savedKey;
       const bound = boundFile.current;
-      toldLost.current = unsaved && bound !== undefined && (await readBack(bound.id)) === null;
+      toldLost.current = unsaved && bound !== undefined && !(await within(readBack(bound.id), CLOSE_READ_MS));
       return { unsaved, name: data.name, lost: toldLost.current };
     },
     save: async () => (await saveAll()) !== null,

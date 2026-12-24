@@ -27,7 +27,7 @@ import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
-import { getContent, projectReducer, type ProjectState } from './projectReducer';
+import { getContent, projectReducer, savedKeyOf, type ProjectState } from './projectReducer';
 import { SurfacesContext, type SurfacesContextValue } from './SurfacesContext';
 import { ensureSurfaces } from './surfacesReducer';
 
@@ -161,19 +161,37 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
   }, [initial]);
 
-  const [checkFile] = useState(() => (file: DocumentRef) => {
-    const outdated = () => dispatch({ type: 'project/outdated', revision: file.revision });
-    void getProjectFiles()
-      ?.read(file.id)
-      .then((read) => {
-        if (read.status !== 'opened' || read.revision !== file.revision) outdated();
-      }, outdated);
+  const [checkFile] = useState(() => (file: DocumentRef): Promise<void> => {
+    const checked = (same: boolean) => dispatch({ type: 'project/checked', file, same });
+    const reading = getProjectFiles()?.read(file.id);
+    if (!reading) return Promise.resolve();
+    return reading.then(
+      (read) => checked(read.status === 'opened' && read.revision === file.revision),
+      () => checked(false),
+    );
   });
 
   // The autosave can be older than the file (it failed, or the app ended first): such a project is not saved
   useEffect(() => {
-    if (initial.state.file) checkFile(initial.state.file);
+    if (initial.state.file) void checkFile(initial.state.file);
   }, [initial, checkFile]);
+
+  // A file that could not be read, as on a drive that was away, is looked at again when the window is returned to
+  useEffect(() => {
+    const file = state.outdated;
+    if (!file || file !== state.file) return;
+    let checking = false;
+    const again = () => {
+      // One at a time: a read of a drive that hangs does not end soon
+      if (checking) return;
+      checking = true;
+      void checkFile(file).finally(() => {
+        checking = false;
+      });
+    };
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, [state.outdated, state.file, checkFile]);
 
   /** What the last autosave was made of as far as files go. */
   const stored = useRef({ savedKey: initial.state.savedKey, file: initial.state.file });
@@ -192,12 +210,16 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const savedKey = savedKeyOf(state);
+  // With the file in the autosave the next start checks it again. A browser keeps no file, so the finding is kept
+  const storedKey = getDesktop() && state.file ? state.savedKey : savedKey;
+
   // Debounced autosave: selection and view state are not part of the saved project
   useEffect(() => {
     const save = () => {
       clearTimeout(timer);
       pendingSave.current = null;
-      stored.current = { savedKey: state.savedKey, file: state.file };
+      stored.current = { savedKey: storedKey, file: state.file };
       const data: ProjectData = {
         name: state.projectName,
         patterns: state.patterns,
@@ -222,7 +244,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           () =>
             JSON.stringify({
               ...createProjectFile(stripPictureData(data)),
-              savedKey: state.savedKey,
+              savedKey: storedKey,
               file: getDesktop() ? state.file : undefined,
             }),
         );
@@ -234,7 +256,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
     pendingSave.current = save;
     // A file was saved or opened: stored at once, so the autosave does not stay behind the file
-    const filed = stored.current.savedKey !== state.savedKey || stored.current.file !== state.file;
+    const filed = stored.current.savedKey !== storedKey || stored.current.file !== state.file;
     const timer = setTimeout(save, filed ? 0 : AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [
@@ -249,13 +271,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.activeSurfaceId,
     state.cover,
     state.customPages,
-    state.savedKey,
+    storedKey,
     state.file,
   ]);
 
   // Cheap on every edit: only the objects that changed are read again
   const currentKey = contentKey(getContent(state));
-  const unsaved = state.savedKey !== currentKey;
+  const unsaved = savedKey !== currentKey;
 
   const pagesValue = useMemo<PagesContextValue>(
     () => ({ cover: state.cover, customPages: state.customPages, picturesLoading, dispatch }),
@@ -368,7 +390,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const projectValue = useMemo<ProjectContextValue>(
     () => ({
       projectName: state.projectName,
-      savedKey: state.savedKey,
+      savedKey: savedKeyOf(state),
       unsaved,
       file: state.file,
       markSaved: (saved, file) => dispatch({ type: 'project/saved', key: contentKey(saved), file }),

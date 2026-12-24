@@ -6,7 +6,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, sessi
 import type { FileCommandId } from '../src/lib/fileCommands.ts';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, mimeType, resolveAppFile } from './appFiles.ts';
 import { CHANNELS } from './channels.ts';
-import { askPage, askToWait, confirmClose, GONE } from './closing.ts';
+import { askPage, confirmClose, GONE, watchHung } from './closing.ts';
 import { isWritable } from './documents.ts';
 import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
 import { fileItemId, MAC_FILE_COMMANDS, macMenu } from './menu.ts';
@@ -177,13 +177,7 @@ function createWindow(): void {
   });
 
   let mayClose = false;
-  let hung = false;
-  window.on('unresponsive', () => {
-    hung = true;
-  });
-  window.on('responsive', () => {
-    hung = false;
-  });
+  const closeHung = watchHung(window);
 
   // Also after Cmd+Q: the app stays, and a file that waited is opened
   const stay = () => {
@@ -196,7 +190,7 @@ function createWindow(): void {
     let outcome = await confirmClose(window);
     if (outcome === 'stay') return stay();
     if (window.isDestroyed()) return;
-    if (outcome === 'close') {
+    if (outcome === 'close' || outcome === 'blank') {
       const flushed = await askPage(window, {
         send: () => window.webContents.send(CHANNELS.flush),
         reply: CHANNELS.flushed,
@@ -218,22 +212,13 @@ function createWindow(): void {
     if (quitting) app.quit();
   };
 
-  let askingHung = false;
-  const closeHung = async () => {
-    if (askingHung) return;
-    askingHung = true;
-    const wait = await askToWait(window);
-    askingHung = false;
-    if (!wait && !window.isDestroyed()) window.destroy();
-  };
-
   window.on('close', (event) => {
     writeWindowState(window, window.isMinimized() ? maximized : window.isMaximized());
     if (mayClose) return;
     event.preventDefault();
     if (closing) {
-      // The page stopped answering in the middle of a step
-      if (hung) void closeHung();
+      // Asks only if the page stopped answering in the middle of a step
+      void closeHung();
       return;
     }
     closing = true;

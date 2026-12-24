@@ -83,7 +83,7 @@ describe('closing', () => {
   it('asks nothing when the page gives no sound answer', () => {
     expect(parseCloseState({ unsaved: true, name: 'A' })).toEqual({ unsaved: true, name: 'A', lost: false });
     expect(parseCloseState({ unsaved: true, name: 'A', lost: true })?.lost).toBe(true);
-    expect(closeQuestion('A', true).detail).toContain('the whole project is lost');
+    expect(closeQuestion('A', true).detail).toContain('the whole project may be lost');
     for (const reply of [null, undefined, 'x', {}, { unsaved: 'yes', name: 'A' }]) {
       expect(parseCloseState(reply)).toBeNull();
     }

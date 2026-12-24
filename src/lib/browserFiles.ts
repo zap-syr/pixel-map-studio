@@ -115,7 +115,7 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
 
   const refused = (name: string): FileSaveResult => ({
     status: 'refused',
-    message: `The project was not saved: permission to write to "${name}" was not given. Save again to allow it.`,
+    message: `The project was not saved: permission to write to "${name}" was not given. Save again to allow it, or choose Save as... in the File menu.`,
   });
 
   async function read(handle: FileHandle, id: string = randomId()): Promise<OpenResult> {
