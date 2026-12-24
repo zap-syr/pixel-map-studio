@@ -49,7 +49,23 @@ export function trapTabKey(e: KeyboardEvent, dialog: HTMLElement): void {
   ((e.shiftKey ? last : first) ?? dialog).focus();
 }
 
-/** Ends the editing of a field. Inside a dialog the focus stays in the dialog instead of falling to the body. */
+/**
+ * Focuses `el`, a disabled one once it is enabled again, unless the focus has gone somewhere else by then.
+ */
+export function focusWhenEnabled(el: HTMLElement): void {
+  if (!el.matches(':disabled')) {
+    el.focus();
+    return;
+  }
+  const observer = new MutationObserver(() => {
+    if (el.matches(':disabled')) return;
+    observer.disconnect();
+    if (document.activeElement === document.body) el.focus();
+  });
+  observer.observe(el, { attributeFilter: ['disabled'] });
+}
+
+/** Ends the editing of a field.Inside a dialog the focus stays in the dialog instead of falling to the body. */
 export function leaveField(field: HTMLElement): void {
   const dialog = field.closest<HTMLElement>('[role="dialog"]');
   if (dialog) dialog.focus({ preventScroll: true });
