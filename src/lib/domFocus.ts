@@ -35,7 +35,7 @@ export function isModalOpen(): boolean {
   return document.querySelector('[aria-modal="true"]') !== null;
 }
 
-const TAB_STOP_SELECTOR = 'button:not([disabled]), input:not([disabled]), textarea, a[href], iframe, [tabindex]';
+const TAB_STOP_SELECTOR = 'button, input, textarea, a[href], iframe, [tabindex]';
 
 /** The field whose editing left the focus on its dialog, so that Tab goes on from there. */
 const leftFields = new WeakMap<HTMLElement, HTMLElement>();
@@ -59,7 +59,7 @@ export function neighborStop<T extends Node>(stops: readonly T[], from: Node, ba
 export function trapTabKey(e: KeyboardEvent, dialog: HTMLElement): void {
   if (e.key !== 'Tab') return;
   const stops = Array.from(dialog.querySelectorAll<HTMLElement>(TAB_STOP_SELECTOR)).filter(
-    (el) => el.tabIndex >= 0 && el.getClientRects().length > 0,
+    (el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0,
   );
   const first = stops[0];
   const last = stops[stops.length - 1];
