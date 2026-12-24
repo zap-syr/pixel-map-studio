@@ -9,6 +9,7 @@
 import type { OpenResult } from '../types/desktop';
 import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION } from '../types/project';
 import { fileReason } from './fileErrors';
+import { randomId } from './id';
 import type { FileQuestion, FileSaveRequest, FileSaveResult, ProjectFiles } from './projectFiles';
 import { isOpenable, isWritable, saveStep, type DiskState } from './saveStep';
 
@@ -117,7 +118,7 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
     message: `The project was not saved: permission to write to "${name}" was not given. Save again to allow it.`,
   });
 
-  async function read(handle: FileHandle, id: string = crypto.randomUUID()): Promise<OpenResult> {
+  async function read(handle: FileHandle, id: string = randomId()): Promise<OpenResult> {
     const name = handle.name;
     try {
       const file = await handle.getFile();
@@ -178,7 +179,7 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
       return { status: 'unavailable' };
     }
     try {
-      return await write(crypto.randomUUID(), handle, bytes);
+      return await write(randomId(), handle, bytes);
     } catch (err) {
       const message = `"${handle.name}" could not be written${reason(err)}. The chosen file may be empty now: save the project again.`;
       return { status: 'error', message };

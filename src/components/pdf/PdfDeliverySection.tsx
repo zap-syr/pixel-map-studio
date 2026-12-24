@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { randomId } from '../../lib/id';
 import { createDefaultDeliverySpec, createDeliverySpecField } from '../../services/deliverySpec';
 import { getAddressProblem, getWebLink } from '../../services/pdfLayout';
 import type { PdfSettings } from '../../services/pdfSettings';
@@ -21,7 +22,7 @@ function DeliverySpecEditor({ spec, onChange }: { spec: DeliverySpec; onChange: 
     onChange({ ...spec, fields: spec.fields.map((f, i) => (i === index ? { ...f, ...patch } : f)) });
   const removeField = (index: number) => onChange({ ...spec, fields: spec.fields.filter((_, i) => i !== index) });
   const addField = (label: string) =>
-    onChange({ ...spec, fields: [...spec.fields, createDeliverySpecField(label, crypto.randomUUID())] });
+    onChange({ ...spec, fields: [...spec.fields, createDeliverySpecField(label, randomId())] });
 
   return (
     <div className={`flex flex-col gap-3 p-3 ${boxClass}`}>

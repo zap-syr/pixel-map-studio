@@ -23,6 +23,7 @@ import {
   type IdFactory,
   type Json,
 } from './fileFields';
+import { randomId } from './id';
 import { formatCount } from './names';
 import { pruneRemovedPanels } from './panels';
 import { collectPictures } from './projectPictures';
@@ -215,7 +216,7 @@ function sanitizeCanvas(
  */
 export function parseProjectFile(
   text: string,
-  newId: IdFactory = () => crypto.randomUUID(),
+  newId: IdFactory = randomId,
   withoutData = false,
 ): ParseResult {
   let raw: unknown;
@@ -230,7 +231,7 @@ export function parseProjectFile(
 /** `parseProjectFile` for text that is parsed already, as the autosave is read for more than the project. */
 export function parseProjectValue(
   raw: unknown,
-  newId: IdFactory = () => crypto.randomUUID(),
+  newId: IdFactory = randomId,
   withoutData = false,
 ): ParseResult {
   if (!isObject(raw) || raw.app !== PROJECT_APP_ID) {
@@ -341,7 +342,7 @@ export function getTakenIds(data: Omit<MergeFields, 'screenOrder'>): TakenIds {
 export function remapForMerge(
   incoming: MergeFields,
   taken: TakenIds,
-  newId: IdFactory = () => crypto.randomUUID(),
+  newId: IdFactory = randomId,
 ): MergeFields {
   const patternIdMap = new Map<string, string>();
   const patterns = incoming.patterns.map((p) => {

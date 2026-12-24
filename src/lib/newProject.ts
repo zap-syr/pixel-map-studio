@@ -3,9 +3,10 @@ import type { CanvasProject } from '../types/canvas';
 import { DEFAULT_PROJECT_NAME, type ProjectData } from '../types/project';
 import { createDefaultCover } from './customPages';
 import { createDefaultPattern, createDefaultSurface } from './defaults';
+import { randomId } from './id';
 import { contentKey, type ProjectContent } from './projectChanges';
 
-export function createCanvas(index: number, id: string = crypto.randomUUID()): CanvasProject {
+export function createCanvas(index: number, id: string = randomId()): CanvasProject {
   return { id, name: `Canvas ${index}`, items: [] };
 }
 

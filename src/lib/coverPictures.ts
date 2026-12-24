@@ -3,6 +3,7 @@
  * size (once, when it is added).
  */
 import type { CoverPicture } from '../types/pdf';
+import { randomId } from './id';
 import { blobToDataUrl, checkImageFile } from './imageFile';
 import { encodeRgbPng } from './rgbPng';
 
@@ -93,14 +94,14 @@ async function readPicture<T>(file: File, handle: (bitmap: ImageBitmap, type: st
 export function loadCoverPicture(file: File): Promise<CoverPicture> {
   return readPicture(file, async (bitmap, type) => {
     const size = getCoverPictureSize(bitmap.width, bitmap.height);
-    return { id: crypto.randomUUID(), dataUrl: await encode(bitmap, type, size, false), ...size };
+    return { id: randomId(), dataUrl: await encode(bitmap, type, size, false), ...size };
   });
 }
 
 /** A picture of a custom page: its data at print size with transparency, and the size of the original file. */
 export function loadPageFile(file: File) {
   return readPicture(file, async (bitmap, type) => ({
-    id: crypto.randomUUID(),
+    id: randomId(),
     fileName: file.name,
     width: bitmap.width,
     height: bitmap.height,

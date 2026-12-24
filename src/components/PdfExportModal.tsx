@@ -7,6 +7,7 @@ import { trapTabKey } from '../lib/domFocus';
 import type { DomainId } from '../lib/domains';
 import { saveBlob } from '../lib/exportPng';
 import { onFlush } from '../lib/flush';
+import { randomId } from '../lib/id';
 import { getContentRows, getInitialSelection, summarizeContent, type ContentSelection } from '../lib/pdfContent';
 import { pdfFileName, validatePdfOptions } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
@@ -188,7 +189,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   };
   const addPage = () => {
     if (!hasRoom()) return;
-    const page = createCustomPage(crypto.randomUUID());
+    const page = createCustomPage(randomId());
     dispatch({ type: 'pages/add', page });
     setSelection((s) => withPage(s, page.id));
     openEditor(page.id);
@@ -197,7 +198,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     onEdit: openEditor,
     onDuplicate: (sourceId: string) => {
       if (!hasRoom()) return;
-      const id = crypto.randomUUID();
+      const id = randomId();
       flushSync(() => {
         dispatch({ type: 'pages/duplicate', sourceId, id });
         setSelection((s) => withPage(s, id));

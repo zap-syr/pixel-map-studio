@@ -1,11 +1,12 @@
 import type { PatternConfig } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
+import { randomId } from './id';
 import { DEFAULT_OVERLAP } from './projection';
 
 /** A clean metric grid, 10 x 4 m at a height of 1080 px; the calibration extras are one click away. */
 export function createDefaultSurface(overrides: Partial<SurfaceConfig> = {}): SurfaceConfig {
   return {
-    id: crypto.randomUUID(),
+    id: randomId(),
     name: 'SURFACE 1',
     widthM: 10,
     heightM: 4,
@@ -48,7 +49,7 @@ export function createDefaultSurface(overrides: Partial<SurfaceConfig> = {}): Su
 
 export function createDefaultPattern(overrides: Partial<PatternConfig> = {}): PatternConfig {
   return {
-    id: crypto.randomUUID(),
+    id: randomId(),
     screenName: 'CENTER',
     cols: 20,
     rows: 10,

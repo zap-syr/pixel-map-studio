@@ -20,6 +20,7 @@ import {
   type SourceProject,
 } from '../../lib/customPages';
 import { MAX_NAME_LENGTH } from '../../lib/fileFields';
+import { randomId } from '../../lib/id';
 import { formatCount } from '../../lib/names';
 import { hiddenKey } from '../../services/pdfPages/custom';
 import { usePages } from '../../store/usePages';
@@ -110,7 +111,7 @@ export default function PdfPageEditor(props: PdfPageEditorProps) {
   };
   const addField = () => {
     if (!picture || fields.length >= MAX_OWN_FIELDS) return;
-    flushSync(() => update({ fields: [...fields, { id: crypto.randomUUID(), name: '', value: '' }] }));
+    flushSync(() => update({ fields: [...fields, { id: randomId(), name: '', value: '' }] }));
     pinFields(fields.length);
     focusField(fields.length);
   };

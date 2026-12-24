@@ -10,6 +10,7 @@ import {
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { getHeldData } from '../lib/deletion';
 import { onFlush } from '../lib/flush';
+import { randomId } from '../lib/id';
 import { getDesktop } from '../lib/platform';
 import StartupNotice from '../components/StartupNotice';
 import { createPictureAutosave, joinPictureTabs } from '../lib/pictureAutosave';
@@ -272,7 +273,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       duplicateSurfaces: (ids) => {
         const copies = ids
           .filter((id) => state.surfaces.some((s) => s.id === id))
-          .map((sourceId) => ({ sourceId, id: crypto.randomUUID() }));
+          .map((sourceId) => ({ sourceId, id: randomId() }));
         dispatch({ type: 'surfaces/duplicate', copies });
         return copies.map((c) => c.id);
       },
@@ -295,7 +296,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       duplicatePattern: (id) => {
         const source = state.patterns.find((p) => p.id === id);
         if (!source) return null;
-        const copyId = crypto.randomUUID();
+        const copyId = randomId();
         dispatch({
           type: 'duplicate',
           sourceId: id,
@@ -308,7 +309,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       selectPattern: (id) => dispatch({ type: 'select', id }),
       togglePanel: (id, row, col, removed) => dispatch({ type: 'togglePanel', id, row, col, removed }),
       createGroup: (screenIds) => {
-        const groupId = crypto.randomUUID();
+        const groupId = randomId();
         dispatch({ type: 'group/create', groupId, name: nextGroupName(state.screenGroups), screenIds });
         return groupId;
       },
@@ -337,9 +338,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           type: 'canvas/duplicate',
           sourceId: id,
           canvas: {
-            id: crypto.randomUUID(),
+            id: randomId(),
             name: source.name,
-            items: source.items.map((i) => ({ ...i, id: crypto.randomUUID() })),
+            items: source.items.map((i) => ({ ...i, id: randomId() })),
           },
         });
       },
@@ -347,11 +348,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       renameCanvas: (id, name) => dispatch({ type: 'canvas/rename', id, name }),
       selectCanvas: (id) => dispatch({ type: 'canvas/select', id }),
       addItem: (patternId, position) =>
-        dispatch({ type: 'canvas/addItem', itemId: crypto.randomUUID(), patternId, position }),
+        dispatch({ type: 'canvas/addItem', itemId: randomId(), patternId, position }),
       addItems: (entries) =>
         dispatch({
           type: 'canvas/addItems',
-          entries: entries.map((e) => ({ ...e, itemId: crypto.randomUUID() })),
+          entries: entries.map((e) => ({ ...e, itemId: randomId() })),
         }),
       moveItem: (itemId, x, y) => dispatch({ type: 'canvas/moveItem', itemId, x, y }),
       moveItems: (itemIds, dx, dy) => dispatch({ type: 'canvas/moveItems', itemIds, dx, dy }),
