@@ -36,8 +36,9 @@ export default {
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
-    // No page that offers an installation for all users, which would need an administrator
-    selectPerMachineByDefault: false,
+    // Preselects "anyone who uses this computer" (Program Files) on a clean PC, "only for me" stays on the same page.
+    // An existing installation keeps its own mode preselected
+    selectPerMachineByDefault: true,
     installerIcon: 'build/icons/icon.ico',
     uninstallerIcon: 'build/icons/icon.ico',
     uninstallDisplayName: 'PixelMap Studio ${version}',
