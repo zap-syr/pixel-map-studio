@@ -86,7 +86,8 @@ function openExternalProject(path: string | null): void {
     return;
   }
   // "Don't save" has hidden the window: it must not flash up, and it opens the file once that is done
-  if (!(closing && !mainWindow.isVisible())) bringForward(mainWindow);
+  // A minimized window is not visible either, and comes up
+  if (!closing || mainWindow.isVisible() || mainWindow.isMinimized()) bringForward(mainWindow);
   if (path) announceExternal();
 }
 
