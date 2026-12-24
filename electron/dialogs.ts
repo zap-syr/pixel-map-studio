@@ -1,7 +1,7 @@
 /**
- * The dialogs of the system, and bringing the window forward while one is open. On Windows, focusing the window
- * takes the keyboard from its dialog, and there is no way to hand it back: beside one the window is not focused.
- * The sheets of macOS keep it.
+ * The dialogs of the system, and bringing the window forward while one is open. On Windows, focusing or restoring
+ * the window takes the keyboard from its dialog, and there is no way to hand it back: beside one the window is not
+ * focused, and a minimized one stays so and only flashes. The sheets of macOS keep the keyboard.
  */
 import {
   dialog,
@@ -38,8 +38,8 @@ export const saveDialog = (window: BrowserWindow, options: SaveDialogOptions): P
 /** A minimized or covered window comes up, as for a second start of the app. */
 export function bringForward(window: BrowserWindow): void {
   const windows = process.platform !== 'darwin';
-  if (windows && open > 0 && !window.isMinimized()) {
-    window.moveTop();
+  if (windows && open > 0) {
+    if (!window.isMinimized()) window.moveTop();
     window.flashFrame(true);
     return;
   }

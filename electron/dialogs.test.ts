@@ -13,10 +13,11 @@ vi.mock('electron', () => ({
 }));
 
 const calls: string[] = [];
+let minimized = false;
 const note = (name: string) => () => void calls.push(name);
 const window = {
   isDestroyed: () => false,
-  isMinimized: () => false,
+  isMinimized: () => minimized,
   restore: note('restore'),
   show: note('show'),
   focus: note('focus'),
@@ -26,6 +27,7 @@ const window = {
 
 beforeEach(() => {
   calls.length = 0;
+  minimized = false;
 });
 
 describe.runIf(process.platform !== 'darwin')('a second start while a dialog is open', () => {
@@ -41,5 +43,20 @@ describe.runIf(process.platform !== 'darwin')('a second start while a dialog is 
     calls.length = 0;
     bringForward(window);
     expect(calls).toEqual(['show', 'focus']);
+  });
+
+  it.each([
+    ['a question', () => messageBox(window, { message: 'Busy' })],
+    ['a file dialog', () => openDialog(window, {})],
+  ])('only flashes a minimized window with %s', async (_kind, show) => {
+    minimized = true;
+    const shown = show();
+    bringForward(window);
+    expect(calls).toEqual(['flash true']);
+    electron.close();
+    await shown;
+    calls.length = 0;
+    bringForward(window);
+    expect(calls).toEqual(['restore', 'show', 'focus']);
   });
 });
