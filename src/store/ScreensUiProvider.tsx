@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { NO_SIDEBAR_SCROLL, type SidebarScroll } from '../lib/sidebarScroll';
 import { ScreensUiContext, type ManualPreviewView, type ScreensSectionId, type ScreensUiContextValue } from './ScreensUiContext';
 
 interface StoredSelection {
@@ -23,6 +24,12 @@ export function ScreensUiProvider({ children }: { children: ReactNode }) {
     listScroll.current = top;
   }, []);
 
+  const sidebarScroll = useRef(NO_SIDEBAR_SCROLL);
+  const getSidebarScroll = useCallback(() => sidebarScroll.current, []);
+  const setSidebarScroll = useCallback((scroll: SidebarScroll) => {
+    sidebarScroll.current = scroll;
+  }, []);
+
   const value = useMemo<ScreensUiContextValue>(
     () => ({
       selectionIds: selection.ids,
@@ -31,12 +38,14 @@ export function ScreensUiProvider({ children }: { children: ReactNode }) {
       setSelection: (ids, anchorId, activeId) => setSelectionState({ ids, anchorId, activeId }),
       getListScroll,
       setListScroll,
+      getSidebarScroll,
+      setSidebarScroll,
       collapsed,
       toggleSection: (id) => setCollapsed((prev) => ({ ...prev, [id]: !prev[id] })),
       getPreviewView,
       setPreviewView,
     }),
-    [selection, collapsed, getPreviewView, setPreviewView, getListScroll, setListScroll],
+    [selection, collapsed, getPreviewView, setPreviewView, getListScroll, setListScroll, getSidebarScroll, setSidebarScroll],
   );
 
   return <ScreensUiContext.Provider value={value}>{children}</ScreensUiContext.Provider>;

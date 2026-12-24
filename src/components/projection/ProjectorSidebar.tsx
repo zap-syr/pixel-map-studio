@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
 import { downloadProjectorPng, downloadProjectorsPng, type ProjectorTarget } from '../../lib/exportProjection';
 import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
+import { useSidebarScroll } from '../../hooks/useSidebarScroll';
 import { getActiveProjectorKey } from '../../lib/projectorKeys';
 import { getProjectorBatch, getProjectorExportLabel } from '../../lib/projectorList';
 import { projectorExports } from '../../store/projectorExportStore';
@@ -22,11 +22,7 @@ export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProp
   const { chosen, checked, getSidebarScroll, setSidebarScroll } = useProjectorsUi();
   // The export state outlives this component, so a running export survives a view switch
   const { job, progress, error, label: runningLabel } = projectorExports.useState();
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-
-  useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = getSidebarScroll();
-  }, [getSidebarScroll]);
+  const { scrollRef, onScroll } = useSidebarScroll(getSidebarScroll, setSidebarScroll);
 
   const labelOf = (list: readonly ProjectorTarget[]) => getProjectorExportLabel(surfaces, list);
 
@@ -66,7 +62,7 @@ export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProp
   return (
     <SectionedSidebar
       scrollRef={scrollRef}
-      onScroll={(e) => setSidebarScroll(e.currentTarget.scrollTop)}
+      onScroll={onScroll}
       sections={[
         {
           key: 'list',

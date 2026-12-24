@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ManualView } from '../hooks/useViewportZoom';
+import { NO_SIDEBAR_SCROLL, type SidebarScroll } from '../lib/sidebarScroll';
 import { SurfacesUiContext, type SurfacesSectionId, type SurfacesUiContextValue } from './SurfacesUiContext';
 
 interface StoredSelection {
@@ -21,10 +22,10 @@ export function SurfacesUiProvider({ children }: { children: ReactNode }) {
   const setListScroll = useCallback((top: number) => {
     listScroll.current = top;
   }, []);
-  const sidebarScroll = useRef(0);
+  const sidebarScroll = useRef(NO_SIDEBAR_SCROLL);
   const getSidebarScroll = useCallback(() => sidebarScroll.current, []);
-  const setSidebarScroll = useCallback((top: number) => {
-    sidebarScroll.current = top;
+  const setSidebarScroll = useCallback((scroll: SidebarScroll) => {
+    sidebarScroll.current = scroll;
   }, []);
   const stageView = useRef<ManualView | null>(null);
   const getStageView = useCallback(() => stageView.current, []);

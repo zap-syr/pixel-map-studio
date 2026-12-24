@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef } from 'react';
 import { downloadSurfacePng, downloadSurfacesPng } from '../../lib/exportProjection';
 import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
 import { getExportLabel, getExportTargets } from '../../lib/exportTargets';
+import { useSidebarScroll } from '../../hooks/useSidebarScroll';
 import { useSurfaceSelection } from '../../hooks/useSurfaceSelection';
 import { surfaceExports } from '../../store/surfaceExportStore';
 import { useSurfaces } from '../../store/useSurfaces';
@@ -23,11 +23,7 @@ export default function SurfaceSidebar() {
   const { getSidebarScroll, setSidebarScroll } = useSurfacesUi();
   // The export state outlives this component, so a running export survives a switch to LED Wall and back
   const { job, progress, error, label: runningLabel } = surfaceExports.useState();
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-
-  useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = getSidebarScroll();
-  }, [getSidebarScroll]);
+  const { scrollRef, onScroll } = useSidebarScroll(getSidebarScroll, setSidebarScroll);
 
   // The selection always holds the active surface, so it is what counts as checked
   const targets = getExportTargets(
@@ -71,7 +67,7 @@ export default function SurfaceSidebar() {
   return (
     <SectionedSidebar
       scrollRef={scrollRef}
-      onScroll={(e) => setSidebarScroll(e.currentTarget.scrollTop)}
+      onScroll={onScroll}
       sections={[
         { key: 'list', node: <SurfaceList /> },
         { key: 'settings', node: <SurfaceForm key={key} /> },

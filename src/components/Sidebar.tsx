@@ -2,8 +2,10 @@ import { downloadPatternPng, downloadPatternsPng } from '../lib/exportPng';
 import { RENDERING, reportSaving, savingText } from '../lib/exportProgress';
 import { getExportLabel, getExportTargets } from '../lib/exportTargets';
 import { useScreenSelection } from '../hooks/useScreenSelection';
+import { useSidebarScroll } from '../hooks/useSidebarScroll';
 import { screenExports } from '../store/screenExportStore';
 import { usePatterns } from '../store/usePatterns';
+import { useScreensUi } from '../store/useScreensUi';
 import ExportFooter from './ExportFooter';
 import PatternElements from './PatternElements';
 import PatternForm from './PatternForm';
@@ -17,6 +19,8 @@ import SectionedSidebar from './SectionedSidebar';
 export default function Sidebar() {
   const { patterns, activePattern } = usePatterns();
   const { selectedIds } = useScreenSelection();
+  const { getSidebarScroll, setSidebarScroll } = useScreensUi();
+  const { scrollRef, onScroll } = useSidebarScroll(getSidebarScroll, setSidebarScroll);
   // The export state outlives this component, so a running export survives a view switch
   const { job, progress, error, label: runningLabel } = screenExports.useState();
 
@@ -58,6 +62,8 @@ export default function Sidebar() {
 
   return (
     <SectionedSidebar
+      scrollRef={scrollRef}
+      onScroll={onScroll}
       sections={[
         { key: 'list', node: <PatternList /> },
         // Re-mount the form (and its input drafts) when another screen is selected

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pruneIds, toggleId } from '../lib/checkedIds';
 import { getProjectorKeys } from '../lib/projectorKeys';
+import { NO_SIDEBAR_SCROLL, type SidebarScroll } from '../lib/sidebarScroll';
 import {
   ProjectorsUiContext,
   type ProjectorsSectionId,
@@ -21,10 +22,10 @@ export function ProjectorsUiProvider({ children }: { children: ReactNode }) {
   const setListScroll = useCallback((top: number) => {
     listScroll.current = top;
   }, []);
-  const sidebarScroll = useRef(0);
+  const sidebarScroll = useRef(NO_SIDEBAR_SCROLL);
   const getSidebarScroll = useCallback(() => sidebarScroll.current, []);
-  const setSidebarScroll = useCallback((top: number) => {
-    sidebarScroll.current = top;
+  const setSidebarScroll = useCallback((scroll: SidebarScroll) => {
+    sidebarScroll.current = scroll;
   }, []);
   const stageView = useRef<ProjectorsView | null>(null);
   const getStageView = useCallback(() => stageView.current, []);

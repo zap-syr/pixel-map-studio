@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { SidebarScroll } from '../lib/sidebarScroll';
 
 /** Zoom and pan of the generator preview, chosen by the user. */
 export interface PreviewViewState {
@@ -28,6 +29,9 @@ export interface ScreensUiContextValue {
   /** Null until the list was scrolled: there is nothing to restore then. */
   getListScroll: () => number | null;
   setListScroll: (top: number) => void;
+  /** Scroll position of the whole sidebar column, restored like that of the list. */
+  getSidebarScroll: () => SidebarScroll;
+  setSidebarScroll: (scroll: SidebarScroll) => void;
   /** Collapsed state of the sidebar sections. */
   collapsed: Readonly<Record<ScreensSectionId, boolean>>;
   toggleSection: (id: ScreensSectionId) => void;

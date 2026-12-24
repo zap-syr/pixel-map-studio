@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { ManualView } from '../hooks/useViewportZoom';
 import type { Gap } from '../lib/projectorStage';
+import type { SidebarScroll } from '../lib/sidebarScroll';
 
 /** Sections of the Projectors sidebar that can be collapsed. */
 export type ProjectorsSectionId = 'blend' | 'lens';
@@ -20,8 +21,8 @@ export interface ProjectorsUiContextValue {
   /** Null until the list was scrolled. */
   getListScroll: () => number | null;
   setListScroll: (top: number) => void;
-  getSidebarScroll: () => number;
-  setSidebarScroll: (top: number) => void;
+  getSidebarScroll: () => SidebarScroll;
+  setSidebarScroll: (scroll: SidebarScroll) => void;
   /** Zoom and pan of the stage, kept in a ref like those of the Surfaces stage. */
   getStageView: () => ProjectorsView | null;
   setStageView: (view: ProjectorsView | null) => void;
