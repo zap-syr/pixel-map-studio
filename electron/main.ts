@@ -81,7 +81,10 @@ function announceExternal(): void {
 
 /** A project file the system asks to open. */
 function openExternalProject(path: string | null): void {
-  if (path) queueExternalProject(path);
+  if (path) {
+    queueExternalProject(path);
+    commands.fileFromSystem();
+  }
   if (!started) return;
   if (!mainWindow) {
     createWindow();

@@ -25,6 +25,10 @@ export function createCommandQueue(send: (id: FileCommandId) => void) {
       waiting = id;
       deliver();
     },
+    /** A file the system asks to open takes the place of a held New or Open, which would replace it. */
+    fileFromSystem(): void {
+      if (waiting !== null && worksWithoutWindow(waiting)) waiting = null;
+    },
     pageListens(): void {
       listening = true;
       deliver();

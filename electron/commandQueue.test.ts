@@ -32,6 +32,25 @@ describe('commands of the macOS menu', () => {
     expect(send.mock.calls).toEqual([['open'], ['save']]);
   });
 
+  it('drops a held New or Open for a file from the system, and no other command', () => {
+    for (const id of ['new', 'open'] as const) {
+      const send = vi.fn();
+      const queue = createCommandQueue(send);
+      queue.pageListens();
+      queue.run(id);
+      queue.fileFromSystem();
+      queue.windowShown();
+      expect(send).not.toHaveBeenCalled();
+    }
+    const send = vi.fn();
+    const queue = createCommandQueue(send);
+    queue.run('save');
+    queue.fileFromSystem();
+    queue.pageListens();
+    queue.windowShown();
+    expect(send.mock.calls).toEqual([['save']]);
+  });
+
   it('holds a command while the page is loaded anew, and forgets it with the window', () => {
     const send = vi.fn();
     const queue = createCommandQueue(send);
