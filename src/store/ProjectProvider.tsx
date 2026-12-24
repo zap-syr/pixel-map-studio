@@ -290,6 +290,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const currentKey = contentKey(getContent(state));
   const unsaved = savedKey !== currentKey;
 
+  // The window of macOS marks an edited document and knows its file
+  useEffect(() => {
+    getDesktop()?.showDocumentState(unsaved, state.file?.id ?? null);
+  }, [unsaved, state.file]);
+
   const pagesValue = useMemo<PagesContextValue>(
     () => ({ cover: state.cover, customPages: state.customPages, picturesLoading, dispatch }),
     [state.cover, state.customPages, picturesLoading],

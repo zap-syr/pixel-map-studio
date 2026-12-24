@@ -51,5 +51,14 @@ export function createRegistry(initial: readonly DocumentEntry[] = [], max = MAX
   };
 }
 
+/** What the window of macOS shows of the project: the dot in its close button and its file, '' for none. */
+export function frameState(
+  registry: ReturnType<typeof createRegistry>,
+  unsaved: unknown,
+  id: unknown,
+): { edited: boolean; path: string } {
+  return { edited: unsaved === true, path: registry.get(id)?.path ?? '' };
+}
+
 // The steps of Save are the browser's too
 export { isOpenable, isWritable, saveStep, type DiskState, type SaveStep } from '../src/lib/saveStep.ts';

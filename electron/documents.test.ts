@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { closeAnswer, parseUnsaved } from './closeDecision.ts';
-import { createRegistry, hashOf, parseDocuments, saveStep, type DocumentEntry } from './documents.ts';
+import { createRegistry, frameState, hashOf, parseDocuments, saveStep, type DocumentEntry } from './documents.ts';
 import { macMenu } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
 
@@ -31,6 +31,16 @@ describe('document registry', () => {
     expect(parseDocuments(text)).toEqual([good]);
     expect(parseDocuments('{')).toEqual([]);
     expect(parseDocuments('{}')).toEqual([]);
+  });
+
+  it('tells the window of macOS what to show of the project', () => {
+    const registry = createRegistry([entry(1)]);
+    expect(frameState(registry, true, id(1))).toEqual({ edited: true, path: resolve('p1.pixelmap') });
+    // A new project, an id that is not known and whatever else the page might send: no file
+    for (const other of [null, id(2), resolve('p1.pixelmap'), undefined]) {
+      expect(frameState(registry, false, other)).toEqual({ edited: false, path: '' });
+    }
+    expect(frameState(registry, 'yes', null).edited).toBe(false);
   });
 });
 

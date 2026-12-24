@@ -334,7 +334,7 @@ function start(): void {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
     serveApp();
-    const isTrusted = (event: Electron.IpcMainInvokeEvent) =>
+    const isTrusted = (event: Pick<Electron.IpcMainInvokeEvent, 'senderFrame'>) =>
       event.senderFrame !== null && isOwnUrl(event.senderFrame.url);
     registerSaving(isTrusted);
     registerFiles(isTrusted);

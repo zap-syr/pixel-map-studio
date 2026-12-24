@@ -19,6 +19,7 @@ export const CHANNELS = {
   closeWindow: 'pixelmap:close-window',
   command: 'pixelmap:command',
   fullScreen: 'pixelmap:full-screen',
+  documentState: 'pixelmap:document-state',
   flush: 'pixelmap:flush',
   flushed: 'pixelmap:flushed',
 } as const;

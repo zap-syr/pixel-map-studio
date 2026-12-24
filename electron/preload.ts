@@ -89,6 +89,7 @@ const bridge: DesktopBridge = {
   onCommand: (handler) => {
     commandHandler = handler;
   },
+  showDocumentState: (unsaved, fileId) => ipcRenderer.send(CHANNELS.documentState, unsaved, fileId),
   onFullScreen: (handler) => {
     fullScreenHandler = handler;
     handler(fullScreen);

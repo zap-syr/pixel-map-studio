@@ -6,13 +6,14 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
-import { app, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { DesktopSaveResult, FileQuestion, OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
 import { MAX_PROJECT_BYTES } from '../src/types/project.ts';
 import { CHANNELS } from './channels.ts';
 import { openDialog, saveDialog } from './dialogs.ts';
 import {
   createRegistry,
+  frameState,
   hashOf,
   isOpenable,
   isWritable,
@@ -198,7 +199,20 @@ async function takeExternalProject(): Promise<OpenResult> {
   return path ? readProjectFile(path) : { status: 'none' };
 }
 
-export function registerFiles(isTrusted: (event: IpcMainInvokeEvent) => boolean): void {
+/** The window of macOS shows the state of its document itself; the path comes from here, not from the page. */
+function showDocumentState(window: BrowserWindow, unsaved: unknown, id: unknown): void {
+  const { edited, path } = frameState(registry, unsaved, id);
+  window.setDocumentEdited(edited);
+  window.setRepresentedFilename(path);
+}
+
+export function registerFiles(isTrusted: (event: Pick<IpcMainInvokeEvent, 'senderFrame'>) => boolean): void {
+  if (process.platform === 'darwin') {
+    ipcMain.on(CHANNELS.documentState, (event, unsaved, id) => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      if (window && isTrusted(event)) showDocumentState(window, unsaved, id);
+    });
+  }
   try {
     registry = createRegistry(parseDocuments(readFileSync(documentsFile(), 'utf8')));
   } catch {
