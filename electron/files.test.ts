@@ -14,7 +14,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
+import { fileQuestionText } from '../src/lib/questionTexts.ts';
+import type { DesktopSaveResult, FileAnswer, OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
 import { documentsStored, queueExternalProject, registerFiles } from './files.ts';
 
@@ -24,7 +25,7 @@ const electron = vi.hoisted(() => ({
   /** The answers of the next dialogs, and what was asked. */
   save: [] as (string | null)[],
   open: [] as string[],
-  answers: [] as string[],
+  answers: [] as ('overwrite' | 'saveAs' | 'cancel')[],
   asked: [] as string[],
 }));
 
@@ -42,10 +43,6 @@ vi.mock('electron', () => ({
       return { canceled: !filePath, filePath: filePath ?? '' };
     },
     showOpenDialog: async () => ({ canceled: electron.open.length === 0, filePaths: electron.open.splice(0, 1) }),
-    showMessageBox: async (_window: unknown, options: { message: string; buttons: string[] }) => {
-      electron.asked.push(options.message);
-      return { response: options.buttons.indexOf(electron.answers.shift() ?? 'Cancel') };
-    },
   },
 }));
 
@@ -55,12 +52,22 @@ const at = (name: string) => join(folder, name);
 const call = <T>(channel: string, ...args: unknown[]) => electron.handlers.get(channel)?.({ sender: {} }, ...args) as Promise<T>;
 /** The revision the page holds for each id. */
 const revisions = new Map<string, string>();
-const save = async (id: string | null, text: string, saveAs = false) => {
+const request = (id: string | null, text: string, saveAs = false) => {
   const revision = (id && revisions.get(id)) || null;
-  const request = { id, revision, suggestedName: 'Tour.pixelmap', data: Buffer.from(text), saveAs };
-  const result = await call<SaveProjectResult>(CHANNELS.saveProject, request);
+  return { id, revision, suggestedName: 'Tour.pixelmap', data: Buffer.from(text), saveAs };
+};
+const ask = (id: string, text: string) => call<DesktopSaveResult>(CHANNELS.saveProject, request(id, text));
+const answer = (asked: DesktopSaveResult, how: FileAnswer) =>
+  call<DesktopSaveResult>(CHANNELS.answerSave, asked.status === 'ask' ? asked.token : '', how);
+/** Saves as the page does, answering each question with the next of `electron.answers`. */
+const save = async (id: string | null, text: string, saveAs = false) => {
+  let result = await call<DesktopSaveResult>(CHANNELS.saveProject, request(id, text, saveAs));
+  while (result.status === 'ask') {
+    electron.asked.push(fileQuestionText(result.question));
+    result = await answer(result, electron.answers.shift() ?? 'cancel');
+  }
   if (result.status === 'saved') revisions.set(result.id, result.revision);
-  return result;
+  return result as SaveProjectResult;
 };
 const open = async (name: string) => {
   electron.open.push(at(name));
@@ -98,18 +105,41 @@ describe('saving a project', () => {
 
   it('asks before writing over a change made elsewhere', async () => {
     writeFileSync(at('Tour.pixelmap'), 'other PC');
-    electron.answers.push('Cancel');
+    electron.answers.push('cancel');
     expect(await save(id, 'three')).toEqual({ status: 'cancelled' });
     expect(read('Tour.pixelmap')).toBe('other PC');
 
-    electron.answers.push('Overwrite');
+    electron.answers.push('overwrite');
     expect(await save(id, 'three')).toMatchObject({ status: 'saved', id });
     expect(read('Tour.pixelmap')).toBe('three');
   });
 
+  it('takes an answer once, and only for the question that is open', async () => {
+    writeFileSync(at('Tour.pixelmap'), 'other PC');
+    const first = await ask(id, 'late');
+    const second = await ask(id, 'now');
+    expect(await answer(first, 'overwrite')).toEqual({ status: 'cancelled' });
+    expect(read('Tour.pixelmap')).toBe('other PC');
+    expect(await answer(second, 'overwrite')).toMatchObject({ status: 'saved' });
+    writeFileSync(at('Tour.pixelmap'), 'other PC');
+    expect(await answer(second, 'overwrite')).toEqual({ status: 'cancelled' });
+    expect(read('Tour.pixelmap')).toBe('other PC');
+  });
+
+  it('asks again when the file changes once more before Overwrite', async () => {
+    writeFileSync(at('Tour.pixelmap'), 'other PC');
+    const asked = await ask(id, 'mine');
+    writeFileSync(at('Tour.pixelmap'), 'changed again');
+    const again = await answer(asked, 'overwrite');
+    expect(again).toMatchObject({ status: 'ask', question: { kind: 'changed' } });
+    expect(read('Tour.pixelmap')).toBe('changed again');
+    expect(await answer(again, 'overwrite')).toMatchObject({ status: 'saved' });
+    expect(read('Tour.pixelmap')).toBe('mine');
+  });
+
   it('offers Save as for a change made elsewhere, and binds to the new file', async () => {
     writeFileSync(at('Tour.pixelmap'), 'other PC');
-    electron.answers.push('Save as...');
+    electron.answers.push('saveAs');
     electron.save.push(at('Mine.pixelmap'));
     const result = await save(id, 'mine');
     expect(result).toMatchObject({ status: 'saved', fileName: 'Mine.pixelmap' });
@@ -121,9 +151,12 @@ describe('saving a project', () => {
   it('says that the file is gone instead of writing it again', async () => {
     rmSync(at('Mine.pixelmap'));
     electron.asked.length = 0;
-    electron.answers.push('Cancel');
+    electron.answers.push('cancel');
     expect(await save(id, 'x')).toEqual({ status: 'cancelled' });
-    expect(electron.asked).toEqual(['"Mine.pixelmap" is no longer there.']);
+    expect(electron.asked).toEqual([fileQuestionText({ kind: 'missing', name: 'Mine.pixelmap' })]);
+    expect(readdirSync(folder)).not.toContain('Mine.pixelmap');
+    // Overwrite is for a changed file only
+    expect(await answer(await ask(id, 'x'), 'overwrite')).toEqual({ status: 'cancelled' });
     expect(readdirSync(folder)).not.toContain('Mine.pixelmap');
   });
 
@@ -134,10 +167,10 @@ describe('saving a project', () => {
     rmSync(at('blocked.pixelmap'));
     mkdirSync(at('blocked.pixelmap'));
     electron.asked.length = 0;
-    electron.answers.push('Save as...');
+    electron.answers.push('saveAs');
     electron.save.push(at('free.pixelmap'));
     const result = await save(first.status === 'saved' ? first.id : null, 'two');
-    expect(electron.asked[0]).toBe('"blocked.pixelmap" cannot be read, so it was not written.');
+    expect(electron.asked[0]).toBe(fileQuestionText({ kind: 'unreadable', name: 'blocked.pixelmap' }));
     expect(result).toMatchObject({ status: 'saved', fileName: 'free.pixelmap' });
   });
 
@@ -155,7 +188,7 @@ describe('saving a project', () => {
     const bound = await open('two.pixelmap');
     writeFileSync(at('two.pixelmap'), 'changed elsewhere');
     await open('two.pixelmap');
-    electron.answers.push('Cancel');
+    electron.answers.push('cancel');
     expect(await save(bound.id, 'mine')).toEqual({ status: 'cancelled' });
     expect(read('two.pixelmap')).toBe('changed elsewhere');
   });
@@ -167,9 +200,9 @@ describe('saving a project', () => {
     // A page restored from an autosave that was not updated by that save
     revisions.set(opened.id, opened.revision);
     electron.asked.length = 0;
-    electron.answers.push('Cancel');
+    electron.answers.push('cancel');
     expect(await save(opened.id, 'old again')).toEqual({ status: 'cancelled' });
-    expect(electron.asked).toEqual(['"stale.pixelmap" was changed outside this window since it was opened or saved here.']);
+    expect(electron.asked).toEqual([fileQuestionText({ kind: 'changed', name: 'stale.pixelmap' })]);
     expect(read('stale.pixelmap')).toBe('newer');
   });
 
@@ -192,9 +225,9 @@ describe('saving a project', () => {
     const opened = await open('locked.pixelmap');
     chmodSync(at('locked.pixelmap'), 0o444);
     electron.asked.length = 0;
-    electron.answers.push('Cancel');
+    electron.answers.push('cancel');
     expect(await save(opened.id, 'new')).toEqual({ status: 'cancelled' });
-    expect(electron.asked).toEqual(['"locked.pixelmap" could not be written.']);
+    expect(electron.asked).toEqual([expect.stringContaining('"locked.pixelmap" could not be written. ')]);
     expect(read('locked.pixelmap')).toBe('keep');
     expect(statSync(at('locked.pixelmap')).mode & 0o200).toBe(0);
     chmodSync(at('locked.pixelmap'), 0o644);

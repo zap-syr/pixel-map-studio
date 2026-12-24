@@ -1,6 +1,7 @@
 /** What a batch export reports: it must not count as done when nothing was saved. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { downloadBatch } from './exportPng';
+import { onReplaceQuestion } from './replaceQuestion';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -13,6 +14,26 @@ describe('downloadBatch in the desktop app', () => {
   it('is cancelled with the folder dialog', async () => {
     desktop({ beginBatch: async () => ({ status: 'cancelled' }) });
     expect(await downloadBatch([job('a'), job('b')])).toBe(false);
+  });
+
+  it('passes the answers about existing files on, until the folder is agreed on', async () => {
+    const asked: number[] = [];
+    const answers: [string, boolean][] = [];
+    desktop({
+      beginBatch: async () => ({ status: 'ask', token: '1', files: ['a.png'], count: 1 }),
+      answerBatch: async (token: string, replace: boolean) => {
+        answers.push([token, replace]);
+        return replace ? { status: 'ask', token: '2', files: [], count: 2 } : { status: 'cancelled' };
+      },
+    });
+    onReplaceQuestion(async ({ count }) => {
+      asked.push(count);
+      return asked.length < 2;
+    });
+    expect(await downloadBatch([job('a'), job('b')])).toBe(false);
+    expect(asked).toEqual([1, 2]);
+    expect(answers).toEqual([['1', true], ['2', false]]);
+    onReplaceQuestion(null);
   });
 
   it('is cancelled with the save dialog of a single file', async () => {

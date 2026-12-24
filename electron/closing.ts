@@ -1,25 +1,21 @@
 /**
- * The question before the window closes with unsaved changes. The page says whether there are any and does the
- * saving, the dialog is the system's. A page that crashed never keeps the window open; a busy one is waited for
- * as long as the user says.
+ * Closing the window with unsaved changes. The page says whether there are any, asks about them and does the
+ * saving. A page that crashed never keeps the window open; a busy one is waited for as long as the user says, with
+ * a question of the system, as a hung page cannot draw.
  */
-import { app, ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron';
+import { app, ipcMain, type BrowserWindow, type IpcMainEvent, type WebContents } from 'electron';
 import type { ClosingHandlers } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
-import {
-  BUSY_BUTTONS,
-  BUSY_QUESTION,
-  CLOSE_BUTTONS,
-  closeAnswer,
-  closeQuestion,
-  parseCloseState,
-} from './closeDecision.ts';
+import { BUSY_BUTTONS, BUSY_QUESTION, closeAnswer, parseUnsaved } from './closeDecision.ts';
 import { messageBox } from './dialogs.ts';
 
 /** How long the page may take before the user is asked whether to go on waiting. */
 export const BUSY_TIMEOUT_MS = 5000;
 /** The page crashed, or the user would not wait for it. */
 export const GONE = Symbol('the page does not answer');
+
+/** Steps that have begun, which may wait for the user: no clock runs for them. Each is here to be given up. */
+const begunSteps = new WeakMap<WebContents, () => void>();
 
 /** `signal` closes the question once the page has answered after all. */
 export async function askToWait(window: BrowserWindow, signal?: AbortSignal): Promise<boolean> {
@@ -35,30 +31,6 @@ export async function askToWait(window: BrowserWindow, signal?: AbortSignal): Pr
     signal,
   });
   return response === 0;
-}
-
-/**
- * For a page that stops answering in the middle of a step: the returned function, for a second press of the close
- * button, asks whether to go on waiting. A page that recovers takes the question back, and is then never destroyed
- * here: closing goes on with its own questions.
- */
-export function watchHung(window: BrowserWindow): () => Promise<void> {
-  let hung = false;
-  let question: AbortController | null = null;
-  window.on('unresponsive', () => {
-    hung = true;
-  });
-  window.on('responsive', () => {
-    hung = false;
-    question?.abort();
-  });
-  return async () => {
-    if (!hung || question) return;
-    question = new AbortController();
-    const wait = await askToWait(window, question.signal);
-    question = null;
-    if (!wait && hung && !window.isDestroyed()) window.destroy();
-  };
 }
 
 /**
@@ -84,6 +56,7 @@ export function askPage(
       if (over) return;
       over = true;
       stopClock();
+      if (begun) begunSteps.delete(contents);
       ipcMain.removeListener(reply, onReply);
       if (started) ipcMain.removeListener(started, onStarted);
       if (!contents.isDestroyed()) contents.removeListener('render-process-gone', onGone);
@@ -92,6 +65,7 @@ export function askPage(
     const onStarted = (event: IpcMainEvent) => {
       if (event.sender !== contents) return;
       begun = true;
+      begunSteps.set(contents, onGone);
       stopClock();
     };
     const onReply = (event: IpcMainEvent, result: unknown) => {
@@ -115,6 +89,23 @@ export function askPage(
     arm();
     send();
   });
+}
+
+/**
+ * For a page that stops answering during a step that waits for the user: the returned function, for another press
+ * of the close button, sees whether the page still answers. A page that does not is asked about like any busy one;
+ * giving it up ends the step as `GONE`.
+ */
+export function watchSteps(window: BrowserWindow): () => Promise<void> {
+  let probing = false;
+  return async () => {
+    const contents = window.webContents;
+    if (probing || !begunSteps.has(contents)) return;
+    probing = true;
+    const answer = await askPage(window, { send: () => contents.send(CHANNELS.ping), reply: CHANNELS.pong });
+    probing = false;
+    if (answer === GONE) begunSteps.get(contents)?.();
+  };
 }
 
 const runStep = (window: BrowserWindow, step: keyof ClosingHandlers): Promise<unknown> =>
@@ -141,20 +132,14 @@ export async function confirmClose(window: BrowserWindow): Promise<CloseOutcome>
   const checked = await runStep(window, 'check');
   if (checked === GONE) return 'gone';
   // A page without a project: nothing to ask about, the autosave stays
-  const state = parseCloseState(checked);
-  if (!state) return 'blank';
-  if (!state.unsaved || window.isDestroyed()) return 'close';
+  const unsaved = parseUnsaved(checked);
+  if (unsaved === null) return 'blank';
+  if (!unsaved || window.isDestroyed()) return 'close';
 
   bringToFront(window);
-  const { response } = await messageBox(window, {
-    type: 'warning',
-    ...closeQuestion(state.name, state.lost),
-    buttons: CLOSE_BUTTONS,
-    defaultId: 0,
-    cancelId: CLOSE_BUTTONS.length - 1,
-    noLink: true,
-  });
-  const answer = closeAnswer(response);
+  const asked = await runStep(window, 'ask');
+  if (asked === GONE) return 'gone';
+  const answer = closeAnswer(asked);
   if (answer === 'cancel' || window.isDestroyed()) return 'stay';
   if (answer === 'save') {
     const saved = await runStep(window, 'save');

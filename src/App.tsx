@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import AutosaveWarning from './components/AutosaveWarning';
 import PatternCanvas from './components/PatternCanvas';
+import ReplaceFilesDialog from './components/ReplaceFilesDialog';
 import Sidebar from './components/Sidebar';
 import SidebarFrame, { WORKSPACE_PANEL_ID } from './components/SidebarFrame';
 import TopBar from './components/TopBar';
@@ -119,6 +120,7 @@ export default function App() {
         </CanvasUiProvider>
       </ScreensUiProvider>
       <AutosaveWarning />
+      <ReplaceFilesDialog />
     </ProjectProvider>
   );
 }

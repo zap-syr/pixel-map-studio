@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { closeAnswer, closeQuestion, parseCloseState } from './closeDecision.ts';
+import { closeAnswer, parseUnsaved } from './closeDecision.ts';
 import { createRegistry, hashOf, parseDocuments, saveStep, type DocumentEntry } from './documents.ts';
 import { macMenu } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
@@ -75,18 +75,21 @@ describe('projectFromArgv', () => {
 });
 
 describe('closing', () => {
-  it('saves by the first button and cancels by every unknown one', () => {
-    expect([0, 1, 2, -1].map(closeAnswer)).toEqual(['save', 'discard', 'cancel', 'cancel']);
-    expect(closeQuestion('Arena tour').message).toBe('Do you want to save the changes to "Arena tour"?');
+  it('takes only Save and Don\'t save as answers to act on', () => {
+    expect(['save', 'discard', 'cancel', null, undefined, true].map(closeAnswer)).toEqual([
+      'save',
+      'discard',
+      'cancel',
+      'cancel',
+      'cancel',
+      'cancel',
+    ]);
   });
 
   it('asks nothing when the page gives no sound answer', () => {
-    expect(parseCloseState({ unsaved: true, name: 'A' })).toEqual({ unsaved: true, name: 'A', lost: false });
-    expect(parseCloseState({ unsaved: true, name: 'A', lost: true })?.lost).toBe(true);
-    expect(closeQuestion('A', true).detail).toContain('the whole project may be lost');
-    for (const reply of [null, undefined, 'x', {}, { unsaved: 'yes', name: 'A' }]) {
-      expect(parseCloseState(reply)).toBeNull();
-    }
+    expect(parseUnsaved({ unsaved: true })).toBe(true);
+    expect(parseUnsaved({ unsaved: false })).toBe(false);
+    for (const reply of [null, undefined, 'x', {}, { unsaved: 'yes' }]) expect(parseUnsaved(reply)).toBeNull();
   });
 });
 

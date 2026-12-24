@@ -6,8 +6,16 @@ export type SaveResult =
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
 
+/** `count` files of a batch are already in the chosen folder; `files` names the first of them. */
+export interface ReplaceQuestion {
+  files: string[];
+  count: number;
+}
+
 export type BatchStartResult =
   | { status: 'ready'; batchId: string }
+  /** Nothing is written until the answer is given with `token`, see `answerBatch`. */
+  | ({ status: 'ask'; token: string } & ReplaceQuestion)
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
 
@@ -46,10 +54,28 @@ export type SaveProjectResult =
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
 
+/** A question about the file of the project, before something else happens to it. */
+export type FileQuestion =
+  | { kind: 'changed'; name: string }
+  | { kind: 'missing'; name: string }
+  | { kind: 'unwritable'; name: string; problem: string }
+  | { kind: 'unreadable'; name: string }
+  /** `count` pictures of the project are missing and would not be in the file. */
+  | { kind: 'incomplete'; name: string; count: number };
+
+export type FileAnswer = 'overwrite' | 'saveAs' | 'cancel';
+
+/** What the desktop app says to Save: the result, or a question that has to be answered first (`answerSave`). */
+export type DesktopSaveResult = SaveProjectResult | { status: 'ask'; token: string; question: FileQuestion };
+
+export type CloseAnswer = 'save' | 'discard' | 'cancel';
+
 /** The steps of closing the window; only one runs at a time. */
 export interface ClosingHandlers {
   /** Commits what is still being typed and says whether there is anything to lose. */
-  check: () => Promise<{ unsaved: boolean; name: string; lost?: boolean }>;
+  check: () => Promise<{ unsaved: boolean }>;
+  /** Asks about the changes that `check` found. */
+  ask: () => Promise<CloseAnswer>;
   /** Saves the project; false when it was cancelled or failed. */
   save: () => Promise<boolean>;
   /**
@@ -64,8 +90,10 @@ export interface DesktopBridge {
   platform: string;
   /** Asks for a place with the native save dialog and writes the file there. */
   saveFile: (fileName: string, data: Uint8Array) => Promise<SaveResult>;
-  /** Asks for one folder for several files, and about the ones it already has. */
+  /** Asks for one folder for several files; `ask` when it already has some of them. */
   beginBatch: (fileNames: string[]) => Promise<BatchStartResult>;
+  /** The answer to that question; `ask` again when the folder got more of the files meanwhile. */
+  answerBatch: (token: string, replace: boolean) => Promise<BatchStartResult>;
   /** Writes one of the announced files into the chosen folder. */
   writeBatchFile: (batchId: string, fileName: string, data: Uint8Array) => Promise<SaveResult>;
   /** Chooses a project file with the native dialog and reads it. */
@@ -74,7 +102,9 @@ export interface DesktopBridge {
   openDroppedProject: (file: File) => Promise<OpenResult>;
   /** Reads the file of the project again. */
   readProject: (id: string) => Promise<OpenResult>;
-  saveProject: (request: SaveProjectRequest) => Promise<SaveProjectResult>;
+  saveProject: (request: SaveProjectRequest) => Promise<DesktopSaveResult>;
+  /** The answer to the question of a save; only an `overwrite` of exactly what was asked about writes. */
+  answerSave: (token: string, answer: FileAnswer) => Promise<DesktopSaveResult>;
   /** The file the system asked to open, when there is one waiting. */
   takeExternalProject: () => Promise<OpenResult>;
   /** `handler` is called now and whenever the system asks to open a file. */

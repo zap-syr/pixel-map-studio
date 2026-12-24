@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askPage, BUSY_TIMEOUT_MS, confirmClose, GONE, watchHung } from './closing.ts';
+import { askPage, BUSY_TIMEOUT_MS, confirmClose, GONE, watchSteps } from './closing.ts';
 import { CHANNELS } from './channels.ts';
 
 const electron = vi.hoisted(() => ({
@@ -31,7 +31,9 @@ vi.mock('electron', async () => {
 });
 
 const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, isCrashed: () => false });
-const window = { webContents: contents, isVisible: () => true } as unknown as BrowserWindow;
+/** What the questions of the system use of a window. */
+const shown = { isVisible: () => true, isDestroyed: () => false, flashFrame: () => {} };
+const window = { ...shown, webContents: contents } as unknown as BrowserWindow;
 const event = { sender: contents };
 
 function ask(started?: string) {
@@ -91,52 +93,124 @@ describe('a busy page', () => {
   });
 });
 
-describe('a hung page', () => {
-  const hungWindow = () => {
-    const destroy = vi.fn();
-    const emitter = Object.assign(new EventEmitter(), { isVisible: () => true, isDestroyed: () => false, destroy });
-    return { emitter, destroy, press: watchHung(emitter as unknown as BrowserWindow) };
+describe('a page that hangs in a step that waits for the user', () => {
+  /** A step that has begun, and what another press of the close button does. */
+  const inStep = async () => {
+    const send = vi.fn();
+    const page = Object.assign(contents, { send });
+    const press = watchSteps({ ...shown, webContents: page } as unknown as BrowserWindow);
+    const result = ask('started');
+    electron.ipc.emit('started', event);
+    return { send, press, result };
   };
 
-  it('is asked about only while it is hung, and destroyed on request', async () => {
-    const { emitter, destroy, press } = hungWindow();
+  it('is left alone while it answers', async () => {
+    const { send, press, result } = await inStep();
     void press();
+    expect(send).toHaveBeenCalledWith(CHANNELS.ping);
+    electron.ipc.emit(CHANNELS.pong, event);
+    await wait(BUSY_TIMEOUT_MS * 2);
     expect(electron.questions).toHaveLength(0);
-    emitter.emit('unresponsive');
+    expect(result.value).toBe('waiting');
+    electron.ipc.emit('reply', event, true);
+  });
+
+  it('is asked about once, and given up on request', async () => {
+    const { press, result } = await inStep();
     void press();
     void press();
+    await wait(BUSY_TIMEOUT_MS);
     expect(electron.questions).toHaveLength(1);
     electron.questions[0]?.answer(1);
     await wait(0);
-    expect(destroy).toHaveBeenCalled();
+    expect(result.value).toBe(GONE);
   });
 
   it('takes the question back when it recovers', async () => {
-    const { emitter, destroy, press } = hungWindow();
-    emitter.emit('unresponsive');
+    const { press, result } = await inStep();
     void press();
-    emitter.emit('responsive');
+    await wait(BUSY_TIMEOUT_MS);
+    electron.ipc.emit(CHANNELS.pong, event);
     await wait(0);
     expect(electron.questions[0]?.signal?.aborted).toBe(true);
-    expect(destroy).not.toHaveBeenCalled();
+    expect(result.value).toBe('waiting');
+    electron.ipc.emit('reply', event, true);
   });
 
-  it('is not destroyed by an answer given as it recovered', async () => {
-    const { emitter, destroy, press } = hungWindow();
-    emitter.emit('unresponsive');
-    void press();
-    electron.questions[0]?.answer(1);
-    emitter.emit('responsive');
-    await wait(0);
-    expect(destroy).not.toHaveBeenCalled();
+  it('is not probed when no step waits', async () => {
+    const send = vi.fn();
+    const page = Object.assign(contents, { send });
+    await watchSteps({ webContents: page } as unknown as BrowserWindow)();
+    expect(send).not.toHaveBeenCalled();
   });
 });
 
-describe('a page without a project', () => {
-  it('is closed as blank', async () => {
+describe('closing the window', () => {
+  /** A page that begins each step at once and answers it with `replies`; steps without a reply stay open. */
+  const closingWindow = (replies: Record<string, unknown>) => {
+    const steps: string[] = [];
     const page = Object.assign(contents, {
-      send: () => queueMicrotask(() => electron.ipc.emit(CHANNELS.closeReply, event, null)),
+      send: (channel: string, step: string) => {
+        if (channel !== CHANNELS.closeStep) return;
+        steps.push(step);
+        queueMicrotask(() => {
+          electron.ipc.emit(CHANNELS.closeStarted, event);
+          if (step in replies) electron.ipc.emit(CHANNELS.closeReply, event, replies[step]);
+        });
+      },
     });
-    expect(await confirmClose({ webContents: page } as unknown as BrowserWindow)).toBe('blank');
+    const calls: string[] = [];
+    const window = {
+      webContents: page,
+      isDestroyed: () => false,
+      isMinimized: () => true,
+      isVisible: () => false,
+      restore: () => calls.push('restore'),
+      show: () => calls.push('show'),
+      focus: () => calls.push('focus'),
+      hide: () => calls.push('hide'),
+    } as unknown as BrowserWindow;
+    return { window, steps, calls };
+  };
+  const unsaved = { unsaved: true };
+
+  it('is closed as blank for a page without a project', async () => {
+    const { window, steps } = closingWindow({ check: null });
+    expect(await confirmClose(window)).toBe('blank');
+    expect(steps).toEqual(['check']);
+  });
+
+  it('asks nothing without changes', async () => {
+    const { window, steps } = closingWindow({ check: { unsaved: false } });
+    expect(await confirmClose(window)).toBe('close');
+    expect(steps).toEqual(['check']);
+  });
+
+  it.each([
+    ['cancel', {}, 'stay', ['check', 'ask']],
+    [null, {}, 'stay', ['check', 'ask']],
+    ['save', { save: true }, 'close', ['check', 'ask', 'save']],
+    ['save', { save: false }, 'stay', ['check', 'ask', 'save']],
+    ['discard', { discard: null }, 'close', ['check', 'ask', 'discard']],
+  ])('acts on the answer "%s" %j', async (answer, rest, outcome, expected) => {
+    const { window, steps, calls } = closingWindow({ check: unsaved, ask: answer, ...rest });
+    expect(await confirmClose(window)).toBe(outcome);
+    expect(steps).toEqual(expected);
+    // Up before the question, and gone at once after "Don't save"
+    expect(calls.slice(0, 3)).toEqual(['restore', 'show', 'focus']);
+    expect(calls.includes('hide')).toBe(answer === 'discard');
+  });
+
+  it('waits for the answer as long as it takes, without asking about a busy page', async () => {
+    const { window, steps } = closingWindow({ check: unsaved });
+    let outcome = 'waiting';
+    void confirmClose(window).then((value) => (outcome = value));
+    await wait(BUSY_TIMEOUT_MS * 100);
+    expect(outcome).toBe('waiting');
+    expect(electron.questions).toHaveLength(0);
+    expect(steps).toEqual(['check', 'ask']);
+    contents.emit('render-process-gone');
+    await wait(0);
+    expect(outcome).toBe('gone');
   });
 });

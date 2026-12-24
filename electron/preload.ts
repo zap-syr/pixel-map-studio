@@ -5,8 +5,8 @@ import type {
   BatchStartResult,
   ClosingHandlers,
   DesktopBridge,
+  DesktopSaveResult,
   OpenResult,
-  SaveProjectResult,
   SaveResult,
 } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
@@ -32,7 +32,9 @@ ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
   );
 });
 
-ipcRenderer.on(CHANNELS.externalProject, () => externalHandler?.());
+// A page that hangs cannot answer this
+ipcRenderer.on(CHANNELS.ping, () => ipcRenderer.send(CHANNELS.pong));
+ipcRenderer.on(CHANNELS.externalProject,() => externalHandler?.());
 ipcRenderer.on(CHANNELS.command, (_event, id: FileCommandId) => commandHandler?.(id));
 
 const open = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<OpenResult>;
@@ -41,6 +43,7 @@ const bridge: DesktopBridge = {
   platform: process.platform,
   saveFile: (fileName, data) => ipcRenderer.invoke(CHANNELS.saveFile, fileName, data) as Promise<SaveResult>,
   beginBatch: (fileNames) => ipcRenderer.invoke(CHANNELS.beginBatch, fileNames) as Promise<BatchStartResult>,
+  answerBatch: (token, replace) => ipcRenderer.invoke(CHANNELS.answerBatch, token, replace) as Promise<BatchStartResult>,
   writeBatchFile: (batchId, fileName, data) =>
     ipcRenderer.invoke(CHANNELS.writeBatchFile, batchId, fileName, data) as Promise<SaveResult>,
   openProject: () => open(CHANNELS.openProject),
@@ -50,7 +53,8 @@ const bridge: DesktopBridge = {
     return path ? open(CHANNELS.openDroppedProject, path) : Promise.resolve({ status: 'none' });
   },
   readProject: (id) => open(CHANNELS.readProject, id),
-  saveProject: (request) => ipcRenderer.invoke(CHANNELS.saveProject, request) as Promise<SaveProjectResult>,
+  saveProject: (request) => ipcRenderer.invoke(CHANNELS.saveProject, request) as Promise<DesktopSaveResult>,
+  answerSave: (token, answer) => ipcRenderer.invoke(CHANNELS.answerSave, token, answer) as Promise<DesktopSaveResult>,
   takeExternalProject: () => open(CHANNELS.takeExternalProject),
   onExternalProject: (handler) => {
     externalHandler = handler;

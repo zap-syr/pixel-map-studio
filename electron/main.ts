@@ -6,7 +6,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, sessi
 import type { FileCommandId } from '../src/lib/fileCommands.ts';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, mimeType, resolveAppFile } from './appFiles.ts';
 import { CHANNELS } from './channels.ts';
-import { askPage, confirmClose, GONE, watchHung } from './closing.ts';
+import { askPage, confirmClose, GONE, watchSteps } from './closing.ts';
 import { bringForward } from './dialogs.ts';
 import { isWritable } from './documents.ts';
 import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
@@ -171,7 +171,7 @@ function createWindow(): void {
   });
 
   let mayClose = false;
-  const closeHung = watchHung(window);
+  const checkStep = watchSteps(window);
 
   // Also after Cmd+Q: the app stays, and a file that waited is opened
   const stay = () => {
@@ -211,8 +211,8 @@ function createWindow(): void {
     if (mayClose) return;
     event.preventDefault();
     if (closing) {
-      // Asks only if the page stopped answering in the middle of a step
-      void closeHung();
+      // No second question; asks only if the page stopped answering in the middle of a step
+      void checkStep();
       return;
     }
     closing = true;

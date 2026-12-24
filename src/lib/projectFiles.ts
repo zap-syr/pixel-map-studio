@@ -3,20 +3,18 @@
  * desktop app and a browser with the File System Access API have them; without either a project is read with the
  * file input of the page and saved as a download.
  */
-import type { DesktopBridge, OpenResult, SaveProjectRequest, SaveProjectResult } from '../types/desktop';
+import type {
+  DesktopBridge,
+  FileAnswer,
+  FileQuestion,
+  OpenResult,
+  SaveProjectRequest,
+  SaveProjectResult,
+} from '../types/desktop';
 import { createBrowserFiles, findPickers } from './browserFiles';
 import { getDesktop } from './platform';
 
-/** A question about the file of the project, before something else happens to it. */
-export type FileQuestion =
-  | { kind: 'changed'; name: string }
-  | { kind: 'missing'; name: string }
-  | { kind: 'unwritable'; name: string; problem: string }
-  | { kind: 'unreadable'; name: string }
-  /** `count` pictures of the project are missing and would not be in the file. */
-  | { kind: 'incomplete'; name: string; count: number };
-
-export type FileAnswer = 'overwrite' | 'saveAs' | 'cancel';
+export type { FileAnswer, FileQuestion };
 
 export interface FileSaveRequest extends Omit<SaveProjectRequest, 'data'> {
   /**
@@ -24,8 +22,8 @@ export interface FileSaveRequest extends Omit<SaveProjectRequest, 'data'> {
    * which empties the chosen file. Throws when the project is too large.
    */
   data: () => Uint8Array<ArrayBuffer>;
-  /** Puts a question to the user (the desktop app asks with dialogs of the system instead). */
-  ask: (question: FileQuestion) => Promise<FileAnswer>;
+  /** Puts a question to the user. */
+  ask:(question: FileQuestion) => Promise<FileAnswer>;
 }
 
 /**
@@ -53,8 +51,12 @@ const desktopFiles = (desktop: DesktopBridge): ProjectFiles => ({
   // Only the file: a DataTransferItem cannot cross the context bridge
   openDropped: (file) => desktop.openDroppedProject(file),
   read: desktop.readProject,
-  save: async ({ id, revision, suggestedName, saveAs, data }) =>
-    desktop.saveProject({ id, revision, suggestedName, saveAs, data: data() }),
+  // The main process keeps the file and the data; the page only passes the answers on
+  save: async ({ id, revision, suggestedName, saveAs, data, ask }) => {
+    let result = await desktop.saveProject({ id, revision, suggestedName, saveAs, data: data() });
+    while (result.status === 'ask') result = await desktop.answerSave(result.token, await ask(result.question));
+    return result;
+  },
 });
 
 /** One per page: it holds the file handles. */

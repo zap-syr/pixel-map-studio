@@ -4,6 +4,7 @@
  */
 import type { DesktopBridge } from '../types/desktop';
 import { flushAll } from './flush';
+import { askReplace } from './replaceQuestion';
 
 declare global {
   interface Window {
@@ -51,7 +52,11 @@ export type BatchWriter = (blob: Blob, fileName: string) => Promise<void>;
 
 /** One folder for all files of a batch; null when the user cancelled. */
 export async function openBatchFolder(desktop: DesktopBridge, fileNames: string[]): Promise<BatchWriter | null> {
-  const batch = await desktop.beginBatch(fileNames);
+  let batch = await desktop.beginBatch(fileNames);
+  while (batch.status === 'ask') {
+    const { token, files, count } = batch;
+    batch = await desktop.answerBatch(token, await askReplace({ files, count }));
+  }
   if (batch.status === 'error') throw new Error(batch.message);
   if (batch.status === 'cancelled') return null;
   return async (blob, fileName) => {

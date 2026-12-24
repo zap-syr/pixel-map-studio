@@ -7,10 +7,10 @@ import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import { app, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
-import type { OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
+import type { DesktopSaveResult, FileQuestion, OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
 import { MAX_PROJECT_BYTES } from '../src/types/project.ts';
 import { CHANNELS } from './channels.ts';
-import { messageBox, openDialog, saveDialog } from './dialogs.ts';
+import { openDialog, saveDialog } from './dialogs.ts';
 import {
   createRegistry,
   hashOf,
@@ -91,19 +91,6 @@ async function diskState(path: string): Promise<DiskState> {
   }
 }
 
-async function ask(window: BrowserWindow, message: string, detail: string, buttons: string[], safe: string) {
-  const { response } = await messageBox(window, {
-    type: 'warning',
-    message,
-    detail,
-    buttons,
-    defaultId: buttons.indexOf(safe),
-    cancelId: buttons.indexOf('Cancel'),
-    noLink: true,
-  });
-  return buttons[response] ?? 'Cancel';
-}
-
 async function writeProject(id: string, path: string, data: Uint8Array): Promise<SaveProjectResult> {
   try {
     await writeSafely(path, data);
@@ -134,7 +121,58 @@ async function saveAs(
   return writeProject(randomUUID(), filePath, data);
 }
 
-async function saveProject(window: BrowserWindow, request: unknown): Promise<SaveProjectResult> {
+/** A save that waits for the answer to a question; the data stays here. */
+interface AskedSave {
+  token: string;
+  entry: DocumentEntry;
+  name: string;
+  data: Uint8Array;
+  question: FileQuestion;
+  /** Hash of the changed content the question is about: only that may be written over. */
+  seen: string;
+}
+
+/** One per window: a new save drops the question of the one before. */
+const askedSaves = new Map<number, AskedSave>();
+
+/** Writes the file of the project if it still holds `accepted`, else asks about what it has become. */
+async function writeOrAsk(
+  window: BrowserWindow,
+  { entry, name, data }: Pick<AskedSave, 'entry' | 'name' | 'data'>,
+  accepted: string,
+): Promise<DesktopSaveResult> {
+  const disk = await diskState(entry.path);
+  const step = saveStep({ path: entry.path, hash: accepted }, false, disk);
+  const file = basename(entry.path);
+  let question: FileQuestion;
+  if (step === 'missing' || step === 'unreadable') question = { kind: step, name: file };
+  else if (step === 'changed') question = { kind: 'changed', name: file };
+  else {
+    const result = await writeProject(entry.id, entry.path, data);
+    if (result.status !== 'error') return result;
+    question = { kind: 'unwritable', name: file, problem: result.message };
+  }
+  const token = randomUUID();
+  const seen = typeof disk === 'string' ? '' : disk.hash;
+  askedSaves.set(window.id, { token, entry, name, data, question, seen });
+  return { status: 'ask', token, question };
+}
+
+/**
+ * The answer to the question that is open, taken once; anything that does not fit it writes nothing. An overwrite
+ * is for a changed file only, and for the content it had when asked.
+ */
+async function answerSave(window: BrowserWindow, token: unknown, answer: unknown): Promise<DesktopSaveResult> {
+  const asked = askedSaves.get(window.id);
+  if (!asked || asked.token !== token) return { status: 'cancelled' };
+  askedSaves.delete(window.id);
+  if (answer === 'saveAs') return saveAs(window, asked.entry, asked.name, asked.data);
+  if (answer === 'overwrite' && asked.question.kind === 'changed') return writeOrAsk(window, asked, asked.seen);
+  return { status: 'cancelled' };
+}
+
+async function saveProject(window: BrowserWindow, request: unknown): Promise<DesktopSaveResult> {
+  askedSaves.delete(window.id);
   if (typeof request !== 'object' || request === null) return NOT_WRITTEN;
   const { id, revision, suggestedName, data, saveAs: asNew } = request as Record<string, unknown>;
   const name = cleanFileName(suggestedName);
@@ -142,36 +180,9 @@ async function saveProject(window: BrowserWindow, request: unknown): Promise<Sav
   if (!name || extensionOf(name) !== 'pixelmap' || typeof asNew !== 'boolean') return NOT_WRITTEN;
 
   const entry = registry.get(id);
-  const disk = entry && !asNew && isWritable(entry.path) ? await diskState(entry.path) : null;
+  if (!entry || asNew || !isWritable(entry.path)) return saveAs(window, entry, name, data);
   // Without a revision nothing is known about the content, so any file counts as changed
-  const based = typeof revision === 'string' ? revision : '';
-  const step = saveStep(entry && { path: entry.path, hash: based }, asNew, disk);
-  if (!entry || step === 'dialog') return saveAs(window, entry, name, data);
-
-  const file = basename(entry.path);
-  let question: [message: string, detail: string];
-  if (step === 'changed') {
-    const answer = await ask(
-      window,
-      `"${file}" was changed outside this window since it was opened or saved here.`,
-      'Overwriting it loses those changes.',
-      ['Overwrite', 'Save as...', 'Cancel'],
-      'Save as...',
-    );
-    if (answer === 'Cancel') return { status: 'cancelled' };
-    if (answer === 'Save as...') return saveAs(window, entry, name, data);
-  }
-  if (step === 'missing') {
-    question = [`"${file}" is no longer there.`, 'It was moved, renamed or deleted.'];
-  } else if (step === 'unreadable') {
-    question = [`"${file}" cannot be read, so it was not written.`, 'It may be locked, damaged or without permission.'];
-  } else {
-    const result = await writeProject(entry.id, entry.path, data);
-    if (result.status !== 'error') return result;
-    question = [`"${file}" could not be written.`, result.message];
-  }
-  const answer = await ask(window, ...question, ['Save as...', 'Cancel'], 'Save as...');
-  return answer === 'Save as...' ? saveAs(window, entry, name, data) : { status: 'cancelled' };
+  return writeOrAsk(window, { entry, name, data }, typeof revision === 'string' ? revision : '');
 }
 
 /** The file the system asked to open; it waits until the page takes it. */
@@ -197,5 +208,6 @@ export function registerFiles(isTrusted: (event: IpcMainInvokeEvent) => boolean)
   handleTrusted(isTrusted, CHANNELS.openDroppedProject, (_window, path) => openDroppedProject(path));
   handleTrusted(isTrusted, CHANNELS.readProject, (_window, id) => readProject(id));
   handleTrusted(isTrusted, CHANNELS.saveProject, saveProject);
-  handleTrusted(isTrusted, CHANNELS.takeExternalProject, takeExternalProject);
+  handleTrusted(isTrusted, CHANNELS.answerSave, answerSave);
+  handleTrusted(isTrusted, CHANNELS.takeExternalProject,takeExternalProject);
 }

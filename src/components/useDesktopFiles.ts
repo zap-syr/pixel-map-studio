@@ -12,9 +12,13 @@ export interface DesktopFileActions {
   command: (id: FileCommandId) => void;
   /** A file the system asked to open. */
   external: (result: OpenResult) => void;
-  /** Waits until no save and no file dialog of the menu is running. */
+  /**
+   * The window is being closed. Waits until no save, no file dialog and no New or Open of the menu is waiting for
+   * its file.
+   */
   settled: () => Promise<void>;
   state: ClosingHandlers['check'];
+  ask: ClosingHandlers['ask'];
   save: ClosingHandlers['save'];
   discard: ClosingHandlers['discard'];
 }
@@ -38,6 +42,7 @@ export function useDesktopFiles(actions: RefObject<DesktopFileActions>) {
         await commit();
         return actions.current.state();
       },
+      ask: () => actions.current.ask(),
       save: () => actions.current.save(),
       discard: () => actions.current.discard(),
     });

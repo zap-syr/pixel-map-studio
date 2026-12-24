@@ -15,15 +15,17 @@ import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { getProjectFiles, type FileAnswer, type FileQuestion, type FileSaveResult } from '../lib/projectFiles';
 import { countMissingPictures } from '../lib/projectPictures';
+import { fileQuestionText } from '../lib/questionTexts';
 import { isWritable } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
 import { within } from '../lib/within';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
-import type { DocumentRef, OpenResult } from '../types/desktop';
+import type { CloseAnswer, DocumentRef, OpenResult } from '../types/desktop';
 import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
 import { readPendingProjectName } from './projectNameDom';
+import { FileQuestionDialog, SaveChangesDialog } from './ProjectQuestions';
 import { useDesktopFiles, type DesktopFileActions } from './useDesktopFiles';
 import Button from './ui/Button';
 import Dialog from './ui/Dialog';
@@ -38,13 +40,6 @@ const WAITING_MS = 300;
 const CLOSE_READ_MS = 3000;
 const TOO_LARGE_TO_SAVE = 'The project is too large to save. Remove some pictures and try again.';
 class ProjectTooLarge extends Error {}
-const FILE_QUESTION_TITLE: Record<FileQuestion['kind'], string> = {
-  changed: 'Overwrite the file?',
-  missing: 'File not found',
-  unwritable: 'File not saved',
-  unreadable: 'File not saved',
-  incomplete: 'Pictures are missing',
-};
 /** One press of a shortcut must not run its command twice (see createCommandGate). */
 const passes = createCommandGate();
 /** New or Open waiting to hear whether the file holds the project: no other command or file may start. */
@@ -110,22 +105,6 @@ const MESSAGE_CLASS: Record<Message['kind'], string> = {
   info: 'border-success/40 text-success',
 };
 
-function fileQuestionText(question: FileQuestion): string {
-  const name = `"${question.name}"`;
-  if (question.kind === 'changed') {
-    return `${name} was changed outside this window since it was opened or saved here. Overwriting it loses those changes.`;
-  }
-  if (question.kind === 'missing') return `${name} is no longer there. It was moved, renamed or deleted.`;
-  if (question.kind === 'unreadable') {
-    return `${name} cannot be read, so it was not written. It may be locked, damaged or without permission.`;
-  }
-  if (question.kind === 'incomplete') {
-    const one = question.count === 1;
-    return `${formatCount(question.count, 'picture')} ${one ? 'is' : 'are'} missing from the project. Overwriting ${name} saves it without ${one ? 'it' : 'them'}, and what the file still holds is lost.`;
-  }
-  return `${name} could not be written. ${question.problem}`;
-}
-
 function hasFiles(e: DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files');
 }
@@ -143,7 +122,6 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const { cover, customPages: currentPages, picturesLoading } = usePages();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLSpanElement | null>(null);
-  const saveButtonRef = useRef<HTMLButtonElement | null>(null);
   const pickerMode = useRef<ImportMode>('replace');
   const saving = useRef(false);
   /** The save that is running: every way to save joins it instead of writing the file twice. */
@@ -160,16 +138,27 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   }, [file]);
   /** The open dialog of the desktop app or of the browser, while it is shown. */
   const picking = useRef<Promise<unknown> | null>(null);
-  const primaryFileRef = useRef<HTMLButtonElement | null>(null);
   const [fileQuestion, setFileQuestion] = useState<{
     question: FileQuestion;
+    /** Asked while the window is being closed: it comes over whatever is open. */
+    onTop: boolean;
     resolve: (answer: FileAnswer) => void;
+  } | null>(null);
+  /** The desktop window is being closed. */
+  const closingWindow = useRef(false);
+  /** The project the question on closing is about. */
+  const closingName = useRef('');
+  const [closeAsk, setCloseAsk] = useState<{
+    name: string;
+    lost: boolean;
+    saving: boolean;
+    resolve: (answer: CloseAnswer) => void;
   } | null>(null);
   /** A file the system asked to open that waits for a dialog to close. */
   const waiting = useRef<OpenResult | null>(null);
   /** It did wait, so it is read again: the file may have been saved since. */
   const waited = useRef(false);
-  /** The question before closing said that the file of the project cannot be read. */
+  /** The question before closing says that the file of the project cannot be read. */
   const toldLost = useRef(false);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -202,8 +191,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   /** `replacedBefore` is `replaceCount` of the save: nothing is asked about a project that is gone. */
   const askAboutFile = async (question: FileQuestion, replacedBefore: number): Promise<FileAnswer> => {
-    // Dialogs are not stacked; the one that waits for this save makes room itself
-    while (!saving.current && isModalOpen()) await new Promise((resolve) => setTimeout(resolve, WAITING_MS));
+    // Dialogs are not stacked; the one that waits for this save makes room itself. Closing cannot wait for the
+    // others: its questions come on top of them
+    while (!saving.current && !closingWindow.current && isModalOpen()) {
+      await new Promise((resolve) => setTimeout(resolve, WAITING_MS));
+    }
     if (replaceCount.current !== replacedBefore) {
       // Nothing to ask any more, but that it was not saved still needs saying
       const why =
@@ -211,14 +203,24 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       setMessage({ kind: 'error', text: `The project was not saved. ${why}` });
       return 'cancel';
     }
-    return new Promise((resolve) => setFileQuestion({ question, resolve }));
+    return new Promise((resolve) => setFileQuestion({ question, onTop: closingWindow.current, resolve }));
   };
 
   /** Called by the press itself: "Save as" opens the picker of the browser, which needs it. */
   const answerFileQuestion = (answer: FileAnswer) => {
     setFileQuestion(null);
-    focusMenu();
+    // A dialog on top hands the focus back to what had it
+    if (!fileQuestion?.onTop) focusMenu();
     fileQuestion?.resolve(answer);
+  };
+
+  const answerClose = (answer: CloseAnswer) => {
+    if (!closeAsk || closeAsk.saving) return;
+    // For Save the dialog stays, at work, until the file is written
+    if (answer === 'save') setCloseAsk({ ...closeAsk, saving: true });
+    else setCloseAsk(null);
+    if (answer === 'cancel') closingWindow.current = false;
+    closeAsk.resolve(answer);
   };
 
   /** The project as it is saved: a name still being typed counts, so it is committed first. */
@@ -597,8 +599,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     },
     external: takeExternal,
     settled: async () => {
+      closingWindow.current = true;
       await picking.current?.catch(() => {});
       await runningSave.current;
+      // Its question, if it has one, is then under the one on closing
+      while (confirming.running()) await new Promise((resolve) => setTimeout(resolve, WAITING_MS));
     },
     state: async () => {
       const data = takeSnapshot();
@@ -608,10 +613,26 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       const back = bound && (changed || unchecked) ? await within(readBack(bound.id), CLOSE_READ_MS) : undefined;
       const unsaved = changed || (unchecked && bound !== undefined && back?.file?.revision !== bound.revision);
       toldLost.current = unsaved && bound !== undefined && !back;
-      return { unsaved, name: data.name, lost: toldLost.current };
+      closingName.current = data.name;
+      if (!unsaved) closingWindow.current = false;
+      return { unsaved };
     },
-    save: async () => (await saveAll()) !== null,
-    discard: discardChanges,
+    ask: () =>
+      new Promise((resolve) =>
+        setCloseAsk({ name: closingName.current, lost: toldLost.current, saving: false, resolve }),
+      ),
+    save: async () => {
+      try {
+        return (await saveAll()) !== null;
+      } finally {
+        closingWindow.current = false;
+        setCloseAsk(null);
+      }
+    },
+    discard: async () => {
+      closingWindow.current = false;
+      await discardChanges();
+    },
   };
   const actions = useRef(desktopActions);
 
@@ -790,7 +811,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
             </div>
           )}
 
-          {pending && !fileQuestion && (
+          {pending && (!fileQuestion || fileQuestion.onTop) && (
             <Dialog
               key="import"
               title="Import project"
@@ -844,58 +865,39 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
           )}
 
           {fileQuestion && (
-            <Dialog
+            <FileQuestionDialog
               key={fileQuestion.question.kind}
-              title={FILE_QUESTION_TITLE[fileQuestion.question.kind]}
-              description={fileQuestionText(fileQuestion.question)}
-              onCancel={() => answerFileQuestion('cancel')}
-              onEnter={() => answerFileQuestion('saveAs')}
-              initialFocusRef={primaryFileRef}
-            >
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button onClick={() => answerFileQuestion('cancel')}>Cancel</Button>
-                {(fileQuestion.question.kind === 'changed' || fileQuestion.question.kind === 'incomplete') && (
-                  <Button onClick={() => answerFileQuestion('overwrite')}>Overwrite</Button>
-                )}
-                <Button ref={primaryFileRef} variant="primary" onClick={() => answerFileQuestion('saveAs')}>
-                  Save as...
-                </Button>
-              </div>
-            </Dialog>
+              question={fileQuestion.question}
+              onTop={fileQuestion.onTop}
+              onAnswer={answerFileQuestion}
+            />
           )}
 
-          {question && !fileQuestion && (
-            <Dialog
+          {question && (!fileQuestion || fileQuestion.onTop) && (
+            <SaveChangesDialog
               key="question"
-              title="Save changes?"
-              onEnter={() => void saveAndGoOn()}
-              description={`"${question.name}" has unsaved changes. They will be lost if you do not save them.`}
+              name={question.name}
+              saving={savingForQuestion}
+              onSave={() => void saveAndGoOn()}
+              onDontSave={() => {
+                setQuestion(null);
+                replaceWith(question.target);
+              }}
               onCancel={closeQuestion}
-              initialFocusRef={saveButtonRef}
-            >
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button onClick={closeQuestion} disabled={savingForQuestion}>
-                  Cancel
-                </Button>
-                <Button
-                  disabled={savingForQuestion}
-                  onClick={() => {
-                    setQuestion(null);
-                    replaceWith(question.target);
-                  }}
-                >
-                  Don't save
-                </Button>
-                <Button
-                  ref={saveButtonRef}
-                  variant="primary"
-                  loading={savingForQuestion}
-                  onClick={() => void saveAndGoOn()}
-                >
-                  Save
-                </Button>
-              </div>
-            </Dialog>
+            />
+          )}
+
+          {closeAsk && !fileQuestion && (
+            <SaveChangesDialog
+              key="closing"
+              onTop
+              name={closeAsk.name}
+              lost={closeAsk.lost}
+              saving={closeAsk.saving}
+              onSave={() => answerClose('save')}
+              onDontSave={() => answerClose('discard')}
+              onCancel={() => answerClose('cancel')}
+            />
           )}
         </div>,
         document.body,
