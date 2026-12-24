@@ -55,6 +55,13 @@ async function modeOf(path: string): Promise<number | null> {
   }
 }
 
+/** Network shares, exFAT and the like may not have permissions or a flush; a full or failing disk still counts. */
+const UNSUPPORTED = new Set(['EINVAL', 'ENOTSUP', 'ENOSYS', 'EPERM']);
+const whereSupported = (step: Promise<void>) =>
+  step.catch((err: NodeJS.ErrnoException) => {
+    if (!UNSUPPORTED.has(err.code ?? '')) throw err;
+  });
+
 /**
  * Written next to the target first and flushed to the disk, so neither a failure nor a power cut leaves half a file
  * in place of a good one. A file keeps its mode; a read-only one is refused, as a rename would silently replace it.
@@ -69,8 +76,8 @@ export async function writeSafely(path: string, data: Uint8Array): Promise<void>
     try {
       await file.writeFile(data);
       // Set on the open file: the one given to `open` is reduced by the umask
-      if (mode !== null) await file.chmod(mode);
-      await file.sync();
+      if (mode !== null) await whereSupported(file.chmod(mode));
+      await whereSupported(file.sync());
     } finally {
       await file.close();
     }
