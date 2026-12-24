@@ -41,9 +41,8 @@
   ${endif}
   !insertmacro removeOldFileType SHELL_CONTEXT
   !insertmacro removeOldFileType HKCU
-  ; Only what nothing else has written into
-  DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.pixelmap\OpenWithProgids"
-  DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.pixelmap"
+  ; .pixelmap and its OpenWithProgids stay, also when empty: other programs write there, and before NSIS 3.06
+  ; (electron-builder has 3.04) DeleteRegKey /ifempty deletes a key that holds values only
 !macroend
 
 ; A silent run shows no pages, so nothing would ask for administrator rights: without them a first

@@ -27,6 +27,13 @@ describe('the file type of a project', () => {
     expect(read('../build/installer.nsh')).toContain(`!define PROGID "${association?.name}"`);
   });
 
+  it('has no key deleted by the NSIS script but its own ProgIDs', () => {
+    // Keys of the extension are shared with other programs
+    const deleted = read('../build/installer.nsh').match(/^\s*DeleteRegKey\b.*$/gm) ?? [];
+    expect(deleted.length).toBeGreaterThan(0);
+    for (const line of deleted) expect(line.trim()).toMatch(/^DeleteRegKey \S+ "Software\\Classes\\\$\{(OLD_)?PROGID\}"$/);
+  });
+
   it('gives the file type the AppUserModelID of the process', () => {
     expect(read('./main.ts')).toContain(`app.setAppUserModelId('${config.appId}')`);
   });
