@@ -11,12 +11,18 @@ import { getDesktop } from './platform';
 export type FileQuestion =
   | { kind: 'changed'; name: string }
   | { kind: 'missing'; name: string }
-  | { kind: 'unwritable'; name: string; problem: string };
+  | { kind: 'unwritable'; name: string; problem: string }
+  | { kind: 'unreadable'; name: string }
+  /** `count` pictures of the project are missing and would not be in the file. */
+  | { kind: 'incomplete'; name: string; count: number };
 
 export type FileAnswer = 'overwrite' | 'saveAs' | 'cancel';
 
 export interface FileSaveRequest extends Omit<SaveProjectRequest, 'data'> {
-  /** Serializes the project; called only once a place to write to is certain. Throws when it is too large. */
+  /**
+   * Serializes the project; called only when it is about to be written, and before a save dialog of the browser,
+   * which empties the chosen file. Throws when the project is too large.
+   */
   data: () => Uint8Array<ArrayBuffer>;
   /** Puts a question to the user (the desktop app asks with dialogs of the system instead). */
   ask: (question: FileQuestion) => Promise<FileAnswer>;
@@ -44,10 +50,11 @@ export interface ProjectFiles {
 
 const desktopFiles = (desktop: DesktopBridge): ProjectFiles => ({
   open: desktop.openProject,
-  openDropped: desktop.openDroppedProject,
+  // Only the file: a DataTransferItem cannot cross the context bridge
+  openDropped: (file) => desktop.openDroppedProject(file),
   read: desktop.readProject,
-  save: async ({ id, suggestedName, saveAs, data }) =>
-    desktop.saveProject({ id, suggestedName, saveAs, data: data() }),
+  save: async ({ id, revision, suggestedName, saveAs, data }) =>
+    desktop.saveProject({ id, revision, suggestedName, saveAs, data: data() }),
 });
 
 /** One per page: it holds the file handles. */

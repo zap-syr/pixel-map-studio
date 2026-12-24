@@ -2,12 +2,14 @@
  * Project files of a browser with the File System Access API: Save writes the file the user chose and reports it
  * only once it is written. The handles live as long as the page, so after a reload the first Save asks again.
  *
- * The pickers and the permission request need a fresh click or key press (about 5 s in Chrome), so both come
- * before the project is serialized, which can take long with large pictures.
+ * The pickers and the permission request need a fresh click or key press (about 5 s in Chrome). The save dialog
+ * empties the file it is given, so the project is serialized before it (about a second for the largest), and
+ * what cannot be serialized never costs a file.
  */
 import type { OpenResult } from '../types/desktop';
 import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION } from '../types/project';
-import type { FileSaveRequest, FileSaveResult, ProjectFiles } from './projectFiles';
+import { fileReason } from './fileErrors';
+import type { FileQuestion, FileSaveRequest, FileSaveResult, ProjectFiles } from './projectFiles';
 import { isOpenable, isWritable, saveStep, type DiskState } from './saveStep';
 
 export interface FileWriter {
@@ -73,12 +75,15 @@ const PICKER_ID = 'pixelmap-project';
 const PROJECT_TYPE = 'PixelMap Studio project';
 
 const errorName = (err: unknown): string => (err instanceof Error || err instanceof DOMException ? err.name : '');
-const reason = (err: unknown): string => (errorName(err) ? ` (${errorName(err)})` : '');
+const reason = (err: unknown): string => fileReason(errorName(err) || undefined);
 
 async function hashOf(data: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
+
+/** SHA-256 of nothing. */
+const EMPTY_HASH = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 /** By content, as in the desktop app: sync tools and backups touch the time of a file without changing it. */
 async function diskState(handle: FileHandle): Promise<DiskState> {
@@ -104,7 +109,7 @@ async function mayWrite(handle: FileHandle): Promise<boolean> {
 
 export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
   /** The files read or written here, by the id the project holds. */
-  const entries = new Map<string, { handle: FileHandle; hash: string }>();
+  const entries = new Map<string, FileHandle>();
   let blocked = false;
 
   const refused = (name: string): FileSaveResult => ({
@@ -120,8 +125,8 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
         return { status: 'error', message: `"${name}" is too large to be a project file.` };
       }
       const data = new Uint8Array(await file.arrayBuffer());
-      entries.set(id, { handle, hash: await hashOf(data) });
-      return { status: 'opened', id, fileName: name, data };
+      entries.set(id, handle);
+      return { status: 'opened', id, fileName: name, data, revision: await hashOf(data) };
     } catch (err) {
       return { status: 'error', message: `"${name}" could not be read${reason(err)}.` };
     }
@@ -137,8 +142,8 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
       await writer.abort().catch(() => {});
       throw err;
     }
-    entries.set(id, { handle, hash: await hashOf(data) });
-    return { status: 'saved', id, fileName: handle.name };
+    entries.set(id, handle);
+    return { status: 'saved', id, fileName: handle.name, revision: await hashOf(data) };
   }
 
   /** Asks for a place. Nothing may be awaited before the picker: it needs the press that led here. */
@@ -146,6 +151,9 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
     current: FileHandle | undefined,
     { suggestedName, data }: FileSaveRequest,
   ): Promise<FileSaveResult> {
+    // Throws for a project too large, which the caller tells, before the picker has emptied a file
+    const bytes = data();
+    // Read after it, so that a slow machine is not taken for a browser that turns the picker down
     const active = isActive();
     let handle: FileHandle;
     try {
@@ -169,41 +177,47 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
       blocked = true;
       return { status: 'unavailable' };
     }
-    // Outside the try: a project too large to serialize is told by the caller
-    const bytes = data();
     try {
       return await write(crypto.randomUUID(), handle, bytes);
     } catch (err) {
-      return { status: 'error', message: `"${handle.name}" could not be written${reason(err)}.` };
+      const message = `"${handle.name}" could not be written${reason(err)}. The chosen file may be empty now: save the project again.`;
+      return { status: 'error', message };
     }
   }
 
   async function save(request: FileSaveRequest): Promise<FileSaveResult> {
-    const { id, saveAs, data, ask } = request;
-    const entry = id === null ? undefined : entries.get(id);
-    if (saveAs || !id || !entry || !isWritable(entry.handle.name)) return saveToChosen(entry?.handle, request);
+    const { id, revision, saveAs, data, ask } = request;
+    const handle = id === null ? undefined : entries.get(id);
+    if (saveAs || !id || !handle || !isWritable(handle.name)) return saveToChosen(handle, request);
 
-    const { handle, hash } = entry;
     const name = handle.name;
-    if (!(await mayWrite(handle))) return refused(name);
-    const step = saveStep({ path: name, hash }, saveAs, await diskState(handle));
+    /** Without permission the press of "Save as" still gets the project into a file. */
+    const notAllowed = async (): Promise<FileSaveResult> => {
+      const answer = await ask({ kind: 'unwritable', name, problem: 'Permission to write to it was not given.' });
+      return answer === 'saveAs' ? saveToChosen(handle, request) : refused(name);
+    };
+    if (!(await mayWrite(handle))) return notAllowed();
+    const disk = await diskState(handle);
+    let step = saveStep({ path: name, hash: revision ?? '' }, saveAs, disk);
+    // An empty file holds nobody's work: mostly the save dialog left it so before a write that failed
+    if (step === 'changed' && typeof disk !== 'string' && disk.hash === EMPTY_HASH) step = 'write';
 
     if (step === 'changed') {
       const answer = await ask({ kind: 'changed', name });
       if (answer === 'cancel') return { status: 'cancelled' };
       if (answer === 'saveAs') return saveToChosen(handle, request);
     }
-    let problem = 'It cannot be read.';
+    let question: FileQuestion = { kind: step === 'missing' ? 'missing' : 'unreadable', name };
     if (step === 'write' || step === 'changed') {
       const bytes = data();
       try {
         return await write(id, handle, bytes);
       } catch (err) {
-        if (errorName(err) === 'NotAllowedError') return refused(name);
-        problem = `The browser reported an error${reason(err)}.`;
+        if (errorName(err) === 'NotAllowedError') return notAllowed();
+        question = { kind: 'unwritable', name, problem: `The browser reported an error${reason(err)}.` };
       }
     }
-    const answer = await ask(step === 'missing' ? { kind: 'missing', name } : { kind: 'unwritable', name, problem });
+    const answer = await ask(question);
     return answer === 'saveAs' ? saveToChosen(handle, request) : { status: 'cancelled' };
   }
 
@@ -243,8 +257,8 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
     open,
     openDropped,
     read: async (id: string): Promise<OpenResult> => {
-      const entry = entries.get(id);
-      return entry ? read(entry.handle, id) : { status: 'none' };
+      const handle = entries.get(id);
+      return handle ? read(handle, id) : { status: 'none' };
     },
     save,
     /** The browser turned a picker down: from now on files are downloaded. */

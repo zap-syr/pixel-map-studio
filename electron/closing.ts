@@ -1,41 +1,103 @@
 /**
  * The question before the window closes with unsaved changes. The page says whether there are any and does the
- * saving, the dialog is the system's. A page that crashed or hangs never keeps the window open.
+ * saving, the dialog is the system's. A page that crashed never keeps the window open; a busy one is waited for
+ * as long as the user says.
  */
 import { app, dialog, ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron';
 import type { ClosingHandlers } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
-import { CLOSE_BUTTONS, closeAnswer, closeQuestion, parseCloseState } from './closeDecision.ts';
+import {
+  BUSY_BUTTONS,
+  BUSY_QUESTION,
+  CLOSE_BUTTONS,
+  closeAnswer,
+  closeQuestion,
+  parseCloseState,
+} from './closeDecision.ts';
 
-/** How long the page has to say that it has begun a step; the step itself may wait for the user. */
-const START_TIMEOUT_MS = 5000;
-const GONE = Symbol('the page does not answer');
+/** How long the page may take before the user is asked whether to go on waiting. */
+export const BUSY_TIMEOUT_MS = 5000;
+/** The page crashed, or the user would not wait for it. */
+export const GONE = Symbol('the page does not answer');
 
-function runStep(window: BrowserWindow, step: keyof ClosingHandlers): Promise<unknown> {
+/** `signal` closes the question once the page has answered after all. */
+export async function askToWait(window: BrowserWindow, signal?: AbortSignal): Promise<boolean> {
+  // A sheet of a hidden window is not seen on macOS
+  if (!window.isVisible()) window.show();
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    ...BUSY_QUESTION,
+    buttons: BUSY_BUTTONS,
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    signal,
+  });
+  return response === 0;
+}
+
+/**
+ * Sends `send` to the page and waits for `reply`. Without `started`, the page has to reply within the time limit;
+ * with it, only to say in that time that it has begun, as the step itself may wait for the user.
+ */
+export function askPage(
+  window: BrowserWindow,
+  { send, reply, started }: { send: () => void; reply: string; started?: string },
+): Promise<unknown> {
   const contents = window.webContents;
   if (contents.isDestroyed() || contents.isCrashed()) return Promise.resolve(GONE);
   return new Promise((resolve) => {
-    const done = (result: unknown) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let question: AbortController | null = null;
+    let over = false;
+    let begun = false;
+    const stopClock = () => {
       clearTimeout(timer);
-      ipcMain.removeListener(CHANNELS.closeStarted, onStarted);
-      ipcMain.removeListener(CHANNELS.closeReply, onReply);
+      question?.abort();
+    };
+    const done = (result: unknown) => {
+      if (over) return;
+      over = true;
+      stopClock();
+      ipcMain.removeListener(reply, onReply);
+      if (started) ipcMain.removeListener(started, onStarted);
       if (!contents.isDestroyed()) contents.removeListener('render-process-gone', onGone);
       resolve(result);
     };
     const onStarted = (event: IpcMainEvent) => {
-      if (event.sender === contents) clearTimeout(timer);
+      if (event.sender !== contents) return;
+      begun = true;
+      stopClock();
     };
     const onReply = (event: IpcMainEvent, result: unknown) => {
       if (event.sender === contents) done(result);
     };
     const onGone = () => done(GONE);
-    const timer = setTimeout(() => done(GONE), START_TIMEOUT_MS);
-    ipcMain.on(CHANNELS.closeStarted, onStarted);
-    ipcMain.on(CHANNELS.closeReply, onReply);
+    const overdue = async () => {
+      question = new AbortController();
+      const wait = await askToWait(window, question.signal).catch(() => true);
+      question = null;
+      if (over || begun) return;
+      if (wait) arm();
+      else done(GONE);
+    };
+    const arm = () => {
+      timer = setTimeout(() => void overdue(), BUSY_TIMEOUT_MS);
+    };
+    ipcMain.on(reply, onReply);
+    if (started) ipcMain.on(started, onStarted);
     contents.on('render-process-gone', onGone);
-    contents.send(CHANNELS.closeStep, step);
+    arm();
+    send();
   });
 }
+
+const runStep = (window: BrowserWindow, step: keyof ClosingHandlers): Promise<unknown> =>
+  askPage(window, {
+    send: () => window.webContents.send(CHANNELS.closeStep, step),
+    reply: CHANNELS.closeReply,
+    started: CHANNELS.closeStarted,
+  });
 
 function bringToFront(window: BrowserWindow): void {
   if (window.isMinimized()) window.restore();
@@ -44,28 +106,37 @@ function bringToFront(window: BrowserWindow): void {
   if (process.platform === 'darwin') app.focus({ steal: true });
 }
 
-/** Whether the window may close now. */
-export async function confirmClose(window: BrowserWindow): Promise<boolean> {
-  // No answer, or a page without a project: nothing to ask about, the autosave stays
-  const state = parseCloseState(await runStep(window, 'check'));
-  if (!state?.unsaved || window.isDestroyed()) return true;
+/** `gone`: the window closes without waiting for its page any more. */
+export type CloseOutcome = 'close' | 'stay' | 'gone';
+
+export async function confirmClose(window: BrowserWindow): Promise<CloseOutcome> {
+  const checked = await runStep(window, 'check');
+  if (checked === GONE) return 'gone';
+  // A page without a project: nothing to ask about, the autosave stays
+  const state = parseCloseState(checked);
+  if (!state?.unsaved || window.isDestroyed()) return 'close';
 
   bringToFront(window);
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
-    ...closeQuestion(state.name),
+    ...closeQuestion(state.name, state.lost),
     buttons: CLOSE_BUTTONS,
     defaultId: 0,
     cancelId: CLOSE_BUTTONS.length - 1,
     noLink: true,
   });
   const answer = closeAnswer(response);
-  if (answer === 'cancel' || window.isDestroyed()) return false;
-  if (answer === 'save') return (await runStep(window, 'save')) === true;
+  if (answer === 'cancel' || window.isDestroyed()) return 'stay';
+  if (answer === 'save') {
+    const saved = await runStep(window, 'save');
+    return saved === GONE ? 'gone' : saved === true ? 'close' : 'stay';
+  }
 
   // The window goes at once: what the page does to the project now is not to be watched
   window.hide();
-  const discarded = (await runStep(window, 'discard')) === true;
-  if (!discarded && !window.isDestroyed()) window.show();
-  return discarded;
+  const discarded = await runStep(window, 'discard');
+  if (discarded === GONE) return 'gone';
+  if (discarded === true) return 'close';
+  if (!window.isDestroyed()) window.show();
+  return 'stay';
 }

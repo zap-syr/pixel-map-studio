@@ -1,6 +1,6 @@
 /** "Unsaved changes": what the reducer keeps as saved against the content of the state. */
 import { describe, expect, it } from 'vitest';
-import { readSavedFile, readSavedKey } from '../lib/autosave';
+import { readSavedState } from '../lib/autosave';
 import { createCustomPage, createPagePicture } from '../lib/customPages';
 import { createNewProject, isNewProject } from '../lib/newProject';
 import { contentKey } from '../lib/projectChanges';
@@ -144,15 +144,15 @@ describe('unsaved changes', () => {
       const text = JSON.stringify({ ...createProjectFile(stripPictureData(data)), savedKey: state.savedKey });
       const result = parseProjectFile(text, undefined, true);
       if (!result.ok) throw new Error(result.error);
-      expect(readSavedKey(text)).toBe(state.savedKey);
+      expect(readSavedState(JSON.parse(text)).savedKey).toBe(state.savedKey);
       expect(contentKey(result.project)).toBe(state.savedKey);
       expect(contentKey(hydratePictures(result.project, new Map()))).toBe(state.savedKey);
     }
   });
 
   it('an autosave without the key, as of 1.0.0, has none', () => {
-    expect(readSavedKey(JSON.stringify(createProjectFile(createNewProject())))).toBeNull();
-    expect(readSavedKey('not json')).toBeNull();
+    expect(readSavedState(createProjectFile(createNewProject())).savedKey).toBeNull();
+    expect(readSavedState('not an autosave').savedKey).toBeNull();
   });
 });
 
@@ -174,8 +174,8 @@ describe('new project', () => {
   });
 
   it('belongs to the file it was opened from or last saved to, and a new one to none', () => {
-    const first = { id: 'a', name: 'A.pixelmap' };
-    const second = { id: 'b', name: 'B.pixelmap' };
+    const first = { id: 'a', name: 'A.pixelmap', revision: 'r1' };
+    const second = { id: 'b', name: 'B.pixelmap', revision: 'r2' };
     const opened = run(empty, { type: 'project/replace', project: richProject(), file: first });
     expect(opened.file).toEqual(first);
     // Neither a new name nor added screens move it
@@ -185,9 +185,22 @@ describe('new project', () => {
     expect(saved.file).toEqual(second);
     expect(run(saved, { type: 'project/replace', project: createNewProject() }).file).toBeUndefined();
 
-    const autosaved = JSON.stringify({ ...createProjectFile(createNewProject()), file: second });
-    expect(readSavedFile(autosaved)).toEqual(second);
-    for (const text of ['not json', '{}', '{"file":{"id":1,"name":"x"}}']) expect(readSavedFile(text)).toBeUndefined();
+    for (const file of [second, { ...second, repaired: true }]) {
+      const autosaved = JSON.stringify({ ...createProjectFile(createNewProject()), file });
+      expect(readSavedState(JSON.parse(autosaved)).file).toEqual(file);
+    }
+    // Without a revision nothing says which content the project is based on
+    for (const file of [undefined, { id: 1, name: 'x', revision: 'r' }, { id: 'a', name: 'x' }]) {
+      expect(readSavedState({ file }).file).toBeUndefined();
+    }
+  });
+
+  it('is not saved once its file no longer holds what it is based on', () => {
+    const file = { id: 'a', name: 'A.pixelmap', revision: 'r1' };
+    const opened = run(empty, { type: 'project/replace', project: richProject(), file });
+    expect(unsaved(run(opened, { type: 'project/outdated', revision: 'r1' }))).toBe(true);
+    // A check that was overtaken by a save says nothing
+    expect(unsaved(run(opened, { type: 'project/outdated', revision: 'older' }))).toBe(false);
   });
 
   it('is recognized whatever its ids are, until something is changed', () => {

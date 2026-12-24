@@ -4,8 +4,7 @@ import {
   AUTOSAVE_KEY,
   PICTURE_WARNING,
   nextAutosaveWarning,
-  readSavedFile,
-  readSavedKey,
+  readSavedState,
   tryAutosave,
 } from '../lib/autosave';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
@@ -17,9 +16,11 @@ import { createPictureAutosave, joinPictureTabs } from '../lib/pictureAutosave';
 import { createIndexedDbPictureStorage } from '../lib/pictureStorage';
 import { createCanvas, createNewProject, isNewProject } from '../lib/newProject';
 import { contentKey } from '../lib/projectChanges';
-import { getTakenIds, createProjectFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
+import { getTakenIds, createProjectFile, parseProjectFile, parseProjectValue, remapForMerge } from '../lib/projectFile';
+import { getProjectFiles } from '../lib/projectFiles';
 import { collectPictures, stripPictureData } from '../lib/projectPictures';
 import { nextGroupName } from '../lib/screenGroups';
+import type { DocumentRef } from '../types/desktop';
 import type { ProjectData } from '../types/project';
 import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { PagesContext, type PagesContextValue } from './PagesContext';
@@ -79,7 +80,8 @@ function createInitialState(): InitialState {
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
     if (saved) {
-      const result = parseProjectFile(saved, undefined, true);
+      const raw: unknown = JSON.parse(saved);
+      const result = parseProjectValue(raw, undefined, true);
       if (result.ok) {
         const state: ProjectState = {
           projectName: result.project.name,
@@ -95,12 +97,12 @@ function createInitialState(): InitialState {
           customPages: result.project.customPages,
           lastDeletion: null,
           deletionCount: 0,
-          savedKey: readSavedKey(saved),
-          file: readSavedFile(saved),
+          ...readSavedState(raw),
         };
-        // Without a remembered save only an untouched new project counts as unchanged
+        // Without a remembered save only an untouched new project counts as unchanged. A project of a file has one,
+        // unless the file turned out to differ (see the check below)
         const content = getContent(state);
-        if (state.savedKey === null && isNewProject(content)) state.savedKey = contentKey(content);
+        if (state.savedKey === null && !state.file && isNewProject(content)) state.savedKey = contentKey(content);
         return { state, restored: true };
       }
     }
@@ -158,6 +160,22 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
   }, [initial]);
 
+  const [checkFile] = useState(() => (file: DocumentRef) => {
+    const outdated = () => dispatch({ type: 'project/outdated', revision: file.revision });
+    void getProjectFiles()
+      ?.read(file.id)
+      .then((read) => {
+        if (read.status !== 'opened' || read.revision !== file.revision) outdated();
+      }, outdated);
+  });
+
+  // The autosave can be older than the file (it failed, or the app ended first): such a project is not saved
+  useEffect(() => {
+    if (initial.state.file) checkFile(initial.state.file);
+  }, [initial, checkFile]);
+
+  /** What the last autosave was made of as far as files go. */
+  const stored = useRef({ savedKey: initial.state.savedKey, file: initial.state.file });
   /** The autosave that is still waiting for its delay, and the one started last. */
   const pendingSave = useRef<(() => void) | null>(null);
   const lastSave = useRef<Promise<void>>(Promise.resolve());
@@ -178,6 +196,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     const save = () => {
       clearTimeout(timer);
       pendingSave.current = null;
+      stored.current = { savedKey: state.savedKey, file: state.file };
       const data: ProjectData = {
         name: state.projectName,
         patterns: state.patterns,
@@ -213,7 +232,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       });
     };
     pendingSave.current = save;
-    const timer = setTimeout(save, AUTOSAVE_DELAY_MS);
+    // A file was saved or opened: stored at once, so the autosave does not stay behind the file
+    const filed = stored.current.savedKey !== state.savedKey || stored.current.file !== state.file;
+    const timer = setTimeout(save, filed ? 0 : AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [
     state.projectName,
@@ -350,6 +371,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       unsaved,
       file: state.file,
       markSaved: (saved, file) => dispatch({ type: 'project/saved', key: contentKey(saved), file }),
+      checkFile,
       projectEpoch,
       autosaveWarning,
       lastDeletion: state.lastDeletion,
@@ -399,7 +421,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         });
       },
     }),
-    [state, unsaved, autosaveWarning, projectEpoch],
+    [state, unsaved, autosaveWarning, projectEpoch, checkFile],
   );
 
   if (picturesLoading && !waited) return <StartupNotice />;

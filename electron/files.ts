@@ -21,7 +21,7 @@ import {
   type DocumentEntry,
 } from './documents.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
-import { defaultFolder, handleTrusted, rememberFolder, writeSafely } from './saving.ts';
+import { codeOf, defaultFolder, handleTrusted, rememberFolder, writeSafely } from './saving.ts';
 
 const PROJECT_TYPE = SAVE_TYPES['pixelmap'] ?? 'pixelmap';
 const NOT_WRITTEN: SaveProjectResult = { status: 'error', message: 'There is nothing to write' };
@@ -43,11 +43,6 @@ function remember(entry: DocumentEntry): void {
 /** Lets the app quit only after the list of files is written. */
 export const documentsStored = (): Promise<void> => stored;
 
-const codeOf = (err: unknown): string => {
-  const code = (err as NodeJS.ErrnoException).code;
-  return code ? ` (${code})` : '';
-};
-
 async function readProjectFile(path: string, id: string = randomUUID()): Promise<OpenResult> {
   const name = basename(path);
   try {
@@ -57,8 +52,8 @@ async function readProjectFile(path: string, id: string = randomUUID()): Promise
       return { status: 'error', message: `"${name}" is too large to be a project file.` };
     }
     const data = await readFile(path);
-    remember({ id, path, hash: hashOf(data) });
-    return { status: 'opened', id, fileName: name, data };
+    remember({ id, path });
+    return { status: 'opened', id, fileName: name, data, revision: hashOf(data) };
   } catch (err) {
     return { status: 'error', message: `"${name}" could not be read${codeOf(err)}.` };
   }
@@ -114,9 +109,9 @@ async function writeProject(id: string, path: string, data: Uint8Array): Promise
   } catch (err) {
     return { status: 'error', message: `"${basename(path)}" could not be written${codeOf(err)}.` };
   }
-  remember({ id, path, hash: hashOf(data) });
+  remember({ id, path });
   rememberFolder(dirname(path));
-  return { status: 'saved', id, fileName: basename(path) };
+  return { status: 'saved', id, fileName: basename(path), revision: hashOf(data) };
 }
 
 async function saveAs(
@@ -140,14 +135,16 @@ async function saveAs(
 
 async function saveProject(window: BrowserWindow, request: unknown): Promise<SaveProjectResult> {
   if (typeof request !== 'object' || request === null) return NOT_WRITTEN;
-  const { id, suggestedName, data, saveAs: asNew } = request as Record<string, unknown>;
+  const { id, revision, suggestedName, data, saveAs: asNew } = request as Record<string, unknown>;
   const name = cleanFileName(suggestedName);
   if (!(data instanceof Uint8Array) || data.length === 0 || data.length > MAX_PROJECT_BYTES) return NOT_WRITTEN;
   if (!name || extensionOf(name) !== 'pixelmap' || typeof asNew !== 'boolean') return NOT_WRITTEN;
 
   const entry = registry.get(id);
   const disk = entry && !asNew && isWritable(entry.path) ? await diskState(entry.path) : null;
-  const step = saveStep(entry, asNew, disk);
+  // Without a revision nothing is known about the content, so any file counts as changed
+  const based = typeof revision === 'string' ? revision : '';
+  const step = saveStep(entry && { path: entry.path, hash: based }, asNew, disk);
   if (!entry || step === 'dialog') return saveAs(window, entry, name, data);
 
   const file = basename(entry.path);
@@ -165,10 +162,12 @@ async function saveProject(window: BrowserWindow, request: unknown): Promise<Sav
   }
   if (step === 'missing') {
     question = [`"${file}" is no longer there.`, 'It was moved, renamed or deleted.'];
+  } else if (step === 'unreadable') {
+    question = [`"${file}" cannot be read, so it was not written.`, 'It may be locked, damaged or without permission.'];
   } else {
-    const result = step === 'unreadable' ? null : await writeProject(entry.id, entry.path, data);
-    if (result?.status === 'saved') return result;
-    question = [`"${file}" could not be written.`, result?.status === 'error' ? result.message : 'It cannot be read.'];
+    const result = await writeProject(entry.id, entry.path, data);
+    if (result.status !== 'error') return result;
+    question = [`"${file}" could not be written.`, result.message];
   }
   const answer = await ask(window, ...question, ['Save as...', 'Cancel'], 'Save as...');
   return answer === 'Save as...' ? saveAs(window, entry, name, data) : { status: 'cancelled' };
@@ -178,6 +177,8 @@ async function saveProject(window: BrowserWindow, request: unknown): Promise<Sav
 export function queueExternalProject(path: string): void {
   external = path;
 }
+
+export const hasExternalProject = (): boolean => external !== null;
 
 async function takeExternalProject(): Promise<OpenResult> {
   const path = external;

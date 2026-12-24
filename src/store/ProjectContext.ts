@@ -25,6 +25,8 @@ export interface ProjectContextValue {
   file: DocumentRef | undefined;
   /** A file with this snapshot was written; on the desktop it is `file`. */
   markSaved: (saved: ProjectData, file?: DocumentRef) => void;
+  /** Marks the project unsaved if its file no longer holds what it is based on, or cannot be read. */
+  checkFile: (file: DocumentRef) => void;
   /** Replaces the whole project with an imported one, or a new one. */
   replaceProject: (project: ProjectData, file?: DocumentRef) => void;
   /** Adds an imported project to the current one; conflicting ids are regenerated. */

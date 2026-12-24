@@ -1,6 +1,6 @@
 /**
- * Which files the page may write to (pure). The page only ever holds an id: the path stays here, together with
- * a hash of what the file held when it was last read or written, so a change made elsewhere is noticed.
+ * Which files the page may write to (pure). The page only ever holds an id: the path stays here. The hash of the
+ * content the page works on stays with the page (see DocumentRef), so it cannot run ahead of its project.
  */
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
@@ -8,7 +8,6 @@ import { isAbsolute } from 'node:path';
 export interface DocumentEntry {
   id: string;
   path: string;
-  hash: string;
 }
 
 /** Every read and write makes an entry; the ones used longest ago are forgotten. */
@@ -22,8 +21,8 @@ export const hashOf = (data: Uint8Array): string => createHash('sha256').update(
 
 function isEntry(value: unknown): value is DocumentEntry {
   if (typeof value !== 'object' || value === null) return false;
-  const { id, path, hash } = value as Partial<Record<keyof DocumentEntry, unknown>>;
-  return isDocumentId(id) && typeof path === 'string' && isAbsolute(path) && typeof hash === 'string';
+  const { id, path } = value as Partial<Record<keyof DocumentEntry, unknown>>;
+  return isDocumentId(id) && typeof path === 'string' && isAbsolute(path);
 }
 
 export function parseDocuments(text: string): DocumentEntry[] {

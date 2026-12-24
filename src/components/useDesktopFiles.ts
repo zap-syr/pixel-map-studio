@@ -14,7 +14,7 @@ export interface DesktopFileActions {
   external: (result: OpenResult) => void;
   /** Waits until no save and no file dialog of the menu is running. */
   settled: () => Promise<void>;
-  state: () => { unsaved: boolean; name: string };
+  state: ClosingHandlers['check'];
   save: ClosingHandlers['save'];
   discard: ClosingHandlers['discard'];
 }

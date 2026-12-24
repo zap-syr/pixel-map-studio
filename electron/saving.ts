@@ -4,9 +4,10 @@
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { open, readlink, realpath, rename, rm, stat } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { fileReason } from '../src/lib/fileErrors.ts';
 import type { BatchStartResult, SaveResult } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
@@ -30,12 +31,50 @@ export function rememberFolder(folder: string): void {
   lastFolder = folder;
 }
 
-/** Written next to the target first, so a failure never leaves half a file in place of a good one. */
-export async function writeSafely(path: string, data: Uint8Array): Promise<void> {
-  const temp = join(dirname(path), `.${randomUUID()}.tmp`);
+/** Why a file operation failed, for the end of a message. */
+export const codeOf = (err: unknown): string => fileReason((err as NodeJS.ErrnoException).code);
+
+/** The file a path stands for: a link stays a link, what it points to is written, also when that is gone. */
+async function targetOf(path: string): Promise<string> {
   try {
-    await writeFile(temp, data);
-    await rename(temp, path);
+    return await realpath(path);
+  } catch {
+    try {
+      return resolve(dirname(path), await readlink(path));
+    } catch {
+      return path;
+    }
+  }
+}
+
+async function modeOf(path: string): Promise<number | null> {
+  try {
+    return (await stat(path)).mode & 0o777;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Written next to the target first and flushed to the disk, so neither a failure nor a power cut leaves half a file
+ * in place of a good one. A file keeps its mode; a read-only one is refused, as a rename would silently replace it.
+ */
+export async function writeSafely(path: string, data: Uint8Array): Promise<void> {
+  const target = await targetOf(path);
+  const mode = await modeOf(target);
+  if (mode !== null && (mode & 0o200) === 0) throw Object.assign(new Error('The file is read-only'), { code: 'EACCES' });
+  const temp = join(dirname(target), `.${randomUUID()}.tmp`);
+  try {
+    const file = await open(temp, 'wx');
+    try {
+      await file.writeFile(data);
+      // Set on the open file: the one given to `open` is reduced by the umask
+      if (mode !== null) await file.chmod(mode);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await rename(temp, target);
   } finally {
     await rm(temp, { force: true });
   }
@@ -47,8 +86,7 @@ async function write(path: string, data: unknown): Promise<SaveResult> {
     await writeSafely(path, data);
     return { status: 'saved', fileName: basename(path) };
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    return { status: 'error', message: `"${basename(path)}" could not be written${code ? ` (${code})` : ''}.` };
+    return { status: 'error', message: `"${basename(path)}" could not be written${codeOf(err)}.` };
   }
 }
 

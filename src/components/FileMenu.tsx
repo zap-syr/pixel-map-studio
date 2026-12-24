@@ -13,7 +13,8 @@ import { getDesktop } from '../lib/platform';
 import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { getProjectFiles, type FileAnswer, type FileQuestion, type FileSaveResult } from '../lib/projectFiles';
-import { collectPictures, countMissingPictures } from '../lib/projectPictures';
+import { countMissingPictures } from '../lib/projectPictures';
+import { isWritable } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
@@ -37,6 +38,8 @@ const FILE_QUESTION_TITLE: Record<FileQuestion['kind'], string> = {
   changed: 'Overwrite the file?',
   missing: 'File not found',
   unwritable: 'File not saved',
+  unreadable: 'File not saved',
+  incomplete: 'Pictures are missing',
 };
 /** One press of a shortcut must not run its command twice (see createCommandGate). */
 const passes = createCommandGate();
@@ -79,6 +82,15 @@ interface Question {
   name: string;
 }
 
+/** The project of a file's text, ready to replace or join the current one, or why it cannot be read. */
+function readImport(fileName: string, text: string, from?: DocumentRef): PendingImport | { error: string } {
+  const result = parseProjectFile(text);
+  if (!result.ok) return { error: result.error };
+  // A repaired file holds more, or something else, than what is shown: Save must not write over it unasked
+  const file = from && result.warnings.length > 0 ? { ...from, repaired: true } : from;
+  return { fileName, project: result.project, warnings: result.warnings, file };
+}
+
 interface Message {
   kind: 'error' | 'warning' | 'info';
   text: string;
@@ -98,6 +110,13 @@ function fileQuestionText(question: FileQuestion): string {
     return `${name} was changed outside this window since it was opened or saved here. Overwriting it loses those changes.`;
   }
   if (question.kind === 'missing') return `${name} is no longer there. It was moved, renamed or deleted.`;
+  if (question.kind === 'unreadable') {
+    return `${name} cannot be read, so it was not written. It may be locked, damaged or without permission.`;
+  }
+  if (question.kind === 'incomplete') {
+    const one = question.count === 1;
+    return `${formatCount(question.count, 'picture')} ${one ? 'is' : 'are'} missing from the project. Overwriting ${name} saves it without ${one ? 'it' : 'them'}, and what the file still holds is lost.`;
+  }
   return `${name} could not be written. ${question.problem}`;
 }
 
@@ -110,7 +129,7 @@ function hasFiles(e: DragEvent): boolean {
  * the dialogs, drag-and-drop of project files and the status messages.
  */
 export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
-  const { projectName, setProjectName, getProjectData, savedKey, file, markSaved, replaceProject, addProject } =
+  const { projectName, setProjectName, getProjectData, savedKey, file, markSaved, replaceProject, addProject, checkFile } =
     useProject();
   /** Undefined in a browser that only reads files and downloads them. */
   const projectFiles = getProjectFiles();
@@ -142,6 +161,10 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   } | null>(null);
   /** A file the system asked to open that waits for a dialog to close. */
   const waiting = useRef<OpenResult | null>(null);
+  /** It did wait, so it is read again: the file may have been saved since. */
+  const waited = useRef(false);
+  /** The question before closing said that the file of the project cannot be read. */
+  const toldLost = useRef(false);
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [savingForQuestion, setSavingForQuestion] = useState(false);
@@ -171,9 +194,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     focusMenu();
   };
 
-  const askAboutFile = async (question: FileQuestion): Promise<FileAnswer> => {
+  /** `replacedBefore` is `replaceCount` of the save: nothing is asked about a project that is gone. */
+  const askAboutFile = async (question: FileQuestion, replacedBefore: number): Promise<FileAnswer> => {
     // Dialogs are not stacked; the one that waits for this save makes room itself
     while (!saving.current && isModalOpen()) await new Promise((resolve) => setTimeout(resolve, WAITING_MS));
+    if (replaceCount.current !== replacedBefore) return 'cancel';
     return new Promise((resolve) => setFileQuestion({ question, resolve }));
   };
 
@@ -239,14 +264,13 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   /** `from` is the file Save can write back to. */
   const takeText = (fileName: string, text: string, mode: ImportMode, from?: DocumentRef) => {
-    const result = parseProjectFile(text);
+    const read = readImport(fileName, text, from);
     // A dialog opened while the file was read: the result would be hidden behind it, so the file is dropped
     if (isModalOpen()) return;
-    if (!result.ok) {
-      setMessage({ kind: 'error', text: `Cannot import "${fileName}": ${result.error}` });
+    if ('error' in read) {
+      setMessage({ kind: 'error', text: `Cannot import "${fileName}": ${read.error}` });
       return;
     }
-    const read: PendingImport = { fileName, project: result.project, warnings: result.warnings, file: from };
     // The handlers of now, not of when the reading started: the project may have changed meanwhile
     if (mode === 'ask') setPending(read);
     else if (mode === 'add') latest.current.finishImport(read, 'add');
@@ -268,14 +292,32 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     setMessage(null);
     if (opened.status === 'error') setMessage({ kind: 'error', text: opened.message });
     else {
+      const save = runningSave.current;
+      // Read while the file was being written: what was read may be what the save replaces
+      if (save) {
+        void save
+          .then(() => projectFiles?.read(opened.id))
+          .then((fresh) => latest.current.takeOpened(fresh ?? opened, mode));
+        return;
+      }
       const text = new TextDecoder().decode(opened.data);
-      takeText(opened.fileName, text, mode, { id: opened.id, name: opened.fileName });
+      takeText(opened.fileName, text, mode, { id: opened.id, name: opened.fileName, revision: opened.revision });
     }
+  };
+
+  /** The project of a file as it is now; null when it cannot be read. */
+  const readBack = async (id: string): Promise<PendingImport | null> => {
+    const opened = await projectFiles?.read(id).catch(() => undefined);
+    if (opened?.status !== 'opened') return null;
+    const from = { id: opened.id, name: opened.fileName, revision: opened.revision };
+    const read = readImport(opened.fileName, new TextDecoder().decode(opened.data), from);
+    return 'error' in read ? null : read;
   };
 
   /** A dropped file, read so that Save can write back to it where that is possible. */
   const takeDropped = async (file: File, item?: DataTransferItem) => {
-    const opened = await projectFiles?.openDropped(file, item);
+    // Without a way back to the file it is still read
+    const opened = await projectFiles?.openDropped(file, item).catch(() => undefined);
     if (opened && opened.status !== 'none') latest.current.takeOpened(opened, 'ask');
     else await latest.current.readFile(file, 'ask');
   };
@@ -294,6 +336,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     let opened: Awaited<typeof request>;
     try {
       opened = await request;
+    } catch {
+      setMessage({ kind: 'error', text: 'The open dialog could not be shown.' });
+      return;
     } finally {
       picking.current = null;
     }
@@ -310,6 +355,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
    */
   const writeFile = async (saveAs: boolean): Promise<string | null> => {
     const replacedBefore = replaceCount.current;
+    const replaced = () => replaceCount.current !== replacedBefore;
+    // What an earlier save said must not stand for this one, which may be cancelled
+    setMessage(null);
     const data = takeSnapshot();
     // Pictures without data are written as such: not while they are only on their way
     const missing = countMissingPictures(data);
@@ -318,12 +366,6 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       return null;
     }
     const fileName = projectFileName(data.name);
-    // Known before any dialog: choosing a file in the browser's dialog already empties it
-    const pictureLength = [...collectPictures(data).values()].reduce((sum, url) => sum + url.length, 0);
-    if (projectFiles && pictureLength > MAX_PROJECT_BYTES) {
-      setMessage({ kind: 'error', text: TOO_LARGE_TO_SAVE });
-      return null;
-    }
     const toText = () => {
       try {
         return JSON.stringify(createProjectFile(data), null, 2);
@@ -337,20 +379,36 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       if (bytes.length > MAX_PROJECT_BYTES) throw new ProjectTooLarge();
       return bytes;
     };
+    const bound = boundFile.current;
+    // A repaired file is treated like a .json: the first Save asks for a place
+    let asNew = saveAs || bound?.repaired === true;
+    // Writing over the file would take the pictures out of it, so this is asked before
+    if (!asNew && missing > 0 && projectFiles && bound && isWritable(bound.name)) {
+      const answer = await askAboutFile({ kind: 'incomplete', name: bound.name, count: missing }, replacedBefore);
+      if (answer === 'cancel') return null;
+      asNew = answer === 'saveAs';
+    }
     let savedName: string | null = null;
     let savedFile: DocumentRef | undefined;
     /** A browser does not tell what became of a download. */
     let downloaded = false;
     try {
-      const id = boundFile.current?.id ?? null;
-      // Called before anything is awaited: a picker of the browser needs the press that led here
+      // Nothing is awaited before this call unless a question was answered: a picker of the browser needs the press
+      // that led here
       const result: FileSaveResult = projectFiles
-        ? await projectFiles.save({ id, suggestedName: fileName, saveAs, data: toBytes, ask: askAboutFile })
+        ? await projectFiles.save({
+            id: bound?.id ?? null,
+            revision: bound?.revision ?? null,
+            suggestedName: fileName,
+            saveAs: asNew,
+            data: toBytes,
+            ask: (question) => askAboutFile(question, replacedBefore),
+          })
         : { status: 'unavailable' };
       if (result.status === 'error') throw new Error(result.message);
-      if (result.status === 'refused') setMessage({ kind: 'warning', text: result.message });
+      if (result.status === 'refused' && !replaced()) setMessage({ kind: 'warning', text: result.message });
       else if (result.status === 'saved') {
-        savedFile = { id: result.id, name: result.fileName };
+        savedFile = { id: result.id, name: result.fileName, revision: result.revision };
         savedName = result.fileName;
       } else if (result.status === 'unavailable') {
         savedName = await saveBlob(new Blob([toText()], { type: 'application/json' }), fileName);
@@ -361,18 +419,25 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
         err instanceof ProjectTooLarge
           ? TOO_LARGE_TO_SAVE
           : `The project was not saved. ${err instanceof Error ? err.message : ''}`.trim();
+      // The project it was for is gone, and with it what there is to say
+      if (replaced()) return null;
       setMessage({ kind: 'error', text });
+      // The file may have been emptied, or is not the one of the project any more: then it is not saved
+      if (bound) checkFile(bound);
       return null;
     }
-    // Cancelled in a dialog
-    if (savedName === null) return null;
+    // Cancelled in a dialog, perhaps over a file that was changed or is gone
+    if (savedName === null) {
+      if (bound && !replaced()) checkFile(bound);
+      return null;
+    }
     // The snapshot, not the current state: what changed during the save stays unsaved
     writtenKey.current = contentKey(data);
-    if (replaceCount.current === replacedBefore) {
+    if (!replaced()) {
       boundFile.current = savedFile;
       markSaved(data, savedFile);
     }
-    const saved = downloaded ? `Download started: ${savedName}` : `Project saved as ${savedName}.`;
+    const saved = downloaded ? `Download started: ${savedName}.` : `Project saved as ${savedName}.`;
     if (missing === 0) {
       setMessage({ kind: 'info', text: saved });
       return '';
@@ -380,7 +445,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     // Stays until dismissed: the file holds less than the project should
     const are = missing === 1 ? 'is' : 'are';
     const note = `${formatCount(missing, 'picture')} ${are} missing and ${are} not in the file.`;
-    const full = `${saved}${downloaded ? '.' : ''} ${note}`;
+    const full = `${saved} ${note}`;
     setMessage({ kind: 'error', text: full });
     return full;
   };
@@ -409,13 +474,24 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     if (!question || saving.current) return;
     saving.current = true;
     setSavingForQuestion(true);
-    const note = await saveAll();
+    let note = await saveAll();
+    let { target } = question;
+    // The file to open may be the one just saved: it is read again
+    if (note !== null && target !== 'new' && target.file) {
+      const fresh = await latest.current.readBack(target.file.id);
+      if (fresh) target = fresh;
+      else {
+        const text = `The project was saved. "${target.fileName}" could not be read again, so it was not opened.`;
+        setMessage({ kind: 'error', text });
+        note = null;
+      }
+    }
     saving.current = false;
     setSavingForQuestion(false);
     setQuestion(null);
     // A cancelled or failed save keeps the project
     if (note === null) focusMenu();
-    else replaceWith(question.target, note);
+    else replaceWith(target, note);
   };
 
   const run: Record<FileCommandId, () => void> = {
@@ -438,9 +514,19 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     const opened = waiting.current;
     if (!opened) return;
     if (opened.status === 'opened' && busy()) {
+      waited.current = true;
       const text = `"${opened.fileName}" opens when the open dialog is closed.`;
       setMessage((current) => (current?.text === text ? current : { kind: 'warning', text }));
       setTimeout(() => latest.current.openWaiting(), WAITING_MS);
+      return;
+    }
+    if (opened.status === 'opened' && waited.current && projectFiles) {
+      waited.current = false;
+      void projectFiles.read(opened.id).then((fresh) => {
+        // A later file may have taken its place meanwhile
+        if (waiting.current === opened && fresh.status !== 'none') waiting.current = fresh;
+        latest.current.openWaiting();
+      });
       return;
     }
     waiting.current = null;
@@ -457,18 +543,20 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   /** "Don't save" on closing: the next start shows the file of the project, or a new one. */
   const discardChanges = async () => {
-    const opened = boundFile.current ? await projectFiles?.read(boundFile.current.id) : undefined;
-    const read = opened?.status === 'opened' ? parseProjectFile(new TextDecoder().decode(opened.data)) : null;
-    const from = opened?.status === 'opened' && read?.ok ? { id: opened.id, name: opened.fileName } : undefined;
+    const bound = boundFile.current;
+    const back = bound ? await readBack(bound.id) : null;
+    // The question did not say that all of the project would go
+    if (bound && !back && !toldLost.current) return false;
     try {
       // Should the new one not fit, the next start is a new project rather than what was discarded
       localStorage.removeItem(AUTOSAVE_KEY);
     } catch {
       // Without storage there is nothing to discard
     }
-    latest.current.replaceNow(read?.ok ? read.project : createNewProject(), from);
+    latest.current.replaceNow(back?.project ?? createNewProject(), back?.file);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await flushAll();
+    return true;
   };
 
   const desktopActions: DesktopFileActions = {
@@ -483,9 +571,12 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       await picking.current?.catch(() => {});
       await runningSave.current;
     },
-    state: () => {
+    state: async () => {
       const data = takeSnapshot();
-      return { unsaved: contentKey(data) !== savedKey, name: data.name };
+      const unsaved = contentKey(data) !== savedKey;
+      const bound = boundFile.current;
+      toldLost.current = unsaved && bound !== undefined && (await readBack(bound.id)) === null;
+      return { unsaved, name: data.name, lost: toldLost.current };
     },
     save: async () => (await saveAll()) !== null,
     discard: discardChanges,
@@ -518,6 +609,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     requestReplace,
     replaceNow,
     takeSnapshot,
+    readBack,
     save,
     openWaiting,
     run,
@@ -730,7 +822,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
             >
               <div className="flex flex-wrap justify-end gap-2">
                 <Button onClick={() => answerFileQuestion('cancel')}>Cancel</Button>
-                {fileQuestion.question.kind === 'changed' && (
+                {(fileQuestion.question.kind === 'changed' || fileQuestion.question.kind === 'incomplete') && (
                   <Button onClick={() => answerFileQuestion('overwrite')}>Overwrite</Button>
                 )}
                 <Button ref={primaryFileRef} variant="primary" onClick={() => answerFileQuestion('saveAs')}>

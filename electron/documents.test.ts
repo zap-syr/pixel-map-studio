@@ -6,7 +6,7 @@ import { macMenu } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const entry = (n: number, path = resolve(`p${n}.pixelmap`)): DocumentEntry => ({ id: id(n), path, hash: `h${n}` });
+const entry = (n: number, path = resolve(`p${n}.pixelmap`)): DocumentEntry => ({ id: id(n), path });
 
 describe('document registry', () => {
   it('gives a path for its own ids only', () => {
@@ -19,10 +19,10 @@ describe('document registry', () => {
 
   it('forgets what was used longest ago', () => {
     const registry = createRegistry([entry(1), entry(2)], 2);
-    registry.put({ ...entry(1), hash: 'new' });
+    registry.put(entry(1, resolve('moved.pixelmap')));
     registry.put(entry(3));
     expect(registry.list().map((e) => e.id)).toEqual([id(1), id(3)]);
-    expect(registry.get(id(1))?.hash).toBe('new');
+    expect(registry.get(id(1))?.path).toBe(resolve('moved.pixelmap'));
   });
 
   it('takes only sound entries from a stored list', () => {
@@ -35,7 +35,8 @@ describe('document registry', () => {
 });
 
 describe('saveStep', () => {
-  const file = entry(1);
+  /** A file and the hash of the content the project is based on. */
+  const file = { path: resolve('p1.pixelmap'), hash: 'h1' };
 
   it('writes over the file only when it holds what was last seen', () => {
     expect(saveStep(file, false, { hash: 'h1' })).toBe('write');
@@ -47,7 +48,7 @@ describe('saveStep', () => {
   it('asks for a place without a file, for Save as and for a .json', () => {
     expect(saveStep(undefined, false, null)).toBe('dialog');
     expect(saveStep(file, true, { hash: 'h1' })).toBe('dialog');
-    expect(saveStep(entry(2, resolve('old.json')), false, { hash: 'h2' })).toBe('dialog');
+    expect(saveStep({ path: resolve('old.json'), hash: 'h2' }, false, { hash: 'h2' })).toBe('dialog');
   });
 
   it('compares content, not dates', () => {
@@ -80,7 +81,9 @@ describe('closing', () => {
   });
 
   it('asks nothing when the page gives no sound answer', () => {
-    expect(parseCloseState({ unsaved: true, name: 'A' })).toEqual({ unsaved: true, name: 'A' });
+    expect(parseCloseState({ unsaved: true, name: 'A' })).toEqual({ unsaved: true, name: 'A', lost: false });
+    expect(parseCloseState({ unsaved: true, name: 'A', lost: true })?.lost).toBe(true);
+    expect(closeQuestion('A', true).detail).toContain('the whole project is lost');
     for (const reply of [null, undefined, 'x', {}, { unsaved: 'yes', name: 'A' }]) {
       expect(parseCloseState(reply)).toBeNull();
     }

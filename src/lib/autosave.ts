@@ -6,29 +6,25 @@ export const AUTOSAVE_KEY = 'pixelmap-studio:project';
 export type AutosaveResult = { ok: true } | { ok: false; reason: string };
 
 /**
- * The content key of the last save to a file (see lib/projectChanges.ts). The autosave holds it beside the
- * project, so both always come from the same tab. Null when there is none, as in an autosave of 1.0.0.
+ * What the autosave (already parsed) holds beside the project, so both always come from the same tab. `savedKey` is
+ * the content key of the last save to a file (see lib/projectChanges.ts), null when there is none, as in an autosave
+ * of 1.0.0. `file` is the file of the project, which only the desktop app stores.
  */
-export function readSavedKey(text: string): string | null {
-  try {
-    const raw: unknown = JSON.parse(text);
-    return hasProp(raw, 'savedKey') && typeof raw.savedKey === 'string' ? raw.savedKey : null;
-  } catch {
-    return null;
+export function readSavedState(raw: unknown): { savedKey: string | null; file: DocumentRef | undefined } {
+  const savedKey = hasProp(raw, 'savedKey') && typeof raw.savedKey === 'string' ? raw.savedKey : null;
+  const file = hasProp(raw, 'file') ? raw.file : undefined;
+  if (
+    !hasProp(file, 'id') ||
+    typeof file.id !== 'string' ||
+    !hasProp(file, 'name') ||
+    typeof file.name !== 'string' ||
+    !hasProp(file, 'revision') ||
+    typeof file.revision !== 'string'
+  ) {
+    return { savedKey, file: undefined };
   }
-}
-
-/** The file of the project, which the autosave of the desktop app holds beside it. */
-export function readSavedFile(text: string): DocumentRef | undefined {
-  try {
-    const raw: unknown = JSON.parse(text);
-    const file = hasProp(raw, 'file') ? raw.file : undefined;
-    return hasProp(file, 'id') && typeof file.id === 'string' && hasProp(file, 'name') && typeof file.name === 'string'
-      ? { id: file.id, name: file.name }
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const repaired = hasProp(file, 'repaired') && file.repaired === true;
+  return { savedKey, file: { id: file.id, name: file.name, revision: file.revision, ...(repaired && { repaired }) } };
 }
 
 /** Hint shown with every autosave warning. */

@@ -27,8 +27,7 @@ ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
   ipcRenderer.send(CHANNELS.closeStarted);
   const reply = (result: unknown) => ipcRenderer.send(CHANNELS.closeReply, result);
   void Promise.resolve(closingHandlers?.[step]()).then(
-    // `discard` has nothing to return: true says that it was done
-    (result) => reply(step === 'discard' && closingHandlers ? true : (result ?? null)),
+    (result) => reply(result ?? null),
     () => reply(null),
   );
 });

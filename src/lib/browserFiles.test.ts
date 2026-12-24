@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createBrowserFiles, findPickers, type FileHandle, type FilePickers } from './browserFiles';
-import type { FileAnswer, FileQuestion, FileSaveRequest } from './projectFiles';
+import type { OpenResult } from '../types/desktop';
+import type { FileAnswer, FileQuestion, FileSaveRequest, FileSaveResult } from './projectFiles';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const error = (name: string) => Object.assign(new Error(name), { name });
@@ -50,9 +51,21 @@ function setup(chosen = fakeFile('Stage.pixelmap'), active = true) {
     showSaveFilePicker: vi.fn<FilePickers['showSaveFilePicker']>(async () => chosen.handle),
     showOpenFilePicker: vi.fn<FilePickers['showOpenFilePicker']>(async () => [chosen.handle]),
   };
-  const files = createBrowserFiles({ pickers, isActive: () => active });
+  const real = createBrowserFiles({ pickers, isActive: () => active });
+  /** The revision the page holds for each id, as the app keeps it beside the project. */
+  const seen = new Map<string, string>();
+  const note = <T extends OpenResult | FileSaveResult | { status: 'unavailable' }>(result: T): T => {
+    if (result.status === 'opened' || result.status === 'saved') seen.set(result.id, result.revision);
+    return result;
+  };
+  const files = {
+    ...real,
+    open: async () => note(await real.open()),
+    save: async (request: FileSaveRequest) => note(await real.save(request)),
+  };
   const request = (over: Partial<FileSaveRequest> = {}): FileSaveRequest => ({
     id: null,
+    revision: (over.id && seen.get(over.id)) || null,
     suggestedName: 'Project.pixelmap',
     saveAs: false,
     data: () => bytes('new'),
@@ -76,28 +89,36 @@ describe('saving in a browser', () => {
     const { files, pickers, chosen, request, bind } = setup();
     const id = await bind();
     expect(chosen.content).toBe('first');
-    expect(await files.save(request({ id }))).toEqual({ status: 'saved', id, fileName: 'Stage.pixelmap' });
+    const saved = { status: 'saved', id, fileName: 'Stage.pixelmap', revision: expect.any(String) };
+    expect(await files.save(request({ id }))).toEqual(saved);
     expect(await files.save(request({ id }))).toMatchObject({ status: 'saved' });
     expect(chosen.content).toBe('new');
     expect(pickers.showSaveFilePicker).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the picker before the project is serialized', async () => {
+  it('serializes before the picker, which empties the file it is given, and calls it at once', async () => {
     const { files, pickers, request } = setup();
     const data = vi.fn(() => bytes('x'));
     const running = files.save(request({ data }));
+    expect(data).toHaveBeenCalledTimes(1);
     expect(pickers.showSaveFilePicker).toHaveBeenCalledTimes(1);
-    expect(data).not.toHaveBeenCalled();
     await running;
     expect(data).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens no picker for a project that cannot be serialized', async () => {
+    const { files, pickers, request } = setup();
+    const data = () => {
+      throw new Error('too large');
+    };
+    await expect(files.save(request({ data }))).rejects.toThrow('too large');
+    expect(pickers.showSaveFilePicker).not.toHaveBeenCalled();
   });
 
   it('does nothing when the picker is cancelled', async () => {
     const { files, pickers, chosen, request } = setup();
     pickers.showSaveFilePicker.mockRejectedValueOnce(error('AbortError'));
-    const data = vi.fn(() => bytes('x'));
-    expect(await files.save(request({ data }))).toEqual({ status: 'cancelled' });
-    expect(data).not.toHaveBeenCalled();
+    expect(await files.save(request())).toEqual({ status: 'cancelled' });
     expect(chosen.content).toBe('');
   });
 
@@ -106,9 +127,18 @@ describe('saving in a browser', () => {
     chosen.failWrite = 'QuotaExceededError';
     expect(await files.save(request())).toEqual({
       status: 'error',
-      message: '"Stage.pixelmap" could not be written (QuotaExceededError).',
+      message:
+        '"Stage.pixelmap" could not be written: there is not enough free space. The chosen file may be empty now: save the project again.',
     });
     expect(chosen.aborted).toBe(1);
+  });
+
+  it('writes a file left empty by a failed write without blaming others', async () => {
+    const { files, chosen, asked, request, bind } = setup();
+    const id = await bind();
+    chosen.content = '';
+    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved' });
+    expect([chosen.content, asked]).toEqual(['new', []]);
   });
 
   it('keeps the old content when a later write fails, and offers Save as', async () => {
@@ -120,11 +150,12 @@ describe('saving in a browser', () => {
     expect(chosen.aborted).toBe(1);
     expect(asked).toEqual([
       { kind: 'unwritable', name: 'Stage.pixelmap', problem: 'The browser reported an error (InvalidStateError).' },
+      // A code without a plain reason stays as it is
     ]);
   });
 
-  it('counts a permission that was not given as cancelled, and says so', async () => {
-    const { files, chosen, asked, request, bind } = setup();
+  it('offers Save as after a permission that was not given, and says so when that is declined', async () => {
+    const { files, pickers, chosen, asked, answers, request, bind } = setup();
     const id = await bind();
     for (const permission of ['denied', 'prompt'] as const) {
       chosen.permission = permission;
@@ -133,7 +164,11 @@ describe('saving in a browser', () => {
       expect(data).not.toHaveBeenCalled();
     }
     expect(chosen.content).toBe('first');
-    expect(asked).toEqual([]);
+    expect(asked.map((q) => q.kind)).toEqual(['unwritable', 'unwritable']);
+
+    answers.push('saveAs');
+    pickers.showSaveFilePicker.mockResolvedValueOnce(fakeFile('Copy.pixelmap').handle);
+    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'Copy.pixelmap' });
   });
 
   it('asks before writing over a file changed elsewhere', async () => {

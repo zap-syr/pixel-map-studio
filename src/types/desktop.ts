@@ -15,17 +15,26 @@ export type BatchStartResult =
 export interface DocumentRef {
   id: string;
   name: string;
+  /**
+   * Hash of the file content the project on screen is based on. Save compares the disk with this, not with what was
+   * read last, so a project restored from an older autosave cannot overwrite a newer file unasked.
+   */
+  revision: string;
+  /** The file was damaged and repaired on opening: the first Save asks for a place. */
+  repaired?: boolean;
 }
 
 /** A project file that was read; `none` when there was nothing to read or the user cancelled. */
 export type OpenResult =
-  | { status: 'opened'; id: string; fileName: string; data: Uint8Array }
+  | { status: 'opened'; id: string; fileName: string; data: Uint8Array; revision: string }
   | { status: 'none' }
   | { status: 'error'; message: string };
 
 export interface SaveProjectRequest {
   /** The file of the project, null when it has none. */
   id: string | null;
+  /** `revision` of that file, see DocumentRef. */
+  revision: string | null;
   suggestedName: string;
   data: Uint8Array;
   /** Always ask for a place. */
@@ -33,18 +42,21 @@ export interface SaveProjectRequest {
 }
 
 export type SaveProjectResult =
-  | { status: 'saved'; id: string; fileName: string }
+  | { status: 'saved'; id: string; fileName: string; revision: string }
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
 
 /** The steps of closing the window; only one runs at a time. */
 export interface ClosingHandlers {
   /** Commits what is still being typed and says whether there is anything to lose. */
-  check: () => Promise<{ unsaved: boolean; name: string }>;
+  check: () => Promise<{ unsaved: boolean; name: string; lost?: boolean }>;
   /** Saves the project; false when it was cancelled or failed. */
   save: () => Promise<boolean>;
-  /** Puts the project back to its file, or to a new one, and stores that for the next start. */
-  discard: () => Promise<void>;
+  /**
+   * Puts the project back to its file, or to a new one, and stores that for the next start. False when it did not,
+   * because the file became unreadable after the question; the window then stays.
+   */
+  discard: () => Promise<boolean>;
 }
 
 export interface DesktopBridge {

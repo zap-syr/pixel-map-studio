@@ -6,9 +6,9 @@ import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, sessi
 import type { FileCommandId } from '../src/lib/fileCommands.ts';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, mimeType, resolveAppFile } from './appFiles.ts';
 import { CHANNELS } from './channels.ts';
-import { confirmClose } from './closing.ts';
+import { askPage, askToWait, confirmClose, GONE } from './closing.ts';
 import { isWritable } from './documents.ts';
-import { documentsStored, queueExternalProject, registerFiles } from './files.ts';
+import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
 import { fileItemId, MAC_FILE_COMMANDS, macMenu } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
 import { registerSaving } from './saving.ts';
@@ -25,6 +25,7 @@ const TITLE_BAR = '#17171a';
 const TITLE_SYMBOLS = '#a0a0ab';
 /** The 44 px top bar without its bottom border, which stays visible under the window buttons. */
 const TITLE_BAR_HEIGHT = 43;
+/** How long Windows logging off waits for the page to store what it holds. */
 const FLUSH_TIMEOUT_MS = 5000;
 /** macOS reports each file of a multiple selection by itself: only the first one is opened. */
 const SAME_SELECTION_MS = 500;
@@ -90,7 +91,8 @@ function openExternalProject(path: string | null): void {
     createWindow();
     return;
   }
-  bringForward(mainWindow);
+  // "Don't save" has hidden the window: it must not flash up, and it opens the file once that is done
+  if (!(closing && !mainWindow.isVisible())) bringForward(mainWindow);
   if (path) announceExternal();
 }
 
@@ -183,22 +185,46 @@ function createWindow(): void {
     hung = false;
   });
 
+  // Also after Cmd+Q: the app stays, and a file that waited is opened
+  const stay = () => {
+    quitting = false;
+    closing = false;
+    announceExternal();
+  };
+
   const close = async () => {
-    if (!(await confirmClose(window))) {
-      // Also after Cmd+Q: the app stays
-      quitting = false;
-      closing = false;
-      announceExternal();
-      return;
-    }
+    let outcome = await confirmClose(window);
+    if (outcome === 'stay') return stay();
     if (window.isDestroyed()) return;
-    await flushPage(window);
+    if (outcome === 'close') {
+      const flushed = await askPage(window, {
+        send: () => window.webContents.send(CHANNELS.flush),
+        reply: CHANNELS.flushed,
+      });
+      if (flushed === GONE) outcome = 'gone';
+    }
     session.defaultSession.flushStorageData();
     await documentsStored();
+    // A file was double-clicked during the question: closing now would lose it
+    if (outcome === 'close' && hasExternalProject()) {
+      bringForward(window);
+      return stay();
+    }
     mayClose = true;
-    window.close();
+    // A page that was given up on may never answer `close`
+    if (outcome === 'gone') window.destroy();
+    else window.close();
     // The quit was cancelled by preventDefault below
     if (quitting) app.quit();
+  };
+
+  let askingHung = false;
+  const closeHung = async () => {
+    if (askingHung) return;
+    askingHung = true;
+    const wait = await askToWait(window);
+    askingHung = false;
+    if (!wait && !window.isDestroyed()) window.destroy();
   };
 
   window.on('close', (event) => {
@@ -207,7 +233,7 @@ function createWindow(): void {
     event.preventDefault();
     if (closing) {
       // The page stopped answering in the middle of a step
-      if (hung) window.destroy();
+      if (hung) void closeHung();
       return;
     }
     closing = true;

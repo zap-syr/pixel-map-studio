@@ -143,6 +143,11 @@ export type ProjectIoAction =
    */
   | { type: 'project/saved'; key: string; file?: DocumentRef }
   /**
+   * The file no longer holds what the project on screen is based on (`revision`), so it is not saved: found on
+   * start, or after a save that did not happen.
+   */
+  | { type: 'project/outdated'; revision: string }
+  /**
    * Appends imported screens, their groups, canvases, surfaces and custom pages (their ids must already be
    * unique). The imported cover is taken only when the current one has no pictures.
    */
@@ -478,6 +483,10 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
 
     case 'project/saved':
       return { ...state, savedKey: action.key, ...(action.file && { file: action.file }) };
+
+    case 'project/outdated':
+      // A save or another file since the check was started changed the revision
+      return state.file?.revision === action.revision ? { ...state, savedKey: null } : state;
 
     case 'project/replace': {
       const { project } = action;

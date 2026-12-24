@@ -224,6 +224,15 @@ export function parseProjectFile(
   } catch {
     return { ok: false, error: 'The file is not valid JSON.' };
   }
+  return parseProjectValue(raw, newId, withoutData);
+}
+
+/** `parseProjectFile` for text that is parsed already, as the autosave is read for more than the project. */
+export function parseProjectValue(
+  raw: unknown,
+  newId: IdFactory = () => crypto.randomUUID(),
+  withoutData = false,
+): ParseResult {
   if (!isObject(raw) || raw.app !== PROJECT_APP_ID) {
     return { ok: false, error: 'This is not a PixelMap Studio project file.' };
   }
