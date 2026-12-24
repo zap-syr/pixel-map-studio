@@ -2,6 +2,7 @@
 import { builtinModules } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { appInfoDefine } from './app-info.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const external = ['electron', ...builtinModules, ...builtinModules.map((name) => `node:${name}`)];
@@ -14,6 +15,7 @@ export async function buildElectron() {
       configFile: false,
       publicDir: false,
       logLevel: 'warn',
+      define: appInfoDefine,
       build: {
         outDir: 'dist-electron',
         emptyOutDir: index === 0,

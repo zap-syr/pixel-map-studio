@@ -1,6 +1,6 @@
 /** Runs sandboxed: only `electron` can be required, and the build puts everything else into this one file. */
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { FileCommandId } from '../src/lib/fileCommands.ts';
+import type { CommandId } from '../src/lib/appCommands.ts';
 import type {
   BatchStartResult,
   ClosingHandlers,
@@ -14,7 +14,7 @@ import { CHANNELS } from './channels.ts';
 let flushHandler: (() => Promise<void>) | null = null;
 let closingHandlers: ClosingHandlers | null = null;
 let externalHandler: (() => void) | null = null;
-let commandHandler: ((id: FileCommandId) => void) | null = null;
+let commandHandler: ((id: CommandId) => void) | null = null;
 /** Kept here: it can be told before the page asks. */
 let fullScreen = false;
 let fullScreenHandler: ((fullScreen: boolean) => void) | null = null;
@@ -46,7 +46,7 @@ ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
 // A page that hangs cannot answer this
 ipcRenderer.on(CHANNELS.ping, () => ipcRenderer.send(CHANNELS.pong));
 ipcRenderer.on(CHANNELS.externalProject, () => externalHandler?.());
-ipcRenderer.on(CHANNELS.command, (_event, id: FileCommandId) => commandHandler?.(id));
+ipcRenderer.on(CHANNELS.command, (_event, id: CommandId) => commandHandler?.(id));
 ipcRenderer.on(CHANNELS.fullScreen, (_event, full: boolean) => {
   fullScreen = full;
   fullScreenHandler?.(full);
@@ -92,6 +92,8 @@ const bridge: DesktopBridge = {
     if (handler) ipcRenderer.send(CHANNELS.commandsReady);
   },
   showDocumentState: (unsaved, fileId) => ipcRenderer.send(CHANNELS.documentState, unsaved, fileId),
+  showMenuState: (state) => ipcRenderer.send(CHANNELS.menuState, state),
+  toggleFullScreen: () => ipcRenderer.send(CHANNELS.toggleFullScreen),
   onFullScreen: (handler) => {
     fullScreenHandler = handler;
     handler(fullScreen);

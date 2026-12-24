@@ -7,6 +7,8 @@ interface DialogProps {
   title: string;
   /** The text under the title. */
   description: ReactNode;
+  /** A picture to the left of the title and the text. */
+  image?: ReactNode;
   /** Esc. */
   onCancel: () => void;
   /** Enter while no button or field has the focus: the main action. */
@@ -32,6 +34,7 @@ const openDialogs = createDialogStack();
 export default function Dialog({
   title,
   description,
+  image,
   onCancel,
   onEnter,
   initialFocusRef,
@@ -118,11 +121,14 @@ export default function Dialog({
         aria-labelledby={titleId}
         className="app-no-drag flex w-full max-w-md flex-col gap-4 rounded-panel border border-popover bg-panel p-5 shadow-popover outline-none"
       >
-        <div>
-          <h2 id={titleId} className="text-title font-semibold text-fg">
-            {title}
-          </h2>
-          <p className="mt-1 break-words text-body text-fg-muted">{description}</p>
+        <div className={image ? 'flex items-start gap-4' : undefined}>
+          {image}
+          <div>
+            <h2 id={titleId} className="text-title font-semibold text-fg">
+              {title}
+            </h2>
+            <p className="mt-1 break-words text-body text-fg-muted">{description}</p>
+          </div>
         </div>
         {children}
       </div>

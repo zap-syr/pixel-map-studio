@@ -308,7 +308,7 @@ body:has(> .app-no-drag:not([role="tooltip"])) .app-titlebar {
   padding-left: var(--space-pad);
 }
 
-/* There is no File button before the line there: its margin evens out the room before the text of the name */
+/* There is no menu bar before the line there: its margin evens out the room before the text of the name */
 :root[data-platform="darwin"] .app-titlebar-divider {
   margin-left: 10px;
 }

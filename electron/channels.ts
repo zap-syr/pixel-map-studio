@@ -20,6 +20,8 @@ export const CHANNELS = {
   command: 'pixelmap:command',
   commandsReady: 'pixelmap:commands-ready',
   fullScreen: 'pixelmap:full-screen',
+  toggleFullScreen: 'pixelmap:toggle-full-screen',
+  menuState: 'pixelmap:menu-state',
   documentState: 'pixelmap:document-state',
   flush: 'pixelmap:flush',
   flushed: 'pixelmap:flushed',

@@ -3,9 +3,11 @@
  * steps of closing the window. In a browser nothing of it happens.
  */
 import { useEffect, type RefObject } from 'react';
+import { isViewOrHelp } from '../lib/appCommands';
 import type { FileCommandId } from '../lib/fileCommands';
 import { getDesktop } from '../lib/platform';
 import { isTextEntry, leaveField } from '../lib/domFocus';
+import { runViewCommandFrom } from '../store/viewCommands';
 import type { ClosingHandlers, OpenResult } from '../types/desktop';
 
 export interface DesktopFileActions {
@@ -32,7 +34,8 @@ export function useDesktopFiles(actions: RefObject<DesktopFileActions>) {
   useEffect(() => {
     const desktop = getDesktop();
     if (!desktop) return;
-    desktop.onCommand((id) => actions.current.command(id));
+    // The system menu has one channel: what is not of File goes where the menu bar would send it
+    desktop.onCommand((id) => (isViewOrHelp(id) ? runViewCommandFrom('menu', id) : actions.current.command(id)));
     desktop.onClosing({
       check: async () => {
         // What is half typed counts

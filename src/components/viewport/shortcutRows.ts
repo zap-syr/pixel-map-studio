@@ -1,12 +1,25 @@
+import type { FilePlatform } from '../../lib/fileCommands';
+import { getMenuPlatform } from '../../lib/platform';
 import type { ShortcutRow } from './ShortcutsPopover';
+
+/** The keys of View: the desktop app has those with Ctrl (Cmd) and full screen besides the plain ones. */
+export function viewRows(platform: FilePlatform): ShortcutRow[] {
+  const desktop = platform !== 'web';
+  return [
+    { keys: '+ / -', action: 'Zoom in / out' },
+    ...(desktop ? [{ keys: 'Ctrl++ / Ctrl+-', action: 'Zoom in / out' }] : []),
+    { keys: desktop ? 'Shift+1 / Ctrl+1' : 'Shift+1', action: 'Fit' },
+    { keys: desktop ? 'Shift+0 / Ctrl+0' : 'Shift+0', action: 'Actual size (100%)' },
+    // "Control" stays as it is where "Ctrl" is shown as Cmd
+    ...(desktop ? [{ keys: platform === 'mac' ? 'Control+Cmd+F' : 'F11', action: 'Full screen' }] : []),
+  ];
+}
 
 /** Zoom shortcuts shared by both viewports. */
 const ZOOM_ROWS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Wheel', action: 'Zoom at the cursor' },
   { keys: 'Middle drag', action: 'Pan' },
-  { keys: '+ / -', action: 'Zoom in / out' },
-  { keys: 'Shift+1', action: 'Fit' },
-  { keys: 'Shift+0', action: 'Actual size (100%)' },
+  ...viewRows(getMenuPlatform()),
   { keys: 'Up / Down', action: 'Step a number field (Shift: 10)' },
   { keys: 'Enter / Esc', action: 'Confirm / cancel a field' },
 ];

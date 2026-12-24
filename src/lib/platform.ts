@@ -2,8 +2,10 @@
  * What differs between the browser and the desktop app: how files are saved and what happens before the window
  * closes. Without the desktop bridge everything is the browser's own behavior.
  */
+import { viewStore } from '../store/viewStore';
 import type { DesktopBridge } from '../types/desktop';
 import { stopStrayContextMenu } from './contextTarget';
+import type { FilePlatform } from './fileCommands';
 import { flushAll } from './flush';
 import { askReplace } from './replaceQuestion';
 
@@ -20,6 +22,13 @@ export function getDesktop(): DesktopBridge | undefined {
   return typeof window === 'undefined' ? undefined : window.pixelmapDesktop;
 }
 
+/** Which menus there are: those of the browser, or of the desktop app on this system. */
+export function getMenuPlatform(): FilePlatform {
+  const desktop = getDesktop();
+  if (!desktop) return 'web';
+  return desktop.platform === 'darwin' ? 'mac' : 'windows';
+}
+
 /** Called once at startup. */
 export function initPlatform(): void {
   // A reload or a closed tab within the delay of an autosave must not lose the last step. What needs no waiting
@@ -31,7 +40,10 @@ export function initPlatform(): void {
   document.documentElement.dataset.platform = desktop.platform;
   // The browser keeps its own context menu
   window.addEventListener('contextmenu', stopStrayContextMenu);
-  desktop.onFullScreen((full) => document.documentElement.toggleAttribute('data-fullscreen', full));
+  desktop.onFullScreen((full) => {
+    document.documentElement.toggleAttribute('data-fullscreen', full);
+    viewStore.setFullScreen(full);
+  });
   desktop.onFlush(async () => {
     // A name still being typed is committed by leaving its field
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

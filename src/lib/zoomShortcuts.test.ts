@@ -41,7 +41,7 @@ describe('getZoomShortcut', () => {
     expect(getZoomShortcut(key('KeyA', { shiftKey: true }))).toBeNull();
   });
 
-  it('leaves Ctrl, Cmd and Alt combinations to the browser', () => {
+  it('leaves Ctrl, Cmd and Alt combinations to the other function and the browser', () => {
     expect(getZoomShortcut(key('Equal', { ctrlKey: true }))).toBeNull();
     expect(getZoomShortcut(key('Minus', { metaKey: true }))).toBeNull();
     expect(getZoomShortcut(key('Digit1', { shiftKey: true, altKey: true }))).toBeNull();

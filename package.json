@@ -6,6 +6,7 @@
   "description": "Test pattern generator for LED screens and projection",
   "author": "Aleksei Vlasov",
   "license": "MIT",
+  "copyright": "Copyright (c) 2026 Aleksei Vlasov",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {

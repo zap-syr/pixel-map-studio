@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
-import { MAC_FILE_COMMANDS } from './menu.ts';
+import { appMenus } from '../src/lib/appCommands.ts';
 
 describe('commands of the macOS menu', () => {
   it('keeps New and Open without a window, and nothing that needs a project', () => {
-    expect(MAC_FILE_COMMANDS.filter(worksWithoutWindow)).toEqual(['new', 'open']);
+    const ids = appMenus('mac').flatMap((menu) => menu.entries.flatMap((e) => (e.type === 'command' ? [e.id] : [])));
+    expect(ids.filter(worksWithoutWindow)).toEqual(['new', 'open']);
   });
 
   it('waits for a page that listens in a window that is shown, in either order', () => {

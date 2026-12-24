@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CircleHelp } from 'lucide-react';
+import { viewStore } from '../../store/viewStore';
 import FloatingLayer from '../ui/FloatingLayer';
 import IconButton from '../ui/IconButton';
 import { formatShortcut, isMacPlatform } from '../ui/textHelpers';
@@ -23,6 +24,25 @@ export default function ShortcutsPopover({ title, rows }: ShortcutsPopoverProps)
   const layerRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const mac = isMacPlatform();
+  /** Opened from Help: the list takes the focus, so that it is read out and Tab leaves it. */
+  const fromMenu = useRef(false);
+
+  useEffect(
+    () =>
+      viewStore.addShortcutList(() => {
+        fromMenu.current = true;
+        setOpen(true);
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    if (!open || !fromMenu.current) return;
+    fromMenu.current = false;
+    // Once the layer is placed, which also ends the focus on the button of the menu
+    const frame = requestAnimationFrame(() => layerRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -71,7 +91,14 @@ export default function ShortcutsPopover({ title, rows }: ShortcutsPopoverProps)
           id={id}
           role="dialog"
           aria-label={title}
-          className="rounded-panel border border-popover bg-raised p-3 shadow-popover"
+          tabIndex={-1}
+          onKeyDown={(e) => {
+            // It has nothing to tab to, and lies at the end of the page: Tab goes on from its button
+            if (e.key !== 'Tab') return;
+            setOpen(false);
+            triggerRef.current?.focus();
+          }}
+          className="rounded-panel border border-popover bg-raised p-3 shadow-popover outline-none"
         >
           <h2 className="mb-2 text-caption font-semibold text-fg">{title}</h2>
           <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5 text-caption">

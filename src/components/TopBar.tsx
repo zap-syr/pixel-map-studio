@@ -1,10 +1,10 @@
 import { useState } from 'react';
+import { useViewCommands } from '../hooks/useViewCommands';
 import { DOMAINS, type DomainId } from '../lib/domains';
 import { useProject } from '../store/useProject';
 import FileMenu from './FileMenu';
 import PdfExportButton from './PdfExportButton';
 import ProjectNameField from './ProjectNameField';
-import SettingsMenu from './SettingsMenu';
 import SegmentedControl, { type Segment } from './ui/SegmentedControl';
 
 interface TopBarProps {
@@ -27,16 +27,17 @@ function AppMark() {
 }
 
 /**
- * 44 px application bar: File menu (not in the desktop app on macOS) and project name (left), workspace domain
- * (center), project actions (right). The side columns are equal and carry the insets, so the domain switch stands
+ * 44 px application bar: menu bar (not in the desktop app on macOS) and project name (left), workspace domain
+ * (center), PDF export (right). The side columns are equal and carry the insets, so the domain switch stands
  * exactly in the center. Below the minimum width, where the name is at its narrowest, the bar no longer shrinks.
  */
 export default function TopBar({ domain, onDomainChange }: TopBarProps) {
   const { projectName, setProjectName, unsaved } = useProject();
   const [pdfOpen, setPdfOpen] = useState(false);
+  useViewCommands();
 
   return (
-    <header className="app-titlebar grid h-11 min-w-[calc(454px+2*var(--space-pad))] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 border-b border-line bg-panel select-none">
+    <header className="app-titlebar grid h-11 min-w-[calc(643px+2*var(--space-pad))] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 border-b border-line bg-panel select-none">
       <div className="app-titlebar-start flex min-w-0 items-center gap-1.5">
         <AppMark />
         <h1 className="sr-only">PixelMap Studio</h1>
@@ -54,9 +55,8 @@ export default function TopBar({ domain, onDomainChange }: TopBarProps) {
         className="shrink-0"
       />
 
-      <div className="app-titlebar-end flex min-w-0 items-center justify-end gap-1">
+      <div className="app-titlebar-end flex min-w-0 items-center justify-end">
         <PdfExportButton domain={domain} open={pdfOpen} onOpenChange={setPdfOpen} />
-        <SettingsMenu />
       </div>
     </header>
   );

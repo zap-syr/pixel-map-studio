@@ -15,8 +15,25 @@ import { popoverClass } from './styles';
 import { formatShortcut, isMacPlatform } from './textHelpers';
 
 export type MenuEntry =
-  | { type: 'item'; id: string; label: string; icon?: ReactNode; shortcut?: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
+  | {
+      type: 'item';
+      id: string;
+      label: string;
+      icon?: ReactNode;
+      shortcut?: string;
+      /** Where the shortcut stands: a mark that says what kind of command it is. */
+      trailing?: ReactNode;
+      /** One of a choice, or on and off; `checked` says which. */
+      kind?: 'radio' | 'checkbox';
+      checked?: boolean;
+      danger?: boolean;
+      disabled?: boolean;
+      onSelect: () => void;
+    }
   | { type: 'separator'; id: string };
+
+const ITEM_SELECTOR = '[role^="menuitem"]';
+const ITEM_ROLES = { radio: 'menuitemradio', checkbox: 'menuitemcheckbox' } as const;
 
 /** What a custom trigger button must receive to drive the menu. */
 export interface MenuTriggerProps {
@@ -41,6 +58,11 @@ interface MenuProps {
   menuClassName?: string;
   /** Keys that close the menu and go on to whoever handles them (the shortcuts of its commands). */
   closesOn?: (e: globalThis.KeyboardEvent) => boolean;
+  /** With `onOpenChange`, whether the menu is open is kept by the caller (a menu bar). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Left and Right in the menu, which in a menu bar go to the neighbor. */
+  onSideKey?: (step: 1 | -1) => void;
 }
 
 /**
@@ -55,12 +77,20 @@ export default function Menu({
   align = 'end',
   menuClassName = 'min-w-44',
   closesOn,
+  open: openProp,
+  onOpenChange,
+  onSideKey,
 }: MenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const typeahead = useRef({ buffer: '', at: 0 });
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    if (openProp === undefined) setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const [focusStart, setFocusStart] = useState<'first' | 'last'>('first');
   // A custom trigger reports its node through state, so no ref is handed out during render
   const [customTrigger, setCustomTrigger] = useState<HTMLButtonElement | null>(null);
@@ -73,7 +103,7 @@ export default function Menu({
   const disabledFlags = useMemo(() => entries.map((e) => e.type === 'separator' || e.disabled === true), [entries]);
   const texts = useMemo(() => entries.map((e) => (e.type === 'item' ? e.label : '')), [entries]);
 
-  const itemNodes = (): HTMLElement[] => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+  const itemNodes = (): HTMLElement[] => Array.from(menuRef.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? []);
   const nodeIndexOfEntry = (entryIndex: number) => {
     let count = 0;
     for (let i = 0; i < entryIndex; i++) if (entries[i]?.type === 'item') count++;
@@ -97,14 +127,21 @@ export default function Menu({
 
   const close = (refocus: boolean) => {
     setOpen(false);
+    setFocusStart('first');
     if (refocus) triggerRef.current?.focus();
   };
+
+  // The outside press of the effect below, which keeps the handler of the last render
+  const closeOutside = useRef(() => {});
+  useLayoutEffect(() => {
+    closeOutside.current = () => setOpen(false);
+  });
 
   // Move the focus into the menu once it is placed
   useEffect(() => {
     if (!open) return;
     const frame = requestAnimationFrame(() => {
-      const nodes = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)');
+      const nodes = menuRef.current?.querySelectorAll<HTMLElement>(`${ITEM_SELECTOR}:not(:disabled)`);
       if (!nodes || nodes.length === 0) return;
       (focusStart === 'first' ? nodes[0] : nodes[nodes.length - 1])?.focus();
     });
@@ -116,7 +153,7 @@ export default function Menu({
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
+      closeOutside.current();
     };
     document.addEventListener('pointerdown', onDown, true);
     return () => document.removeEventListener('pointerdown', onDown, true);
@@ -145,6 +182,12 @@ export default function Menu({
       return;
     }
     switch (e.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        if (!onSideKey) return;
+        e.stopPropagation();
+        onSideKey(e.key === 'ArrowRight' ? 1 : -1);
+        break;
       case 'ArrowDown':
         focusEntry(nextEnabledIndex(disabledFlags, current, 1, true));
         break;
@@ -173,7 +216,7 @@ export default function Menu({
 
   const toggle = () => {
     setFocusStart('first');
-    setOpen((o) => !o);
+    setOpen(!open);
   };
 
   return (
@@ -220,7 +263,8 @@ export default function Menu({
               <button
                 key={entry.id}
                 type="button"
-                role="menuitem"
+                role={entry.kind ? ITEM_ROLES[entry.kind] : 'menuitem'}
+                aria-checked={entry.kind ? entry.checked === true : undefined}
                 tabIndex={-1}
                 disabled={entry.disabled}
                 onPointerMove={(e) => e.currentTarget.focus({ preventScroll: true })}
@@ -237,6 +281,7 @@ export default function Menu({
                 {entry.shortcut && (
                   <span className="shrink-0 pl-4 text-caption text-fg-subtle">{formatShortcut(entry.shortcut, mac)}</span>
                 )}
+                {entry.trailing}
               </button>
             ),
           )}

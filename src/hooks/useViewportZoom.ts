@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import { setPanCursor } from '../lib/panCursor';
 import { BUTTON_ZOOM_STEP, setViewScaleAround, zoomViewAround, type ViewTransform } from '../lib/viewZoom';
-import { useZoomShortcuts } from './useZoomShortcuts';
+import { useViewportCommands } from './useViewportCommands';
 import type { Size } from '../types/canvas';
 
 const MIN_SCALE = 0.05;
@@ -127,7 +127,11 @@ export function useViewportZoom({ containerRef, containerSize, viewKey, fitView,
   const zoomOut = () => zoomBy(1 / BUTTON_ZOOM_STEP);
   const fit = () => setManual(null);
   const actualSize = () => zoomTo(1);
-  useZoomShortcuts({ in: zoomIn, out: zoomOut, fit, actual: actualSize });
+  const canZoomIn = current.scale < maxScale;
+  const canZoomOut = current.scale > minScale;
+  // Nothing to zoom: no preview for a broken pattern, a surface that is not split in the Projectors view
+  const zoomable = fitView.scale > 0 && current.scale > 0;
+  useViewportCommands({ zoomIn, zoomOut, fit, actualSize, zoomable, canZoomIn, canZoomOut });
 
   return {
     view: current,
@@ -140,8 +144,8 @@ export function useViewportZoom({ containerRef, containerSize, viewKey, fitView,
       onFit: fit,
       onActualSize: actualSize,
       onZoomTo: zoomTo,
-      canZoomIn: current.scale < maxScale,
-      canZoomOut: current.scale > minScale,
+      canZoomIn,
+      canZoomOut,
       fitTooltip: 'Fit to window',
     },
   };

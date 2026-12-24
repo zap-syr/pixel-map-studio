@@ -1,8 +1,7 @@
 import { resolve } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { closeAnswer, parseUnsaved } from './closeDecision.ts';
 import { createRegistry, frameState, hashOf, parseDocuments, saveStep, type DocumentEntry } from './documents.ts';
-import { macMenu } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -100,33 +99,5 @@ describe('closing', () => {
     expect(parseUnsaved({ unsaved: true })).toBe(true);
     expect(parseUnsaved({ unsaved: false })).toBe(false);
     for (const reply of [null, undefined, 'x', {}, { unsaved: 'yes' }]) expect(parseUnsaved(reply)).toBeNull();
-  });
-});
-
-describe('macOS menu', () => {
-  it('has a File menu with the commands of the menu in the window and no Exit', () => {
-    const run = vi.fn();
-    const file = macMenu(run)[1];
-    const items = file?.submenu as Electron.MenuItemConstructorOptions[];
-    expect(file?.label).toBe('File');
-    expect(items.map((item) => item.label ?? '|')).toEqual([
-      'New project',
-      'Open...',
-      'Add from file...',
-      '|',
-      'Save',
-      'Save as...',
-      '|',
-      'Export PDF...',
-    ]);
-    expect(items.map((item) => item.accelerator).filter(Boolean)).toEqual([
-      'CmdOrCtrl+N',
-      'CmdOrCtrl+O',
-      'CmdOrCtrl+S',
-      'CmdOrCtrl+Shift+S',
-    ]);
-    const click = items[5]?.click as (() => void) | undefined;
-    click?.();
-    expect(run).toHaveBeenCalledWith('saveAs');
   });
 });

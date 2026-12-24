@@ -5,12 +5,12 @@ import { AUTOSAVE_KEY } from '../lib/autosave';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
-import { createCommandGate, fileMenu, matchFileShortcut, type FileCommandId, type FilePlatform } from '../lib/fileCommands';
+import { createCommandGate, fileMenu, matchFileShortcut, type FileCommandId } from '../lib/fileCommands';
 import { flushAll } from '../lib/flush';
 import { formatCount, joinList } from '../lib/names';
 import { createNewProject } from '../lib/newProject';
 import { createOneAtATime, whenFree } from '../lib/oneAtATime';
-import { getDesktop } from '../lib/platform';
+import { getDesktop, getMenuPlatform } from '../lib/platform';
 import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile, projectFileName } from '../lib/projectFile';
 import { getProjectFiles, type FileAnswer, type FileQuestion, type FileSaveResult } from '../lib/projectFiles';
@@ -27,10 +27,11 @@ import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION, type ProjectData } from '../
 import { readPendingProjectName } from './projectNameDom';
 import { FileQuestionDialog, SaveChangesDialog } from './ProjectQuestions';
 import { useDesktopFiles, type DesktopFileActions } from './useDesktopFiles';
+import MenuBar from './MenuBar';
 import Button from './ui/Button';
 import Dialog from './ui/Dialog';
 import IconButton from './ui/IconButton';
-import Menu, { type MenuEntry } from './ui/Menu';
+import type { MenuEntry } from './ui/Menu';
 import { isMacPlatform } from './ui/textHelpers';
 
 const NOTICE_MS = 6000;
@@ -52,18 +53,12 @@ const ICONS: Record<FileCommandId, ReactNode> = {
   new: <FilePlus size={16} aria-hidden />,
   open: <FolderOpen size={16} aria-hidden />,
   addFromFile: <FileInput size={16} aria-hidden />,
+  closeWindow: null,
   save: <Save size={16} aria-hidden />,
   saveAs: null,
   exportPdf: <FileDown size={16} aria-hidden />,
   exit: null,
 };
-
-/** The browser's menu, or that of the desktop app on this system. */
-function filePlatform(): FilePlatform {
-  const desktop = getDesktop();
-  if (!desktop) return 'web';
-  return desktop.platform === 'darwin' ? 'mac' : 'windows';
-}
 
 /** What a chosen or dropped file is for: a dropped one asks first whether to replace or add. */
 type ImportMode = 'replace' | 'add' | 'ask';
@@ -111,14 +106,14 @@ function hasFiles(e: DragEvent): boolean {
 
 /**
  * The File menu of the top bar and everything its commands bring along: keyboard shortcuts, the file picker,
- * the dialogs, drag-and-drop of project files and the status messages.
+ * the dialogs, drag-and-drop of project files and the status messages. It renders the menu bar it is part of.
  */
 export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const { projectName, setProjectName, getProjectData, savedKey, file, unchecked, markSaved, ...project } = useProject();
   const { replaceProject, addProject, checkFile } = project;
   /** Undefined in a browser that only reads files and downloads them. */
   const projectFiles = getProjectFiles();
-  const platform = filePlatform();
+  const platform = getMenuPlatform();
   const entries = fileMenu(platform, projectFiles !== undefined);
   const { cover, customPages: currentPages, picturesLoading } = usePages();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -537,6 +532,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     saveAs: () => void save(true),
     exportPdf: onExportPdf,
     exit: () => getDesktop()?.closeWindow(),
+    // The system menu closes the window by itself
+    closeWindow: () => getDesktop()?.closeWindow(),
   };
 
   /** A dialog, or a save or open of this menu, that another command or file has to wait for. */
@@ -765,17 +762,13 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
             if (isStrayKey({ sinceOpenMs, key: e.key, repeat: e.repeat })) e.preventDefault();
           }}
         >
-          <Menu
-            label="File"
-            align="start"
-            menuClassName="min-w-60"
-            closesOn={(e) => matchFileShortcut(e, isMacPlatform(), entries) !== null}
-            items={menuItems}
-            renderTrigger={(props) => (
-              <Button {...props} variant="ghost" size="sm" className={props['aria-expanded'] ? 'bg-hover text-fg' : ''}>
-                File
-              </Button>
-            )}
+          <MenuBar
+            fileItems={menuItems}
+            isFileShortcut={(e) => matchFileShortcut(e, isMacPlatform(), entries) !== null}
+            // The command has just put the focus back on its button
+            onReturn={() => {
+              returnedAt.current = clock();
+            }}
           />
         </span>
       )}

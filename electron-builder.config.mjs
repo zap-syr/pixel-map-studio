@@ -1,5 +1,10 @@
 // Installers: `npm run dist:win` on Windows, `npm run dist:mac` on macOS.
 
+import { readFileSync } from 'node:fs';
+
+// The name and the copyright, which the app shows in About too
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+
 // Without a certificate the macOS app gets an ad-hoc signature, which Apple Silicon needs to start it at all.
 // Setting CSC_LINK (with CSC_KEY_PASSWORD) switches real signing on, and the Apple ID variables notarization.
 const signed = Boolean(process.env.CSC_LINK || process.env.CSC_NAME);
@@ -12,8 +17,8 @@ const FILE_TYPE_UTI = 'io.github.zapsyr.pixelmapstudio.project';
 /** @type {import('electron-builder').Configuration} */
 export default {
   appId: 'io.github.zapsyr.pixelmapstudio',
-  productName: 'PixelMap Studio',
-  copyright: 'Copyright (c) 2026 Aleksei Vlasov',
+  productName: pkg.productName,
+  copyright: pkg.copyright,
   directories: { output: 'release', buildResources: 'build' },
   // Vite bundles every runtime package into dist/, so node_modules stay out
   files: ['dist/**', 'dist-electron/**', 'package.json', '!**/node_modules/**'],

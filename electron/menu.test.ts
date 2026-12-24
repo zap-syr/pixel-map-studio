@@ -1,0 +1,118 @@
+import type { MenuItemConstructorOptions } from 'electron';
+import { describe, expect, it, vi } from 'vitest';
+import { accelerator, macMenu, menuItemId, parseMenuState, type MacMenuState } from './menu.ts';
+import type { CommandId } from '../src/lib/appCommands.ts';
+
+const PAGE = { density: 'comfortable', zoomable: true, zoomIn: true, zoomOut: true, shortcuts: true } as const;
+
+function menu(state: Partial<MacMenuState> = {}) {
+  const handlers = { run: vi.fn(), toggleFullScreen: vi.fn(), openLink: vi.fn() };
+  const template = macMenu({ hasWindow: true, fullScreen: false, page: PAGE, ...state }, handlers);
+  const submenu = (index: number) => template[index]?.submenu as MenuItemConstructorOptions[];
+  const all = template.flatMap((top) => (Array.isArray(top.submenu) ? top.submenu : []));
+  const item = (id: CommandId) => all.find((entry) => entry.id === menuItemId(id));
+  const click = (id: CommandId) => (item(id)!.click as () => void)();
+  const enabled = () => all.filter((entry) => entry.id && entry.enabled).map((entry) => entry.id?.slice(5));
+  return { template, submenu, item, click, enabled, handlers };
+}
+
+const listed = (items: MenuItemConstructorOptions[]) =>
+  items.map((item) => (item.type === 'separator' ? '|' : [item.label, item.accelerator].filter(Boolean).join(' ')));
+
+describe('macOS menu', () => {
+  it('stands as App, File, Edit, View, Window, Help', () => {
+    const { template } = menu();
+    expect(template.map((top) => top.label ?? top.role)).toEqual([
+      'appMenu',
+      'File',
+      'editMenu',
+      'View',
+      'windowMenu',
+      'Help',
+    ]);
+    expect(template[5]?.role).toBe('help');
+  });
+
+  it('has the items of File, View and Help in title case', () => {
+    const { submenu } = menu();
+    expect(listed(submenu(1))).toEqual([
+      'New Project CmdOrCtrl+N',
+      'Open... CmdOrCtrl+O',
+      'Add from File...',
+      '|',
+      'Close Window CmdOrCtrl+W',
+      'Save CmdOrCtrl+S',
+      'Save As... CmdOrCtrl+Shift+S',
+      '|',
+      'Export PDF...',
+    ]);
+    expect(listed(submenu(3))).toEqual([
+      'Zoom In CmdOrCtrl+Plus',
+      'Zoom Out CmdOrCtrl+-',
+      'Fit CmdOrCtrl+1',
+      '100% CmdOrCtrl+0',
+      '|',
+      'Comfortable Density',
+      'Compact Density',
+      '|',
+      'Enter Full Screen Control+Command+F',
+    ]);
+    expect(listed(submenu(5))).toEqual(['Keyboard Shortcuts', '|', 'Release Notes', 'Report a Problem']);
+  });
+
+  it('has no reload and no developer tools', () => {
+    const roles = JSON.stringify(menu().template);
+    for (const role of ['viewMenu', 'reload', 'forceReload', 'toggleDevTools', 'zoomIn"', 'resetZoom']) {
+      expect(roles).not.toContain(`"role":"${role}`);
+    }
+  });
+
+  it('closes the window by the role, as the red button does', () => {
+    expect(menu().item('closeWindow')?.role).toBe('close');
+  });
+
+  it('hands every command where it belongs', () => {
+    const { click, handlers } = menu();
+    for (const id of ['saveAs', 'zoomIn', 'densityCompact', 'shortcuts'] as const) click(id);
+    expect(handlers.run.mock.calls).toEqual([['saveAs'], ['zoomIn'], ['densityCompact'], ['shortcuts']]);
+    click('fullScreen');
+    expect(handlers.toggleFullScreen).toHaveBeenCalledOnce();
+    click('releaseNotes');
+    click('reportProblem');
+    expect(handlers.openLink.mock.calls).toEqual([
+      ['https://github.com/zap-syr/pixel-map-studio/releases'],
+      ['https://github.com/zap-syr/pixel-map-studio/issues/new'],
+    ]);
+  });
+
+  it('checks the density of the page and names full screen by the state', () => {
+    const { item } = menu({ page: { ...PAGE, density: 'compact' }, fullScreen: true });
+    expect([item('densityComfortable')?.checked, item('densityCompact')?.checked]).toEqual([false, true]);
+    expect(item('densityCompact')?.type).toBe('radio');
+    expect(item('fullScreen')?.label).toBe('Exit Full Screen');
+  });
+
+  it('enables the zoom as the page says', () => {
+    const { item } = menu({ page: { ...PAGE, zoomIn: false } });
+    expect([item('zoomIn')?.enabled, item('zoomOut')?.enabled, item('fit')?.enabled]).toEqual([false, true, true]);
+    const nothing = menu({ page: { ...PAGE, zoomable: false, zoomIn: false, zoomOut: false } });
+    expect(nothing.enabled()).not.toContain('fit');
+    expect(nothing.enabled()).not.toContain('actualSize');
+  });
+
+  it('leaves New, Open and the links enabled with no window', () => {
+    expect(menu({ hasWindow: false, page: null }).enabled()).toEqual(['new', 'open', 'releaseNotes', 'reportProblem']);
+  });
+
+  it('writes the accelerators of Electron', () => {
+    expect(accelerator('Ctrl++')).toBe('CmdOrCtrl+Plus');
+    expect(accelerator('Ctrl+Shift+S')).toBe('CmdOrCtrl+Shift+S');
+    expect(accelerator('Ctrl+Cmd+F')).toBe('Control+Command+F');
+  });
+
+  it('takes only a state from the page', () => {
+    expect(parseMenuState(PAGE)).toEqual(PAGE);
+    expect(parseMenuState({ density: 'compact', zoomIn: 'yes' })).toMatchObject({ zoomIn: false });
+    for (const other of [null, 'x', {}, { density: 'huge' }]) expect(parseMenuState(other)).toBeNull();
+  });
+});

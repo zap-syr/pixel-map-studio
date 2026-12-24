@@ -1,10 +1,11 @@
 // Widgets that own their keys (arrows, Delete, Ctrl+A): form controls and the roles of popovers and menus
 const OWN_KEYS_SELECTOR =
-  '[role="radio"],[role="checkbox"],[role="switch"],[role="tab"],[role="slider"],[role="combobox"],[role="listbox"],[role="option"],[role="menu"],[role="menuitem"],[role="dialog"],[role="tooltip"],[aria-modal="true"]';
+  '[role="radio"],[role="checkbox"],[role="switch"],[role="tab"],[role="slider"],[role="combobox"],[role="listbox"],[role="option"],[role="menu"],[role="dialog"],[role="tooltip"],[aria-modal="true"]';
 
 // Widgets that take typed characters or open their own popup: plus and minus must reach them, not the viewport.
-// Tabs, switches, checkboxes and radios are not here: they keep focus after a click and do not use these keys.
-const TYPING_OR_POPUP_SELECTOR = '[role="combobox"],[role="listbox"],[role="option"],[role="menu"],[role="menuitem"],[role="dialog"]';
+// Tabs, switches, checkboxes, radios and the buttons of the menu bar are not here: they keep focus after a click
+// and do not use these keys. The items of a menu are inside its role.
+const TYPING_OR_POPUP_SELECTOR = '[role="combobox"],[role="listbox"],[role="option"],[role="menu"],[role="dialog"]';
 
 // Inputs that do not take typed text
 const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);

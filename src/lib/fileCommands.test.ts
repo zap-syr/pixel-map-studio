@@ -29,7 +29,7 @@ describe('file commands', () => {
 
   it('adds Save as in a browser that writes files, and nothing else', () => {
     const writing = fileMenu('web', true);
-    expect(writing.map((e) => e.id)).toEqual(fileMenu('mac').map((e) => e.id));
+    expect(writing.map((e) => e.id)).toEqual(fileMenu('windows').slice(0, -2).map((e) => e.id));
     expect(matchFileShortcut(press('S', { ctrlKey: true, shiftKey: true }), false, writing)).toBe('saveAs');
     expect(matchFileShortcut(press('n', { ctrlKey: true }), false, writing)).toBeNull();
   });
@@ -49,8 +49,22 @@ describe('file commands', () => {
     ]);
   });
 
-  it('has no Exit on macOS', () => {
-    expect(listed('mac')).toEqual(listed('windows').slice(0, -2));
+  it('has Close Window and no Exit on macOS, in title case', () => {
+    expect(listed('mac')).toEqual([
+      'New Project Ctrl+N',
+      'Open... Ctrl+O',
+      'Add from File...',
+      '|',
+      'Close Window Ctrl+W',
+      'Save Ctrl+S',
+      'Save As... Ctrl+Shift+S',
+      '|',
+      'Export PDF...',
+    ]);
+  });
+
+  it('leaves the key of Close Window to the system menu', () => {
+    expect(matchFileShortcut(press('w', { metaKey: true }), true, fileMenu('mac'))).toBeNull();
   });
 
   it('matches the shortcuts, with Cmd on macOS and on other layouts', () => {

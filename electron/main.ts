@@ -2,8 +2,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, session, shell } from 'electron';
-import type { FileCommandId } from '../src/lib/fileCommands.ts';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, session, shell, systemPreferences } from 'electron';
+import type { CommandId } from '../src/lib/appCommands.ts';
+import { APP_INFO } from '../src/lib/appInfo.ts';
+import type { MenuState } from '../src/types/desktop.ts';
 import { APP_ORIGIN, APP_SCHEME, CONTENT_SECURITY_POLICY, mimeType, resolveAppFile } from './appFiles.ts';
 import { CHANNELS } from './channels.ts';
 import { askPage, confirmClose, GONE, watchSteps } from './closing.ts';
@@ -12,7 +14,7 @@ import { contextMenuTemplate } from './contextMenu.ts';
 import { bringForward } from './dialogs.ts';
 import { isWritable } from './documents.ts';
 import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
-import { fileItemId, MAC_FILE_COMMANDS, macMenu } from './menu.ts';
+import { macMenu, parseMenuState } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
 import { registerSaving } from './saving.ts';
 import { MIN_WINDOW, parseWindowState, placeWindow, type WindowState } from './windowBounds.ts';
@@ -51,8 +53,8 @@ function isOwnUrl(url: string): boolean {
 }
 
 function openExternal(url: string): void {
-  // Only web links leave the app; never file: or a scheme of another program
-  if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  // Only secure web links leave the app; never file: or a scheme of another program
+  if (/^https:\/\//i.test(url)) void shell.openExternal(url);
 }
 
 const stateFile = () => join(app.getPath('userData'), 'window-state.json');
@@ -96,19 +98,47 @@ function openExternalProject(path: string | null): void {
   if (path) announceExternal();
 }
 
-/** Most File entries of the macOS menu need the project of a window. */
-function enableFileMenu(hasWindow: boolean): void {
-  const menu = Menu.getApplicationMenu();
-  for (const id of MAC_FILE_COMMANDS) {
-    const item = menu?.getMenuItemById(fileItemId(id));
-    if (item) item.enabled = hasWindow || worksWithoutWindow(id);
+/** What the page of the window has said for the system menu of macOS. */
+let pageMenuState: MenuState | null = null;
+/** The state the system menu was made from, so that it is only made anew for a change. */
+let shownMenu = '';
+
+/** Full screen on the way there or back counts as what it is going to be. */
+let fullScreen = false;
+
+/** macOS: the system menu as things are now. Windows needs none: the edit shortcuts of text fields work without. */
+function updateMenu(): void {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null);
+    return;
   }
+  const state = { hasWindow: mainWindow !== null, fullScreen, page: pageMenuState };
+  const key = JSON.stringify(state);
+  if (key === shownMenu) return;
+  shownMenu = key;
+  const template = macMenu(state, {
+    run: (id) => {
+      runCommand(id);
+      // The system has moved the check of a density by itself; the page says whether it took it
+      if (id === 'densityComfortable' || id === 'densityCompact') {
+        shownMenu = '';
+        updateMenu();
+      }
+    },
+    toggleFullScreen: () => toggleFullScreen(mainWindow),
+    openLink: openExternal,
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function toggleFullScreen(window: BrowserWindow | null): void {
+  window?.setFullScreen(!window.isFullScreen());
 }
 
 const commands = createCommandQueue((id) => mainWindow?.webContents.send(CHANNELS.command, id));
 
 /** With no window New and Open make one, and are done once its page is ready. */
-function runCommand(id: FileCommandId): void {
+function runCommand(id: CommandId): void {
   if (closing) return;
   if (!mainWindow) {
     if (!worksWithoutWindow(id)) return;
@@ -117,11 +147,17 @@ function runCommand(id: FileCommandId): void {
   commands.run(id);
 }
 
-/** The page keeps room for the traffic lights, which full screen of macOS does not have. */
+/**
+ * The page checks View > Full screen, and on macOS keeps room for the traffic lights, which full screen does not
+ * have.
+ */
 function reportFullScreen(window: BrowserWindow): void {
   const tell = (full: boolean) => {
     // The window can leave full screen on its way out
-    if (!window.isDestroyed()) window.webContents.send(CHANNELS.fullScreen, full);
+    if (window.isDestroyed()) return;
+    fullScreen = full;
+    updateMenu();
+    window.webContents.send(CHANNELS.fullScreen, full);
   };
   window.on('enter-full-screen', () => tell(true));
   window.on('leave-full-screen', () => tell(false));
@@ -195,7 +231,7 @@ function createWindow(): void {
     },
   });
   mainWindow = window;
-  if (process.platform === 'darwin') reportFullScreen(window);
+  reportFullScreen(window);
   addContextMenu(window);
 
   window.once('ready-to-show', () => {
@@ -203,7 +239,11 @@ function createWindow(): void {
     window.show();
     commands.windowShown();
   });
-  window.webContents.on('did-navigate', () => commands.pageGone());
+  window.webContents.on('did-navigate', () => {
+    commands.pageGone();
+    pageMenuState = null;
+    updateMenu();
+  });
 
   // A minimized window does not say that it was maximized before
   let maximized = false;
@@ -268,9 +308,11 @@ function createWindow(): void {
     mainWindow = null;
     closing = false;
     commands.windowClosed();
-    enableFileMenu(false);
+    pageMenuState = null;
+    fullScreen = false;
+    updateMenu();
   });
-  enableFileMenu(true);
+  updateMenu();
 
   // Windows logs off or shuts down: no question, only the autosave. The project stays unsaved
   const store = () => void flushPage(window).then(() => session.defaultSession.flushStorageData());
@@ -286,9 +328,14 @@ function createWindow(): void {
   void window.loadURL(appUrl);
 }
 
-function setMenu(): void {
-  // Windows needs none: the edit shortcuts of text fields work without, and no key of the app is taken
-  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(macMenu(runCommand)) : null);
+function setUpMac(): void {
+  // Without this AppKit may add a full screen item of its own to View
+  systemPreferences.setUserDefault('NSFullScreenMenuItemEverywhere', 'boolean', false);
+  app.setAboutPanelOptions({
+    applicationName: APP_INFO.name,
+    applicationVersion: APP_INFO.version,
+    copyright: APP_INFO.copyright,
+  });
 }
 
 function serveApp(): void {
@@ -343,6 +390,14 @@ function start(): void {
   ipcMain.on(CHANNELS.commandsReady, (event) => {
     if (event.sender === mainWindow?.webContents) commands.pageListens();
   });
+  ipcMain.on(CHANNELS.menuState, (event, state) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    pageMenuState = parseMenuState(state);
+    updateMenu();
+  });
+  ipcMain.on(CHANNELS.toggleFullScreen, (event) => {
+    if (event.senderFrame && isOwnUrl(event.senderFrame.url)) toggleFullScreen(BrowserWindow.fromWebContents(event.sender));
+  });
   app.on('before-quit', () => {
     quitting = true;
   });
@@ -372,7 +427,8 @@ function start(): void {
       event.senderFrame !== null && isOwnUrl(event.senderFrame.url);
     registerSaving(isTrusted);
     registerFiles(isTrusted);
-    setMenu();
+    if (process.platform === 'darwin') setUpMac();
+    updateMenu();
     createWindow();
     started = true;
     app.on('activate', () => {

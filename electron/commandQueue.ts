@@ -2,14 +2,14 @@
  * Commands of the macOS menu on their way to the page (pure). A window that was just made takes a while: the command
  * that asked for it waits until the page listens and the window is shown, as a file dialog needs both.
  */
-import type { FileCommandId } from '../src/lib/fileCommands.ts';
+import type { CommandId } from '../src/lib/appCommands.ts';
 
-/** With no window these make one; every other command needs the project that is in it. */
-export const worksWithoutWindow = (id: FileCommandId): boolean => id === 'new' || id === 'open';
+/** With no window these make one; every other command for the page needs the window that is there. */
+export const worksWithoutWindow = (id: CommandId): boolean => id === 'new' || id === 'open';
 
-export function createCommandQueue(send: (id: FileCommandId) => void) {
+export function createCommandQueue(send: (id: CommandId) => void) {
   /** One at a time: of commands chosen while waiting, the last one counts. */
-  let waiting: FileCommandId | null = null;
+  let waiting: CommandId | null = null;
   let listening = false;
   let shown = false;
 
@@ -21,7 +21,7 @@ export function createCommandQueue(send: (id: FileCommandId) => void) {
   };
 
   return {
-    run(id: FileCommandId): void {
+    run(id: CommandId): void {
       waiting = id;
       deliver();
     },

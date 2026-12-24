@@ -1,5 +1,17 @@
 /** The bridge the Electron preload puts on `window`. The browser version has none. */
-import type { FileCommandId } from '../lib/fileCommands';
+import type { CommandId } from '../lib/appCommands';
+import type { Density } from './app';
+
+/** What the system menu of macOS shows of the page. */
+export interface MenuState {
+  density: Density;
+  /** There is something to zoom, and the zoom is not at its limit. */
+  zoomable: boolean;
+  zoomIn: boolean;
+  zoomOut: boolean;
+  /** The view on screen has a list of shortcuts. */
+  shortcuts: boolean;
+}
 
 export type SaveResult =
   | { status: 'saved'; fileName: string }
@@ -113,10 +125,13 @@ export interface DesktopBridge {
   /** As the close button of the window does. */
   closeWindow: () => void;
   /** Commands chosen in the system menu (macOS). */
-  onCommand: (handler: ((id: FileCommandId) => void) | null) => void;
+  onCommand: (handler: ((id: CommandId) => void) | null) => void;
+  /** macOS: what the system menu has to know to check and enable its items. */
+  showMenuState: (state: MenuState) => void;
+  toggleFullScreen: () => void;
   /** Whether the project differs from its file, and which file that is: macOS shows both on the window. */
   showDocumentState: (unsaved: boolean, fileId: string | null) => void;
-  /** `handler` is called now and whenever the window enters or leaves full screen (macOS). */
+  /** `handler` is called now and whenever the window enters or leaves full screen. */
   onFullScreen: (handler: (fullScreen: boolean) => void) => void;
   /** The window is about to close: `handler` stores what is still pending. */
   onFlush: (handler: () => Promise<void>) => void;

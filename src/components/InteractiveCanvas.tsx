@@ -29,7 +29,7 @@ import { useCanvasColors } from '../hooks/useCanvasColors';
 import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
-import { useZoomShortcuts } from '../hooks/useZoomShortcuts';
+import { useViewportCommands } from '../hooks/useViewportCommands';
 import type { CanvasView } from '../store/CanvasUiContext';
 import { useCanvases } from '../store/useCanvases';
 import { useCanvasUi } from '../store/useCanvasUi';
@@ -293,11 +293,17 @@ export default function InteractiveCanvas() {
   const zoomTo = (scale: number) =>
     setView((v) => setViewScaleAround(v, scale, { x: size.width / 2, y: size.height / 2 }, MIN_ZOOM, MAX_ZOOM));
   const zoomToActualSize = () => zoomTo(1);
-  useZoomShortcuts({
-    in: () => zoomBy(BUTTON_ZOOM_STEP),
-    out: () => zoomBy(1 / BUTTON_ZOOM_STEP),
+  const canZoomIn = view.scale < MAX_ZOOM;
+  const canZoomOut = view.scale > MIN_ZOOM;
+  useViewportCommands({
+    zoomIn: () => zoomBy(BUTTON_ZOOM_STEP),
+    zoomOut: () => zoomBy(1 / BUTTON_ZOOM_STEP),
     fit: () => fitToContent(bounds),
-    actual: zoomToActualSize,
+    actualSize: zoomToActualSize,
+    // The toolbar of the canvas is always on
+    zoomable: true,
+    canZoomIn,
+    canZoomOut,
   });
 
   /**
@@ -632,8 +638,8 @@ export default function InteractiveCanvas() {
           onFit={() => fitToContent(bounds)}
           onActualSize={zoomToActualSize}
           onZoomTo={zoomTo}
-          canZoomIn={view.scale < MAX_ZOOM}
-          canZoomOut={view.scale > MIN_ZOOM}
+          canZoomIn={canZoomIn}
+          canZoomOut={canZoomOut}
           fitTooltip="Fit to content"
         />
 

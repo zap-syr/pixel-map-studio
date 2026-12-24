@@ -1,6 +1,8 @@
 // UI density mode. Switches CSS variables via data-density on <html> (see index.css).
-// The saved value is applied at startup (main.tsx); the switch lives in the top bar settings menu.
-export type Density = 'comfortable' | 'compact'
+// The saved value is applied at startup (main.tsx); the choice is in the View menu (store/viewStore.ts).
+import type { Density } from '../types/app'
+
+export type { Density }
 
 export const DENSITY_STORAGE_KEY = 'pixelmap.density'
 export const DEFAULT_DENSITY: Density = 'comfortable'
