@@ -29,6 +29,25 @@ export function parseWindowState(text: string): WindowState | null {
   }
 }
 
+/** How far the size read back from an unchanged window can be off after it was moved. */
+const MOVED_SIZE_SLACK = 2;
+
+/**
+ * What to remember of the window. Windows keeps it in pixels, and at a scaling such as 125% neither way of the
+ * conversion is exact: what is read back can be larger than what was asked for. Saving that reading would make the
+ * window grow with every start, so as long as the user changed nothing, what was asked for is saved again.
+ *
+ * `asked` is what the window was given, `got` what it read back as right after, `current` what it reads as now. The
+ * reading of an unchanged window is the same every time; only a move can change the size by a little.
+ */
+export function boundsToSave(current: Bounds, asked: ReturnType<typeof placeWindow>, got: Bounds): Bounds {
+  const slack = current.x === got.x && current.y === got.y ? 0 : MOVED_SIZE_SLACK;
+  const size = (side: 'width' | 'height') => (Math.abs(current[side] - got[side]) <= slack ? asked[side] : current[side]);
+  // A centered window was not asked for a place
+  const place = (axis: 'x' | 'y') => (current[axis] === got[axis] ? (asked[axis] ?? current[axis]) : current[axis]);
+  return { x: place('x'), y: place('y'), width: size('width'), height: size('height') };
+}
+
 const overlap = (aStart: number, aSize: number, bStart: number, bSize: number) =>
   Math.min(aStart + aSize, bStart + bSize) - Math.max(aStart, bStart);
 

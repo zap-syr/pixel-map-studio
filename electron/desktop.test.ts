@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { resolveAppFile } from './appFiles.ts';
 import { cleanFileName } from './fileNames.ts';
-import { parseWindowState, placeWindow } from './windowBounds.ts';
+import { boundsToSave, parseWindowState, placeWindow, type Bounds } from './windowBounds.ts';
 
 describe('resolveAppFile', () => {
   const root = resolve('dist');
@@ -74,5 +74,56 @@ describe('window place', () => {
     expect(parseWindowState('{')).toBeNull();
     expect(parseWindowState('{"bounds":{"x":1}}')).toBeNull();
     expect(parseWindowState('{"bounds":{"x":1,"y":2,"width":3,"height":4}}')?.maximized).toBe(false);
+  });
+});
+
+describe('remembered window bounds', () => {
+  // As Chromium converts between the units of the page and pixels: the far edges are rounded outwards
+  const convert = ({ x, y, width, height }: Bounds, factor: number): Bounds => {
+    const [left, top] = [Math.floor(x * factor), Math.floor(y * factor)];
+    return { x: left, y: top, width: Math.ceil((x + width) * factor) - left, height: Math.ceil((y + height) * factor) - top };
+  };
+  const readBack = (bounds: Bounds, scale: number) => convert(convert(bounds, scale), 1 / scale);
+  const start = { x: 241, y: 71, width: 1440, height: 900 };
+
+  it('would grow with every start if what is read back were saved', () => {
+    let saved: Bounds = start;
+    for (let i = 0; i < 4; i++) saved = readBack(saved, 1.25);
+    expect(saved.width).toBeGreaterThan(start.width);
+  });
+
+  it('stays the same over any number of starts without a change', () => {
+    for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
+      for (const offset of [0, 1, 2, 3, 4, 5, 6, 7]) {
+        const first = { ...start, x: start.x + offset, y: start.y + offset };
+        let saved: Bounds = first;
+        for (let i = 0; i < 10; i++) {
+          const got = readBack(saved, scale);
+          saved = boundsToSave(got, saved, got);
+        }
+        expect(saved).toEqual(first);
+      }
+    }
+  });
+
+  it('keeps the size through a move, whatever the reading does there', () => {
+    const got = { ...start, width: 1441, height: 901 };
+    expect(boundsToSave({ x: 500, y: 90, width: 1442, height: 899 }, start, got)).toEqual({ ...start, x: 500, y: 90 });
+  });
+
+  it('takes a size the user chose, also a small change in place', () => {
+    const got = { ...start, width: 1441 };
+    expect(boundsToSave({ ...got, width: 1442 }, start, got)).toEqual({ ...start, width: 1442 });
+    expect(boundsToSave({ x: 300, y: 71, width: 1600, height: 1000 }, start, got)).toEqual({
+      x: 300,
+      y: 71,
+      width: 1600,
+      height: 1000,
+    });
+  });
+
+  it('takes the place of a window that was centered', () => {
+    const got = { ...start, width: 1441 };
+    expect(boundsToSave(got, { width: 1440, height: 900 }, got)).toEqual(start);
   });
 });

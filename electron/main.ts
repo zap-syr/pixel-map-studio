@@ -17,7 +17,7 @@ import { documentsStored, hasExternalProject, queueExternalProject, registerFile
 import { macMenu, parseMenuState } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
 import { registerSaving } from './saving.ts';
-import { MIN_WINDOW, parseWindowState, placeWindow, type WindowState } from './windowBounds.ts';
+import { boundsToSave, MIN_WINDOW, parseWindowState, placeWindow, type WindowState } from './windowBounds.ts';
 
 /** Address of the Vite dev server; ignored by a packaged app. */
 const devUrl = app.isPackaged ? undefined : process.env['PIXELMAP_DEV_URL'];
@@ -67,8 +67,8 @@ function readWindowState(): WindowState | null {
   }
 }
 
-function writeWindowState(window: BrowserWindow, maximized: boolean): void {
-  const state: WindowState = { bounds: window.getNormalBounds(), maximized };
+function writeWindowState(bounds: WindowState['bounds'], maximized: boolean): void {
+  const state: WindowState = { bounds, maximized };
   try {
     writeFileSync(stateFile(), JSON.stringify(state));
   } catch {
@@ -206,8 +206,10 @@ function createWindow(): void {
   const workAreas = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => d.workArea);
   const custom = process.platform === 'win32' || process.platform === 'darwin';
 
+  const place = placeWindow(saved?.bounds, workAreas);
+
   const window = new BrowserWindow({
-    ...placeWindow(saved?.bounds, workAreas),
+    ...place,
     minWidth: MIN_WINDOW.width,
     minHeight: MIN_WINDOW.height,
     show: false,
@@ -231,6 +233,10 @@ function createWindow(): void {
     },
   });
   mainWindow = window;
+  // The constructor reads the size back and sets it again several times, and at a scaling such as 125% each round
+  // makes it larger (boundsToSave in windowBounds.ts). Set once from our own numbers it is off by 2 px at most
+  window.setBounds(place);
+  const placed = window.getNormalBounds();
   reportFullScreen(window);
   addContextMenu(window);
 
@@ -291,7 +297,10 @@ function createWindow(): void {
   };
 
   window.on('close', (event) => {
-    writeWindowState(window, window.isMinimized() ? maximized : window.isMaximized());
+    writeWindowState(
+      boundsToSave(window.getNormalBounds(), place, placed),
+      window.isMinimized() ? maximized : window.isMaximized(),
+    );
     if (mayClose) return;
     event.preventDefault();
     if (closing) {
