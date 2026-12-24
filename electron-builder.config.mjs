@@ -5,6 +5,10 @@
 const signed = Boolean(process.env.CSC_LINK || process.env.CSC_NAME);
 const notarized = signed && Boolean(process.env.APPLE_ID || process.env.APPLE_API_KEY);
 
+// The project file: the name Explorer and Finder show, and the identifier of the type on macOS
+const FILE_TYPE_NAME = 'PixelMap Studio project';
+const FILE_TYPE_UTI = 'io.github.zapsyr.pixelmapstudio.project';
+
 /** @type {import('electron-builder').Configuration} */
 export default {
   appId: 'io.github.zapsyr.pixelmapstudio',
@@ -18,17 +22,6 @@ export default {
   npmRebuild: false,
   // Releases are made by the GitHub workflow, never by the build
   publish: null,
-  // A double click on a project file opens it, with the icon of the app. NSIS writes this for the user or for
-  // the computer, as the installation is made; build/installer.nsh has what electron-builder leaves out
-  fileAssociations: [
-    {
-      ext: 'pixelmap',
-      name: 'PixelMap Studio project',
-      description: 'PixelMap Studio project',
-      role: 'Editor',
-      rank: 'Owner',
-    },
-  ],
   // What the app never uses is switched off in the Electron binary
   electronFuses: {
     runAsNode: false,
@@ -40,6 +33,10 @@ export default {
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: 'build/icons/icon.ico',
+    // A double click on a project file opens it, with the icon of the app. NSIS writes this for the user or for
+    // the computer, as the installation is made. `name` is the ProgID (no spaces, with a version) and
+    // `description` the type shown in Explorer; build/installer.nsh has what electron-builder leaves out
+    fileAssociations: [{ ext: 'pixelmap', name: 'PixelMapStudio.Project.1', description: FILE_TYPE_NAME }],
   },
   nsis: {
     // Fixed names keep the releases/latest/download links valid
@@ -60,6 +57,27 @@ export default {
     target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
     icon: 'build/icons/icon.icns',
     category: 'public.app-category.utilities',
+    // The file type is written out here: what `fileAssociations` makes has the extension only, with no identifier,
+    // and beside an entry of our own it would be a second one
+    extendInfo: {
+      UTExportedTypeDeclarations: [
+        {
+          UTTypeIdentifier: FILE_TYPE_UTI,
+          UTTypeDescription: FILE_TYPE_NAME,
+          UTTypeConformsTo: ['public.json', 'public.data'],
+          UTTypeTagSpecification: { 'public.filename-extension': ['pixelmap'] },
+        },
+      ],
+      CFBundleDocumentTypes: [
+        {
+          CFBundleTypeName: FILE_TYPE_NAME,
+          CFBundleTypeRole: 'Editor',
+          LSHandlerRank: 'Owner',
+          LSItemContentTypes: [FILE_TYPE_UTI],
+          CFBundleTypeIconFile: 'icon.icns',
+        },
+      ],
+    },
     ...(signed ? {} : { identity: '-', hardenedRuntime: false }),
     ...(notarized ? {} : { notarize: false }),
   },
