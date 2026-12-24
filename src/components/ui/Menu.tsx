@@ -279,7 +279,9 @@ export default function Menu({
                 <span className="flex size-4 shrink-0 items-center justify-center">{entry.icon}</span>
                 <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                 {entry.shortcut && (
-                  <span className="shrink-0 pl-4 text-caption text-fg-subtle">{formatShortcut(entry.shortcut, mac)}</span>
+                  <span className={`shrink-0 pl-4 text-caption ${entry.disabled ? 'text-fg-disabled' : 'text-fg-subtle'}`}>
+                    {formatShortcut(entry.shortcut, mac)}
+                  </span>
                 )}
                 {entry.trailing}
               </button>

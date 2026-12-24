@@ -12,7 +12,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
     <div className="select-none">
       <Dialog
         title={APP_INFO.name}
-        image={<img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width={64} height={64} className="shrink-0" />}
+        image={<img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width={64} height={64} className="size-16 shrink-0" />}
         description={
           <>
             <span className="block">Version {APP_INFO.version}</span>

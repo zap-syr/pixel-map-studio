@@ -25,24 +25,24 @@ export default function ShortcutsPopover({ title, rows }: ShortcutsPopoverProps)
   const [open, setOpen] = useState(false);
   const mac = isMacPlatform();
   /** Opened from Help: the list takes the focus, so that it is read out and Tab leaves it. */
-  const fromMenu = useRef(false);
+  // Counted, as Help can ask for a list that is already open
+  const [asked, setAsked] = useState(0);
 
   useEffect(
     () =>
       viewStore.addShortcutList(() => {
-        fromMenu.current = true;
         setOpen(true);
+        setAsked((n) => n + 1);
       }),
     [],
   );
 
   useEffect(() => {
-    if (!open || !fromMenu.current) return;
-    fromMenu.current = false;
+    if (!asked) return;
     // Once the layer is placed, which also ends the focus on the button of the menu
     const frame = requestAnimationFrame(() => layerRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [asked]);
 
   useEffect(() => {
     if (!open) return;

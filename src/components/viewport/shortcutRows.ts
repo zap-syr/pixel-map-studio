@@ -6,8 +6,8 @@ import type { ShortcutRow } from './ShortcutsPopover';
 export function viewRows(platform: FilePlatform): ShortcutRow[] {
   const desktop = platform !== 'web';
   return [
-    { keys: '+ / -', action: 'Zoom in / out' },
-    ...(desktop ? [{ keys: 'Ctrl++ / Ctrl+-', action: 'Zoom in / out' }] : []),
+    // Short, so that the list is no wider for the second pair of keys
+    { keys: desktop ? '+ / -, Ctrl +/-' : '+ / -', action: 'Zoom in / out' },
     { keys: desktop ? 'Shift+1 / Ctrl+1' : 'Shift+1', action: 'Fit' },
     { keys: desktop ? 'Shift+0 / Ctrl+0' : 'Shift+0', action: 'Actual size (100%)' },
     // "Control" stays as it is where "Ctrl" is shown as Cmd

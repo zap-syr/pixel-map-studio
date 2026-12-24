@@ -2,9 +2,10 @@
  * The menus of the window: File, View and Help, as a menu bar of Windows behaves. The desktop app on macOS has them
  * in the system menu instead. File comes with its items from FileMenu, the others are run from here.
  */
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowUpRight, Check } from 'lucide-react';
 import { appMenus, matchViewShortcut, type AppMenu, type MenuName } from '../lib/appCommands';
+import { openDialogs } from '../lib/dialogStack';
 import { menuBarTarget } from '../lib/menuBarKeys';
 import { getMenuPlatform } from '../lib/platform';
 import { runViewCommand, runViewCommandFrom, type ViewOrHelpId } from '../store/viewCommands';
@@ -60,6 +61,16 @@ export default function MenuBar({ fileItems, isFileShortcut, onReturn }: MenuBar
     buttons()[index]?.focus();
     if (open) setOpenMenu(menu.id);
   };
+
+  // A dialog or a question closes the menu. The focus goes to its button first: a question on top of everything
+  // hands it back to what had it
+  useEffect(() => {
+    if (!openMenu) return;
+    return openDialogs.onOpen(() => {
+      barRef.current?.querySelector<HTMLElement>(`[data-menu="${openMenu}"]`)?.focus();
+      setOpenMenu(null);
+    });
+  }, [openMenu]);
 
   const items = (menu: AppMenu): MenuEntry[] => {
     if (menu.id === 'file') return fileItems;
@@ -129,6 +140,7 @@ export default function MenuBar({ fileItems, isFileShortcut, onReturn }: MenuBar
             <Button
               {...props}
               role="menuitem"
+              data-menu={menu.id}
               tabIndex={tabStop === menu.id ? 0 : -1}
               onFocus={() => setTabStop(menu.id)}
               onPointerEnter={() => {

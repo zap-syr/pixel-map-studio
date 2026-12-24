@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDialogStack } from './dialogStack';
 
 describe('dialog stack', () => {
@@ -12,6 +12,19 @@ describe('dialog stack', () => {
     expect(stack.isFront(first)).toBe(false);
     remove();
     expect(stack.isFront(first)).toBe(true);
+  });
+
+  it('tells of each dialog that opens, until told to stop', () => {
+    const stack = createDialogStack();
+    const listener = vi.fn();
+    const stop = stack.onOpen(listener);
+    const remove = stack.add(first, false);
+    stack.add(top, true);
+    remove();
+    expect(listener).toHaveBeenCalledTimes(2);
+    stop();
+    stack.add(second, false);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 
   it('keeps a dialog on top in front of later ones', () => {

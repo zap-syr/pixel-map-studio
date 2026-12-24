@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import { createDialogStack } from '../../lib/dialogStack';
+import { openDialogs } from '../../lib/dialogStack';
 import { trapTabKey } from '../../lib/domFocus';
 import { isStrayKey, judgeMouse, NO_PRESS } from '../../lib/strayInput';
 
@@ -22,8 +22,6 @@ interface DialogProps {
   onTop?: boolean;
   children: ReactNode;
 }
-
-const openDialogs = createDialogStack();
 
 /**
  * A small modal question: a title, a body and buttons. Keeps Tab inside and lets Esc cancel; of several open
