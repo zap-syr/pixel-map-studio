@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
+import { MAX_NAME_LENGTH } from '../../lib/fileFields';
 import Menu, { type MenuEntry } from './Menu';
 import { resolveRename } from './textHelpers';
 import Tooltip from './Tooltip';
@@ -114,6 +115,8 @@ export default function ListRow({
         <input
           ref={inputRef}
           value={draft}
+          // A longer name would be cut when the project is loaded
+          maxLength={MAX_NAME_LENGTH}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onInputKeyDown}
           onBlur={() => finish(true, false)}
