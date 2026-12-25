@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { FALLBACK_CABLING_COLORS, readCablingColors } from './colors';
+import { resolveDataCabling } from './data';
+import { drawStage } from './draw';
+import { getCellCenter, getChainShape, getPanelAt, getStageLayout } from './layout';
+import { CENTER, CENTER_HOLES, MX40, columns, makeScreen, routed } from './testScreens';
+import { getDataChains } from './view';
+
+const layout = getStageLayout(CENTER, false);
+const rear = getStageLayout(CENTER, true);
+
+describe('stage layout', () => {
+  it('finds the panel under a point, mirrored from behind', () => {
+    expect(getPanelAt(layout, 1, 1)).toBe('1,1');
+    expect(getPanelAt(rear, 1, 1)).toBe('1,18');
+    expect(getPanelAt(layout, -1, 1)).toBeNull();
+    expect(getPanelAt(layout, layout.width, 1)).toBeNull();
+    const center = getCellCenter(rear, '3,5');
+    expect(getPanelAt(rear, center.x, center.y)).toBe('3,5');
+  });
+
+  it('gives a panel the shape of its size in mm', () => {
+    const tall = getStageLayout(makeScreen('TALL', 2, 2, { physicalHeightMm: 1000 }), false);
+    expect(tall.cellHeight).toBe(112);
+    expect(tall.height).toBe(224);
+  });
+
+  it('puts the labels of a snake below the screen', () => {
+    const shape = getChainShape(layout, columns(6, [1, 2]), true)!;
+    expect([shape.start.side, shape.end!.side]).toEqual(['bottom', 'bottom']);
+    expect(shape.start.y).toBeGreaterThan(layout.height);
+    expect(shape.arrows).toHaveLength(11);
+  });
+
+  it('keeps the two labels of a chain of one panel or a closed loop apart', () => {
+    for (const chain of [['6,1'], ['3,3'], ['6,1', '6,2', '6,1']]) {
+      const { start, end } = getChainShape(layout, chain, true)!;
+      expect([start.x, start.y]).not.toEqual([end!.x, end!.y]);
+    }
+    expect(getChainShape(layout, [], true)).toBeNull();
+  });
+});
+
+/** A context that records the texts; every other call does nothing. */
+function recorder() {
+  const texts: string[] = [];
+  const ctx = new Proxy({} as CanvasRenderingContext2D, {
+    get: (_, name) => {
+      if (name === 'fillText') return (text: string) => texts.push(text);
+      if (name === 'measureText') return (text: string) => ({ width: text.length * 7 });
+      return () => undefined;
+    },
+    set: () => true,
+  });
+  return { ctx, texts };
+}
+
+describe('drawStage', () => {
+  const size = { width: 1400, height: 700 };
+  const draw = (scale: number, screen = CENTER) => {
+    const data = resolveDataCabling([screen], routed([screen], MX40));
+    const chains = getDataChains(data.screens[0]!, 1);
+    const { ctx, texts } = recorder();
+    const scene = { screen, chains, unconnected: ['1,1'], picked: 0, drawing: ['2,1'] };
+    const view = { x: 20, y: 40, scale };
+    const boxes = drawStage(ctx, scene, getStageLayout(screen, false), view, size, FALLBACK_CABLING_COLORS);
+    return { texts, boxes, chains };
+  };
+
+  it('draws the panel labels, the ports and one box for each label', () => {
+    const { texts, boxes, chains } = draw(1);
+    expect(texts).toContain('6,1');
+    expect(texts).toContain(chains[0]!.label);
+    expect(boxes).toHaveLength(chains.length * 2);
+  });
+
+  it('numbers the edges when panels are small, and draws only what is visible', () => {
+    expect(draw(0.3).texts).not.toContain('6,1');
+    // Every second column at this size
+    expect(draw(0.3).texts).toContain('17');
+    expect(draw(20).texts).not.toContain('6,18');
+  });
+
+  it('names the length of a jumper over removed panels', () => {
+    expect(draw(1, CENTER_HOLES).texts.some((text) => text.endsWith(' m'))).toBe(true);
+  });
+
+  it('draws nothing for a view without a scale', () => {
+    expect(draw(0).boxes).toEqual([]);
+  });
+});
+
+describe('cabling colors', () => {
+  it('follow the tokens and fall back when one is missing', () => {
+    const colors = readCablingColors((name) => (name === '--danger' ? ' #123456 ' : ''));
+    expect(colors).toEqual({ ...FALLBACK_CABLING_COLORS, danger: '#123456' });
+  });
+});

@@ -1,0 +1,145 @@
+// Where the panels, chains and labels of one screen are on the stage, in world units: a panel is 56 wide and as
+// high as its physical shape. Pure. Panel keys stay those of the front view; the rear view mirrors the columns.
+import type { PanelKey } from '../../types/cabling';
+import { panelKey } from '../panels';
+import { mirrorColumn, toCell, type PanelPitch, type ScreenGrid } from './grid';
+
+export const CELL_WIDTH = 56;
+/** A chain runs a little right of the panel centers, clear of the panel labels. */
+const CHAIN_SHIFT = 4;
+/** From an edge of the grid to the middle of a label outside it, above or below / left or right. */
+const OUTSIDE_Y = 19;
+const OUTSIDE_X = 27;
+/** A label inside its panel sits below the chain point, clear of the end handle, as a share of the panel height. */
+const INSIDE = 0.32;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface StageLayout {
+  cols: number;
+  rows: number;
+  cellWidth: number;
+  cellHeight: number;
+  width: number;
+  height: number;
+  rear: boolean;
+}
+
+export function getStageLayout(screen: ScreenGrid & PanelPitch, rear: boolean): StageLayout {
+  const { cols, rows, physicalWidthMm: w, physicalHeightMm: h } = screen;
+  const cellHeight = w > 0 && h > 0 ? (CELL_WIDTH * h) / w : CELL_WIDTH;
+  return { cols, rows, cellWidth: CELL_WIDTH, cellHeight, width: cols * CELL_WIDTH, height: rows * cellHeight, rear };
+}
+
+/** The column a panel is drawn in. */
+const viewColumn = (layout: StageLayout, col: number) => (layout.rear ? mirrorColumn(col, layout.cols) : col);
+
+/** Top left corner of a panel. */
+export function getCellOrigin(layout: StageLayout, key: PanelKey): Point {
+  const { row, col } = toCell(key);
+  return { x: (viewColumn(layout, col) - 1) * layout.cellWidth, y: (row - 1) * layout.cellHeight };
+}
+
+export function getCellCenter(layout: StageLayout, key: PanelKey): Point {
+  const { x, y } = getCellOrigin(layout, key);
+  return { x: x + layout.cellWidth / 2, y: y + layout.cellHeight / 2 };
+}
+
+/** Where a chain passes through a panel. */
+export function getChainPoint(layout: StageLayout, key: PanelKey): Point {
+  const { x, y } = getCellCenter(layout, key);
+  return { x: x + CHAIN_SHIFT, y };
+}
+
+/** The panel under a world point, also a removed one; null outside the grid. */
+export function getPanelAt(layout: StageLayout, x: number, y: number): PanelKey | null {
+  const column = Math.floor(x / layout.cellWidth) + 1;
+  const row = Math.floor(y / layout.cellHeight) + 1;
+  if (column < 1 || column > layout.cols || row < 1 || row > layout.rows) return null;
+  return panelKey(row, layout.rear ? mirrorColumn(column, layout.cols) : column);
+}
+
+export type Side = 'top' | 'bottom' | 'left' | 'right';
+
+export interface ChainAnchor extends Point {
+  side: Side | 'inside';
+}
+
+/** The side of the screen a chain comes from or leaves to, when it goes on as it starts or ends. */
+function getHeading(from: Point, to: Point): Side {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (Math.abs(dy) >= Math.abs(dx)) return dy > 0 ? 'bottom' : 'top';
+  return dx > 0 ? 'right' : 'left';
+}
+
+const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+const SIDES: readonly Side[] = ['bottom', 'top', 'left', 'right'];
+
+function isOnEdge(layout: StageLayout, key: PanelKey, side: Side): boolean {
+  const { row, col } = toCell(key);
+  const column = viewColumn(layout, col);
+  if (side === 'top') return row === 1;
+  if (side === 'bottom') return row === layout.rows;
+  return column === (side === 'left' ? 1 : layout.cols);
+}
+
+/** The label of a chain at `key`: outside the screen where the panel has a free edge, else inside the panel. */
+function getAnchor(layout: StageLayout, key: PanelKey, preferred: Side, taken: Side | null): ChainAnchor {
+  const point = getChainPoint(layout, key);
+  const side = [preferred, ...SIDES].find((s) => s !== taken && isOnEdge(layout, key, s));
+  switch (side) {
+    case 'top':
+      return { side, x: point.x, y: -OUTSIDE_Y };
+    case 'bottom':
+      return { side, x: point.x, y: layout.height + OUTSIDE_Y };
+    case 'left':
+      return { side, x: -OUTSIDE_X, y: point.y };
+    case 'right':
+      return { side, x: layout.width + OUTSIDE_X, y: point.y };
+    default:
+      return { side: 'inside', x: point.x, y: point.y + (taken === null ? INSIDE : -INSIDE) * layout.cellHeight };
+  }
+}
+
+export interface Arrow extends Point {
+  angle: number; // Radians, 0 points right
+}
+
+export interface ChainShape {
+  panels: Point[];       // The chain points, in order
+  start: ChainAnchor;
+  end: ChainAnchor | null;
+  arrows: Arrow[];       // One on every step, halfway
+}
+
+/** `endBox`: the chain ends in a label of its own (a backup port). */
+export function getChainShape(layout: StageLayout, chain: readonly PanelKey[], endBox: boolean): ChainShape | null {
+  if (chain.length === 0) return null;
+  const panels = chain.map((key) => getChainPoint(layout, key));
+  const first = panels[0]!;
+  const last = panels[panels.length - 1]!;
+  const single = panels.length === 1;
+  const startSide = single ? 'bottom' : OPPOSITE[getHeading(first, panels[1]!)];
+  const start = getAnchor(layout, chain[0]!, startSide, null);
+  const endSide = single ? 'top' : getHeading(panels[panels.length - 2]!, last);
+  // A label inside a panel of its own does not collide with the one at the start
+  const taken = chain[chain.length - 1] === chain[0] && start.side !== 'inside' ? start.side : null;
+  const same = endBox ? getAnchor(layout, chain[chain.length - 1]!, endSide, taken) : null;
+  const end = same && same.x === start.x && same.y === start.y
+    ? getAnchor(layout, chain[chain.length - 1]!, endSide, start.side === 'inside' ? 'bottom' : start.side)
+    : same;
+  const arrows = panels.slice(1).map((to, i): Arrow => {
+    const from = panels[i]!;
+    return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, angle: Math.atan2(to.y - from.y, to.x - from.x) };
+  });
+  return { panels, start, end, arrows };
+}
+
+/** The first chain that holds the panel, -1 for none. */
+export function getChainAt(chains: readonly { panels: readonly PanelKey[] }[], panel: PanelKey): number {
+  return chains.findIndex((chain) => chain.panels.includes(panel));
+}
