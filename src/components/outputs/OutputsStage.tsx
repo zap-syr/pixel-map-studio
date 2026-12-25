@@ -194,6 +194,8 @@ export default function OutputsStage() {
   }
 
   const editOutput = popover?.kind === 'edit' ? outputs.find((o) => o.id === popover.outputId) : undefined;
+  // Closed for good with its output or its button (an undo), so a redo does not bring it back without them
+  if ((popover?.kind === 'edit' && !editOutput) || (popover?.kind === 'add' && !hasOutputs)) setPopover(null);
   const checks = sliceCount > 0 ? (analysis?.checks ?? []) : [];
   const checksShown = checksOpen && checks.length > 0;
   // An emptied list closes for good, so that a later check does not make it pop up by itself
