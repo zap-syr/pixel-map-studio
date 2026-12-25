@@ -34,7 +34,7 @@ export function getScreenView({ patterns, activeId, cabling, ui }: Omit<CablingV
     chains,
     findings: found.findings,
     messages,
-    notices: getStageNotices(found.findings, found.errors, messages),
+    notices: getStageNotices(found.findings, messages),
     picked: getPicked(ui, screen.id, chains.length),
     routed: isData ? dataResult.routed : powerResult.routed,
     edited: isData ? dataResult.edited : powerResult.edited,

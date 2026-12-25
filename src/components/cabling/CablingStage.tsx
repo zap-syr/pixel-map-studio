@@ -272,9 +272,10 @@ export default function CablingStage({
       }
       const chain = picked === null ? undefined : chains[picked];
       if (!chain || gesture.current) return;
-      // Keys pressed in the sidebar, after a click into its lists, are not meant for the drawing
+      // Keys pressed in the sidebar are not meant for the drawing, apart from the row of a chain that was picked there
       const stage = canvasRef.current?.parentElement;
-      if (e.target !== document.body && !(e.target instanceof Node && stage?.contains(e.target))) return;
+      const fromRow = e.target instanceof Element && e.target.closest('[data-chain-row]') !== null;
+      if (e.target !== document.body && !fromRow && !(e.target instanceof Node && stage?.contains(e.target))) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         onDelete(picked!);

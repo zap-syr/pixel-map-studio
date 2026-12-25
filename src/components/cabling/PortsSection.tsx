@@ -1,5 +1,5 @@
 import { Fragment, useState, type DragEvent } from 'react';
-import { ChevronDown, MoreHorizontal, Plus } from 'lucide-react';
+import { ChevronDown, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react';
 import { getChainColor } from '../../lib/cabling/colors';
 import { getUnitsNeeded, type DataScreenResult, type UnitResult } from '../../lib/cabling/data';
 import {
@@ -129,6 +129,7 @@ export default function PortsSection(props: PortsSectionProps) {
         />
         <button
           type="button"
+          data-chain-row
           aria-pressed={active}
           aria-label={`${label} of ${result.name}`}
           className="cursor-pointer truncate pl-1.5 text-left"
@@ -211,6 +212,8 @@ export default function PortsSection(props: PortsSectionProps) {
           }`}
         >
           <ChevronDown size={14} aria-hidden className={`shrink-0 text-fg-muted ${closed ? '-rotate-90' : ''}`} />
+          {/* Not by color alone */}
+          {unit.level === 'over' && <TriangleAlert size={14} aria-label="Over the limit" className="shrink-0 text-danger" />}
           <span className="shrink-0 font-semibold text-fg">{name}</span>
           <span className={`min-w-0 flex-1 truncate ${hovered && full ? 'text-warning' : 'text-fg-muted'}`}>
             {hovered && full ? 'No free port' : formatUnitScreens(unit.screens)}
@@ -261,11 +264,14 @@ export default function PortsSection(props: PortsSectionProps) {
               }
             />
           )}
-          <AutoRouteButton
-            screenName={screen.screenName}
-            edited={hand}
-            onRoute={() => dispatch({ type: 'cabling/autoRoute', mode: 'data', id: screen.id })}
-          />
+          {/* Open, Routing has this button; its place is kept, so that nothing in the header moves */}
+          <div className={ui.collapsed.routing ? 'flex' : 'invisible flex'}>
+            <AutoRouteButton
+              screenName={screen.screenName}
+              edited={hand}
+              onRoute={() => dispatch({ type: 'cabling/autoRoute', mode: 'data', id: screen.id })}
+            />
+          </div>
         </>
       }
       ui={ui}

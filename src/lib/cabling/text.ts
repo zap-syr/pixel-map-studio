@@ -192,8 +192,8 @@ export function formatCircuitOverload(
 }
 
 /**
- * "MAIN needs 40 ports, units A and B give 20 with backup. 200 panels are not connected." When other screens
- * hold ports the number left for this one is named, and when the pixels run out, the limit of a unit.
+ * "MAIN needs 40 ports, units A and B give 20 with backup. 200 panels are in chains without a port." When other
+ * screens hold ports the number left for this one is named, and when the pixels run out, the limit of a unit.
  */
 export function formatNoPorts(
   screenName: string,
@@ -213,7 +213,7 @@ export function formatNoPorts(
   const one = units === 1;
   const who = one ? 'unit A' : `units ${letters}`;
   const needs = `${screenName} needs ${formatCount(needed, 'port')}`;
-  const loose = `${formatUnconnected(panels)}.`;
+  const loose = `${formatCount(panels, 'panel')} ${panels === 1 ? 'is' : 'are'} in chains without a port.`;
   if (reason === 'pixels') {
     const Who = who[0]!.toUpperCase() + who.slice(1);
     return (
@@ -325,13 +325,28 @@ export function formatUnitOverload(finding: {
   );
 }
 
-export function formatUnconnected(panels: number): string {
-  return `${formatCount(panels, 'panel')} ${panels === 1 ? 'is' : 'are'} not connected`;
-}
+/** The chips of the status bar are short, so that a narrow bar keeps their text. */
+export const formatUnconnected = (panels: number) => `${panels} not connected`;
 
-export function formatGapJumpers(count: number): string {
-  return `${formatCount(count, 'jumper')} ${count === 1 ? 'crosses' : 'cross'} a gap`;
-}
+export const formatGapJumpers = (count: number) => formatCount(count, 'jumper');
+
+// The captions under the stage
+export const DATA_PILLS_TEXT = 'Filled pill: main port, start of the chain.';
+export const BACKUP_PILLS_TEXT =
+  'Filled pill: main port, start of the chain. Outlined box: backup port, end of the chain.';
+export const POWER_PILLS_TEXT =
+  'Filled pill: mains lead into the first panel, circuit and phase. Square: last panel of the circuit.';
+export const ZOOM_FOR_PORTS_TEXT = 'Zoom in to read port labels.';
+export const ZOOM_FOR_CIRCUITS_TEXT = 'Zoom in to read circuit labels.';
+export const GAPS_TEXT =
+  'Dashed: the jumper crosses removed panels. The figure is the distance between panel centers, ' +
+  'the cable must be longer.';
+export const GAPS_ZOOM_TEXT = 'Dashed: the jumper crosses removed panels. Zoom in to read the jumper lengths.';
+export const EDGE_NUMBERS_TEXT =
+  'Cells under 40 px show column and row numbers on the edges instead of panel labels.';
+export const UNIT_LINES_TEXT = 'Dashed lines: from one unit to the next.';
+export const REAR_NUMBERS_TEXT =
+  'Panel numbers stay the same as on the test pattern: 1,1 is now at the top right.';
 
 export const formatErrorCount = (count: number) => formatCount(count, 'error');
 

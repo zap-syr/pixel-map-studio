@@ -88,7 +88,7 @@ describe('other changes', () => {
     const short = shortenChain(chains, 0, 10);
     expect(chip('P1', short[0]!)).toBe('P1: 10 panels, 368,640 px, 56%');
     expect(chains[0]!.panels.slice(10)).toEqual(['5,2', '6,2']);
-    expect(formatUnconnected(2)).toBe('2 panels are not connected');
+    expect(formatUnconnected(2)).toBe('2 not connected');
     expect(shortenChain(chains, 0, 0)).toHaveLength(2);
   });
 

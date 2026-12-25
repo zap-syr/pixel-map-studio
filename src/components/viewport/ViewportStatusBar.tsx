@@ -26,6 +26,8 @@ interface ViewportStatusBarProps {
   notices?: ReadonlyArray<StatusNotice>;
   /** A one-line hint for the gesture in progress; the line is always reserved, so a hint never moves anything. */
   hint?: string;
+  /** Warnings matter more than the rest: in a narrow bar the hint goes first, then the metrics, kept notices never. */
+  noticesFirst?: boolean;
   shortcutsTitle: string;
   shortcuts: ReadonlyArray<ShortcutRow>;
 }
@@ -44,6 +46,7 @@ export default function ViewportStatusBar({
   metrics,
   notices = [],
   hint,
+  noticesFirst,
   shortcutsTitle,
   shortcuts,
 }: ViewportStatusBarProps) {
@@ -75,7 +78,11 @@ export default function ViewportStatusBar({
         </p>
 
         {notices.length > 0 && (
-          <div className="-my-0.5 ml-2.5 -mr-0.5 flex min-w-0 shrink-[10000000000] gap-3 overflow-hidden p-0.5">
+          <div
+            className={`-my-0.5 ml-2.5 -mr-0.5 flex min-w-0 gap-3 overflow-hidden p-0.5 ${
+              noticesFirst ? 'shrink-0' : 'shrink-[10000000000]'
+            }`}
+          >
             {notices.map((notice) => {
               const tone = notice.tone ?? 'warning';
               const Icon = tone === 'note' ? Info : TriangleAlert;
@@ -108,7 +115,7 @@ export default function ViewportStatusBar({
         )}
       </div>
       {/* Always rendered with a minimum width: the space for the hint is reserved, so showing it moves nothing */}
-      <Tooltip content={hint ?? ''} onlyWhenTruncated className="min-w-24 flex-1">
+      <Tooltip content={hint ?? ''} onlyWhenTruncated className={`flex-1 ${noticesFirst ? 'min-w-0' : 'min-w-24'}`}>
         <span className="w-full min-w-0 truncate text-fg-subtle">{hint}</span>
       </Tooltip>
 

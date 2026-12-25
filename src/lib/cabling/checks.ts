@@ -3,7 +3,7 @@ import type { PanelKey, PortRef, ScreenCabling, SupplySetup } from '../../types/
 import type { PatternConfig } from '../../types/pattern';
 import type { PortProblem } from './controllers';
 import type { DataCabling } from './data';
-import { findJumpers, getPanelIndex, getPresentMask, getUnfedPanels, type Jumper, type PanelPitch, type ScreenGrid } from './grid';
+import { findJumpers, getPanelIndex, getPresentMask, type Jumper, type PanelPitch, type ScreenGrid } from './grid';
 import type { LoadLevel } from './load';
 import { getCircuitLoad, type PowerResult, type ProjectPower, type SupplyPart } from './power';
 
@@ -175,9 +175,8 @@ export function checkData(screen: PatternConfig, cabling: DataCabling): Finding[
     });
   }
 
-  // Panels of a chain without a port are counted above, not again as unconnected
-  let loose: PanelKey[] = [];
-  if (cabling.capacity) loose = unfed.length === 0 ? result.unconnected : getUnfedPanels(screen, result.chains);
+  // All that nothing feeds: panels in no chain and those of a chain without a port
+  const loose = cabling.capacity ? result.unconnected : [];
   return [...findings, ...checkPanels(screen, result.chains, loose, result.edited)];
 }
 

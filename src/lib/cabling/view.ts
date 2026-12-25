@@ -137,7 +137,7 @@ export function getDataMessages(
         const moved = findings.filter((other) => other.kind === 'port-changed');
         if (moved[0] !== finding) return null;
         const text = moved.length === 1 ? formatPortChanged(finding) : formatPortsChanged(moved);
-        return message(finding, id, text, ['accept-ports']);
+        return message(finding, id, text, moved.some((other) => other.port) ? ['accept-ports'] : []);
       }
       case 'start-unit':
         return message(finding, id, formatStartUnit(finding));
@@ -192,18 +192,24 @@ export interface StageNotice {
   details: string;
   /** A warning unless said otherwise. */
   tone?: 'error';
+  /** Never cut: the hint and the metrics of the bar give way before it. */
+  keep: true;
 }
 
-/** The chips of the status bar: the error count, jumpers over removed panels and panels that nothing feeds. */
-export function getStageNotices(findings: readonly Finding[], errors: number, messages: readonly ViewMessage[]): StageNotice[] {
+/**
+ * The chips of the status bar: the number of red boxes of the sidebar, jumpers over removed panels and panels that
+ * nothing feeds.
+ */
+export function getStageNotices(findings: readonly Finding[], messages: readonly ViewMessage[]): StageNotice[] {
   const notices: StageNotice[] = [];
-  if (errors > 0) {
-    const details = messages.filter((m) => m.tone === 'error').map((m) => m.text).join(' ');
+  const errors = messages.filter((m) => m.tone === 'error');
+  if (errors.length > 0) {
     notices.push({
       id: 'errors',
-      text: formatErrorCount(errors),
-      details: details || 'See the panel on the left.',
+      text: formatErrorCount(errors.length),
+      details: errors.map((m) => m.text).join(' '),
       tone: 'error',
+      keep: true,
     });
   }
   for (const finding of findings) {
@@ -211,13 +217,15 @@ export function getStageNotices(findings: readonly Finding[], errors: number, me
       notices.push({
         id: finding.kind,
         text: formatGapJumpers(finding.jumpers.length),
-        details: 'The figure on a jumper is the distance between panel centers, the cable must be longer.',
+        details: 'They cross removed panels. The figure on a jumper is the distance between panel centers.',
+        keep: true,
       });
     } else if (finding.kind === 'unconnected') {
       notices.push({
         id: finding.kind,
         text: formatUnconnected(finding.panels.length),
-        details: 'They are marked on the screen.',
+        details: 'Panels that nothing feeds are marked on the screen.',
+        keep: true,
       });
     }
   }

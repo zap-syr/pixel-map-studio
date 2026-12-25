@@ -288,7 +288,8 @@ export function drawStage(
           hidden = true;
           continue;
         }
-        const shown = fitted.short ? shortText(text) : text;
+        // The size is one for all; a text that still fits its panel keeps what follows the space
+        const shown = fitted.short && textWidth(text) * fitted.scale > cellW - 1 ? shortText(text) : text;
         const width = textWidth(shown) * fitted.scale;
         const height = LABEL_HEIGHT * fitted.scale;
         wanted.push({ chain: i, end, side, text: shown, scale: fitted.scale, upright: fitted.upright });

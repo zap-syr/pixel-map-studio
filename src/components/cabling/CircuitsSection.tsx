@@ -86,11 +86,14 @@ export default function CircuitsSection(props: CablingViewProps) {
       title="Circuits"
       note={routed ? (edited ? 'edited by hand' : 'automatic') : undefined}
       actions={
-        <AutoRouteButton
-          screenName={screen.screenName}
-          edited={edited}
-          onRoute={() => dispatch({ type: 'cabling/autoRoute', mode: 'power', id: screen.id })}
-        />
+        // Open, Routing has this button; its place is kept, so that nothing in the header moves
+        <div className={ui.collapsed.routing ? 'flex' : 'invisible flex'}>
+          <AutoRouteButton
+            screenName={screen.screenName}
+            edited={edited}
+            onRoute={() => dispatch({ type: 'cabling/autoRoute', mode: 'power', id: screen.id })}
+          />
+        </div>
       }
       ui={ui}
       onUiChange={onUiChange}
@@ -144,6 +147,7 @@ export default function CircuitsSection(props: CablingViewProps) {
                 <span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: getChainColor(circuit - 1) }} />
                 <button
                   type="button"
+                  data-chain-row
                   aria-pressed={active}
                   className="cursor-pointer pl-1.5 text-left"
                   onClick={(e) => {
