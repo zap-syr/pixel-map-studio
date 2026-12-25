@@ -1,15 +1,18 @@
-// Draws the cabling of one screen on a 2D context: panels, chains with arrows and labels, gaps, loose panels.
-// The grid follows the zoom; lines and labels keep a readable size. Only what is visible is drawn.
+// Draws the cabling of one screen on a 2D context: panels, chains with arrows and labels, gaps, loose panels,
+// the parts of the units. The grid follows the zoom; lines and labels keep a readable size. Only what is visible
+// is drawn.
 import type { PanelKey } from '../../types/cabling';
 import { clampScale, type ViewTransform } from '../viewZoom';
 import { getChainColor, type CablingColors } from './colors';
 import {
   findJumpers, getExtent, getGridKeys, getPresentMask, mirrorColumn, type PanelPitch, type ScreenGrid,
 } from './grid';
+import { LABEL_HEIGHT, placeLabels, sizeLabels, type LabelRequest, type Obstacle, type Rect } from './labels';
 import {
-  getCellOrigin, getChainShape, type ChainAnchor, type ChainShape, type Point, type StageLayout,
+  getCellOrigin, getChainPoint, getChainShape, getUnitGroups, type ChainAnchor, type ChainShape, type Point,
+  type Side, type StageLayout, type UnitGroups,
 } from './layout';
-import { formatJumperLength } from './text';
+import { formatJumperLength, getUnitLetter } from './text';
 import type { StageChain } from './view';
 
 export interface StageScene {
@@ -23,22 +26,47 @@ export interface StageScene {
 }
 
 /** The area of a label of a chain, in pixels of the stage, for the pointer. */
-export interface LabelBox {
+export interface LabelBox extends Rect {
   chain: number;
   end: boolean;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
-/** A panel narrower than this on screen has no label of its own. */
-const LABEL_MIN_PX = 40;
+export interface Drawn {
+  boxes: LabelBox[];
+  /** Some label of a chain, or length of a jumper, has no place at this zoom. */
+  hiddenLabels: boolean;
+  hiddenLengths: boolean;
+}
+
+/** A panel smaller than this on screen has no label of its own: its column and row are numbered at the edges. */
+export const hasPanelLabels = (layout: StageLayout, scale: number) =>
+  layout.cellWidth * scale >= 40 && layout.cellHeight * scale >= 16;
+
 const ARROW_MIN_PX = 16;
-/** The font of a label of a chain at full size, and the smallest it shrinks to. */
+/** The font of a label of a chain at full size. */
 const LABEL_FONT_PX = 12;
-const LABEL_MIN_FONT_PX = 9;
 const FONT = '"Inter Variable", "Segoe UI", system-ui, sans-serif';
+/** A label outside the grid may move this many places further out to get out of the way of another. */
+const LEVELS = [0, 1, 2];
+
+/** The text of a label without what follows its first space: "C4 L1" without the phase. */
+const shortText = (text: string) => text.split(' ')[0]!;
+
+interface Label {
+  chain: number;
+  end: boolean;
+  side: ChainAnchor['side'];
+  text: string;
+  scale: number;
+  upright: boolean;
+}
+
+interface Gap {
+  chain: number;
+  /** The step of the chain that crosses removed panels. */
+  step: number;
+  text: string;
+}
 
 export function drawStage(
   ctx: CanvasRenderingContext2D,
@@ -47,13 +75,13 @@ export function drawStage(
   view: ViewTransform,
   size: { width: number; height: number },
   colors: CablingColors,
-): LabelBox[] {
+): Drawn {
   const { scale } = view;
   const cellW = layout.cellWidth * scale;
   const cellH = layout.cellHeight * scale;
   const toScreen = ({ x, y }: Point): Point => ({ x: view.x + x * scale, y: view.y + y * scale });
   ctx.clearRect(0, 0, size.width, size.height);
-  if (!(scale > 0)) return [];
+  if (!(scale > 0)) return { boxes: [], hiddenLabels: false, hiddenLengths: false };
 
   const panelRect = (key: PanelKey) => {
     const origin = toScreen(getCellOrigin(layout, key));
@@ -69,7 +97,7 @@ export function drawStage(
   const toColumn = Math.min(layout.cols, Math.ceil((size.width - view.x) / cellW));
   const fromRow = Math.max(0, Math.floor(-view.y / cellH));
   const toRow = Math.min(layout.rows, Math.ceil((size.height - view.y) / cellH));
-  const labelled = cellW >= LABEL_MIN_PX && cellH >= 16;
+  const labelled = hasPanelLabels(layout, scale);
   const labelSize = 11 * clampScale(scale, 0.9, 1.4);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
@@ -139,56 +167,45 @@ export function drawStage(
   if (picked) tint(picked.panels, colorOf(scene.picked!), 0.14, 'solid');
   if (picked && scene.drawing) tint(scene.drawing, colorOf(scene.picked!), 0.3, 'dashed');
 
-  // ---------- Chains ----------
+  // ---------- Where the labels go ----------
   const lineWidth = 4 * clampScale(scale, 0.5, 1.25);
   const arrowSize = clampScale(scale, 0.6, 1.25);
   const shapes = scene.chains.map((chain) => getChainShape(layout, chain.panels, chain.endLabel !== null));
-  // The picked chain goes last, on top
+  // The picked chain goes last, on top; its labels get their places first
   const order = shapes.map((_, i) => i).sort((a, b) => Number(a === scene.picked) - Number(b === scene.picked));
-  const boxes: LabelBox[] = [];
+  const priority = shapes.map((_, i) => i).sort((a, b) => Number(b === scene.picked) - Number(a === scene.picked));
+  const { labels, gaps, hiddenLabels, hiddenLengths } = placeAll();
   const fade = (i: number) => (picked && i !== scene.picked ? 0.35 : 1);
-  /*
-   * A label too wide for its panel makes all of them smaller, so that a row of labels reads the same way. Only
-   * when that would take a font too small to read do they stand upright.
-   */
-  const fullSize = clampScale(scale, 0.8, 1.25);
-  const widest = scene.chains
-    .flatMap((chain) => [chain.label, chain.endLabel])
-    .reduce((max, text) => (text === null ? max : Math.max(max, chainLabelSize(text, fullSize).width)), 0);
-  const shrink = widest > cellW + 2 ? (cellW + 2) / widest : 1;
-  const upright = LABEL_FONT_PX * fullSize * shrink < LABEL_MIN_FONT_PX;
-  const labelScale = upright ? fullSize : fullSize * shrink;
-  if (!labelled) {
-    // The edge numbers stand beyond the labels that are outside the grid on their side
-    let above = 0;
-    let before = 0;
-    shapes.forEach((shape, i) => {
-      const chain = scene.chains[i]!;
-      for (const [anchor, text] of [[shape?.start, chain.label], [shape?.end, chain.endLabel]] as const) {
-        if (!anchor || text === null) continue;
-        if (anchor.side === 'top') above = Math.max(above, labelMetrics(text).halfHeight * 2 + 4);
-        if (anchor.side === 'left') before = Math.max(before, labelMetrics(text).halfWidth * 2 + 4);
-      }
-    });
-    drawEdgeNumbers(above, before);
-  }
 
+  // How far the labels reach beyond each edge of the grid
+  const beyond: Record<Side, number> = { top: 0, bottom: 0, left: 0, right: 0 };
+  for (const { label, rect } of labels) {
+    if (label.side === 'top') beyond.top = Math.max(beyond.top, view.y - rect.y);
+    if (label.side === 'left') beyond.left = Math.max(beyond.left, view.x - rect.x);
+    if (label.side === 'bottom') beyond.bottom = Math.max(beyond.bottom, rect.y + rect.height - view.y - layout.rows * cellH);
+    if (label.side === 'right') beyond.right = Math.max(beyond.right, rect.x + rect.width - view.x - layout.cols * cellW);
+  }
+  if (!labelled) drawEdgeNumbers(beyond.top, beyond.left);
+  const units = getUnitGroups(layout, scene.chains);
+  if (units) drawUnits(units);
+
+  // ---------- Chains ----------
   for (const i of order) {
     const shape = shapes[i];
     if (!shape) continue;
     const color = colorOf(i);
     ctx.globalAlpha = fade(i);
-    const lengths = drawLine(shape, i, color);
+    const own = gaps.filter(({ gap }) => gap.chain === i);
+    drawLine(shape, i, color, own.map(({ gap }) => gap.step));
     if (cellW >= ARROW_MIN_PX) {
       ctx.fillStyle = color;
       ctx.strokeStyle = colors.background;
       ctx.lineWidth = 1;
-      const dashed = new Set(lengths.map((length) => length.step));
+      const dashed = new Set(own.map(({ gap }) => gap.step));
       shape.arrows.forEach((arrow, step) => {
         const { x, y } = toScreen(arrow);
         if (!dashed.has(step) && isVisible(x, y, 20)) drawArrow(ctx, x, y, arrow.angle, arrowSize);
       });
-      lengths.forEach(drawLength);
     }
     if (scene.chains[i]!.endMark) {
       const { x, y } = toScreen(shape.panels[shape.panels.length - 1]!);
@@ -201,14 +218,16 @@ export function drawStage(
       ctx.stroke();
     }
   }
-  // Labels above all lines
+  // Figures and labels above all lines
+  for (const { gap, rect } of gaps) {
+    if (!rect) continue;
+    ctx.globalAlpha = fade(gap.chain);
+    drawLength(gap.text, rect);
+  }
+  const boxes: LabelBox[] = [];
   for (const i of order) {
-    const shape = shapes[i];
-    const chain = scene.chains[i]!;
-    if (!shape) continue;
     ctx.globalAlpha = fade(i);
-    drawLabel(i, chain.label, shape.start, false);
-    if (chain.endLabel !== null && shape.end) drawLabel(i, chain.endLabel, shape.end, true);
+    for (const { label, rect } of labels) if (label.chain === i) drawLabel(label, rect);
   }
   ctx.globalAlpha = 1;
 
@@ -224,47 +243,134 @@ export function drawStage(
     ctx.lineWidth = 3;
     ctx.stroke();
   }
-  return boxes;
+  return { boxes, hiddenLabels, hiddenLengths };
 
-  function chainLabelSize(text: string, k: number) {
-    ctx.font = `600 ${LABEL_FONT_PX * k}px ${FONT}`;
-    return { k, width: Math.max(36 * k, ctx.measureText(text).width + 14 * k), height: 20 * k };
+  /** Width of the pill of a text at full size. */
+  function textWidth(text: string): number {
+    ctx.font = `600 ${LABEL_FONT_PX}px ${FONT}`;
+    return Math.max(36, ctx.measureText(text).width + 14);
   }
 
-  function labelMetrics(text: string) {
-    const { k, width, height } = chainLabelSize(text, labelScale);
-    const halfWidth = (upright ? height : width) / 2;
-    const halfHeight = (upright ? width : height) / 2;
-    return { k, width, height, halfWidth, halfHeight };
+  /** A place for every label and jumper figure, or none where there is no room for it. */
+  function placeAll() {
+    const texts = scene.chains.flatMap(({ label, endLabel }) => (endLabel === null ? [label] : [label, endLabel]));
+    const widest = texts.reduce((max, text) => Math.max(max, textWidth(text)), 0);
+    const widestShort = texts.reduce((max, text) => Math.max(max, textWidth(shortText(text))), 0);
+    const sizes = sizeLabels({ width: cellW, height: cellH }, clampScale(scale, 0.8, 1.25), widest, widestShort);
+
+    const requests: LabelRequest[] = [];
+    const wanted: Label[] = [];
+    const ends: Obstacle[] = [];
+    let hidden = false;
+    const around = (owner: number, { x, y }: Point, side: number) =>
+      ends.push({ owner, rect: { x: x - side / 2, y: y - side / 2, width: side, height: side } });
+
+    for (const i of priority) {
+      const shape = shapes[i];
+      if (!shape) continue;
+      const chain = scene.chains[i]!;
+      around(i, toScreen(shape.panels[0]!), 8);
+      around(i, toScreen(shape.panels[shape.panels.length - 1]!), Math.max(12, 14 * arrowSize));
+      const sought = [
+        { anchor: shape.start, text: chain.label, key: chain.panels[0]!, end: false },
+        { anchor: shape.end, text: chain.endLabel, key: chain.panels[chain.panels.length - 1]!, end: true },
+      ];
+      for (const { anchor, text, key, end } of sought) {
+        if (!anchor || text === null) continue;
+        const { side } = anchor;
+        const fitted = side === 'inside' ? sizes.inside : side === 'top' || side === 'bottom' ? sizes.row : sizes.side;
+        if (!fitted) {
+          hidden = true;
+          continue;
+        }
+        const shown = fitted.short ? shortText(text) : text;
+        const width = textWidth(shown) * fitted.scale;
+        const height = LABEL_HEIGHT * fitted.scale;
+        wanted.push({ chain: i, end, side, text: shown, scale: fitted.scale, upright: fitted.upright });
+        const box = fitted.upright ? { width: height, height: width } : { width, height };
+        requests.push({ owner: i, candidates: candidates(anchor, key, box) });
+      }
+    }
+
+    const lengths: Gap[] = [];
+    if (scene.screen.removedPanels.length > 0) {
+      for (const i of priority) {
+        const chain = scene.chains[i]!;
+        const shape = shapes[i];
+        if (!shape) continue;
+        for (const jumper of findJumpers(chain.panels, scene.screen, mask)) {
+          if (!jumper.crossesGap) continue;
+          const step = chain.panels.indexOf(jumper.to) - 1;
+          lengths.push({ chain: i, step, text: formatJumperLength(jumper.lengthMm) });
+        }
+      }
+    }
+    ctx.font = `600 11px ${FONT}`;
+    // The figure of a jumper stays within its panel or its own length
+    const figures: (Gap & { request: number | null })[] = lengths.map((gap) => {
+      const points = shapes[gap.chain]!.panels;
+      const a = toScreen(points[gap.step]!);
+      const b = toScreen(points[gap.step + 1]!);
+      const width = ctx.measureText(gap.text).width + 8;
+      const fits = width <= Math.max(cellW - 2, Math.abs(b.x - a.x) - 8) && 16 <= Math.max(cellH - 2, Math.abs(b.y - a.y) - 8);
+      if (!fits) return { ...gap, request: null };
+      const rect = { x: (a.x + b.x - width) / 2, y: (a.y + b.y) / 2 - 8, width, height: 16 };
+      requests.push({ owner: gap.chain, candidates: [rect] });
+      return { ...gap, request: requests.length - 1 };
+    });
+
+    const places = placeLabels(requests, ends);
+    const found = wanted.flatMap((label, n) => {
+      const rect = places[n];
+      return rect ? [{ label, rect }] : [];
+    });
+    const shown = figures.map(({ request, ...gap }) => ({ gap, rect: request === null ? null : places[request]! }));
+    return {
+      labels: found,
+      gaps: shown,
+      hiddenLabels: hidden || found.length < wanted.length,
+      hiddenLengths: shown.some(({ rect }) => !rect),
+    };
   }
 
-  /** Where a label stands on screen: one outside the grid keeps clear of it at any zoom. */
-  function placeLabel(anchor: ChainAnchor, text: string): Point {
-    const { halfWidth, halfHeight } = labelMetrics(text);
+  /** Where a label may stand: one outside the grid keeps clear of it at any zoom. */
+  function candidates(anchor: ChainAnchor, key: PanelKey, { width, height }: { width: number; height: number }): Rect[] {
     const point = toScreen(anchor);
+    const at = (x: number, y: number) => ({ x: x - width / 2, y: y - height / 2, width, height });
     switch (anchor.side) {
-      case 'top':
-        return { x: point.x, y: Math.min(point.y, view.y - halfHeight - 4) };
-      case 'bottom':
-        return { x: point.x, y: Math.max(point.y, view.y + layout.height * scale + halfHeight + 4) };
-      case 'left':
-        return { x: Math.min(point.x, view.x - halfWidth - 4), y: point.y };
-      case 'right':
-        return { x: Math.max(point.x, view.x + layout.width * scale + halfWidth + 4), y: point.y };
-      default:
-        return point;
+      case 'top': {
+        const y = Math.min(point.y, view.y - height / 2 - 4);
+        return LEVELS.map((level) => at(point.x, y - level * (height + 2)));
+      }
+      case 'bottom': {
+        const y = Math.max(point.y, view.y + layout.height * scale + height / 2 + 4);
+        return LEVELS.map((level) => at(point.x, y + level * (height + 2)));
+      }
+      case 'left': {
+        const x = Math.min(point.x, view.x - width / 2 - 4);
+        return LEVELS.map((level) => at(x - level * (width + 2), point.y));
+      }
+      case 'right': {
+        const x = Math.max(point.x, view.x + layout.width * scale + width / 2 + 4);
+        return LEVELS.map((level) => at(x + level * (width + 2), point.y));
+      }
+      default: {
+        // Below the chain point, else above it
+        const middle = toScreen(getChainPoint(layout, key)).y;
+        return [at(point.x, point.y), at(point.x, 2 * middle - point.y)];
+      }
     }
   }
 
-  function drawLabel(i: number, text: string, anchor: ChainAnchor, end: boolean) {
-    const { x, y } = placeLabel(anchor, text);
-    const { k, width, height, halfWidth, halfHeight } = labelMetrics(text);
-    boxes.push({ chain: i, end, x: x - halfWidth, y: y - halfHeight, width: halfWidth * 2, height: halfHeight * 2 });
-    if (!isVisible(x, y, Math.max(width, height))) return;
+  function drawLabel({ chain: i, end, text, scale: k, upright }: Label, rect: Rect) {
+    boxes.push({ chain: i, end, ...rect });
+    if (!isVisible(rect.x, rect.y, Math.max(rect.width, rect.height))) return;
+    const width = upright ? rect.height : rect.width;
+    const height = upright ? rect.width : rect.height;
     const color = colorOf(i);
     const over = scene.chains[i]!.level === 'over';
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(rect.x + rect.width / 2, rect.y + rect.height / 2);
     if (upright) ctx.rotate(-Math.PI / 2);
     roundRect(ctx, -width / 2, -height / 2, width, height, (end ? 3 : 10) * k);
     ctx.fillStyle = end ? colors.box : color;
@@ -276,26 +382,23 @@ export function drawStage(
       ctx.stroke();
     }
     ctx.fillStyle = end ? colors.text : colors.darkText;
+    ctx.font = `600 ${LABEL_FONT_PX * k}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 0, 1);
     ctx.restore();
   }
 
-  /** The line of a chain. Returns its steps over removed panels: they are dashed, named and without an arrow. */
-  function drawLine(shape: ChainShape, i: number, color: string) {
-    const chain = scene.chains[i]!;
-    const gaps =
-      scene.screen.removedPanels.length > 0
-        ? findJumpers(chain.panels, scene.screen, mask).filter((jumper) => jumper.crossesGap)
-        : [];
-    const crossed = new Set(gaps.map((jumper) => jumper.to));
+  /** The line of a chain, from the label at its start to the one at its end; `dashed` steps cross removed panels. */
+  function drawLine(shape: ChainShape, i: number, color: string, dashed: readonly number[]) {
     const points = shape.panels.map(toScreen);
-    const named: { text: string; x: number; y: number; step: number }[] = [];
-    // From the label at the start to the one at the end
-    const from = shape.start.side === 'inside' ? null : placeLabel(shape.start, chain.label);
-    const to =
-      shape.end && shape.end.side !== 'inside' && chain.endLabel !== null ? placeLabel(shape.end, chain.endLabel) : null;
+    // A lead goes out to a label beside the screen
+    const lead = (end: boolean) => {
+      const found = labels.find(({ label }) => label.chain === i && label.end === end && label.side !== 'inside');
+      return found && { x: found.rect.x + found.rect.width / 2, y: found.rect.y + found.rect.height / 2 };
+    };
+    const from = lead(false);
+    const to = lead(true);
     ctx.strokeStyle = color;
     ctx.lineWidth = lineWidth;
     ctx.lineJoin = 'round';
@@ -306,39 +409,31 @@ export function drawStage(
       ctx.lineTo(points[0]!.x, points[0]!.y);
     } else ctx.moveTo(points[0]!.x, points[0]!.y);
     for (let p = 1; p < points.length; p++) {
-      if (crossed.has(chain.panels[p]!)) ctx.moveTo(points[p]!.x, points[p]!.y);
+      if (dashed.includes(p - 1)) ctx.moveTo(points[p]!.x, points[p]!.y);
       else ctx.lineTo(points[p]!.x, points[p]!.y);
     }
     if (to) ctx.lineTo(to.x, to.y);
     ctx.stroke();
 
-    for (const jumper of gaps) {
-      const at = chain.panels.indexOf(jumper.to);
-      const a = points[at - 1]!;
-      const b = points[at]!;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = lineWidth;
-      ctx.setLineDash([7, 7]);
+    ctx.setLineDash([7, 7]);
+    for (const step of dashed) {
       ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
+      ctx.moveTo(points[step]!.x, points[step]!.y);
+      ctx.lineTo(points[step + 1]!.x, points[step + 1]!.y);
       ctx.stroke();
-      ctx.setLineDash([]);
-      named.push({ text: formatJumperLength(jumper.lengthMm), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, step: at - 1 });
     }
-    return named;
+    ctx.setLineDash([]);
   }
 
-  function drawLength({ text, x, y }: { text: string; x: number; y: number }) {
+  function drawLength(text: string, { x, y, width, height }: Rect) {
     ctx.font = `600 11px ${FONT}`;
-    const width = ctx.measureText(text).width + 8;
     ctx.fillStyle = colors.background;
-    roundRect(ctx, x - width / 2, y - 8, width, 16, 3);
+    roundRect(ctx, x, y, width, height, 3);
     ctx.fill();
     ctx.fillStyle = colors.text;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, x, y + 1);
+    ctx.fillText(text, x + width / 2, y + height / 2 + 1);
   }
 
   /** Column numbers above the screen and row numbers left of it, when the panels are too small for labels. */
@@ -358,6 +453,58 @@ export function drawStage(
     for (let row = fromRow; row < toRow; row++) {
       if (row % everyRow === 0) ctx.fillText(String(row + 1), view.x - before - 6, view.y + (row + 0.5) * cellH);
     }
+  }
+
+  /** A bracket with the name over (or beside) what each unit feeds, and a dashed line from one unit to the next. */
+  function drawUnits({ axis, groups }: UnitGroups) {
+    const columns = axis === 'columns';
+    const cell = columns ? cellW : cellH;
+    const start = columns ? view.x : view.y;
+    // The bracket stands outside the labels and the numbers of its side
+    const across = columns
+      ? view.y - beyond.top - (labelled ? 0 : 15) - 12
+      : view.x - beyond.left - (labelled ? 0 : 22) - 12;
+    const line = (from: Point, ...to: Point[]) => {
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      for (const point of to) ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+    };
+    const point = (along: number, at: number): Point => (columns ? { x: along, y: at } : { x: at, y: along });
+
+    ctx.font = `600 12px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.lineWidth = 1;
+    groups.forEach(({ unit, from, to }, i) => {
+      const a = start + (from - 1) * cell + 2;
+      const b = start + to * cell - 2;
+      ctx.strokeStyle = colors.label;
+      line(point(a, across + 6), point(a, across), point(b, across), point(b, across + 6));
+      const letter = getUnitLetter(unit);
+      const name = [`Unit ${letter}`, letter].find((text) => ctx.measureText(text).width <= b - a + 4);
+      if (name) {
+        ctx.fillStyle = colors.text;
+        ctx.save();
+        const middle = point((a + b) / 2, across - 5);
+        ctx.translate(middle.x, middle.y);
+        if (!columns) ctx.rotate(-Math.PI / 2);
+        ctx.fillText(name, 0, 0);
+        ctx.restore();
+      }
+      const previous = groups[i - 1];
+      if (!previous) return;
+      const between = start + ((previous.to + from - 1) / 2) * cell;
+      const far = columns
+        ? view.y + layout.rows * cellH + beyond.bottom + 4
+        : view.x + layout.cols * cellW + beyond.right + 4;
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = colors.text;
+      ctx.setLineDash([4, 4]);
+      line(point(between, across - 18), point(between, far));
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    });
   }
 }
 

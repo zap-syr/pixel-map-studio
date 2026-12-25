@@ -139,6 +139,42 @@ export function getChainShape(layout: StageLayout, chain: readonly PanelKey[], e
   return { panels, start, end, arrows };
 }
 
+export interface UnitGroups {
+  axis: 'columns' | 'rows';
+  /** In the order they stand on the stage; `from` and `to` are columns or rows as drawn, from 1. */
+  groups: { unit: number; from: number; to: number }[];
+}
+
+/**
+ * The parts of the screen that each unit feeds, when there are several and they stand beside each other (in columns,
+ * else in rows). Null when they are mixed: a heading would then claim panels of another unit.
+ */
+export function getUnitGroups(
+  layout: StageLayout,
+  chains: readonly { unit?: number; panels: readonly PanelKey[] }[],
+): UnitGroups | null {
+  const extents = new Map<number, { columns: [number, number]; rows: [number, number] }>();
+  for (const { unit, panels } of chains) {
+    if (unit === undefined) continue;
+    for (const key of panels) {
+      const { row, col } = toCell(key);
+      const column = viewColumn(layout, col);
+      let extent = extents.get(unit);
+      if (!extent) extents.set(unit, (extent = { columns: [column, column], rows: [row, row] }));
+      extent.columns = [Math.min(extent.columns[0], column), Math.max(extent.columns[1], column)];
+      extent.rows = [Math.min(extent.rows[0], row), Math.max(extent.rows[1], row)];
+    }
+  }
+  if (extents.size < 2) return null;
+  for (const axis of ['columns', 'rows'] as const) {
+    const groups = [...extents]
+      .map(([unit, extent]) => ({ unit, from: extent[axis][0], to: extent[axis][1] }))
+      .sort((a, b) => a.from - b.from);
+    if (groups.every((group, i) => i === 0 || group.from > groups[i - 1]!.to)) return { axis, groups };
+  }
+  return null;
+}
+
 /** The first chain that holds the panel, -1 for none. */
 export function getChainAt(chains: readonly { panels: readonly PanelKey[] }[], panel: PanelKey): number {
   return chains.findIndex((chain) => chain.panels.includes(panel));

@@ -4,7 +4,8 @@ import { useEditTarget } from '../../hooks/useEditTarget';
 import { useElementSize } from '../../hooks/useElementSize';
 import { useViewportCommands } from '../../hooks/useViewportCommands';
 import { useWheelGestures } from '../../hooks/useWheelGestures';
-import { getStageLayout, type StageLayout } from '../../lib/cabling/layout';
+import { hasPanelLabels } from '../../lib/cabling/draw';
+import { getStageLayout, getUnitGroups, type StageLayout } from '../../lib/cabling/layout';
 import { PLANNING_NOTICE } from '../../lib/cabling/text';
 import { setPicked, type StageSide } from '../../lib/cabling/ui';
 import {
@@ -27,8 +28,13 @@ import { useCablingViewProps } from './useCablingViewProps';
 
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
-/** Room around the screen for the labels of the chains and what lies over the stage. */
-const PAD = { x: 90, top: 100, bottom: 150 };
+/**
+ * Room around the screen: the sides for labels of the chains, the top for the title, labels and edge numbers, more
+ * of it for the headings of units. The bottom is measured.
+ */
+const PAD = { x: 90, top: 126, units: 26, labels: 50 };
+/** Height of the zoom toolbar with its gaps, below the captions. */
+const BELOW_CAPTIONS = 56;
 
 const MODES = [
   { value: 'data' as const, label: 'Data' },
@@ -40,14 +46,14 @@ const SIDES = [
 ];
 
 /** The whole screen in the middle of the free part of the stage. */
-function fitView(layout: StageLayout, size: Size, maxScale: number): ViewTransform {
+function fitView(layout: StageLayout, size: Size, maxScale: number, free: { top: number; bottom: number }): ViewTransform {
   const width = Math.max(1, size.width - PAD.x * 2);
-  const height = Math.max(1, size.height - PAD.top - PAD.bottom);
+  const height = Math.max(1, size.height - free.top - free.bottom);
   const scale = clampScale(Math.min(width / layout.width, height / layout.height), MIN_ZOOM, maxScale);
   return {
     scale,
     x: (size.width - layout.width * scale) / 2,
-    y: PAD.top + (height - layout.height * scale) / 2,
+    y: free.top + (height - layout.height * scale) / 2,
   };
 }
 
@@ -78,7 +84,14 @@ export default function CablingViewport() {
   const [zoom, setZoom] = useState(() => ({ key: fitKey, view: getView(fitKey) }));
   if (zoom.key !== fitKey) setZoom({ key: fitKey, view: getView(fitKey) });
   useEffect(() => keepView(zoom.key, zoom.view), [zoom, keepView]);
-  const fitted = size.width > 0 ? fitView(layout, size, 1) : { x: 0, y: 0, scale: 1 };
+  // The captions and the planning notice must not lie over the chains
+  const [captionsRef, captionsSize] = useElementSize<HTMLDivElement>();
+  const units = getUnitGroups(layout, chains);
+  const free = {
+    top: PAD.top + (units?.axis === 'columns' ? PAD.units : 0),
+    bottom: BELOW_CAPTIONS + captionsSize.height + PAD.labels,
+  };
+  const fitted = size.width > 0 ? fitView(layout, size, 1, free) : { x: 0, y: 0, scale: 1 };
   const transform = zoom.view ?? fitted;
   const fittedRef = useRef(fitted);
   useLayoutEffect(() => {
@@ -93,7 +106,7 @@ export default function CablingViewport() {
   const center = { x: size.width / 2, y: size.height / 2 };
   const zoomBy = (factor: number) => setView((v) => zoomViewAround(v, factor, center, MIN_ZOOM, MAX_ZOOM));
   const zoomTo = (scale: number) => setView((v) => setViewScaleAround(v, scale, center, MIN_ZOOM, MAX_ZOOM));
-  const fit = () => setView(() => fitView(layout, size, MAX_ZOOM));
+  const fit = () => setView(() => fitView(layout, size, MAX_ZOOM, free));
   const canZoomIn = transform.scale < MAX_ZOOM;
   const canZoomOut = transform.scale > MIN_ZOOM;
   useWheelGestures(containerRef, (gesture, pointer) => {
@@ -141,18 +154,25 @@ export default function CablingViewport() {
         ? getDataChip(view.dataResult, picked, view.data.result.units.length)
         : getPowerChip(view.powerResult, picked);
   const gaps = view.findings.some((f) => f.kind === 'gap-jumpers');
+  const [hidden, setHidden] = useState({ labels: false, lengths: false });
+  const pills = !isData
+    ? 'Filled pill: mains lead into the first panel, circuit and phase. Square: last panel of the circuit.'
+    : chains.some((c) => c.endLabel)
+      ? 'Filled pill: main port, start of the chain. Outlined box: backup port, end of the chain.'
+      : 'Filled pill: main port, start of the chain.';
+  const zoomForLabels = `Zoom in to read ${isData ? 'port' : 'circuit'} labels.`;
   const captions = [
-    chains.length === 0
-      ? ''
-      : !isData
-        ? 'Filled pill: mains lead into the first panel, circuit and phase. Square: last panel of the circuit.'
-        : chains.some((c) => c.endLabel)
-          ? 'Filled pill: main port, start of the chain. Outlined box: backup port, end of the chain.'
-          : 'Filled pill: main port, start of the chain.',
+    chains.length === 0 ? '' : hidden.labels ? `${pills} ${zoomForLabels}` : pills,
     gaps
-      ? 'Dashed: the jumper crosses removed panels. The figure is the distance between panel centers, ' +
-        'the cable must be longer.'
+      ? 'Dashed: the jumper crosses removed panels. ' +
+        (hidden.lengths
+          ? 'Zoom in to read the jumper lengths.'
+          : 'The figure is the distance between panel centers, the cable must be longer.')
       : '',
+    chains.length > 0 && !hasPanelLabels(layout, transform.scale)
+      ? 'Cells under 40 px show column and row numbers on the edges instead of panel labels.'
+      : '',
+    units ? 'Dashed lines: from one unit to the next.' : '',
     rear ? 'Panel numbers stay the same as on the test pattern: 1,1 is now at the top right.' : '',
   ].filter(Boolean);
   const metrics = [
@@ -190,6 +210,7 @@ export default function CablingViewport() {
           onDelete={(index) => dispatch({ type: 'cabling/deleteChain', mode: ui.mode, id: screen.id, index })}
           onPan={(dx, dy) => setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }))}
           onStatus={(next) => setStatus({ ...next, plan: null })}
+          onHidden={setHidden}
         />
 
         <div className="absolute top-3 left-3 flex flex-col items-start gap-2">
@@ -215,19 +236,18 @@ export default function CablingViewport() {
           size="sm"
           className="absolute! top-3 right-3"
         />
-        <div className="pointer-events-none absolute inset-x-40 top-3 flex flex-col items-center gap-0.5 text-center">
-          <p
-            className={
-              rear
-                ? 'rounded-control-sm border border-control px-2 text-body font-semibold tracking-wide text-fg uppercase'
-                : 'text-body font-semibold text-fg'
-            }
+        {/* The backgrounds keep the title readable over a grid that was moved under it */}
+        <div className="pointer-events-none absolute inset-x-40 top-3 flex justify-center text-center">
+          <div
+            className={`flex flex-col items-center rounded-control bg-app/85 px-3 ${
+              rear ? 'min-w-56 border-2 border-fg pt-1 pb-1.5' : 'border-2 border-transparent pt-1 pb-1.5'
+            }`}
           >
-            {rear ? 'Rear view' : 'Front view'}
-          </p>
-          <p className="text-caption text-fg-muted">
-            {rear ? 'from behind the screen' : 'as seen by the audience'}
-          </p>
+            <p className={`text-body font-semibold text-fg ${rear ? 'uppercase' : ''}`}>
+              {rear ? 'Rear view' : 'Front view'}
+            </p>
+            <p className="text-caption text-fg-muted">{rear ? 'from behind the screen' : 'as seen by the audience'}</p>
+          </div>
         </div>
 
         {empty && (
@@ -239,7 +259,10 @@ export default function CablingViewport() {
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-x-6 bottom-14 flex flex-col items-center gap-1 text-center">
+        <div
+          ref={captionsRef}
+          className="pointer-events-none absolute inset-x-6 bottom-14 flex flex-col items-center gap-1 text-center"
+        >
           {captions.map((caption) => (
             <p key={caption} className="rounded-control-sm bg-app/85 px-2 text-caption text-fg-muted">
               {caption}

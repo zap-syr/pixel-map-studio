@@ -22,6 +22,7 @@ export interface StageChain {
   endMark: boolean;        // A square at the last panel of a circuit
   level: LoadLevel;
   color: number;           // By port or circuit number, so a chain keeps it when another one goes
+  unit?: number;           // Unit of the data port, once the project has two
 }
 
 export function getDataChains(result: DataScreenResult, units: number): StageChain[] {
@@ -33,6 +34,7 @@ export function getDataChains(result: DataScreenResult, units: number): StageCha
     endMark: false,
     level: load?.level ?? 'ok',
     color: port ? port.port - 1 : i,
+    ...(port && units > 1 ? { unit: port.unit } : {}),
   }));
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FALLBACK_CABLING_COLORS, readCablingColors } from './colors';
 import { resolveDataCabling } from './data';
 import { drawStage } from './draw';
-import { getCellCenter, getChainShape, getPanelAt, getStageLayout } from './layout';
+import { getCellCenter, getChainShape, getPanelAt, getStageLayout, getUnitGroups } from './layout';
 import { CENTER, CENTER_HOLES, MX40, columns, makeScreen, routed } from './testScreens';
 import { getDataChains } from './view';
 
@@ -30,6 +30,21 @@ describe('stage layout', () => {
     expect([shape.start.side, shape.end!.side]).toEqual(['bottom', 'bottom']);
     expect(shape.start.y).toBeGreaterThan(layout.height);
     expect(shape.arrows).toHaveLength(11);
+  });
+
+  it('names the parts of the units where they stand beside or above each other', () => {
+    const on = (unit: number, cols: number[]) => ({ unit, panels: columns(6, cols) });
+    expect(getUnitGroups(layout, [on(1, [1, 2]), on(2, [3, 4]), on(1, [2])])).toEqual({
+      axis: 'columns',
+      groups: [{ unit: 1, from: 1, to: 2 }, { unit: 2, from: 3, to: 4 }],
+    });
+    expect(getUnitGroups(rear, [on(1, [1, 2]), on(2, [3, 4])])!.groups.map((g) => g.unit)).toEqual([2, 1]);
+    const rows = [{ unit: 1, panels: ['1,1', '1,18'] }, { unit: 2, panels: ['2,1', '2,18'] }];
+    expect(getUnitGroups(layout, rows)?.axis).toBe('rows');
+    // Mixed, one unit only, or no units at all
+    expect(getUnitGroups(layout, [on(1, [1, 3]), on(2, [2])])).toBeNull();
+    expect(getUnitGroups(layout, [on(1, [1]), on(1, [2])])).toBeNull();
+    expect(getUnitGroups(layout, [{ panels: ['1,1'] }])).toBeNull();
   });
 
   it('keeps the two labels of a chain of one panel or a closed loop apart', () => {
@@ -63,15 +78,23 @@ describe('drawStage', () => {
     const { ctx, texts } = recorder();
     const scene = { screen, chains, unconnected: ['1,1'], picked: 0, drawing: ['2,1'] };
     const view = { x: 20, y: 40, scale };
-    const boxes = drawStage(ctx, scene, getStageLayout(screen, false), view, size, FALLBACK_CABLING_COLORS);
-    return { texts, boxes, chains };
+    const drawn = drawStage(ctx, scene, getStageLayout(screen, false), view, size, FALLBACK_CABLING_COLORS);
+    return { ...drawn, texts, chains };
   };
 
   it('draws the panel labels, the ports and one box for each label', () => {
-    const { texts, boxes, chains } = draw(1);
+    const { texts, boxes, chains, hiddenLabels } = draw(1);
     expect(texts).toContain('6,1');
     expect(texts).toContain(chains[0]!.label);
     expect(boxes).toHaveLength(chains.length * 2);
+    expect(hiddenLabels).toBe(false);
+  });
+
+  it('leaves out the labels that have no room, and says so', () => {
+    const { texts, boxes, chains, hiddenLabels } = draw(0.2);
+    expect(boxes).toEqual([]);
+    expect(texts).not.toContain(chains[0]!.label);
+    expect(hiddenLabels).toBe(true);
   });
 
   it('numbers the edges when panels are small, and draws only what is visible', () => {

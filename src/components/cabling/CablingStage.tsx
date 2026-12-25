@@ -32,6 +32,8 @@ export interface CablingStageProps {
   onPan: (dx: number, dy: number) => void;
   /** Whether a chain is being drawn, and what the last drawing took from other chains. */
   onStatus: (status: { drawing: boolean; note: string | null }) => void;
+  /** Called after every drawing with what had no room at this zoom. */
+  onHidden: (hidden: { labels: boolean; lengths: boolean }) => void;
 }
 
 /** The pointer has this long a reach around the handle at the end of the picked chain. */
@@ -70,12 +72,14 @@ export default function CablingStage({
   onDelete,
   onPan,
   onStatus,
+  onHidden,
 }: CablingStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [colors] = useState(() => readDocumentCablingColors());
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const boxes = useRef<LabelBox[]>([]);
+  const reported = useRef('');
 
   // A new chain gets its number with the drawing; until then the first color that no chain has
   const used = new Set(chains.map((chain) => chain.color));
@@ -99,7 +103,12 @@ export default function CablingStage({
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     const scene = { screen, chains: shown, unconnected: loose, picked: preview ? preview.index : picked, drawing: fresh };
-    boxes.current = drawStage(ctx, scene, layout, view, size, colors);
+    const drawn = drawStage(ctx, scene, layout, view, size, colors);
+    boxes.current = drawn.boxes;
+    const hidden = `${drawn.hiddenLabels}|${drawn.hiddenLengths}`;
+    if (hidden === reported.current) return;
+    reported.current = hidden;
+    onHidden({ labels: drawn.hiddenLabels, lengths: drawn.hiddenLengths });
   });
 
   const screenPoint = (e: { clientX: number; clientY: number }) => {
