@@ -69,6 +69,8 @@ const NOTICE_MS = 6000;
 const NO_OUTPUTS: MediaOutput[] = [];
 /** Wide enough for the label of a snap guide, such as "x 15360". */
 const GUIDE_LABEL_ROOM = 48;
+/** What a frame header that reaches past its frame leaves free before the next one. */
+const HEADER_CLEARANCE = 4;
 
 /** Pointer gesture in progress on the stage. */
 type Gesture =
@@ -114,7 +116,7 @@ export default function OutputsStage() {
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const outputs = activeMap?.outputs ?? NO_OUTPUTS;
   const hasOutputs = outputs.length > 0;
-  const { view, layout, layoutAt, update, fit, zoomIn, zoomOut, zoomTo, canZoomIn, canZoomOut } = useOutputView(
+  const { view, layout, spacing, layoutAt, update, fit, zoomIn, zoomOut, zoomTo, canZoomIn, canZoomOut } = useOutputView(
     `${projectEpoch}|${activeMap?.id ?? ''}`,
     outputs,
     size,
@@ -840,6 +842,7 @@ export default function OutputsStage() {
                 key={output.id}
                 output={output}
                 rect={frame.header}
+                spill={spacing.gap - HEADER_CLEARANCE}
                 flag={own.some((c) => c.kind === 'outside') ? 'Outside' : own.length > 0 ? 'Overlap' : null}
                 first={index === 0}
                 last={index === outputs.length - 1}

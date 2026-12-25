@@ -1,25 +1,18 @@
 import { useRef } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Trash2, TriangleAlert } from 'lucide-react';
+import { fitFrameHeader } from '../../lib/outputMap/header';
 import type { Rect } from '../../types/canvas';
 import type { MediaOutput } from '../../types/outputMap';
 import Menu from '../ui/Menu';
 import Tooltip from '../ui/Tooltip';
-
-/** Frames narrower than this leave out the refresh rate; more is needed beside a flag. */
-const RATE_MIN_WIDTH = 190;
-const RATE_MIN_WIDTH_FLAGGED = 280;
-/** Below this a flag is its icon alone. */
-const FLAG_TEXT_MIN_WIDTH = 235;
-/** Below this the parts move closer. */
-const TIGHT_WIDTH = 190;
-/** A size is never cut: where it does not fit beside the name, it is left out. */
-const SIZE_MIN_WIDTH = 140;
-const SIZE_MIN_WIDTH_FLAGGED = 160;
+import { useHeaderWidths } from './useHeaderWidths';
 
 interface FrameHeaderProps {
   output: MediaOutput;
   /** Where the header is on the stage. */
   rect: Rect;
+  /** Room beside the frame that a header too narrow for its name may reach into, stage px. */
+  spill: number;
   /** What is wrong in the output, if anything. */
   flag: 'Outside' | 'Overlap' | null;
   first: boolean;
@@ -30,43 +23,65 @@ interface FrameHeaderProps {
 }
 
 /** Name and format above a frame, with the menu of the output. */
-export default function FrameHeader({ output, rect, flag, first, last, onEdit, onMove, onRemove }: FrameHeaderProps) {
+export default function FrameHeader({
+  output,
+  rect,
+  spill,
+  flag,
+  first,
+  last,
+  onEdit,
+  onMove,
+  onRemove,
+}: FrameHeaderProps) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const withRate = rect.width >= (flag ? RATE_MIN_WIDTH_FLAGGED : RATE_MIN_WIDTH);
-  const format = `${output.width} x ${output.height}${withRate ? `, ${output.refreshHz} Hz` : ''}`;
-  const full = `${output.width} x ${output.height}, ${output.refreshHz} Hz`;
-  const withSize = rect.width >= (flag ? SIZE_MIN_WIDTH_FLAGGED : SIZE_MIN_WIDTH);
+  const size = `${output.width} x ${output.height}`;
+  const full = `${size}, ${output.refreshHz} Hz`;
+  const widths = useHeaderWidths(output.name, size, full, flag ?? '');
+  // Nothing but the name before the first layout, which is before the first paint
+  const fit = widths && fitFrameHeader(rect.width, spill, widths);
+  const shownSize = fit?.size ? (fit.size === 'rate' ? full : size) : null;
+  const over = fit?.menu === 'over';
 
   return (
     <div
       ref={ref}
       data-output-id={output.id}
-      className={`absolute flex items-center text-caption whitespace-nowrap text-fg-muted tabular ${
-        rect.width < TIGHT_WIDTH ? 'gap-1.5' : 'gap-2'
-      }`}
-      style={{ left: rect.x, top: rect.y, width: Math.max(rect.width, 44), height: rect.height }}
+      className="group absolute flex items-center text-caption whitespace-nowrap text-fg-muted tabular"
+      style={{ left: rect.x, top: rect.y, width: fit?.width ?? rect.width, height: rect.height }}
     >
-      {/* With the size left out, the tooltip of the name says it */}
-      <Tooltip
-        content={withSize ? output.name : `${output.name}: ${full}`}
-        onlyWhenTruncated={withSize}
-        className={`shrink ${withSize ? 'min-w-8' : 'min-w-4'}`}
-      >
-        <span className="w-full min-w-0 truncate font-semibold text-fg">{output.name}</span>
-      </Tooltip>
-      {withSize && (
-        // Says the rate where it is left out
-        <Tooltip content={full} onlyWhenTruncated={withRate} className="shrink-0">
-          <span>{format}</span>
+      <span className="flex min-w-0 flex-1 items-center" style={{ gap: fit?.gap }}>
+        {/* With the size left out, the tooltip of the name says it */}
+        <Tooltip
+          content={shownSize ? output.name : `${output.name}: ${full}`}
+          onlyWhenTruncated={shownSize !== null}
+          className="min-w-0 shrink"
+        >
+          <span className="w-full min-w-0 truncate font-semibold text-fg">{output.name}</span>
         </Tooltip>
-      )}
-      {flag && (
-        <span className="flex shrink-0 items-center gap-1.5 text-danger">
-          <TriangleAlert size={14} aria-hidden />
-          <span className={rect.width >= FLAG_TEXT_MIN_WIDTH ? '' : 'sr-only'}>{flag}</span>
-        </span>
-      )}
-      <span className="ml-auto flex shrink-0">
+        {shownSize && (
+          // Says the rate where it is left out
+          <Tooltip content={full} onlyWhenTruncated={fit?.size === 'rate'} className="shrink-0">
+            <span>{shownSize}</span>
+          </Tooltip>
+        )}
+        {flag &&
+          (fit?.flag ? (
+            <span className="flex shrink-0 items-center gap-1.5 text-danger">
+              <TriangleAlert size={14} aria-hidden />
+              <span className={fit.flag === 'text' ? '' : 'sr-only'}>{flag}</span>
+            </span>
+          ) : (
+            <span className="sr-only">{flag}</span>
+          ))}
+      </span>
+      <span
+        className={
+          over
+            ? 'absolute right-0 flex rounded-control-sm bg-app opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100'
+            : 'flex shrink-0'
+        }
+      >
         <Menu
           label={`Actions for ${output.name}`}
           className="size-5!"

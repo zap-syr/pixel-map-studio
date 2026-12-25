@@ -83,6 +83,7 @@ export function useOutputView(key: string, outputs: readonly MediaOutput[], size
   return {
     view,
     layout,
+    spacing,
     layoutAt,
     update,
     fit,
