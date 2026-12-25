@@ -106,8 +106,12 @@ function dialogKind(): 'none' | 'pdf' | 'other' {
   return document.querySelector('[data-pdf-dialog]') ? 'pdf' : 'none';
 }
 
-const hasPageSelection = (): boolean =>
-  typeof window !== 'undefined' && Boolean(window.getSelection?.()?.toString());
+/** A field that was left still gives its text to `toString()`, though nothing is selected anymore: collapsed. */
+const hasPageSelection = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const selection = window.getSelection?.();
+  return selection?.isCollapsed === false && selection.toString() !== '';
+};
 
 export function getEditState(focus: Element | null = editFocus()): EditState {
   const text = isTextFocus(focus);

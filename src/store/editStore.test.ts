@@ -1,7 +1,7 @@
 /** What the Edit commands act on when a field has the focus. The tests have no DOM, so a small one stands in. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Step } from '../lib/history';
-import { editFocus, getEditMenuState, runEdit, setEditFocus, setEditHistory } from './editStore';
+import { editFocus, getEditMenuState, getEditState, runEdit, setEditFocus, setEditHistory } from './editStore';
 import { noteTyping, startField, startFieldPart } from './historyStamp';
 
 class FakeElement {
@@ -32,9 +32,12 @@ const page = {
 
 /** The capture listeners for `input` on the window. */
 const listeners = new Set<(e: unknown) => void>();
+/** What `getSelection` of the page tells. */
+let selected = { isCollapsed: true, text: '' };
 const view = {
   addEventListener: (_: string, listener: (e: unknown) => void) => listeners.add(listener),
   removeEventListener: (_: string, listener: (e: unknown) => void) => listeners.delete(listener),
+  getSelection: () => ({ isCollapsed: selected.isCollapsed, toString: () => selected.text }),
 };
 
 const undo = vi.fn();
@@ -131,6 +134,25 @@ describe('undo and redo with a field focused', () => {
     expect(getEditMenuState()).toMatchObject({ text: true, typed: false, undo: true });
     noteTyping();
     expect(getEditMenuState()).toMatchObject({ text: true, typed: true });
+  });
+});
+
+describe('copy', () => {
+  it('takes page text only while its selection shows', () => {
+    field.blur();
+    // A field that was left: its text is still told, of a collapsed selection
+    selected = { isCollapsed: true, text: '22' };
+    runEdit('copy');
+    expect([getEditState().copy, commands()]).toEqual([false, []]);
+    selected = { isCollapsed: false, text: '22' };
+    runEdit('copy');
+    expect([getEditState().copy, commands()]).toEqual([true, ['copy']]);
+    selected = { isCollapsed: true, text: '' };
+  });
+
+  it('is left to the browser inside a field, whose selection the page does not tell', () => {
+    runEdit('copy');
+    expect([getEditState().copy, commands()]).toEqual([true, ['copy']]);
   });
 });
 
