@@ -8,6 +8,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { useViewportZoom } from '../hooks/useViewportZoom';
+import { beginGesture, endGesture } from '../store/historyStamp';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
 import { SCREENS_SHORTCUTS } from './viewport/shortcutRows';
@@ -86,9 +87,15 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Control') setCtrlHeld(e.type === 'keydown');
     };
-    const onBlur = () => setCtrlHeld(false);
     const onUp = () => {
+      if (!gestureRef.current) return;
       gestureRef.current = null;
+      endGesture();
+    };
+    // Another window taking over reports no release
+    const onBlur = () => {
+      setCtrlHeld(false);
+      onUp();
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
@@ -99,6 +106,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       window.removeEventListener('keyup', onKey);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('mouseup', onUp);
+      onUp();
     };
   }, []);
 
@@ -125,6 +133,8 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
       if (!panel) return;
       const removed = !isPanelRemoved(pattern.removedPanels, panel.row, panel.col);
       gestureRef.current = { removed, last: panelKey(panel.row, panel.col) };
+      // The whole stroke is one step of the history
+      beginGesture();
       togglePanel(pattern.id, panel.row, panel.col, removed);
     }
   };

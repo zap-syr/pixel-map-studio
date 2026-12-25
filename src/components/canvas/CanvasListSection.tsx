@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Copy, Plus, Trash2 } from 'lucide-react';
+import { useEditTarget } from '../../hooks/useEditTarget';
 import { formatScreenCount } from '../../lib/canvasLibrary';
 import { revealInList } from '../../lib/listScroll';
 import { useCanvases } from '../../store/useCanvases';
@@ -18,7 +19,8 @@ interface CanvasListSectionProps {
 
 /** Canvases section: list with checkboxes, inline rename and "..." menu. */
 export default function CanvasListSection({ checkedIds, onToggleChecked, onToggleAllChecked }: CanvasListSectionProps) {
-  const { canvases, activeCanvas, addCanvas, duplicateCanvas, removeCanvas, renameCanvas, selectCanvas } = useCanvases();
+  const { canvases, activeCanvas, addCanvas, duplicateCanvas, removeCanvas, renameCanvas, selectCanvas, selectAll } =
+    useCanvases();
   const listRef = useRef<HTMLUListElement | null>(null);
   const knownIds = useRef(new Set(canvases.map((c) => c.id)));
   const { getCanvasListScroll, setCanvasListScroll } = useCanvasUi();
@@ -40,6 +42,18 @@ export default function CanvasListSection({ checkedIds, onToggleChecked, onToggl
   const checked = canvases.filter((c) => checkedIds.has(c.id));
   const allChecked = canvases.length > 0 && checked.length === canvases.length;
   const canDelete = canvases.length > 1;
+
+  // With a row of the list focused, Duplicate and Delete of the Edit menu act on its canvas
+  useEditTarget((focus) => {
+    const row = focus && listRef.current?.contains(focus) ? focus.closest<HTMLElement>('[data-canvas-id]') : null;
+    const id = row?.dataset.canvasId;
+    if (id === undefined) return null;
+    return {
+      duplicate: () => duplicateCanvas(id),
+      delete: canDelete ? () => removeCanvas(id, checkedIds.has(id)) : null,
+      selectAll,
+    };
+  }, 'row');
 
   return (
     // Half a section gap below, like the Screens sidebar: the divider does not move on a view switch

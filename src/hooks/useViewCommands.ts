@@ -1,11 +1,12 @@
 /**
- * What the View and Help commands need from the window itself: their keys, and for the system menu of macOS the
- * state of the page. Used once, by the top bar.
+ * What the View and Help commands need from the window itself: their keys. And the state of the page for the system
+ * menu of macOS, Edit included. Used once, by the top bar.
  */
 import { useEffect } from 'react';
 import { matchViewShortcut } from '../lib/appCommands';
 import { blocksZoomKeys, isModalOpen } from '../lib/domFocus';
 import { getDesktop, getMenuPlatform } from '../lib/platform';
+import { getEditMenuState, subscribeEdit } from '../store/editStore';
 import { runViewCommandFrom } from '../store/viewCommands';
 import { useViewState } from '../store/viewStore';
 
@@ -30,6 +31,31 @@ export function useViewCommands() {
   const { density, zoomable, zoomIn, zoomOut, shortcuts } = useViewState();
   useEffect(() => {
     const desktop = getDesktop();
-    if (desktop?.platform === 'darwin') desktop.showMenuState({ density, zoomable, zoomIn, zoomOut, shortcuts });
+    if (desktop?.platform !== 'darwin') return;
+    let timer: number | undefined;
+    let sent = '';
+    const send = () => {
+      const menu = { density, zoomable, zoomIn, zoomOut, shortcuts, edit: getEditMenuState() };
+      const text = JSON.stringify(menu);
+      // The main process builds the menu anew for every state
+      if (text === sent) return;
+      sent = text;
+      desktop.showMenuState(menu);
+    };
+    // Once the focus has settled and the views are drawn
+    const later = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(send);
+    };
+    later();
+    // Edit follows the history, the lists, the focus and the end of a drag
+    const events = ['focusin', 'focusout', 'pointerup'] as const;
+    events.forEach((event) => window.addEventListener(event, later));
+    const stop = subscribeEdit(later);
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((event) => window.removeEventListener(event, later));
+      stop();
+    };
   }, [density, zoomable, zoomIn, zoomOut, shortcuts]);
 }

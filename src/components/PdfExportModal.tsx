@@ -14,6 +14,7 @@ import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/
 import { useCanvases } from '../store/useCanvases';
 import { usePages } from '../store/usePages';
 import { usePatterns } from '../store/usePatterns';
+import { setPlace, usePlace } from '../store/placeStore';
 import { useProject } from '../store/useProject';
 import { useSurfaces } from '../store/useSurfaces';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
@@ -136,8 +137,9 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   const setMeta = (patch: Partial<PdfSettings['metadata']>) =>
     setSettings((s) => ({ ...s, metadata: { ...s.metadata, ...patch } }));
 
-  // The custom page whose editor has taken the place of the left column
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // The custom page whose editor has taken the place of the left column; an undo can open it too
+  const editingId = usePlace().pageId;
+  const setEditingId = (pageId: string | null) => setPlace({ pageId });
   const editing = customPages.find((p) => p.id === editingId);
   const mainRef = useRef<HTMLDivElement | null>(null);
   const mainScroll = useRef(0);
@@ -167,9 +169,9 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   /** What the focus goes to after an undo, or in place of a lost one. */
   const focusRestored = (deletion: DialogDeletion | null) => {
     if (deletion?.kind === 'picture') {
-      const { holder, picture, pictureIds } = deletion;
+      const { holder, index } = deletion;
       const list = `ul[aria-label="Pictures of the ${holder === null ? 'cover' : 'page'}"]`;
-      const slot = `${list} [data-slot="add-${Math.max(0, pictureIds.indexOf(picture.id))}"]`;
+      const slot = `${list} [data-slot="add-${index}"]`;
       if (holder === null || holder === editingId) {
         dialogRef.current?.querySelector<HTMLElement>(slot)?.focus();
         return;
@@ -288,6 +290,8 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
         role="dialog"
         aria-modal="true"
         aria-labelledby="pdf-title"
+        // Undo and redo work in here, for what was made in here (see store/editStore.ts)
+        data-pdf-dialog=""
         className="app-no-drag flex min-h-0 w-full flex-col rounded-panel border border-popover bg-panel shadow-popover outline-none"
       >
         <header className="flex items-center justify-between border-b border-line px-5 py-3">
@@ -378,7 +382,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
               empty={preview.empty}
               focusPage={focusedPage}
             />
-            <PdfPagesUndo onFocus={focusRestored} onBlocked={showNotice} />
+            <PdfPagesUndo onFocus={focusRestored} />
           </div>
         </div>
 

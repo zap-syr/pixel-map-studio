@@ -15,13 +15,23 @@ import {
 } from 'electron';
 
 let open = 0;
+let changed = () => {};
+
+export const dialogOpen = (): boolean => open > 0;
+
+/** `listener` hears of each dialog that opens or closes (the system menu of macOS follows it). */
+export function watchDialogs(listener: () => void): void {
+  changed = listener;
+}
 
 async function counted<T>(window: BrowserWindow, shown: () => Promise<T>): Promise<T> {
   open++;
+  changed();
   try {
     return await shown();
   } finally {
     open--;
+    changed();
     if (!window.isDestroyed()) window.flashFrame(false);
   }
 }

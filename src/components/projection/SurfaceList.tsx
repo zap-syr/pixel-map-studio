@@ -1,9 +1,10 @@
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { Copy, Plus, Trash2 } from 'lucide-react';
+import { useEditTarget } from '../../hooks/useEditTarget';
 import { useListScroll } from '../../hooks/useListScroll';
 import { useSurfaceSelection } from '../../hooks/useSurfaceSelection';
 import { isTextEntry } from '../../lib/domFocus';
-import { getListKeyAction, isRowTarget } from '../../lib/listKeys';
+import { actsOnPress, getListKeyAction, isRowTarget } from '../../lib/listKeys';
 import { revealInList } from '../../lib/listScroll';
 import { getSurfaceMetrics } from '../../lib/projection';
 import {
@@ -92,6 +93,17 @@ export default function SurfaceList() {
     else apply(toggleSelection(allIds, selectedIds, activeId, id));
   };
 
+  useEditTarget((focus) => {
+    // As the keys do: on a focused row of the list its targets, else the selection
+    const row = focus && listRef.current?.contains(focus) ? focus.closest<HTMLElement>('[data-surface-id]') : null;
+    const targets = rowTargets(row?.dataset.surfaceId ?? activeId);
+    return {
+      duplicate: () => duplicate(targets),
+      delete: canDelete ? () => remove(targets) : null,
+      selectAll: () => apply(selectAll(allIds, activeId)),
+    };
+  });
+
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
     const target = e.target as HTMLElement;
     // Portals (menus) bubble through React; only keys pressed on a row of the list are ours
@@ -107,10 +119,9 @@ export default function SurfaceList() {
         focusRow(() => next);
       }
     } else if (action === 'delete') {
-      // A held key must not delete surface after surface: only the last deletion can be undone
-      if (!e.repeat) remove(rowTargets(id));
+      if (actsOnPress(action, e.repeat)) remove(rowTargets(id));
     } else if (action === 'duplicate') {
-      duplicate(rowTargets(id));
+      if (actsOnPress(action, e.repeat)) duplicate(rowTargets(id));
     } else if (action === 'selectAll') {
       apply(selectAll(allIds, activeId));
     } else if (action === 'collapse' && multi) {

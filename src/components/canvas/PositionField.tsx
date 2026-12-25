@@ -7,6 +7,7 @@ import {
   stepNumber,
   validateNumberInput,
 } from '../../lib/numberInput';
+import { markRevert, startFieldPart } from '../../store/historyStamp';
 import NumberStepper from '../ui/NumberStepper';
 import { numberInputProps } from '../ui/numberInputProps';
 import { fieldClass, labelClass } from '../ui/styles';
@@ -120,6 +121,8 @@ export default function PositionField({
     if (delta !== null) {
       // The caret must not jump to an end of the text
       e.preventDefault();
+      // A held key is one step of the history
+      if (!e.repeat) startFieldPart();
       step(delta);
     } else if (e.key === 'Enter') {
       // Leaving the field commits (see lib/fieldKeys.ts); an unusable text stays on screen with its reason
@@ -127,6 +130,8 @@ export default function PositionField({
     } else if (e.key === 'Escape') {
       e.preventDefault();
       reverting.current = true;
+      // Part of the same edit for the history: nothing stays to undo
+      markRevert();
       if (origin.current !== position) onNudge(origin.current - position);
       e.currentTarget.blur();
     }
@@ -159,6 +164,7 @@ export default function PositionField({
             setFocused(false);
           }}
           onKeyDown={onKeyDown}
+          onKeyUp={(e) => getKeyStep(e) !== null && startFieldPart()}
           // Scrolling the page must not change the value under the pointer; an uncommitted text is dropped
           onWheel={(e) => {
             if (document.activeElement !== e.currentTarget) return;

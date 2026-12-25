@@ -1,5 +1,5 @@
 /** The bridge the Electron preload puts on `window`. The browser version has none. */
-import type { CommandId } from '../lib/appCommands';
+import type { CommandId, EditCommandId } from '../lib/appCommands';
 import type { Density } from './app';
 
 /** What the system menu of macOS shows of the page. */
@@ -11,7 +11,18 @@ export interface MenuState {
   zoomOut: boolean;
   /** The view on screen has a list of shortcuts. */
   shortcuts: boolean;
+  edit: EditMenuState;
 }
+
+/** What the system menu of macOS shows in Edit. */
+export type EditMenuState = Record<Exclude<EditCommandId, 'cut' | 'copy' | 'paste'>, boolean> & {
+  /** Something was typed into the focused field: only then are undo and redo its own. */
+  typed: boolean;
+  /** A text field has the focus: Edit then acts on its text, as any Mac app does. */
+  text: boolean;
+  /** "Delete" takes screens off a canvas. */
+  canvas: boolean;
+};
 
 export type SaveResult =
   | { status: 'saved'; fileName: string }
@@ -128,6 +139,8 @@ export interface DesktopBridge {
   onCommand: (handler: ((id: CommandId) => void) | null) => void;
   /** macOS: what the system menu has to know to check and enable its items. */
   showMenuState: (state: MenuState) => void;
+  /** Pastes into the focused field; a page may not do that by itself. */
+  paste: () => void;
   toggleFullScreen: () => void;
   /** Whether the project differs from its file, and which file that is: macOS shows both on the window. */
   showDocumentState: (unsaved: boolean, fileId: string | null) => void;

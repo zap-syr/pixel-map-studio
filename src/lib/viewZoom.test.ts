@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { clampScale, setViewScaleAround, zoomViewAround } from './viewZoom';
+import { applyViewGesture, clampScale, setViewScaleAround, zoomViewAround } from './viewZoom';
+
+describe('applyViewGesture', () => {
+  const view = { x: 100, y: 50, scale: 1 };
+  const anchor = { x: 300, y: 250 };
+
+  it('moves the view by the pixels of a pan, without a limit', () => {
+    expect(applyViewGesture(view, { kind: 'pan', dx: -500, dy: 7 }, anchor, 0.1, 8)).toEqual({ x: -400, y: 57, scale: 1 });
+  });
+
+  it('zooms around the anchor within the limits', () => {
+    expect(applyViewGesture(view, { kind: 'zoom', factor: 100 }, anchor, 0.1, 8)).toEqual(
+      zoomViewAround(view, 100, anchor, 0.1, 8),
+    );
+  });
+});
 
 describe('zoomViewAround', () => {
   it('keeps the world point under the anchor in place', () => {

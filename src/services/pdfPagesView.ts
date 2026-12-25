@@ -11,6 +11,7 @@ import {
   type RenderTask,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { getWheelPlatform } from '../components/ui/textHelpers';
 import {
   MAX_PDF_ZOOM,
   MIN_PDF_ZOOM,
@@ -24,7 +25,9 @@ import {
   type PageSize,
   type PagesLayout,
 } from '../lib/pdfView';
+import { listenSafariPinch } from '../lib/safariPinch';
 import { clampScale } from '../lib/viewZoom';
+import { createWheelReader } from '../lib/wheelInput';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -326,17 +329,22 @@ export function createPdfPagesView(
     relayout(anchor);
   };
 
+  const anchorOf = (point: { clientX: number; clientY: number }) => {
+    const rect = scroller.getBoundingClientRect();
+    return { x: point.clientX - rect.left, y: point.clientY - rect.top };
+  };
+
+  const readWheel = createWheelReader(getWheelPlatform());
   const onWheel = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) return;
     // Zoom the pages instead of the whole browser page
     e.preventDefault();
-    const delta = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
-    const rect = scroller.getBoundingClientRect();
-    zoomBy(Math.exp(-Math.max(-100, Math.min(100, delta)) * 0.002), {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
+    if (e.ctrlKey && pinch.active()) return;
+    // The zoom of the viewports: one step for a notch of a mouse wheel, as much as the fingers moved for a pinch
+    const gesture = readWheel(e);
+    if (gesture?.kind === 'zoom') zoomBy(gesture.factor, anchorOf(e));
   };
+  const pinch = listenSafariPinch(scroller, (step) => zoomBy(step.factor, anchorOf(step)));
 
   const onScroll = () => update();
 
@@ -374,6 +382,7 @@ export function createPdfPagesView(
       observer.disconnect();
       cancelAnimationFrame(resizeFrame);
       scroller.removeEventListener('wheel', onWheel);
+      pinch.stop();
       scroller.removeEventListener('scroll', onScroll);
       clear();
       stopLoading();

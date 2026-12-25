@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { ChevronDown, Download, Plus, SlidersHorizontal } from 'lucide-react';
+import { useEditTarget } from '../../hooks/useEditTarget';
 import { useListScroll } from '../../hooks/useListScroll';
 import { useSelectProjector } from '../../hooks/useSelectProjector';
 import { toggleId } from '../../lib/checkedIds';
@@ -53,6 +54,8 @@ export default function ProjectorList({ exporting, onExportMany, onExportOne, on
   });
 
   const checkAll = () => setChecked(new Set(allKeys));
+  // Projectors follow their surfaces: none is duplicated or deleted here
+  useEditTarget(() => ({ selectAll: checkAll }));
 
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
     const list = e.currentTarget;

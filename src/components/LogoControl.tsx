@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { Upload } from 'lucide-react';
 import { readImageAsDataUrl } from '../lib/imageFile';
 import { LOGO_RESET_PATCH, logoUploadPatch, summarizeLogo, type LogoFields } from '../lib/patternElements';
+import { runDetached } from '../store/historyStamp';
 import AppIcon from './AppIcon';
 import Button from './ui/Button';
 import Tooltip from './ui/Tooltip';
@@ -35,7 +36,7 @@ export default function LogoControl({ targets, onChange }: LogoControlProps) {
       const url = await readImageAsDataUrl(file);
       if (action !== lastAction.current) return;
       setError(null);
-      onChange(logoUploadPatch(url, file.name));
+      runDetached(() => onChange(logoUploadPatch(url, file.name)));
     } catch (err) {
       if (action !== lastAction.current) return;
       setError(err instanceof Error ? err.message : 'The image could not be loaded.');

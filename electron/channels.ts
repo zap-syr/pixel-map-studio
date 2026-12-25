@@ -22,6 +22,7 @@ export const CHANNELS = {
   fullScreen: 'screenmap:full-screen',
   toggleFullScreen: 'screenmap:toggle-full-screen',
   menuState: 'screenmap:menu-state',
+  paste: 'screenmap:paste',
   documentState: 'screenmap:document-state',
   flush: 'screenmap:flush',
   flushed: 'screenmap:flushed',

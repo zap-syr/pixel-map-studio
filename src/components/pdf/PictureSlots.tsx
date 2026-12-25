@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, ImageOff, Loader2, Plus, Trash2 } from 'lucide-react';
 import { describeFilledSlots, fillSlots } from '../../lib/fillSlots';
+import { runDetached } from '../../store/historyStamp';
 import IconButton from '../ui/IconButton';
 import { useUploadError } from './uploadError';
 
@@ -83,11 +84,13 @@ export default function PictureSlots<T>(props: PictureSlotsProps<T>) {
     // Rendered at once: a change of the pictures clears the message, so it must come afterwards
     flushSync(() => {
       const now = latest.current;
-      if (target !== null && now.pictures.some((p) => p.id === target)) {
-        if (first !== undefined) now.onReplace(target, first);
-      } else if (result.loaded.length > 0) {
-        now.onAdd(result.loaded);
-      }
+      runDetached(() => {
+        if (target !== null && now.pictures.some((p) => p.id === target)) {
+          if (first !== undefined) now.onReplace(target, first);
+        } else if (result.loaded.length > 0) {
+          now.onAdd(result.loaded);
+        }
+      });
       setLoadingSlot(null);
     });
     const problem = describeFilledSlots(result, holder, max);

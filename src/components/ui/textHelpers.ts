@@ -1,4 +1,5 @@
 /** Small pure text helpers shared by the UI components. */
+import type { WheelPlatform } from '../../lib/wheelInput';
 
 /**
  * Result of an inline rename: the trimmed new name, or null when the draft is blank (restore the
@@ -17,4 +18,10 @@ export function formatShortcut(shortcut: string, mac: boolean): string {
 
 export function isMacPlatform(): boolean {
   return typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
+}
+
+/** The system as far as its wheel events differ. */
+export function getWheelPlatform(): WheelPlatform {
+  if (isMacPlatform()) return 'mac';
+  return typeof navigator !== 'undefined' && /linux/i.test(navigator.platform) ? 'linux' : 'windows';
 }

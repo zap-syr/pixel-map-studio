@@ -18,7 +18,9 @@ import { countMissingPictures } from '../lib/projectPictures';
 import { fileQuestionText } from '../lib/questionTexts';
 import { isWritable, OPENABLE_EXTENSIONS } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
+import { withHint } from '../lib/notices';
 import { within } from '../lib/within';
+import { onEditNotice } from '../store/editStore';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
@@ -92,6 +94,8 @@ interface Message {
   text: string;
   /** What was repaired in a damaged file. */
   details?: string[];
+  /** A warning that disappears by itself, as a hint does. */
+  brief?: boolean;
 }
 
 const MESSAGE_CLASS: Record<Message['kind'], string> = {
@@ -733,10 +737,16 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   // Info messages disappear by themselves, errors and warnings stay until dismissed
   useEffect(() => {
-    if (message?.kind !== 'info') return;
+    if (message?.kind !== 'info' && !message?.brief) return;
     const timer = setTimeout(() => setMessage(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [message]);
+
+  // What Edit could not do, shown where the other messages are
+  useEffect(
+    () => onEditNotice((text) => setMessage((current) => withHint<Message>(current, { kind: 'warning', text, brief: true }))),
+    [],
+  );
 
   return (
     <>

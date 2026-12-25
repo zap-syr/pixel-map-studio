@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
-import { describeDeletion, getHeldData } from '../lib/deletion';
+import { describeDeletion } from '../lib/deletion';
+import { EMPTY_HISTORY } from '../lib/history';
 import type { ProjectData } from '../types/project';
 import { projectReducer, type ProjectAction, type ProjectState } from './projectReducer';
 
@@ -25,13 +26,14 @@ function setup(...ids: string[]): ProjectState {
     lastDeletion: null,
     deletionCount: 0,
     savedKey: null,
+    history: EMPTY_HISTORY,
   };
 }
 
 const run = (state: ProjectState, ...actions: ProjectAction[]) => actions.reduce(projectReducer, state);
 const names = (state: ProjectState) => state.surfaces.map((s) => s.name);
 const remove = (...ids: string[]): ProjectAction => ({ type: 'surfaces/remove', ids });
-const undo = (state: ProjectState) => run(state, { type: 'deletion/undo', id: state.lastDeletion?.id ?? -1 });
+const undo = (state: ProjectState) => run(state, { type: 'history/undo' });
 
 describe('surface actions', () => {
   it('adds with the first free number and makes the new one active', () => {
@@ -80,13 +82,15 @@ describe('surface actions', () => {
 });
 
 describe('undo of deleted surfaces', () => {
-  it('puts them back in place with the active one, keeping later edits', () => {
+  it('puts them back in place with the active one', () => {
     const before = run(setup('a', 'b', 'c', 'd'), { type: 'surfaces/select', id: 'c' });
     const removed = run(before, remove('b', 'c'));
     expect(removed.activeSurfaceId).toBe('d');
     const edited = run(removed, { type: 'surfaces/update', id: 'd', patch: { name: 'Edited' } });
-    const restored = undo(edited);
-    expect(names(restored)).toEqual(['A', 'B', 'C', 'Edited']);
+    // The later edit is taken back first
+    expect(names(undo(edited))).toEqual(['A', 'D']);
+    const restored = undo(undo(edited));
+    expect(names(restored)).toEqual(['A', 'B', 'C', 'D']);
     expect(restored.activeSurfaceId).toBe('c');
     expect(restored.lastDeletion).toBeNull();
     // Nothing else is touched
@@ -94,14 +98,13 @@ describe('undo of deleted surfaces', () => {
     expect(restored.activeId).toBe('p1');
   });
 
-  it('keeps the list selection for the undo, describes the deletion and holds the ids', () => {
+  it('keeps the list selection for the undo and describes the deletion', () => {
     const selection = { selected: ['a', 'b'], anchorId: 'b' };
     const one = run(setup('a', 'b', 'c'), remove('b'));
     expect(one.lastDeletion && describeDeletion(one.lastDeletion)).toEqual({ before: 'Deleted "', name: 'B', after: '"' });
     const two = run(setup('a', 'b', 'c'), { type: 'surfaces/remove', ids: ['a', 'b'], listSelection: selection });
     expect(two.lastDeletion && describeDeletion(two.lastDeletion).before).toBe('Deleted 2 surfaces');
     expect(two.lastDeletion?.kind === 'surfaces' && two.lastDeletion.listSelection).toEqual(selection);
-    expect(getHeldData(two.lastDeletion).surfaces.map((s) => s.id)).toEqual(['a', 'b']);
   });
 });
 

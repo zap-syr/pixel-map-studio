@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readSavedState } from '../lib/autosave';
 import { createCustomPage, createPagePicture } from '../lib/customPages';
+import { EMPTY_HISTORY } from '../lib/history';
 import { createNewProject, isNewProject } from '../lib/newProject';
 import { contentKey } from '../lib/projectChanges';
 import { createProjectFile, parseProjectFile } from '../lib/projectFile';
@@ -25,6 +26,7 @@ const empty: ProjectState = {
   lastDeletion: null,
   deletionCount: 0,
   savedKey: null,
+  history: EMPTY_HISTORY,
 };
 
 const open = (project: ProjectData, state = empty) => projectReducer(state, { type: 'project/replace', project });
@@ -129,7 +131,19 @@ describe('unsaved changes', () => {
     const opened = open(richProject());
     const removed = run(opened, { type: 'pages/remove', id: 'page-1' });
     expect(unsaved(removed)).toBe(true);
-    expect(unsaved(run(removed, { type: 'deletion/undo', id: removed.lastDeletion!.id }))).toBe(false);
+    expect(unsaved(run(removed, { type: 'history/undo' }))).toBe(false);
+  });
+
+  it('the dot goes out when undo or redo reaches the saved content, and comes back past it', () => {
+    const opened = open(richProject());
+    const id = opened.patterns[0]!.id;
+    const edited = run(opened, { type: 'update', id, patch: { cols: 7 } });
+    const saved = run(edited, { type: 'project/saved', key: contentKey(getContent(edited)) });
+    expect([unsaved(saved), saved.history]).toEqual([false, edited.history]);
+
+    const before = run(saved, { type: 'history/undo' });
+    expect(unsaved(before)).toBe(true);
+    expect(unsaved(run(before, { type: 'history/redo' }))).toBe(false);
   });
 
   it('survives the autosave: the key of the reloaded project is the same', () => {

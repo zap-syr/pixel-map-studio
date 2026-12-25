@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { useViewCommands } from '../hooks/useViewCommands';
 import { DOMAINS, type DomainId } from '../lib/domains';
+import { setPlace, usePlace } from '../store/placeStore';
 import { useProject } from '../store/useProject';
 import FileMenu from './FileMenu';
 import PdfExportButton from './PdfExportButton';
@@ -33,11 +33,12 @@ function AppMark() {
  */
 export default function TopBar({ domain, onDomainChange }: TopBarProps) {
   const { projectName, setProjectName, unsaved } = useProject();
-  const [pdfOpen, setPdfOpen] = useState(false);
+  const pdfOpen = usePlace().pdf;
+  const setPdfOpen = (pdf: boolean) => setPlace({ pdf });
   useViewCommands();
 
   return (
-    <header className="app-titlebar grid h-11 min-w-[calc(643px+2*var(--space-pad))] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 border-b border-line bg-panel select-none">
+    <header className="app-titlebar grid h-11 min-w-[calc(727px+2*var(--space-pad))] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 border-b border-line bg-panel select-none">
       <div className="app-titlebar-start flex min-w-0 items-center gap-1.5">
         <AppMark />
         <h1 className="sr-only">ScreenMap Studio</h1>

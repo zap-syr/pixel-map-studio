@@ -5,10 +5,12 @@ import App from './App.tsx'
 import { applyDensity, loadDensity } from './lib/density'
 import { initFieldKeys } from './lib/fieldKeys'
 import { initPlatform } from './lib/platform'
+import { initHistoryStamp } from './store/historyStamp'
 
 applyDensity(loadDensity())
 initPlatform()
 initFieldKeys()
+initHistoryStamp()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
