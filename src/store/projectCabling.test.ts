@@ -11,6 +11,7 @@ import { createProjectFile, getTakenIds, parseProjectValue, remapForMerge } from
 import type { CablingSetup } from '../types/cabling';
 import type { PatternConfig } from '../types/pattern';
 import type { ProjectData } from '../types/project';
+import { getPlace, showPlace } from './placeStore';
 import { getContent, projectReducer, type ProjectAction, type ProjectState } from './projectReducer';
 
 const SCREENS = [CENTER, IMAG_L];
@@ -93,6 +94,15 @@ describe('cabling follows the screens', () => {
     const cleared = run(chain, { type: 'cabling/clear', mode: 'data', id: 'CENTER' });
     expect(describeDeletion(cleared.lastDeletion!).before).toBe('Cleared the data routing of "');
     expect(undo(cleared).cabling).toEqual(chain.cabling);
+  });
+});
+
+describe('going back to where a change was made', () => {
+  it('returns to Data or Power only when the change was made in Cabling', () => {
+    showPlace({ ...getPlace(), mode: 'cabling', cablingMode: 'power' });
+    expect([getPlace().mode, getPlace().cablingMode]).toEqual(['cabling', 'power']);
+    showPlace({ ...getPlace(), mode: 'canvas', cablingMode: 'data' });
+    expect([getPlace().mode, getPlace().cablingMode]).toEqual(['canvas', 'power']);
   });
 });
 

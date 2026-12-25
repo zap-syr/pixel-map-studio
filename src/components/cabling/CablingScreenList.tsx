@@ -1,5 +1,7 @@
+import { useEffect, useRef } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { getDataStatus, getPowerStatus, type ScreenStatus } from '../../lib/cabling/view';
+import { revealInList } from '../../lib/listScroll';
 import ListSection from '../ListSection';
 import ThemeSwatch from '../ThemeSwatch';
 import Checkbox from '../ui/Checkbox';
@@ -31,6 +33,13 @@ export default function CablingScreenList(props: CablingScreenListProps) {
   const checked = patterns.filter((p) => ui.checked.includes(p.id)).map((p) => p.id);
   const setChecked = (next: string[]) => onUiChange((current) => ({ ...current, checked: next }));
 
+  // The screen on show is in sight, also when it was chosen in another view or by an undo
+  const listRef = useRef<HTMLUListElement | null>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) revealInList(list, list.querySelector(`[data-screen-id="${screen.id}"]`));
+  }, [screen.id]);
+
   return (
     <ListSection
       title="Screens"
@@ -42,7 +51,7 @@ export default function CablingScreenList(props: CablingScreenListProps) {
         onChange: () => setChecked(checked.length === patterns.length ? [] : patterns.map((p) => p.id)),
         label: 'Select all screens',
       }}
-      listProps={{ 'aria-label': 'Screens' }}
+      listProps={{ ref: listRef, 'aria-label': 'Screens' }}
     >
       {patterns.map((pattern, i) => {
         const name = pattern.screenName || 'Untitled';
@@ -69,7 +78,7 @@ export default function CablingScreenList(props: CablingScreenListProps) {
           },
         ];
         return (
-          <li key={pattern.id}>
+          <li key={pattern.id} data-screen-id={pattern.id}>
             <ListRow
               label={name}
               active={pattern.id === screen.id}

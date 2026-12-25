@@ -15,7 +15,7 @@ import {
   BUTTON_ZOOM_STEP, applyViewGesture, clampScale, setViewScaleAround, zoomViewAround, type ViewTransform,
 } from '../../lib/viewZoom';
 import { useCablingUi } from '../../store/useCablingUi';
-import type { CablingMode } from '../../types/cabling';
+import type { CablingMode, ScreenCabling } from '../../types/cabling';
 import type { Size } from '../../types/canvas';
 import SegmentedControl from '../ui/SegmentedControl';
 import { CABLING_SHORTCUTS } from '../viewport/shortcutRows';
@@ -61,7 +61,16 @@ export default function CablingViewport() {
   const rear = ui.side === 'rear';
   const layout = getStageLayout(screen, rear);
   const [containerRef, size] = useElementSize<HTMLDivElement>();
-  const [status, setStatus] = useState<{ drawing: boolean; note: string | null }>({ drawing: false, note: null });
+  // `plan`: the wiring the note speaks of, null until the render that has it
+  const [status, setStatus] = useState<{ drawing: boolean; note: string | null; plan?: ScreenCabling | null }>({
+    drawing: false,
+    note: null,
+  });
+  // The hint after a drawing goes with its plan: an undo or a deletion takes it away
+  const plan = cabling.screens[screen.id];
+  if (status.note && status.plan !== plan) {
+    setStatus(status.plan === null ? { ...status, plan } : { drawing: false, note: null });
+  }
 
   // Fitted until the user moves it; the zoom then stays with the screen and its grid, also over a view switch
   const { getView, setView: keepView } = useCablingUi();
@@ -180,7 +189,7 @@ export default function CablingViewport() {
           onDraw={(index, path) => dispatch({ type: 'cabling/drawChain', mode: ui.mode, id: screen.id, index, path })}
           onDelete={(index) => dispatch({ type: 'cabling/deleteChain', mode: ui.mode, id: screen.id, index })}
           onPan={(dx, dy) => setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }))}
-          onStatus={setStatus}
+          onStatus={(next) => setStatus({ ...next, plan: null })}
         />
 
         <div className="absolute top-3 left-3 flex flex-col items-start gap-2">
