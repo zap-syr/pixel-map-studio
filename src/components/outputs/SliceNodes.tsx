@@ -45,6 +45,11 @@ function ScreenTop({ rotation, width, height, color }: { rotation: PlacedSlice['
   );
 }
 
+/** Stripes over what must not be: outside an output, or two slices on each other. */
+export function HatchRect({ rect, hatch, colors }: { rect: Rect; hatch: HTMLImageElement; colors: CanvasColors }) {
+  return <KonvaRect {...rect} fillPatternImage={hatch} stroke={colors.error} strokeWidth={1.5} opacity={0.85} />;
+}
+
 interface SliceShapeProps {
   placed: PlacedSlice;
   /** The pattern of its screen as it is drawn; null when it cannot be. */
@@ -105,16 +110,11 @@ export function SliceShape({ placed, texture, rect, outside, showTop, opacity = 
       )}
       <KonvaRect width={rect.width} height={rect.height} stroke={theme} strokeWidth={1.5} listening={false} />
       {outside.map((part) => (
-        <KonvaRect
+        <HatchRect
           key={`${part.x},${part.y}`}
-          x={part.x - rect.x}
-          y={part.y - rect.y}
-          width={part.width}
-          height={part.height}
-          fillPatternImage={hatch}
-          stroke={colors.error}
-          strokeWidth={1.5}
-          opacity={0.85}
+          rect={{ x: part.x - rect.x, y: part.y - rect.y, width: part.width, height: part.height }}
+          hatch={hatch}
+          colors={colors}
         />
       ))}
       {showTop && <ScreenTop rotation={slice.rotation} width={rect.width} height={rect.height} color={colors.outline} />}

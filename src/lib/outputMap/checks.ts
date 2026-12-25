@@ -9,6 +9,7 @@ import {
   getPlacedSlices,
   getScreenLabel,
   getSliceLabel,
+  intersectRects,
   isGridChanged,
   type PlacedSlice,
 } from './geometry';
@@ -119,11 +120,8 @@ function checkOutput(
       });
     }
     for (const earlier of placed.slice(0, i)) {
-      const width =
-        Math.min(rect.x + rect.width, earlier.rect.x + earlier.rect.width) - Math.max(rect.x, earlier.rect.x);
-      const height =
-        Math.min(rect.y + rect.height, earlier.rect.y + earlier.rect.height) - Math.max(rect.y, earlier.rect.y);
-      if (width <= 0 || height <= 0) continue;
+      const shared = intersectRects(rect, earlier.rect);
+      if (!shared) continue;
       // Two slices of one screen need their columns and rows to be told apart
       const same = earlier.pattern.id === pattern.id;
       const name = (p: PlacedSlice) => (same ? getSliceLabel(p.span, p.pattern) : getScreenLabel(p.pattern));
@@ -131,7 +129,7 @@ function checkOutput(
         id: `overlap:${slice.id}:${earlier.slice.id}`,
         level: 'error',
         kind: 'overlap',
-        text: `${outputName}: ${name(current)} overlaps ${name(earlier)} by ${width} x ${height} px`,
+        text: `${outputName}: ${name(current)} overlaps ${name(earlier)} by ${shared.width} x ${shared.height} px`,
         patternId: pattern.id,
         outputId,
         sliceIds: [slice.id, earlier.slice.id],

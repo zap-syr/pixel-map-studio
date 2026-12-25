@@ -23,6 +23,7 @@ import { MAX_OUTPUTS } from '../../lib/outputMap/formats';
 import {
   findPlacedSlices,
   getOutsideRects,
+  getOverlapRects,
   getPlacedSlices,
   getScreenLabel,
   getSliceDetails,
@@ -55,7 +56,7 @@ import ChecksPanel from './ChecksPanel';
 import FrameHeader from './FrameHeader';
 import OutputForm, { AddOutputsForm } from './OutputForm';
 import { createHatch } from './hatch';
-import { SliceLabel, SliceShape } from './SliceNodes';
+import { HatchRect, SliceLabel, SliceShape } from './SliceNodes';
 import SplitPopover from './SplitPopover';
 import StagePopover from './StagePopover';
 import { SNAP_SCREEN_PX, getDragState, type DragSource, type DragState } from './stageDrag';
@@ -510,6 +511,8 @@ export default function OutputsStage() {
         origin: frame,
         current,
         rect,
+        /** Dragged where no output is, so it is in none for now. */
+        loose: stageRect !== null,
         outside,
         showTop: current.slice.rotation !== 0 || turned,
       };
@@ -517,6 +520,13 @@ export default function OutputsStage() {
   });
   const resting = items.filter((item) => !dragged.has(item.id));
   const moving = items.filter((item) => dragged.has(item.id));
+  // Where slices of one output lie on each other, also in the middle of a drag
+  const overlaps = outputs.flatMap((output) => {
+    const frame = frames.get(output.id);
+    if (!frame) return [];
+    const own = items.filter((item) => item.output.id === output.id && !item.loose);
+    return getOverlapRects(own.map((item) => item.current.rect)).map((r) => toStageRect(frame, scale, r));
+  });
 
   const shape = (item: (typeof items)[number], opacity?: number) => (
     <SliceShape
@@ -703,6 +713,9 @@ export default function OutputsStage() {
                   />
                 ))}
                 {moving.map((item) => shape(item, 0.85))}
+                {overlaps.map((rect, i) => (
+                  <HatchRect key={`overlap-${i}`} rect={rect} hatch={hatch} colors={colors} />
+                ))}
                 {items.map((item) => {
                   if (item.id === splitItem?.id && preview) return null;
                   // While several move, each keeps its own label

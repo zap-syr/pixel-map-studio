@@ -155,6 +155,20 @@ export function getOutsideRects(rect: Rect, size: Size): Rect[] {
   return parts.filter((p) => p.width > 0 && p.height > 0);
 }
 
+/** What two rectangles share, or null. */
+export function intersectRects(a: Rect, b: Rect): Rect | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const width = Math.min(a.x + a.width, b.x + b.width) - x;
+  const height = Math.min(a.y + a.height, b.y + b.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+/** The parts two of the rectangles share, one for every pair that does. */
+export function getOverlapRects(rects: readonly Rect[]): Rect[] {
+  return rects.flatMap((a, i) => rects.slice(0, i).flatMap((b) => intersectRects(a, b) ?? []));
+}
+
 /** What the second line of a slice label says, the longest first; a narrow slice takes a shorter one. */
 export function getSliceDetails({ slice, rect }: PlacedSlice): string[] {
   if (slice.rotation !== 0) return [`rotated ${slice.rotation} clockwise`];

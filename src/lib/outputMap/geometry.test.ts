@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   findPlacedSlices,
   getOutsideRects,
+  getOverlapRects,
   getPlacedSlice,
   getPlacedSlices,
   getScreenTopSide,
@@ -103,6 +104,19 @@ describe('what the stage shows of a slice', () => {
     ]);
     expect(getOutsideRects({ x: 3000, y: 0, width: 100, height: 100 }, size)).toEqual([
       { x: 3000, y: 0, width: 100, height: 100 },
+    ]);
+  });
+
+  it('gives what each pair of rectangles shares', () => {
+    const left = { x: 0, y: 0, width: 800, height: 1000 };
+    const right = { x: 600, y: 0, width: 800, height: 1000 };
+    expect(getOverlapRects([left, right])).toEqual([{ x: 600, y: 0, width: 200, height: 1000 }]);
+    // Edges that only touch share nothing
+    expect(getOverlapRects([left, { ...right, x: 800 }, { x: 0, y: 1000, width: 100, height: 100 }])).toEqual([]);
+    expect(getOverlapRects([left, right, { x: 700, y: -50, width: 10, height: 100 }])).toEqual([
+      { x: 600, y: 0, width: 200, height: 1000 },
+      { x: 700, y: 0, width: 10, height: 50 },
+      { x: 700, y: 0, width: 10, height: 50 },
     ]);
   });
 
