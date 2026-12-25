@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { AutosaveWarningText } from '../lib/autosave';
 import type { Deletion } from '../lib/deletion';
+import type { Step } from '../lib/history';
 import type { DocumentRef } from '../types/desktop';
 import type { ProjectData } from '../types/project';
 
@@ -10,10 +11,15 @@ export interface ProjectContextValue {
   projectEpoch: number;
   /** What the last autosave could not store (for example a full quota); null while autosave works. */
   autosaveWarning: AutosaveWarningText | null;
-  /** The deletion that can still be undone. */
+  /** The deletion the toast offers to undo. */
   lastDeletion: Deletion | null;
-  undoDeletion: (id: number) => void;
   dismissDeletion: (id: number) => void;
+  /** The step that Undo would take back, and the one that Redo would make again. */
+  undoStep: Step | null;
+  redoStep: Step | null;
+  /** With `deletionId` only when that deletion is the newest step. */
+  undo: (deletionId?: number) => void;
+  redo: () => void;
   setProjectName: (name: string) => void;
   /** Snapshot of the project for saving. */
   getProjectData: () => ProjectData;

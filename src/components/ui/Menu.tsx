@@ -63,6 +63,11 @@ interface MenuProps {
   onOpenChange?: (open: boolean) => void;
   /** Left and Right in the menu, which in a menu bar go to the neighbor. */
   onSideKey?: (step: 1 | -1) => void;
+  /**
+   * The menu works on what has the focus (a text field with a selection), so the focus stays there: the menu is a
+   * pointer menu then, and any key closes it.
+   */
+  keepFocus?: boolean;
 }
 
 /**
@@ -80,6 +85,7 @@ export default function Menu({
   open: openProp,
   onOpenChange,
   onSideKey,
+  keepFocus = false,
 }: MenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -137,16 +143,32 @@ export default function Menu({
     closeOutside.current = () => setOpen(false);
   });
 
+  // With the focus left where it was, the keys are those of the field: they close the menu
+  useEffect(() => {
+    if (!open || !keepFocus) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      if (e.key === 'Escape') {
+        // Not for the field: its Escape would put the old value back
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      closeOutside.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, keepFocus]);
+
   // Move the focus into the menu once it is placed
   useEffect(() => {
-    if (!open) return;
+    if (!open || keepFocus) return;
     const frame = requestAnimationFrame(() => {
       const nodes = menuRef.current?.querySelectorAll<HTMLElement>(`${ITEM_SELECTOR}:not(:disabled)`);
       if (!nodes || nodes.length === 0) return;
       (focusStart === 'first' ? nodes[0] : nodes[nodes.length - 1])?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, focusStart]);
+  }, [open, focusStart, keepFocus]);
 
   useEffect(() => {
     if (!open) return;
@@ -254,6 +276,7 @@ export default function Menu({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
+          onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
           className={`${menuClassName} ${popoverClass}`}
         >
           {entries.map((entry) =>
@@ -267,14 +290,14 @@ export default function Menu({
                 aria-checked={entry.kind ? entry.checked === true : undefined}
                 tabIndex={-1}
                 disabled={entry.disabled}
-                onPointerMove={(e) => e.currentTarget.focus({ preventScroll: true })}
+                onPointerMove={keepFocus ? undefined : (e) => e.currentTarget.focus({ preventScroll: true })}
                 onClick={() => {
-                  close(true);
+                  close(!keepFocus);
                   entry.onSelect();
                 }}
                 className={`flex h-control w-full cursor-pointer items-center gap-2 rounded-control-sm px-2.5 text-left text-body outline-none focus:bg-hover disabled:cursor-not-allowed disabled:text-fg-disabled ${
-                  entry.danger ? 'text-danger' : 'text-fg'
-                }`}
+                  keepFocus ? 'enabled:hover:bg-hover' : ''
+                } ${entry.danger ? 'text-danger' : 'text-fg'}`}
               >
                 <span className="flex size-4 shrink-0 items-center justify-center">{entry.icon}</span>
                 <span className="min-w-0 flex-1 truncate">{entry.label}</span>

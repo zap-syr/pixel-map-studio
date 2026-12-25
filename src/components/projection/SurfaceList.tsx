@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { Copy, Plus, Trash2 } from 'lucide-react';
+import { useEditTarget } from '../../hooks/useEditTarget';
 import { useListScroll } from '../../hooks/useListScroll';
 import { useSurfaceSelection } from '../../hooks/useSurfaceSelection';
 import { isTextEntry } from '../../lib/domFocus';
@@ -91,6 +92,17 @@ export default function SurfaceList() {
     if (checkboxShift.current) apply(selectRange(allIds, allIds, selectedIds, anchorId, activeId, id, true));
     else apply(toggleSelection(allIds, selectedIds, activeId, id));
   };
+
+  useEditTarget((focus) => {
+    // As the keys do: on a focused row of the list its targets, else the selection
+    const row = focus && listRef.current?.contains(focus) ? focus.closest<HTMLElement>('[data-surface-id]') : null;
+    const targets = rowTargets(row?.dataset.surfaceId ?? activeId);
+    return {
+      duplicate: () => duplicate(targets),
+      delete: canDelete ? () => remove(targets) : null,
+      selectAll: () => apply(selectAll(allIds, activeId)),
+    };
+  });
 
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
     const target = e.target as HTMLElement;

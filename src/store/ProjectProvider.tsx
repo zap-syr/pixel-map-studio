@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import {
   AUTOSAVE_HINT,
   AUTOSAVE_KEY,
@@ -8,8 +8,8 @@ import {
   tryAutosave,
 } from '../lib/autosave';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
-import { getHeldData } from '../lib/deletion';
 import { onFlush } from '../lib/flush';
+import { EMPTY_HISTORY } from '../lib/history';
 import { randomId } from '../lib/id';
 import { getDesktop } from '../lib/platform';
 import StartupNotice from '../components/StartupNotice';
@@ -27,7 +27,8 @@ import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
-import { getContent, projectReducer, savedKeyOf, type ProjectState } from './projectReducer';
+import { currentStamp } from './historyStamp';
+import { getContent, projectReducer, savedKeyOf, type ProjectAction, type ProjectState } from './projectReducer';
 import { SurfacesContext, type SurfacesContextValue } from './SurfacesContext';
 import { ensureSurfaces } from './surfacesReducer';
 
@@ -98,6 +99,7 @@ function createInitialState(): InitialState {
           customPages: result.project.customPages,
           lastDeletion: null,
           deletionCount: 0,
+          history: EMPTY_HISTORY,
           ...readSavedState(raw),
         };
         // Without a remembered save only an untouched new project counts as unchanged. A project of a file has one,
@@ -127,6 +129,7 @@ function createInitialState(): InitialState {
     customPages: project.customPages,
     lastDeletion: null,
     deletionCount: 0,
+    history: EMPTY_HISTORY,
     savedKey: contentKey(project),
   };
   return { state, restored: false };
@@ -135,7 +138,12 @@ function createInitialState(): InitialState {
 /** Holds the whole project state: patterns (generator) and canvases (interactive canvas). */
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const [initial] = useState(createInitialState);
-  const [state, dispatch] = useReducer(projectReducer, initial.state);
+  const [state, baseDispatch] = useReducer(projectReducer, initial.state);
+  // Stamped here, while the event that caused the action is still going on
+  const dispatch = useCallback(
+    (action: ProjectAction) => baseDispatch({ ...action, stamp: currentStamp(action.type) }),
+    [],
+  );
   const [projectEpoch, setProjectEpoch] = useState(0);
   // What the last autosave could not store; cleared as soon as an attempt succeeds again
   const [projectWarning, setProjectWarning] = useState<ProjectContextValue['autosaveWarning']>(null);
@@ -159,7 +167,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [initial]);
+  }, [initial, dispatch]);
 
   const [checkFile] = useState(() => (file: DocumentRef): Promise<void> => {
     const checked = (same: boolean) => dispatch({ type: 'project/checked', file, same });
@@ -297,7 +305,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const pagesValue = useMemo<PagesContextValue>(
     () => ({ cover: state.cover, customPages: state.customPages, picturesLoading, dispatch }),
-    [state.cover, state.customPages, picturesLoading],
+    [state.cover, state.customPages, picturesLoading, dispatch],
   );
 
   const surfacesValue = useMemo<SurfacesContextValue>(() => {
@@ -319,7 +327,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       updateSurface: (id, patch) => dispatch({ type: 'surfaces/update', id, patch }),
       selectSurface: (id) => dispatch({ type: 'surfaces/select', id }),
     };
-  }, [state.surfaces, state.activeSurfaceId]);
+  }, [state.surfaces, state.activeSurfaceId, dispatch]);
 
   const patternsValue = useMemo<PatternsContextValue>(() => {
     const activePattern = state.patterns.find((p) => p.id === state.activeId) ?? state.patterns[0];
@@ -357,7 +365,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       moveScreens: (screenIds, target) => dispatch({ type: 'screens/move', screenIds, target }),
       moveGroup: (id, target) => dispatch({ type: 'group/move', id, target }),
     };
-  }, [state.patterns, state.screenGroups, state.screenOrder, state.activeId]);
+  }, [state.patterns, state.screenGroups, state.screenOrder, state.activeId, dispatch]);
 
   const canvasesValue = useMemo<CanvasesContextValue>(() => {
     const activeCanvas = state.canvases.find((c) => c.id === state.activeCanvasId) ?? state.canvases[0];
@@ -401,7 +409,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       toggleSelection: (itemId) => dispatch({ type: 'canvas/toggleSelection', itemId }),
       selectAll: () => dispatch({ type: 'canvas/selectAll' }),
     };
-  }, [state.canvases, state.activeCanvasId, state.selectedItemIds]);
+  }, [state.canvases, state.activeCanvasId, state.selectedItemIds, dispatch]);
 
   const projectValue = useMemo<ProjectContextValue>(
     () => ({
@@ -415,8 +423,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       projectEpoch,
       autosaveWarning,
       lastDeletion: state.lastDeletion,
-      undoDeletion: (id) => dispatch({ type: 'deletion/undo', id }),
       dismissDeletion: (id) => dispatch({ type: 'deletion/dismiss', id }),
+      undoStep: state.history.past[state.history.past.length - 1] ?? null,
+      redoStep: state.history.future[0] ?? null,
+      undo: (deletionId) => dispatch({ type: 'history/undo', deletionId }),
+      redo: () => dispatch({ type: 'history/redo' }),
       setProjectName: (name) => dispatch({ type: 'project/rename', name }),
       getProjectData: () => ({
         name: state.projectName,
@@ -436,19 +447,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'project/replace', project, file });
       },
       addProject: (project) => {
-        // Ids held by the undo record are taken too: Undo after the import must not create duplicates
-        const held = getHeldData(state.lastDeletion);
-        const merged = remapForMerge(
-          project,
-          getTakenIds({
-            patterns: [...state.patterns, ...held.patterns],
-            screenGroups: [...state.screenGroups, ...held.screenGroups],
-            canvases: [...state.canvases, ...held.canvases],
-            surfaces: [...state.surfaces, ...held.surfaces],
-            cover: state.cover,
-            customPages: [...state.customPages, ...held.customPages],
-          }),
-        );
+        const merged = remapForMerge(project, getTakenIds(getContent(state)));
         dispatch({
           type: 'project/append',
           patterns: merged.patterns,
@@ -461,7 +460,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         });
       },
     }),
-    [state, unsaved, autosaveWarning, projectEpoch, checkFile],
+    [state, unsaved, autosaveWarning, projectEpoch, checkFile, dispatch],
   );
 
   if (picturesLoading && !waited) return <StartupNotice />;

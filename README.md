@@ -105,7 +105,7 @@ A project holds the screens, canvases, surfaces, cover and custom pages in one `
 - Save writes to the same file, Save as makes a new one; a dot at the project name marks changes that are not in the file yet
 - New and Open ask before unsaved changes are lost, and the desktop versions ask before closing
 - The work is also saved automatically while you edit, in case the program is interrupted
-- Deleted screens, canvases and surfaces can be brought back with Undo right after the deletion
+- Undo and redo of every change from the Edit menu or with `Ctrl+Z` and `Ctrl+Y` (`Cmd+Z` and `Shift+Cmd+Z` on macOS)
 
 There are no accounts, no analytics and no uploads: your projects and pictures stay on your computer.
 

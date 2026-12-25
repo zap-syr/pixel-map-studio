@@ -11,7 +11,7 @@ import { CHANNELS } from './channels.ts';
 import { askPage, confirmClose, GONE, watchSteps } from './closing.ts';
 import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
 import { contextMenuTemplate } from './contextMenu.ts';
-import { bringForward } from './dialogs.ts';
+import { bringForward, dialogOpen, watchDialogs } from './dialogs.ts';
 import { isProjectFile } from './documents.ts';
 import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
 import { macMenu, parseMenuState } from './menu.ts';
@@ -106,13 +106,16 @@ let shownMenu = '';
 /** Full screen on the way there or back counts as what it is going to be. */
 let fullScreen = false;
 
-/** macOS: the system menu as things are now. Windows needs none: the edit shortcuts of text fields work without. */
+/**
+ * macOS: the system menu as things are now. Windows needs none: its menus are in the window, and the edit shortcuts
+ * of text fields work without.
+ */
 function updateMenu(): void {
   if (process.platform !== 'darwin') {
     Menu.setApplicationMenu(null);
     return;
   }
-  const state = { hasWindow: mainWindow !== null, fullScreen, page: pageMenuState };
+  const state = { hasWindow: mainWindow !== null, fullScreen, systemDialog: dialogOpen(), page: pageMenuState };
   const key = JSON.stringify(state);
   if (key === shownMenu) return;
   shownMenu = key;
@@ -404,6 +407,10 @@ function start(): void {
     pageMenuState = parseMenuState(state);
     updateMenu();
   });
+  // Edit > Paste into a text field: the page is refused the clipboard (see the permission handlers below)
+  ipcMain.on(CHANNELS.paste, (event) => {
+    if (event.sender === mainWindow?.webContents) event.sender.paste();
+  });
   ipcMain.on(CHANNELS.toggleFullScreen, (event) => {
     if (event.senderFrame && isOwnUrl(event.senderFrame.url)) toggleFullScreen(BrowserWindow.fromWebContents(event.sender));
   });
@@ -437,6 +444,7 @@ function start(): void {
     registerSaving(isTrusted);
     registerFiles(isTrusted);
     if (process.platform === 'darwin') setUpMac();
+    watchDialogs(updateMenu);
     updateMenu();
     createWindow();
     started = true;

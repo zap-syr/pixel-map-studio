@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import pkg from '../../package.json';
-import { appMenus, matchViewShortcut } from './appCommands';
+import { appMenus, editMenu, matchHistoryShortcut, matchViewShortcut } from './appCommands';
 import { APP_INFO } from './appInfo';
 import type { FilePlatform } from './fileCommands';
 
@@ -20,12 +20,49 @@ const press = (key: string, code: string, mods: Partial<Record<'ctrlKey' | 'meta
 });
 
 describe('menus', () => {
-  it('are File, View and Help', () => {
-    expect(appMenus('windows').map((menu) => menu.label)).toEqual(['File', 'View', 'Help']);
+  it('are File, Edit, View and Help', () => {
+    expect(appMenus('windows').map((menu) => menu.label)).toEqual(['File', 'Edit', 'View', 'Help']);
   });
 
-  it('show the keys of the desktop app on Windows', () => {
+  it('show Edit the same in a browser and on Windows', () => {
     expect(listed('windows', 1)).toEqual([
+      'Undo Ctrl+Z',
+      'Redo Ctrl+Y',
+      '|',
+      'Cut Ctrl+X',
+      'Copy Ctrl+C',
+      'Paste Ctrl+V',
+      'Duplicate Ctrl+D',
+      'Delete Del',
+      '|',
+      'Select all Ctrl+A',
+    ]);
+    expect(listed('web', 1)).toEqual(listed('windows', 1));
+  });
+
+  it('write Edit as macOS does', () => {
+    expect(listed('mac', 1)).toEqual([
+      'Undo Ctrl+Z',
+      'Redo Shift+Ctrl+Z',
+      '|',
+      'Cut Ctrl+X',
+      'Copy Ctrl+C',
+      'Paste Ctrl+V',
+      'Duplicate Ctrl+D',
+      'Delete',
+      '|',
+      'Select All Ctrl+A',
+    ]);
+  });
+
+  it('name "Delete" after what it does on a canvas', () => {
+    const label = (platform: FilePlatform) =>
+      editMenu(platform, { canvas: true }).flatMap((e) => (e.type === 'command' && e.id === 'delete' ? [e.label] : []));
+    expect([label('windows'), label('mac')]).toEqual([['Remove from canvas'], ['Remove from Canvas']]);
+  });
+
+  it('show the keys of the view in the desktop app on Windows', () => {
+    expect(listed('windows', 2)).toEqual([
       'Zoom in Ctrl++',
       'Zoom out Ctrl+-',
       'Fit Ctrl+1',
@@ -36,7 +73,7 @@ describe('menus', () => {
       '|',
       'Full screen F11',
     ]);
-    expect(listed('windows', 2)).toEqual([
+    expect(listed('windows', 3)).toEqual([
       'Keyboard shortcuts',
       '|',
       'Release notes',
@@ -47,7 +84,7 @@ describe('menus', () => {
   });
 
   it('show the plain keys and no full screen in a browser', () => {
-    expect(listed('web', 1)).toEqual([
+    expect(listed('web', 2)).toEqual([
       'Zoom in +',
       'Zoom out -',
       'Fit Shift+1',
@@ -56,11 +93,11 @@ describe('menus', () => {
       'Comfortable density',
       'Compact density',
     ]);
-    expect(listed('web', 2)).toEqual(listed('windows', 2));
+    expect(listed('web', 3)).toEqual(listed('windows', 3));
   });
 
   it('have no About in Help on macOS', () => {
-    expect(listed('mac', 2)).toEqual(['Keyboard Shortcuts', '|', 'Release Notes', 'Report a Problem']);
+    expect(listed('mac', 3)).toEqual(['Keyboard Shortcuts', '|', 'Release Notes', 'Report a Problem']);
   });
 
   it('take name, version and copyright from package.json', () => {
@@ -70,6 +107,31 @@ describe('menus', () => {
       copyright: pkg.copyright,
       license: pkg.license,
     });
+  });
+});
+
+describe('history keys', () => {
+  const run = (mac: boolean, events: ReturnType<typeof press>[]) => events.map((e) => matchHistoryShortcut(e, mac));
+
+  it('are Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, also on a Cyrillic layout', () => {
+    const events = [
+      press('z', 'KeyZ', { ctrlKey: true }),
+      press('y', 'KeyY', { ctrlKey: true }),
+      press('Z', 'KeyZ', { ctrlKey: true, shiftKey: true }),
+      press('\u044f', 'KeyZ', { ctrlKey: true }),
+      press('\u043d', 'KeyY', { ctrlKey: true }),
+    ];
+    expect(run(false, events)).toEqual(['undo', 'redo', 'redo', 'undo', 'redo']);
+  });
+
+  it('are Cmd+Z and Shift+Cmd+Z on macOS, with no Cmd+Y', () => {
+    const events = [
+      press('z', 'KeyZ', { metaKey: true }),
+      press('z', 'KeyZ', { metaKey: true, shiftKey: true }),
+      press('y', 'KeyY', { metaKey: true }),
+      press('z', 'KeyZ', { ctrlKey: true }),
+    ];
+    expect(run(true, events)).toEqual(['undo', 'redo', null, null]);
   });
 });
 

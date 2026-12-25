@@ -1,18 +1,30 @@
 /**
- * The menus of the window: File, View and Help, as a menu bar of Windows behaves. The desktop app on macOS has them
- * in the system menu instead. File comes with its items from FileMenu, the others are run from here.
+ * The menus of the window: File, Edit, View and Help, as a menu bar of Windows behaves. The desktop app on macOS has
+ * them in the system menu instead. File comes with its items from FileMenu, the others are run from here.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUpRight, Check } from 'lucide-react';
-import { appMenus, matchViewShortcut, type AppMenu, type MenuName } from '../lib/appCommands';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { ArrowUpRight, Check, Copy, Redo2, Trash2, Undo2 } from 'lucide-react';
+import {
+  appMenus,
+  editMenu,
+  matchHistoryShortcut,
+  matchViewShortcut,
+  type AppMenu,
+  type EditCommandId,
+  type MenuName,
+} from '../lib/appCommands';
 import { openDialogs } from '../lib/dialogStack';
+import { isTextEntry } from '../lib/domFocus';
+import { getListKeyAction } from '../lib/listKeys';
 import { menuBarTarget } from '../lib/menuBarKeys';
 import { getMenuPlatform } from '../lib/platform';
+import { editFocus, getEditState, getEditTarget, runEdit, runEditFrom, setEditFocus, subscribeEdit } from '../store/editStore';
 import { runViewCommand, runViewCommandFrom, type ViewOrHelpId } from '../store/viewCommands';
 import { useViewState, viewStore, type ViewState } from '../store/viewStore';
 import AboutDialog from './AboutDialog';
 import Button from './ui/Button';
 import Menu, { type MenuEntry } from './ui/Menu';
+import { isMacPlatform } from './ui/textHelpers';
 
 interface MenuBarProps {
   fileItems: MenuEntry[];
@@ -28,6 +40,43 @@ const EXTERNAL_MARK = (
     <span className="sr-only">, opens in browser</span>
   </span>
 );
+
+const EDIT_ICONS: Partial<Record<EditCommandId, ReactNode>> = {
+  undo: <Undo2 size={16} aria-hidden />,
+  redo: <Redo2 size={16} aria-hidden />,
+  duplicate: <Copy size={16} aria-hidden />,
+  delete: <Trash2 size={16} aria-hidden />,
+};
+
+/** The items of Edit, for what has the focus at the moment. */
+function editItems(platform: ReturnType<typeof getMenuPlatform>, onReturn: () => void): MenuEntry[] {
+  const focus = editFocus();
+  const state = getEditState(focus);
+  // In a text field "Delete" takes text, not screens
+  const canvas = !(focus instanceof HTMLElement && isTextEntry(focus)) && getEditTarget(focus)?.canvas === true;
+  return editMenu(platform, { canvas, mac: isMacPlatform() }).map((entry) => {
+    if (entry.type === 'separator') return entry;
+    const { id, label, shortcut } = entry;
+    return {
+      type: 'item',
+      id,
+      label,
+      shortcut,
+      icon: EDIT_ICONS[id],
+      disabled: !state[id],
+      onSelect: () => {
+        onReturn();
+        runEdit(id);
+      },
+    };
+  });
+}
+
+/** The command of a list or canvas key, which closes Edit like the shortcut of any menu. */
+function matchEditKey(e: globalThis.KeyboardEvent): EditCommandId | null {
+  const action = getListKeyAction(e, isMacPlatform());
+  return action === 'delete' || action === 'duplicate' || action === 'selectAll' ? action : null;
+}
 
 function isDisabled(id: ViewOrHelpId, view: ViewState): boolean {
   if (id === 'zoomIn') return !view.zoomIn;
@@ -72,8 +121,24 @@ export default function MenuBar({ fileItems, isFileShortcut, onReturn }: MenuBar
     });
   }, [openMenu]);
 
+  // What Edit can do may change while it is open (a toast that times out, a view that has just loaded)
+  const [, setEditVersion] = useState(0);
+  useEffect(() => {
+    if (openMenu !== 'edit') {
+      setEditFocus(null);
+      return;
+    }
+    return subscribeEdit(() => setEditVersion((version) => version + 1));
+  }, [openMenu]);
+
+  // In a text field the menu leaves the focus there: taking it away would commit what is typed
+  const focused = openMenu === 'edit' ? editFocus() : null;
+  const inText = focused instanceof HTMLElement && isTextEntry(focused);
+
   const items = (menu: AppMenu): MenuEntry[] => {
     if (menu.id === 'file') return fileItems;
+    // Read only while open: what is focused and selected counts then
+    if (menu.id === 'edit') return openMenu === 'edit' ? editItems(platform, onReturn) : [];
     return menu.entries.map((entry) => {
       if (entry.type === 'separator') return entry;
       const id = entry.id as ViewOrHelpId;
@@ -99,6 +164,13 @@ export default function MenuBar({ fileItems, isFileShortcut, onReturn }: MenuBar
   /** A key of a command pressed in an open menu: the menu closes, and the command runs. */
   const closesOn = (e: globalThis.KeyboardEvent) => {
     if (isFileShortcut(e)) return true;
+    const history = matchHistoryShortcut(e, isMacPlatform());
+    const edit = history ?? (openMenu === 'edit' ? matchEditKey(e) : null);
+    if (edit) {
+      e.preventDefault();
+      runEditFrom('key', edit);
+      return true;
+    }
     const match = matchViewShortcut(e, platform);
     if (!match) return false;
     // Claimed, so that the listener of the window does not run it too
@@ -132,6 +204,7 @@ export default function MenuBar({ fileItems, isFileShortcut, onReturn }: MenuBar
           menuClassName="min-w-60"
           items={items(menu)}
           closesOn={closesOn}
+          keepFocus={menu.id === 'edit' && inText}
           open={openMenu === menu.id}
           // A menu that closes must not take the one that was opened meanwhile with it
           onOpenChange={(open) => setOpenMenu((current) => (open ? menu.id : current === menu.id ? null : current))}
@@ -146,6 +219,17 @@ export default function MenuBar({ fileItems, isFileShortcut, onReturn }: MenuBar
               onPointerEnter={() => {
                 if (openMenu && openMenu !== menu.id) goTo(index, true);
               }}
+              // Edit works on what has the focus before the press takes it: a text field keeps it
+              {...(menu.id === 'edit' && {
+                onPointerDown: () => {
+                  const active = document.activeElement;
+                  setEditFocus(barRef.current?.contains(active) ? null : active);
+                },
+                onMouseDown: (e: MouseEvent) => {
+                  const active = document.activeElement;
+                  if (active instanceof HTMLElement && isTextEntry(active)) e.preventDefault();
+                },
+              })}
               variant="ghost"
               size="sm"
               className={props['aria-expanded'] ? 'bg-hover text-fg' : ''}

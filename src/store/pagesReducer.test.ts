@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createCustomPage, createDefaultCover, createPagePicture } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
-import { describeDeletion, getUndoBlock } from '../lib/deletion';
+import { describeDeletion } from '../lib/deletion';
+import { EMPTY_HISTORY } from '../lib/history';
 import { projectReducer, type ProjectState } from './projectReducer';
 
 const picture = (id: string) => createPagePicture({ id, fileName: `${id}.png`, width: 10, height: 10, dataUrl: 'data:x' });
@@ -25,6 +26,7 @@ function setup(): ProjectState {
     lastDeletion: null,
     deletionCount: 0,
     savedKey: null,
+    history: EMPTY_HISTORY,
   };
 }
 
@@ -63,7 +65,7 @@ describe('custom page actions', () => {
     expect(ids(removed)).toEqual(['a', 'c']);
     const deletion = removed.lastDeletion!;
     expect(describeDeletion(deletion)).toEqual({ before: 'Deleted "', name: 'Untitled page', after: '"' });
-    const restored = projectReducer(removed, { type: 'deletion/undo', id: deletion.id });
+    const restored = projectReducer(removed, { type: 'history/undo', deletionId: deletion.id });
     expect(restored.customPages).toEqual(s.customPages);
     expect(projectReducer(s, { type: 'pages/remove', id: 'x' })).toBe(s);
   });
@@ -77,7 +79,7 @@ describe('custom page actions', () => {
       { type: 'cover/removePicture', id: 'c' },
     ] as const) {
       const removed = projectReducer(s, action);
-      const restored = projectReducer(removed, { type: 'deletion/undo', id: removed.lastDeletion!.id });
+      const restored = projectReducer(removed, { type: 'history/undo' });
       expect([restored.customPages, restored.cover]).toEqual([s.customPages, s.cover]);
     }
     const gone = projectReducer(s, { type: 'pages/removePicture', pageId: 'a', pictureId: '2' });
@@ -85,13 +87,14 @@ describe('custom page actions', () => {
     expect(projectReducer(s, { type: 'cover/removePicture', id: 'x' })).toBe(s);
   });
 
-  it('keeps the record while there is no room for what was removed', () => {
+  it('takes back a picture removed from a page that was filled again', () => {
     let s = withPages('a');
     s = projectReducer(s, { type: 'pages/addPictures', pageId: 'a', pictures: ['1', '2', '3', '4'].map(picture) });
     s = projectReducer(s, { type: 'pages/removePicture', pageId: 'a', pictureId: '1' });
     s = projectReducer(s, { type: 'pages/addPictures', pageId: 'a', pictures: [picture('5')] });
-    expect(getUndoBlock(s, s.lastDeletion!)).toBe('The page already holds 4 pictures.');
-    expect(projectReducer(s, { type: 'deletion/undo', id: s.lastDeletion!.id })).toBe(s);
+    expect(s.lastDeletion).toBeNull();
+    s = projectReducer(projectReducer(s, { type: 'history/undo' }), { type: 'history/undo' });
+    expect(pictureIds(s)).toEqual(['1', '2', '3', '4']);
   });
 
   it('fills in pictures that arrive after they were removed', () => {
@@ -99,7 +102,7 @@ describe('custom page actions', () => {
     s = projectReducer(s, { type: 'pages/addPictures', pageId: 'a', pictures: [{ ...picture('1'), dataUrl: '' }] });
     s = projectReducer(s, { type: 'pages/remove', id: 'a' });
     s = projectReducer(s, { type: 'pictures/hydrate', pictures: new Map([['1', 'data:late']]) });
-    s = projectReducer(s, { type: 'deletion/undo', id: s.lastDeletion!.id });
+    s = projectReducer(s, { type: 'history/undo' });
     expect(s.customPages[0]?.pictures[0]?.dataUrl).toBe('data:late');
   });
 
@@ -120,7 +123,8 @@ describe('custom page actions', () => {
     expect([appended.customPages.length, ids(appended).at(-1)]).toEqual([200, 'm']);
     const removed = projectReducer(full, { type: 'pages/remove', id: 'p0' });
     const refilled = projectReducer(removed, { type: 'pages/add', page: createCustomPage('z') });
-    expect(projectReducer(refilled, { type: 'deletion/undo', id: refilled.lastDeletion!.id })).toBe(refilled);
+    const undone = projectReducer(projectReducer(refilled, { type: 'history/undo' }), { type: 'history/undo' });
+    expect(ids(undone)).toEqual(ids(full));
   });
 
   it('keeps the cover', () => {

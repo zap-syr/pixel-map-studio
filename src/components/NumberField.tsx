@@ -9,6 +9,7 @@ import {
   validateNumberInput,
 } from '../lib/numberInput';
 import { leaveField } from '../lib/domFocus';
+import { markRevert, startFieldPart } from '../store/historyStamp';
 import NumberStepper from './ui/NumberStepper';
 import Tooltip from './ui/Tooltip';
 import { numberInputProps } from './ui/numberInputProps';
@@ -141,6 +142,8 @@ export default function NumberField({
   const current = empty ? null : value;
   const focusValue = useRef(current);
   const revert = () => {
+    // Part of the same edit for the history: nothing stays to undo
+    markRevert();
     if (onRevert) {
       if (dirty.current) onRevert();
     } else if (current !== focusValue.current) {
@@ -154,6 +157,8 @@ export default function NumberField({
     if (delta !== null) {
       // The caret must not jump to an end of the text
       e.preventDefault();
+      // A held key is one step of the history
+      if (!e.repeat) startFieldPart();
       step(delta);
       return;
     }
@@ -217,6 +222,7 @@ export default function NumberField({
             onBlur?.();
           }}
           onKeyDown={onKeyDown}
+          onKeyUp={(e) => getKeyStep(e) !== null && startFieldPart()}
           // Scrolling the page must not change the value under the pointer
           onWheel={(e) => {
             if (document.activeElement === e.currentTarget) leaveField(e.currentTarget);

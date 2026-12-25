@@ -1,5 +1,6 @@
 import type { FilePlatform } from '../../lib/fileCommands';
 import { getMenuPlatform } from '../../lib/platform';
+import { isMacPlatform } from '../ui/textHelpers';
 import type { ShortcutRow } from './ShortcutsPopover';
 
 /** The keys of View: the desktop app has those with Ctrl (Cmd) and full screen besides the plain ones. */
@@ -26,14 +27,17 @@ const ZOOM_ROWS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Enter / Esc', action: 'Confirm / cancel a field' },
 ];
 
-/** Works only while the toast of a deletion is showing, in both views. */
-const UNDO_ROW: ShortcutRow = { keys: 'Ctrl+Z', action: 'Undo a deletion' };
+/** Undo and redo of the project, in every view. */
+const HISTORY_ROWS: ReadonlyArray<ShortcutRow> = [
+  { keys: 'Ctrl+Z', action: 'Undo' },
+  { keys: isMacPlatform() ? 'Shift+Ctrl+Z' : 'Ctrl+Y', action: 'Redo' },
+];
 
 /** Gestures of the Screens preview. */
 export const SCREENS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Ctrl+click', action: 'Remove or restore a panel' },
   { keys: 'Ctrl+drag', action: 'Remove or restore several panels' },
-  UNDO_ROW,
+  ...HISTORY_ROWS,
   ...ZOOM_ROWS,
 ];
 
@@ -42,7 +46,7 @@ export const SURFACES_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'F2', action: 'Rename the surface' },
   { keys: 'Ctrl+D', action: 'Duplicate the surface' },
   { keys: 'Delete', action: 'Delete the surface' },
-  UNDO_ROW,
+  ...HISTORY_ROWS,
   ...ZOOM_ROWS,
 ];
 
@@ -51,7 +55,7 @@ export const PROJECTORS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Click', action: 'Select a projector' },
   { keys: 'F2', action: 'Rename the projector' },
   { keys: 'Ctrl+A', action: 'Select all in the list' },
-  UNDO_ROW,
+  ...HISTORY_ROWS,
   ...ZOOM_ROWS,
 ];
 
@@ -63,7 +67,7 @@ export const CANVAS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Esc', action: 'Clear the selection' },
   { keys: 'Arrows', action: 'Nudge by 1 px (Shift: 10 px)' },
   { keys: 'Delete', action: 'Remove from the canvas' },
-  UNDO_ROW,
+  ...HISTORY_ROWS,
   { keys: 'Alt+drag', action: 'Move without snapping' },
   ...ZOOM_ROWS,
 ];

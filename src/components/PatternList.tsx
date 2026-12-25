@@ -27,8 +27,10 @@ import {
   toggleSelection,
 } from '../lib/screenSelection';
 import { getListKeyAction, isRowTarget } from '../lib/listKeys';
+import { useEditTarget } from '../hooks/useEditTarget';
 import { useListScroll } from '../hooks/useListScroll';
 import { useScreenSelection } from '../hooks/useScreenSelection';
+import { runHeld } from '../store/historyStamp';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
 import type { PatternConfig } from '../types/pattern';
@@ -266,6 +268,19 @@ export default function PatternList() {
     else selectEverything();
   };
 
+  // ---------- Edit menu ----------
+
+  useEditTarget((focus) => {
+    // As the keys do: on a focused row of the list its targets, else the selection
+    const row = focus && listRef.current?.contains(focus) ? focus.closest<HTMLElement>('[data-screen-id]') : null;
+    const targets = rowTargets(row?.dataset.screenId ?? activeId);
+    return {
+      duplicate: () => duplicateScreens(targets),
+      delete: patterns.length > 1 ? () => removeScreens(targets) : null,
+      selectAll: selectEverything,
+    };
+  });
+
   // ---------- Keyboard ----------
 
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -280,8 +295,9 @@ export default function PatternList() {
     if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       const direction: StepDirection = e.key === 'ArrowUp' ? -1 : 1;
       const groupId = target.closest<HTMLElement>('[data-group-id]')?.dataset.groupId;
-      if (screenId !== undefined) stepScreens(rowTargets(screenId), screenId, direction);
-      else if (groupId !== undefined) stepGroup(groupId, direction);
+      // A held arrow is one step of the history
+      if (screenId !== undefined) runHeld(e.repeat, () => stepScreens(rowTargets(screenId), screenId, direction));
+      else if (groupId !== undefined) runHeld(e.repeat, () => stepGroup(groupId, direction));
       else return;
       e.preventDefault();
       return;

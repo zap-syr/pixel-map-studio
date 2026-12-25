@@ -1,8 +1,8 @@
 /** The system menu of macOS. Its menus come from the same lists as the menu bar in the window. */
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenus, type CommandId } from '../src/lib/appCommands.ts';
+import { appMenus, editMenu, type CommandId, type EditCommandId } from '../src/lib/appCommands.ts';
 import type { MenuListEntry } from '../src/lib/fileCommands.ts';
-import type { MenuState } from '../src/types/desktop.ts';
+import type { EditMenuState, MenuState } from '../src/types/desktop.ts';
 import { worksWithoutWindow } from './commandQueue.ts';
 
 export const menuItemId = (id: CommandId) => `menu-${id}`;
@@ -11,7 +11,16 @@ export const menuItemId = (id: CommandId) => `menu-${id}`;
 export interface MacMenuState {
   hasWindow: boolean;
   fullScreen: boolean;
+  /** A file or message dialog of the system is open. */
+  systemDialog: boolean;
   page: MenuState | null;
+}
+
+const EDIT_FLAGS = ['text', 'undo', 'redo', 'duplicate', 'delete', 'selectAll', 'canvas'] as const;
+
+function parseEditState(value: unknown): EditMenuState {
+  const edit = value as Partial<EditMenuState> | null | undefined;
+  return Object.fromEntries(EDIT_FLAGS.map((flag) => [flag, edit?.[flag] === true])) as EditMenuState;
 }
 
 export interface MacMenuHandlers {
@@ -32,6 +41,7 @@ export function parseMenuState(value: unknown): MenuState | null {
     zoomIn: zoomIn === true,
     zoomOut: zoomOut === true,
     shortcuts: shortcuts === true,
+    edit: parseEditState(state.edit),
   };
 }
 
@@ -79,8 +89,26 @@ function item(
   return { ...common, click: () => run(id) };
 }
 
+/**
+ * An item of Edit. In a text field and in a dialog of the system it is the item of the system (a role), which acts
+ * on what has the focus there and brings the keys of macOS with it; elsewhere it is a command for the page.
+ */
+function editItem(
+  entry: Extract<MenuListEntry<EditCommandId>, { type: 'command' }>,
+  { hasWindow, systemDialog, page }: MacMenuState,
+  { run }: MacMenuHandlers,
+): MenuItemConstructorOptions {
+  const { id, label, shortcut } = entry;
+  const common: MenuItemConstructorOptions = { id: menuItemId(id), label };
+  if (id !== 'duplicate' && (systemDialog || page?.edit.text)) return { ...common, role: id };
+  // Cut, Copy and Paste are for text only
+  const enabled =
+    hasWindow && !systemDialog && id !== 'cut' && id !== 'copy' && id !== 'paste' && page?.edit[id] === true;
+  return { ...common, ...(shortcut && { accelerator: accelerator(shortcut) }), enabled, click: () => run(id) };
+}
+
 export function macMenu(state: MacMenuState, handlers: MacMenuHandlers): MenuItemConstructorOptions[] {
-  const [file, view, help] = appMenus('mac').map((menu) => ({
+  const [file, , view, help] = appMenus('mac').map((menu) => ({
     label: menu.label,
     submenu: menu.entries.map((entry) =>
       entry.type === 'separator' ? ({ type: 'separator' } as const) : item(entry, state, handlers),
@@ -89,7 +117,13 @@ export function macMenu(state: MacMenuState, handlers: MacMenuHandlers): MenuIte
   return [
     { role: 'appMenu' },
     file!,
-    { role: 'editMenu' },
+    // Not the role: macOS still adds Dictation and Emoji to a menu of this name
+    {
+      label: 'Edit',
+      submenu: editMenu('mac', { canvas: state.page?.edit.canvas }).map((entry) =>
+        entry.type === 'separator' ? ({ type: 'separator' } as const) : editItem(entry, state, handlers),
+      ),
+    },
     view!,
     { role: 'windowMenu' },
     // The role gives it the search field of the system

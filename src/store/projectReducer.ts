@@ -7,12 +7,20 @@ import {
   capturePictureDeletion,
   captureScreensDeletion,
   captureSurfacesDeletion,
-  getUndoBlock,
-  hydrateDeletion,
-  restoreDeletion,
   type Deletion,
   type ListSelection,
 } from '../lib/deletion';
+import {
+  EMPTY_HISTORY,
+  NO_STAMP,
+  hydrateHistory,
+  recordStep,
+  redoStep,
+  undoStep,
+  type History,
+  type Snapshot,
+  type Stamp,
+} from '../lib/history';
 import { nextNumberedName } from '../lib/names';
 import { contentKey, type ProjectContent } from '../lib/projectChanges';
 import { hydratePictures } from '../lib/projectPictures';
@@ -58,10 +66,12 @@ export interface ProjectState {
   cover: ProjectCover;
   /** Own pages of the PDF, in their printed order. */
   customPages: CustomPage[];
-  /** The deletion that can still be undone; never saved. Only the last one is kept. */
+  /** The deletion the toast offers to undo: that of the newest step, until it is dismissed. */
   lastDeletion: Deletion | null;
   /** Numbers the deletions, so every record has its own identity. */
   deletionCount: number;
+  /** Undo and redo of the content; never saved. */
+  history: History;
   /** Content key of the project as a file holds it (last save, open or new); null when no file is known to. */
   savedKey: string | null;
   /** The file Save writes to (desktop only); absent when the project has none. */
@@ -90,11 +100,13 @@ export function getContent(state: ProjectState): ProjectContent {
   };
 }
 
-export type DeletionAction =
-  /** Puts the deleted objects back; ignored when `id` is not the current record. */
-  | { type: 'deletion/undo'; id: number }
-  /** Forgets the record (the toast was closed or timed out). */
-  | { type: 'deletion/dismiss'; id: number };
+/** Closes the toast of a deletion (the button or the time); the step stays in the history. */
+export type DeletionAction = { type: 'deletion/dismiss'; id: number };
+
+export type HistoryAction =
+  /** With `deletionId`, as from the toast, only when that deletion is the newest step. */
+  | { type: 'history/undo'; deletionId?: number }
+  | { type: 'history/redo' };
 
 /** Removes screens of the screens list; `listSelection` is the selection there, for the undo. */
 export type ScreenRemoveAction = { type: 'screens/remove'; ids: readonly string[]; listSelection?: ListSelection };
@@ -170,7 +182,7 @@ export type ProjectIoAction =
       customPages: CustomPage[];
     };
 
-/** Removes a custom page (it can be undone). */
+/** Removes a custom page. */
 export type PageRemoveAction = { type: 'pages/remove'; id: string };
 
 /** Puts the picture data back after a load (from the storage of the autosave). */
@@ -179,7 +191,7 @@ export type HydrateAction = { type: 'pictures/hydrate'; pictures: ReadonlyMap<st
 /** Removes surfaces; `listSelection` is the selection of the surfaces list, for the undo. */
 export type SurfaceRemoveAction = { type: 'surfaces/remove'; ids: readonly string[]; listSelection?: ListSelection };
 
-export type ProjectAction =
+export type ProjectAction = (
   | Exclude<PatternsAction, { type: 'remove' }>
   | ScreenRemoveAction
   | CanvasAction
@@ -190,7 +202,12 @@ export type ProjectAction =
   | PagesAction
   | PageRemoveAction
   | HydrateAction
-  | DeletionAction;
+  | DeletionAction
+  | HistoryAction
+) & {
+  /** Which actions make one step of the history; without it each is its own (see store/historyStamp.ts). */
+  stamp?: Stamp;
+};
 
 function getLayout(state: ProjectState): ScreenLayout {
   return { groups: state.screenGroups, order: state.screenOrder };
@@ -246,7 +263,60 @@ function recorded(
   return lastDeletion ? { ...after, lastDeletion, deletionCount: id } : before;
 }
 
+const snapshotOf = (state: ProjectState): Snapshot => ({
+  content: getContent(state),
+  activeId: state.activeId,
+  activeCanvasId: state.activeCanvasId,
+  selectedItemIds: state.selectedItemIds,
+  activeSurfaceId: state.activeSurfaceId,
+});
+
+/** The state with the content of a step. Folding is view state: a group stays folded or open as it is now. */
+function restore(state: ProjectState, { content, ...view }: Snapshot): ProjectState {
+  const { name, screenGroups, ...rest } = content;
+  const folded = new Map(state.screenGroups.map((g) => [g.id, g.collapsed]));
+  return {
+    ...state,
+    ...rest,
+    ...view,
+    projectName: name,
+    screenGroups: screenGroups.map((g) => {
+      const collapsed = folded.get(g.id) ?? g.collapsed;
+      return collapsed === g.collapsed ? g : { ...g, collapsed };
+    }),
+    lastDeletion: null,
+  };
+}
+
+/** Every action goes through here: what changes the content becomes a step of the history. */
 export function projectReducer(state: ProjectState, action: ProjectAction): ProjectState {
+  if (action.type === 'history/undo') {
+    const newest = state.history.past[state.history.past.length - 1];
+    if (action.deletionId !== undefined && newest?.deletion?.id !== action.deletionId) return state;
+    const undone = undoStep(state.history);
+    return undone ? { ...restore(state, undone.step.before), history: undone.history } : state;
+  }
+  if (action.type === 'history/redo') {
+    const redone = redoStep(state.history);
+    return redone ? { ...restore(state, redone.step.after), history: redone.history } : state;
+  }
+
+  const next = applyAction(state, action);
+  if (next === state) return state;
+  // The history belongs to the project that is being closed
+  if (action.type === 'project/replace') return { ...next, history: EMPTY_HISTORY };
+  if (action.type === 'pictures/hydrate') return { ...next, history: hydrateHistory(next.history, action.pictures) };
+  // Selection, folding, a save: the content is as before
+  if (contentKey(getContent(state)) === contentKey(getContent(next))) return next;
+
+  const deletion = next.lastDeletion === state.lastDeletion ? null : next.lastDeletion;
+  const history = recordStep(state.history, snapshotOf(state), snapshotOf(next), action.stamp ?? NO_STAMP, deletion);
+  // The toast is for the newest step only, so another step closes it
+  const newest = history.open && history.open.tick >= 0 ? history.past[history.past.length - 1] : undefined;
+  return { ...next, history, lastDeletion: newest?.deletion ?? null };
+}
+
+function applyAction(state: ProjectState, action: Exclude<ProjectAction, HistoryAction>): ProjectState {
   switch (action.type) {
     case 'screens/remove': {
       const next = patternsReducer(
@@ -268,12 +338,6 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
       );
       return recorded(state, removed, (id) => captureScreensDeletion(id, state, removed, action.listSelection));
     }
-
-    case 'deletion/undo':
-      // With no room for it the record stays: it can be undone once there is room
-      return state.lastDeletion?.id === action.id && getUndoBlock(state, state.lastDeletion) === null
-        ? { ...restoreDeletion(state, state.lastDeletion), lastDeletion: null }
-        : state;
 
     case 'deletion/dismiss':
       return state.lastDeletion?.id === action.id ? { ...state, lastDeletion: null } : state;
@@ -315,11 +379,7 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     }
 
     case 'pictures/hydrate':
-      // The undo record too: what was removed while the pictures were loading must come back with them
-      return {
-        ...hydratePictures(state, action.pictures),
-        lastDeletion: state.lastDeletion && hydrateDeletion(state.lastDeletion, action.pictures),
-      };
+      return hydratePictures(state, action.pictures);
 
     case 'canvas/add': {
       const canvas = action.autoName
@@ -438,7 +498,7 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     }
 
     case 'canvas/removeItem':
-      return projectReducer(state, { type: 'canvas/removeItems', itemIds: [action.itemId] });
+      return applyAction(state, { type: 'canvas/removeItems', itemIds: [action.itemId] });
 
     case 'canvas/removeItems': {
       const ids = new Set(action.itemIds);

@@ -93,6 +93,7 @@ const bridge: DesktopBridge = {
   },
   showDocumentState: (unsaved, fileId) => ipcRenderer.send(CHANNELS.documentState, unsaved, fileId),
   showMenuState: (state) => ipcRenderer.send(CHANNELS.menuState, state),
+  paste: () => ipcRenderer.send(CHANNELS.paste),
   toggleFullScreen: () => ipcRenderer.send(CHANNELS.toggleFullScreen),
   onFullScreen: (handler) => {
     fullScreenHandler = handler;

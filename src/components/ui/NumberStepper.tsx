@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { BIG_STEP } from '../../lib/numberInput';
+import { startFieldPart } from '../../store/historyStamp';
 
 /** Press-and-hold: pause before the first repeat, then the pace of the repeats. */
 const REPEAT_DELAY_MS = 400;
@@ -40,6 +41,8 @@ function StepButton({
     if (input && document.activeElement !== input) input.focus({ preventScroll: true });
     if (disabled) return;
     stop();
+    // One press, however long it is held, is one step of the history
+    startFieldPart();
     const delta = direction * (e.shiftKey ? BIG_STEP : 1);
     latest.current(delta);
     let timer = window.setTimeout(function repeat() {
@@ -52,6 +55,7 @@ function StepButton({
       window.removeEventListener('pointercancel', end);
       window.removeEventListener('blur', end);
       stopRef.current = null;
+      startFieldPart();
     };
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);

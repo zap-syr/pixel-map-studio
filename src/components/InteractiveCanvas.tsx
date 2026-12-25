@@ -30,8 +30,10 @@ import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { useViewportCommands } from '../hooks/useViewportCommands';
+import { useEditTarget } from '../hooks/useEditTarget';
 import { useWheelGestures } from '../hooks/useWheelGestures';
 import type { CanvasView } from '../store/CanvasUiContext';
+import { beginGesture, endGesture, runHeld } from '../store/historyStamp';
 import { useCanvases } from '../store/useCanvases';
 import { useCanvasUi } from '../store/useCanvasUi';
 import { usePatterns } from '../store/usePatterns';
@@ -186,6 +188,14 @@ export default function InteractiveCanvas() {
     if (before?.key === viewKey && before.count === 0 && itemRects.length > 0) fitToContent(bounds);
   }, [viewKey, itemRects.length, bounds, fitToContent]);
 
+  useEditTarget(() => ({
+    canvas: true,
+    delete: selectedItemIds.length > 0 ? () => removeItems(selectedItemIds) : null,
+    selectAll,
+  }));
+  // A view switch in the middle of a drag
+  useEffect(() => endGesture, []);
+
   // Keyboard: Ctrl+A selects all, Esc clears, Delete removes, arrows nudge the selection (Shift = 10 px)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -217,7 +227,8 @@ export default function InteractiveCanvas() {
       const d = delta[e.key];
       if (!d) return;
       e.preventDefault();
-      moveItems(selectedItemIds, d[0], d[1]);
+      // A held arrow is one step of the history
+      runHeld(e.repeat, () => moveItems(selectedItemIds, d[0], d[1]));
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -349,6 +360,7 @@ export default function InteractiveCanvas() {
     const groupStart = getSelectionBounds(itemRects.filter((r) => ids.includes(r.item.id)).map((r) => r.rect));
     if (!groupStart) return;
     dragRef.current = { ids, origin: { x: e.target.x(), y: e.target.y() }, groupStart, applied: { dx: 0, dy: 0 } };
+    beginGesture();
   };
 
   const handleItemDragMove = (e: KonvaEventObject<DragEvent>) => {
@@ -378,6 +390,7 @@ export default function InteractiveCanvas() {
     e.cancelBubble = true;
     dragRef.current = null;
     setGuides(NO_GUIDES);
+    endGesture();
   };
 
   /**

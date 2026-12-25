@@ -3,11 +3,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { accelerator, macMenu, menuItemId, parseMenuState, type MacMenuState } from './menu.ts';
 import type { CommandId } from '../src/lib/appCommands.ts';
 
-const PAGE = { density: 'comfortable', zoomable: true, zoomIn: true, zoomOut: true, shortcuts: true } as const;
+const EDIT = {
+  text: false,
+  undo: true,
+  redo: false,
+  duplicate: true,
+  delete: true,
+  selectAll: true,
+  canvas: false,
+} as const;
+const PAGE = { density: 'comfortable', zoomable: true, zoomIn: true, zoomOut: true, shortcuts: true, edit: EDIT } as const;
 
 function menu(state: Partial<MacMenuState> = {}) {
   const handlers = { run: vi.fn(), toggleFullScreen: vi.fn(), openLink: vi.fn() };
-  const template = macMenu({ hasWindow: true, fullScreen: false, page: PAGE, ...state }, handlers);
+  const template = macMenu({ hasWindow: true, fullScreen: false, systemDialog: false, page: PAGE, ...state }, handlers);
   const submenu = (index: number) => template[index]?.submenu as MenuItemConstructorOptions[];
   const all = template.flatMap((top) => (Array.isArray(top.submenu) ? top.submenu : []));
   const item = (id: CommandId) => all.find((entry) => entry.id === menuItemId(id));
@@ -25,7 +34,7 @@ describe('macOS menu', () => {
     expect(template.map((top) => top.label ?? top.role)).toEqual([
       'appMenu',
       'File',
-      'editMenu',
+      'Edit',
       'View',
       'windowMenu',
       'Help',
@@ -58,6 +67,47 @@ describe('macOS menu', () => {
       'Enter Full Screen Control+Command+F',
     ]);
     expect(listed(submenu(5))).toEqual(['Keyboard Shortcuts', '|', 'Release Notes', 'Report a Problem']);
+  });
+
+  it('has Edit with its own commands outside a text field', () => {
+    const { submenu, item, enabled, click, handlers } = menu();
+    expect(listed(submenu(2))).toEqual([
+      'Undo CmdOrCtrl+Z',
+      'Redo Shift+CmdOrCtrl+Z',
+      '|',
+      'Cut CmdOrCtrl+X',
+      'Copy CmdOrCtrl+C',
+      'Paste CmdOrCtrl+V',
+      'Duplicate CmdOrCtrl+D',
+      'Delete',
+      '|',
+      'Select All CmdOrCtrl+A',
+    ]);
+    expect(submenu(2).map((entry) => entry.role)).toEqual(Array(10).fill(undefined));
+    expect(enabled().filter((id) => submenu(2).some((entry) => entry.id === `menu-${id}`))).toEqual([
+      'undo',
+      'duplicate',
+      'delete',
+      'selectAll',
+    ]);
+    expect(item('paste')?.enabled).toBe(false);
+    click('undo');
+    expect(handlers.run.mock.calls).toEqual([['undo']]);
+  });
+
+  it('gives Edit to the system in a text field and in a dialog of the system', () => {
+    const roles = ['undo', 'redo', undefined, 'cut', 'copy', 'paste', undefined, 'delete', undefined, 'selectAll'];
+    const inText = menu({ page: { ...PAGE, edit: { ...EDIT, text: true, duplicate: false } } });
+    expect(inText.submenu(2).map((entry) => entry.role)).toEqual(roles);
+    expect(inText.item('duplicate')?.enabled).toBe(false);
+    const inDialog = menu({ systemDialog: true });
+    expect(inDialog.submenu(2).map((entry) => entry.role)).toEqual(roles);
+    expect(inDialog.item('duplicate')?.enabled).toBe(false);
+  });
+
+  it('names Delete after the canvas', () => {
+    const { item } = menu({ page: { ...PAGE, edit: { ...EDIT, canvas: true, duplicate: false } } });
+    expect([item('delete')?.label, item('duplicate')?.enabled]).toEqual(['Remove from Canvas', false]);
   });
 
   it('has no reload and no developer tools', () => {

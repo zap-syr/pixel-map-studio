@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
+import { EMPTY_HISTORY } from '../lib/history';
 import type { CanvasProject } from '../types/canvas';
 import { projectReducer, type ProjectState } from './projectReducer';
 
@@ -25,6 +26,7 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
       lastDeletion: null,
       deletionCount: 0,
       savedKey: null,
+      history: EMPTY_HISTORY,
     },
     aId: a.id,
     bId: b.id,
@@ -350,6 +352,7 @@ describe('projectReducer: screen groups and list order', () => {
       lastDeletion: null,
       deletionCount: 0,
       savedKey: null,
+      history: EMPTY_HISTORY,
     };
   }
 
@@ -492,7 +495,7 @@ describe('projectReducer: undo of a deletion', () => {
     return { state: s, aId, bId };
   }
 
-  const undo = (s: ProjectState) => projectReducer(s, { type: 'deletion/undo', id: s.lastDeletion?.id ?? -1 });
+  const undo = (s: ProjectState) => projectReducer(s, { type: 'history/undo' });
 
   it('removes several screens in one step, keeps the last one and undoes them together', () => {
     const { state, aId, bId } = placed();
@@ -514,14 +517,22 @@ describe('projectReducer: undo of a deletion', () => {
     expect(projectReducer(removed, { type: 'canvas/remove', id: 'c1' })).toBe(removed);
   });
 
-  it('keeps only the last deletion', () => {
+  it('offers the toast only for the newest step', () => {
     const { state, aId } = placed();
     let s = projectReducer(state, { type: 'canvas/removeItem', itemId: 'i2' });
     const first = s.lastDeletion?.id ?? -1;
     s = projectReducer(s, { type: 'screens/remove', ids: [aId] });
-    expect(projectReducer(s, { type: 'deletion/undo', id: first })).toBe(s);
+    expect(projectReducer(s, { type: 'history/undo', deletionId: first })).toBe(s);
     s = undo(s);
     expect(s.canvases[0]?.items.map((i) => i.id)).toEqual(['i1']);
+    expect(s.lastDeletion).toBeNull();
+    // Any other step closes it
+    const renamed = projectReducer(projectReducer(state, { type: 'canvas/removeItem', itemId: 'i2' }), {
+      type: 'canvas/rename',
+      id: 'c1',
+      name: 'Renamed',
+    });
+    expect(renamed.lastDeletion).toBeNull();
   });
 
   it('undoes a canvas removal and a removal from a canvas', () => {
@@ -536,7 +547,7 @@ describe('projectReducer: undo of a deletion', () => {
     expect(items.selectedItemIds).toEqual(state.selectedItemIds);
   });
 
-  it('forgets the record on dismiss and on replacing the project, but not on append', () => {
+  it('forgets the record on dismiss, on an added project and on a replaced one', () => {
     const { state, aId } = placed();
     const removed = projectReducer(state, { type: 'screens/remove', ids: [aId] });
     const id = removed.lastDeletion?.id ?? -1;
@@ -553,7 +564,7 @@ describe('projectReducer: undo of a deletion', () => {
       cover: createDefaultCover(),
       customPages: [],
     });
-    expect(appended.lastDeletion?.id).toBe(id);
+    expect(appended.lastDeletion).toBeNull();
 
     const replaced = projectReducer(removed, {
       type: 'project/replace',
