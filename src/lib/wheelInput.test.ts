@@ -35,8 +35,8 @@ const pinch = (scale: number, extra: Extra = {}) =>
   event(-100 * Math.log(scale), scale > 1 ? 120 : -120, { ctrlKey: true, ...extra });
 
 /** Events `gap` ms apart, starting at `start`. */
-const run = (events: WheelInput[], { mac = false, gap = 16, start = 1000 } = {}) => {
-  const read = createWheelReader(mac);
+const run = (events: WheelInput[], { mac = false, linux = false, gap = 16, start = 1000 } = {}) => {
+  const read = createWheelReader(mac ? 'mac' : linux ? 'linux' : 'windows');
   return events.map((e, i) => read({ ...e, timeStamp: e.timeStamp || start + i * gap }));
 };
 
@@ -122,7 +122,7 @@ describe('a Windows precision touchpad', () => {
   });
 
   it('reads the next gesture anew after a pause', () => {
-    const read = createWheelReader(false);
+    const read = createWheelReader('windows');
     expect(read(winFinger(0, 30, { timeStamp: 1000 }))?.kind).toBe('pan');
     expect(read(winFinger(0, 30, { ctrlKey: true, timeStamp: 1400 }))?.kind).toBe('zoom');
   });
@@ -161,6 +161,25 @@ describe('a Mac trackpad', () => {
     expect(run(swipe.map((dy) => macFinger(0, dy)), { mac: true })).toEqual(swipe.map((dy) => pan(0, -dy)));
   });
 
+  it('takes one step at most from a flick that begins on 40, 80 or 120 px, then pans', () => {
+    for (const first of [40, 80, 120]) {
+      const gestures = run(
+        [first, 63, 30, 40, 12].map((dy) => macFinger(0, dy)),
+        { mac: true },
+      );
+      expect(kinds(gestures)).toEqual(['zoom', 'pan', 'pan', 'pan', 'pan']);
+      expect(zoom(gestures.slice(0, 1))).toBeCloseTo(1 / 1.1);
+    }
+  });
+
+  it('does the same when a scroll resumes on such a delta after a pause', () => {
+    const gestures = run(
+      [macFinger(0, 20, { timeStamp: 1000 }), macFinger(0, 40, { timeStamp: 1400 }), macFinger(0, 37, { timeStamp: 1416 })],
+      { mac: true },
+    );
+    expect(kinds(gestures)).toEqual(['pan', 'zoom', 'pan']);
+  });
+
   it('pans diagonally', () => {
     expect(run([macFinger(5, -2)], { mac: true })).toEqual([pan(-5, 2)]);
   });
@@ -191,6 +210,96 @@ describe('a mouse on macOS', () => {
   });
 });
 
+describe('a high resolution wheel on macOS', () => {
+  const report = () => macWheel(1, 1);
+
+  it('zooms 20 steps a second at most, however often it reports', () => {
+    const events = Array.from({ length: 40 }, report);
+    expect(zoom(run(events, { mac: true, gap: 8 }))).toBeCloseTo(1.1 ** -(1 + (39 * 8) / 50));
+  });
+
+  it('keeps every step of notches that come further apart', () => {
+    const events = Array.from({ length: 5 }, report);
+    expect(zoom(run(events, { mac: true, gap: 60 }))).toBeCloseTo(1.1 ** -5);
+  });
+
+  it('gives the first notch after a stop its whole step', () => {
+    const gestures = run([macWheel(1, 1, { timeStamp: 1000 }), macWheel(1, 1, { timeStamp: 1400 })], { mac: true });
+    expect(zoom(gestures)).toBeCloseTo(1.1 ** -2);
+  });
+});
+
+describe('a driver that turns by less than a tick on macOS', () => {
+  /** `wheelDelta` 0: no whole tick in the event. */
+  const sliver = (deltaY: number, extra: Extra = {}) => event(deltaY, 0, extra);
+
+  it('zooms through a whole spin, with and without ticks', () => {
+    const spin = [sliver(-5), sliver(-5), event(-5, 120), sliver(-5), sliver(-4.000244140625)];
+    expect(kinds(run(spin, { mac: true }))).toEqual(['zoom', 'zoom', 'zoom', 'zoom', 'zoom']);
+    expect(kinds(run([sliver(-5, { ctrlKey: true })], { mac: true }))).toEqual(['zoom']);
+  });
+
+  it('does not change the device of a gesture', () => {
+    expect(kinds(run([macFinger(0, 3), sliver(5), sliver(4.000244140625)], { mac: true }))).toEqual(['pan', 'pan', 'pan']);
+    expect(kinds(run([notch(1), sliver(2)]))).toEqual(['zoom', 'zoom']);
+  });
+
+  it('does not decide the device of what follows', () => {
+    expect(kinds(run([sliver(-5), macFinger(0, 3)], { mac: true }))).toEqual(['zoom', 'pan']);
+    expect(kinds(run([sliver(0.9), winFinger(0, 3)]))).toEqual(['pan', 'pan']);
+  });
+});
+
+describe('Linux', () => {
+  /** A notch of a mouse: 120 px and 120. */
+  const linuxNotch = (notches: number) => event(120 * notches, -120 * notches);
+
+  it('zooms with a mouse wheel', () => {
+    expect(zoom(run([linuxNotch(-1)], { linux: true }))).toBeCloseTo(1.1);
+    expect(zoom(run([linuxNotch(-2)], { linux: true }))).toBeCloseTo(1.1 ** 2);
+  });
+
+  it('pans with two fingers, also through a delta of 120', () => {
+    expect(kinds(run([winFinger(0, 4), winFinger(0, 120), winFinger(0, 31)], { linux: true }))).toEqual([
+      'pan',
+      'pan',
+      'pan',
+    ]);
+  });
+
+  it('takes one step at most from a flick that begins on 120', () => {
+    const flick = [120, 96, 120, 50].map((dy) => winFinger(0, dy));
+    expect(kinds(run(flick, { linux: true }))).toEqual(['zoom', 'pan', 'pan', 'pan']);
+  });
+});
+
+describe('a wheel set to other than three lines, with Ctrl', () => {
+  const ctrl = (deltaY: number, wheelDeltaY: number) => event(deltaY, wheelDeltaY, { ctrlKey: true });
+
+  it('keeps the step at two lines in a zoomed page', () => {
+    expect(zoom(run([ctrl(-49.751244, 89)]))).toBeCloseTo(1.1);
+  });
+
+  it('zooms by the part of a notch of a high resolution wheel', () => {
+    for (const delta of [8.333333, 16.666666, 20.833333]) {
+      expect(zoom(run([ctrl(-delta, 15)]))).toBeCloseTo(1.1 ** 0.125);
+    }
+  });
+
+  it('leaves a pinch a pinch', () => {
+    const scales = [1.005, 1.02, 1.05, 1.1, 1.18, 1.3, 0.99, 0.9, 0.8];
+    const gestures = run(scales.map((s) => pinch(s)));
+    expect(gestures.every((g) => g?.kind === 'zoom' && g.smooth)).toBe(true);
+  });
+});
+
+describe('a wheel that scrolls a screen per notch', () => {
+  it('pans sideways by a part of the view with Shift', () => {
+    const page = (direction: 1 | -1) => event(direction, -120 * direction, { deltaMode: 2, shiftKey: true });
+    expect(run([page(1), page(-1)])).toEqual([pan(-400, 0), pan(400, 0)]);
+  });
+});
+
 describe('Firefox', () => {
   it('zooms one step per notch in line mode', () => {
     expect(zoom(run([event(-3, 120, { deltaMode: 1 })]))).toBeCloseTo(1.1);
@@ -213,7 +322,7 @@ describe('Firefox', () => {
         return target[key];
       },
     });
-    createWheelReader(false)(traced as unknown as WheelInput);
+    createWheelReader('windows')(traced as unknown as WheelInput);
     expect(asked[0]).toBe('deltaMode');
   });
 });

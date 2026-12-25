@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { isMacPlatform } from '../components/ui/textHelpers';
+import { getWheelPlatform } from '../components/ui/textHelpers';
 import { isModalOpen } from '../lib/domFocus';
 import { listenSafariPinch } from '../lib/safariPinch';
 import type { ViewGesture } from '../lib/viewZoom';
@@ -9,7 +9,7 @@ import { createWheelReader } from '../lib/wheelInput';
 export interface GesturePointer {
   clientX: number;
   clientY: number;
-  /** The mouse buttons held down; none is reported for a pinch in Safari. */
+  /** The mouse buttons held down. */
   buttons: number;
 }
 
@@ -30,9 +30,9 @@ export function useWheelGestures(
   useEffect(() => {
     const element = area === 'parent' ? ref.current?.parentElement : ref.current;
     if (!element) return;
-    const read = createWheelReader(isMacPlatform());
-    const pinch = listenSafariPinch(element, ({ factor, clientX, clientY }) => {
-      if (!isModalOpen()) handler.current({ kind: 'zoom', factor, smooth: true }, { clientX, clientY, buttons: 0 });
+    const read = createWheelReader(getWheelPlatform());
+    const pinch = listenSafariPinch(element, ({ factor, ...pointer }) => {
+      if (!isModalOpen()) handler.current({ kind: 'zoom', factor, smooth: true }, pointer);
     });
     // Native and not passive: the browser must neither scroll nor zoom the page
     const onWheel = (e: WheelEvent) => {

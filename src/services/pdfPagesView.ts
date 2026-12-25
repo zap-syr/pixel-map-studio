@@ -11,7 +11,7 @@ import {
   type RenderTask,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { isMacPlatform } from '../components/ui/textHelpers';
+import { getWheelPlatform } from '../components/ui/textHelpers';
 import {
   MAX_PDF_ZOOM,
   MIN_PDF_ZOOM,
@@ -334,7 +334,7 @@ export function createPdfPagesView(
     return { x: point.clientX - rect.left, y: point.clientY - rect.top };
   };
 
-  const readWheel = createWheelReader(isMacPlatform());
+  const readWheel = createWheelReader(getWheelPlatform());
   const onWheel = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) return;
     // Zoom the pages instead of the whole browser page
