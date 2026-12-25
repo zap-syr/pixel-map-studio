@@ -3,6 +3,7 @@ import {
   AUTOSAVE_HINT,
   AUTOSAVE_KEY,
   PICTURE_WARNING,
+  bindAutosaveFile,
   nextAutosaveWarning,
   readSavedState,
   tryAutosave,
@@ -269,7 +270,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
             JSON.stringify({
               ...createAutosaveFile(stripPictureData(data)),
               savedKey: storedKey,
-              file: getDesktop() ? state.file : undefined,
+              ...bindAutosaveFile(data, getDesktop() ? state.file : undefined),
               outdated: storedOutdated || undefined,
             }),
         );

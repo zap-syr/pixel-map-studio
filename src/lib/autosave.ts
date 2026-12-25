@@ -1,4 +1,6 @@
 import type { DocumentRef } from '../types/desktop';
+import { BASE_FILE_VERSION, type ProjectData } from '../types/project';
+import { getProjectFileVersion } from './projectFile';
 
 /** localStorage key of the autosaved project. It keeps the former name of the app, so no saved work is lost. */
 export const AUTOSAVE_KEY = 'pixelmap-studio:project';
@@ -6,10 +8,22 @@ export const AUTOSAVE_KEY = 'pixelmap-studio:project';
 export type AutosaveResult = { ok: true } | { ok: false; reason: string };
 
 /**
+ * The file of the project as the autosave holds it. 1.1.0 restores this autosave without what is newer than its
+ * file version and would then save over the file unasked, so the file of such a project is kept where that app
+ * does not look: it asks where to save.
+ */
+export function bindAutosaveFile(
+  data: ProjectData,
+  file: DocumentRef | undefined,
+): { file: DocumentRef | undefined } | { newerFile: DocumentRef | undefined } {
+  return getProjectFileVersion(data) > BASE_FILE_VERSION ? { newerFile: file } : { file };
+}
+
+/**
  * What the autosave (already parsed) holds beside the project, so both always come from the same tab. `savedKey` is
  * the content key of the last save to a file (see lib/projectChanges.ts), null when there is none, as in an autosave
- * of 1.0.0. `file` is the file of the project, which only the desktop app stores; it is `unchecked` until it was
- * read again, and `outdated` where it was found not to hold `savedKey` before.
+ * of 1.0.0. `file` is the file of the project (see bindAutosaveFile), which only the desktop app stores; it is
+ * `unchecked` until it was read again, and `outdated` where it was found not to hold `savedKey` before.
  */
 export function readSavedState(raw: unknown): {
   savedKey: string | null;
@@ -18,7 +32,7 @@ export function readSavedState(raw: unknown): {
   outdated?: DocumentRef;
 } {
   const savedKey = hasProp(raw, 'savedKey') && typeof raw.savedKey === 'string' ? raw.savedKey : null;
-  const file = hasProp(raw, 'file') ? raw.file : undefined;
+  const file = hasProp(raw, 'newerFile') ? raw.newerFile : hasProp(raw, 'file') ? raw.file : undefined;
   if (
     !hasProp(file, 'id') ||
     typeof file.id !== 'string' ||

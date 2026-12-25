@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { describeAutosaveError, nextAutosaveWarning, tryAutosave } from './autosave';
+import type { ProjectData } from '../types/project';
+import { bindAutosaveFile, describeAutosaveError, nextAutosaveWarning, readSavedState, tryAutosave } from './autosave';
+import { createNewProject } from './newProject';
+import { overviewMap } from './outputMap/testFixtures';
 
 function failingStorage(error: unknown): Pick<Storage, 'setItem'> {
   return {
@@ -47,6 +50,43 @@ describe('tryAutosave', () => {
       throw new RangeError('Invalid string length');
     });
     expect(result).toEqual({ ok: false, reason: 'The project is too large to store' });
+  });
+});
+
+describe('the file of the project in the autosave', () => {
+  const plain: ProjectData = createNewProject();
+  const newer: ProjectData = { ...plain, outputMaps: [overviewMap()] };
+  const ref = (id: string) => ({ id, name: `${id}.smstudio`, revision: '1' });
+  /** What one tab writes: the whole autosave, over whatever was there. */
+  const write = (data: ProjectData, id: string) =>
+    JSON.parse(JSON.stringify({ savedKey: 'k', ...bindAutosaveFile(data, ref(id)) })) as Record<string, unknown>;
+
+  it('keeps the file of a newer version where an older app does not look, and reads both back', () => {
+    const old = write(plain, 'a');
+    const next = write(newer, 'b');
+    expect(Object.keys(old)).toEqual(['savedKey', 'file']);
+    // 1.1.0 reads `file` alone
+    expect(Object.keys(next)).toEqual(['savedKey', 'newerFile']);
+    expect(readSavedState(old)).toEqual({ savedKey: 'k', file: ref('a'), unchecked: ref('a') });
+    expect(readSavedState(next)).toEqual({ savedKey: 'k', file: ref('b'), unchecked: ref('b') });
+  });
+
+  it('follows the version of the last write, back and forth and between tabs', () => {
+    for (const writes of [
+      [write(newer, 'a'), write(plain, 'a')],
+      [write(plain, 'a'), write(newer, 'a')],
+      [write(newer, 'first tab'), write(plain, 'second tab')],
+      [write(plain, 'first tab'), write(newer, 'second tab')],
+    ]) {
+      const last = writes[writes.length - 1]!;
+      expect(readSavedState(last).file).toEqual(last.file ?? last.newerFile);
+    }
+  });
+
+  it('stores no file where there is none, as in a browser', () => {
+    const stored = JSON.stringify({ savedKey: 'k', ...bindAutosaveFile(newer, undefined) });
+    expect(stored).toBe('{"savedKey":"k"}');
+    expect(readSavedState(JSON.parse(stored))).toEqual({ savedKey: 'k', file: undefined });
   });
 });
 
