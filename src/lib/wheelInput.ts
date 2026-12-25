@@ -53,10 +53,15 @@ export interface WheelInput {
 
 type Device = 'mouse' | 'touchpad';
 
+/**
+ * How much an event says: 0 is a guess, which leaves a gesture as it is; 1 also ends a gesture of the other device
+ * that was only guessed; 2 is what this device alone sends, and ends any.
+ */
+type Weight = 0 | 1 | 2;
+
 interface Reading {
   device: Device;
-  /** Only this device can send such an event, so it also ends a gesture of the other one. */
-  certain: boolean;
+  weight: Weight;
 }
 
 const isMacWheelUnit = (delta: number): boolean => {
@@ -75,23 +80,26 @@ const isWheelTurn = (delta: number, wheel: number): boolean =>
 /** `wheel` is not 0: an event without it says nothing about its device. */
 function readDevice(mode: number, x: number, y: number, wheel: number, platform: WheelPlatform): Reading {
   // Only Firefox scrolls in lines, and only for a mouse
-  if (mode !== 0) return { device: 'mouse', certain: true };
+  if (mode !== 0) return { device: 'mouse', weight: 2 };
   // A wheel turns around one axis
-  if (x !== 0 && y !== 0) return { device: 'touchpad', certain: true };
+  if (x !== 0 && y !== 0) return { device: 'touchpad', weight: 2 };
   const delta = Math.abs(y || x);
-  if (isMacWheelUnit(delta)) return { device: 'mouse', certain: true };
+  if (isMacWheelUnit(delta)) return { device: 'mouse', weight: 2 };
   const ticks = Math.abs(wheel);
   // On Linux a notch looks like two fingers that moved exactly 120 px
-  if (platform === 'linux' && delta % NOTCH === 0) return { device: 'mouse', certain: false };
+  if (platform === 'linux' && delta % NOTCH === 0) return { device: 'mouse', weight: 0 };
   // Windows and Linux: equal, rounded down
-  if (ticks <= delta + 0.01 && delta - ticks <= 1) return { device: 'touchpad', certain: platform === 'linux' };
-  if (hasRatio(wheel, delta, 3)) {
-    // 40 px of a trackpad are also exactly one line of a mouse; anything else can only be a trackpad
-    return ticks % NOTCH === 0
-      ? { device: 'mouse', certain: false }
-      : { device: 'touchpad', certain: platform === 'mac' };
+  if (ticks <= delta + 0.01 && delta - ticks <= 1) {
+    return { device: 'touchpad', weight: platform === 'linux' ? 1 : 0 };
   }
-  return { device: 'mouse', certain: true };
+  if (hasRatio(wheel, delta, 3)) {
+    // 40 px of a trackpad are also exactly one line of a mouse; other numbers are a trackpad's, unless the page is
+    // zoomed, so they do not override a sure mouse
+    return ticks % NOTCH === 0
+      ? { device: 'mouse', weight: 0 }
+      : { device: 'touchpad', weight: platform === 'mac' ? 1 : 0 };
+  }
+  return { device: 'mouse', weight: 2 };
 }
 
 /** Notches of one mouse event: 1, or the part of one that a high resolution wheel reports. */
@@ -117,7 +125,8 @@ const smoothZoom = (delta: number): ViewGesture => ({
  */
 export function createWheelReader(platform: WheelPlatform): (e: WheelInput) => ViewGesture | null {
   const mac = platform === 'mac';
-  let last: { kind: Device | 'pinch'; zoom: boolean; at: number } | null = null;
+  /** `sure`: an event of the gesture could only come from its device. */
+  let last: { kind: Device | 'pinch'; zoom: boolean; sure: boolean; at: number } | null = null;
   /** When a mouse zoomed last. */
   let turnedAt = -Infinity;
 
@@ -138,23 +147,30 @@ export function createWheelReader(platform: WheelPlatform): (e: WheelInput) => V
     // With Ctrl, what is neither a scroll of fingers nor a turn of a wheel is a pinch
     if (e.ctrlKey && mode === 0 && read?.device === 'mouse' && !isWheelTurn(main, wheel)) {
       if (Math.abs(main) < PINCH_MAX_DELTA || gesture?.kind === 'pinch') {
-        last = { kind: 'pinch', zoom: true, at };
+        last = { kind: 'pinch', zoom: true, sure: true, at };
         return smoothZoom(main);
       }
     }
 
-    // The gesture keeps its device unless the event can only come from the other one
-    const held = gesture && gesture.kind !== 'pinch' ? gesture.kind : null;
-    const device: Device = read
-      ? held && !read.certain
-        ? held
-        : read.device
-      : // Alone, such an event is taken for a line wheel of macOS, elsewhere by its size
-        (held ?? (mac || Math.abs(main) >= PINCH_MAX_DELTA ? 'mouse' : 'touchpad'));
+    // The gesture keeps its device unless the event says enough to change it
+    let device: Device;
+    if (read) {
+      const keeps = gesture && gesture.kind !== 'pinch' && read.weight < (gesture.sure ? 2 : 1);
+      device = keeps ? (gesture.kind as Device) : read.device;
+    } else if (gesture && gesture.kind !== 'pinch') {
+      device = gesture.kind;
+    } else {
+      // Alone, such an event is taken for a line wheel of macOS, elsewhere by its size
+      device = mac || Math.abs(main) >= PINCH_MAX_DELTA ? 'mouse' : 'touchpad';
+    }
     // Ctrl or Cmd counts as it was at the start: pressing it during the inertia changes nothing
     const zoom = device === 'mouse' || (gesture?.kind === 'touchpad' ? gesture.zoom : command);
-    if (read) last = { kind: device, zoom, at };
-    else if (gesture) gesture.at = at;
+    if (read) {
+      const sure = (gesture?.kind === device && gesture.sure) || (read.device === device && read.weight === 2);
+      last = { kind: device, zoom, sure, at };
+    } else if (gesture) {
+      gesture.at = at;
+    }
 
     if (device === 'touchpad') return zoom ? smoothZoom(y) : { kind: 'pan', dx: 0 - x, dy: 0 - y };
 

@@ -180,6 +180,11 @@ describe('a Mac trackpad', () => {
     expect(kinds(gestures)).toEqual(['pan', 'zoom', 'pan']);
   });
 
+  it('keeps a mouse spin a zoom in a zoomed page, where one line is no multiple of 120', () => {
+    const spin = [event(3.636585, -109), event(36.363636, -109), event(36.363636, -109)];
+    expect(kinds(run(spin, { mac: true, gap: 60 }))).toEqual(['zoom', 'zoom', 'zoom']);
+  });
+
   it('pans diagonally', () => {
     expect(run([macFinger(5, -2)], { mac: true })).toEqual([pan(-5, 2)]);
   });
