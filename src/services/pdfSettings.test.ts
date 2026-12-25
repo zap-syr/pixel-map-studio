@@ -1,7 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NOTICE_MAX_LENGTH } from '../types/pdf';
 import { DEFAULT_NOTICE } from './pdfLayout';
-import { createDefaultPdfSettings, sanitizePdfSettings } from './pdfSettings';
+import { createDefaultPdfSettings, sanitizePdfSettings, watchPdfSettings } from './pdfSettings';
+
+describe('watchPdfSettings', () => {
+  it('tells of what another tab has done to them, until it is stopped', () => {
+    const target = new EventTarget();
+    const listener = vi.fn();
+    const stop = watchPdfSettings(listener, target);
+    const write = (key: string | null) => target.dispatchEvent(Object.assign(new Event('storage'), { key }));
+    write('pixelmap-studio:pdf-settings');
+    write('pixelmap-studio:project');
+    write(null);
+    expect(listener).toHaveBeenCalledTimes(2);
+    stop();
+    write(null);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('sanitizePdfSettings', () => {
   it('has defaults for the test pictures and the title block', () => {

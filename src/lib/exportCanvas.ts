@@ -6,11 +6,25 @@ import { getCanvasLimitError } from './calc';
 import { drawPattern } from './drawPattern';
 import { boldFont } from './drawShared';
 import { preloadPatternLogos } from './logoImage';
-import { canvasToPngBlob, createDrawingCanvas, downloadBatch, sanitizeFileNamePart, saveBlob, uniquePngNames } from './exportPng';
+import {
+  DEFAULT_PNG_NAMING,
+  canvasToPngBlob,
+  createDrawingCanvas,
+  downloadBatch,
+  pngBaseName,
+  saveBlob,
+  uniquePngNames,
+  type PngNaming,
+} from './exportPng';
 import { getExportLabel, getExportTargets } from './exportTargets';
 
-export function canvasFileName(canvas: CanvasProject, width: number, height: number): string {
-  return `Grid-${sanitizeFileNamePart(canvas.name, 'canvas')}-${width}x${height}.png`;
+export function canvasFileName(
+  canvas: CanvasProject,
+  width: number,
+  height: number,
+  naming: PngNaming = DEFAULT_PNG_NAMING,
+): string {
+  return `${pngBaseName(canvas.name, 'canvas', `${width}x${height}`, naming)}.png`;
 }
 
 /** Labels of a given size over the finished picture, instead of the ones each screen draws by its own size. */
@@ -109,11 +123,12 @@ export function getCanvasExportPlan(
 export function uniqueCanvasFileNames(
   canvases: readonly CanvasProject[],
   patterns: readonly PatternConfig[],
+  naming: PngNaming = DEFAULT_PNG_NAMING,
 ): string[] {
   return uniquePngNames(
     canvases.map((canvas) => {
       const size = getCanvasExportSize(canvas, patterns);
-      return canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0).replace(/\.png$/, '');
+      return pngBaseName(canvas.name, 'canvas', `${size?.width ?? 0}x${size?.height ?? 0}`, naming);
     }),
   );
 }
@@ -145,10 +160,11 @@ export async function downloadCanvasPng(
   canvas: CanvasProject,
   patterns: readonly PatternConfig[],
   options: { transparent: boolean },
+  naming: PngNaming = DEFAULT_PNG_NAMING,
 ): Promise<void> {
   const blob = await renderCanvasBlob(canvas, patterns, options);
   const size = getCanvasExportSize(canvas, patterns);
-  await saveBlob(blob, canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0));
+  await saveBlob(blob, canvasFileName(canvas, size?.width ?? 0, size?.height ?? 0, naming));
 }
 
 /**
@@ -160,8 +176,9 @@ export async function downloadCanvasesPng(
   patterns: readonly PatternConfig[],
   options: { transparent: boolean },
   onProgress?: (done: number, total: number) => void,
+  naming: PngNaming = DEFAULT_PNG_NAMING,
 ): Promise<boolean> {
-  const names = uniqueCanvasFileNames(canvases, patterns);
+  const names = uniqueCanvasFileNames(canvases, patterns, naming);
   return downloadBatch(
     canvases.map((canvas, index) => ({
       fileName: names[index] ?? `Grid-canvas-${index + 1}.png`,

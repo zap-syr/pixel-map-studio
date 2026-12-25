@@ -24,7 +24,7 @@ import {
   type DocumentEntry,
 } from './documents.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
-import { codeOf, defaultFolder, handleTrusted, rememberFolder, writeSafely } from './saving.ts';
+import { codeOf, handleTrusted, rememberFolder, startFolder, writeSafely } from './saving.ts';
 
 /** The extension as the dialogs of Electron take it, without the dot. */
 const EXTENSION = PROJECT_FILE_EXTENSION.slice(1);
@@ -66,7 +66,7 @@ async function readProjectFile(path: string, id: string = randomUUID()): Promise
 
 async function openProject(window: BrowserWindow): Promise<OpenResult> {
   const { canceled, filePaths } = await openDialog(window, {
-    defaultPath: defaultFolder(),
+    defaultPath: await startFolder('project'),
     filters: [{ name: PROJECT_TYPE, extensions: OPENABLE_EXTENSIONS.map((extension) => extension.slice(1)) }],
     properties: ['openFile'],
   });
@@ -115,7 +115,7 @@ async function saveAs(
   // The present file, as a project file, in its folder
   const defaultPath = entry
     ? join(dirname(entry.path), `${basename(entry.path, extname(entry.path))}${PROJECT_FILE_EXTENSION}`)
-    : join(defaultFolder(), suggestedName);
+    : join(await startFolder('project'), suggestedName);
   const { canceled, filePath } = await saveDialog(window, {
     defaultPath,
     filters: [{ name: PROJECT_TYPE, extensions: [EXTENSION] }],

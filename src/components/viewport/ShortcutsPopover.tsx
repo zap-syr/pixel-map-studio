@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CircleHelp } from 'lucide-react';
+import { useAppSettings } from '../../store/appSettingsStore';
 import { viewStore } from '../../store/viewStore';
 import FloatingLayer from '../ui/FloatingLayer';
 import IconButton from '../ui/IconButton';
 import { formatShortcut, isMacPlatform } from '../ui/textHelpers';
+import { scrollRows } from './shortcutRows';
 
 /** One line of the shortcuts list: the gesture or keys, and what they do. */
 export interface ShortcutRow {
@@ -24,6 +26,7 @@ export default function ShortcutsPopover({ title, rows }: ShortcutsPopoverProps)
   const layerRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const mac = isMacPlatform();
+  const { scroll } = useAppSettings();
   /** Opened from Help: the list takes the focus, so that it is read out and Tab leaves it. */
   // Counted, as Help can ask for a list that is already open
   const [asked, setAsked] = useState(0);
@@ -102,7 +105,7 @@ export default function ShortcutsPopover({ title, rows }: ShortcutsPopoverProps)
         >
           <h2 className="mb-2 text-caption font-semibold text-fg">{title}</h2>
           <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5 text-caption">
-            {rows.map((row) => (
+            {scrollRows(rows, scroll, mac).map((row) => (
               <div key={row.keys} className="contents">
                 <dt>
                   <kbd className="rounded-chip bg-panel px-1.5 py-px font-sans whitespace-nowrap text-fg-muted">

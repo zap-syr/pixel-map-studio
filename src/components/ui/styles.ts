@@ -8,5 +8,12 @@ export const fieldClass =
 /** Popover shell (select list, menu): raised surface, popover border, 12 px radius, elevation. */
 export const popoverClass = 'rounded-panel border border-popover bg-raised p-1 shadow-popover';
 
+/**
+ * A button that has nothing to do now. It takes `aria-disabled` instead of `disabled`: a disabled button drops the
+ * keyboard focus it has just been used with.
+ */
+export const unavailableClass =
+  'aria-disabled:cursor-not-allowed aria-disabled:text-fg-disabled aria-disabled:hover:bg-raised';
+
 /** Label above a field. */
 export const labelClass = 'text-caption font-medium text-fg-muted';

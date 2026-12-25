@@ -1,7 +1,8 @@
 /** The system menu of macOS. Its menus come from the same lists as the menu bar in the window. */
 import type { MenuItemConstructorOptions } from 'electron';
 import { appMenus, editMenu, isHistoryCommand, type CommandId, type EditCommandId } from '../src/lib/appCommands.ts';
-import type { MenuListEntry } from '../src/lib/fileCommands.ts';
+import { APP_INFO } from '../src/lib/appInfo.ts';
+import { SETTINGS_ENTRY, type MenuListEntry } from '../src/lib/fileCommands.ts';
 import type { EditMenuState, MenuState } from '../src/types/desktop.ts';
 import { worksWithoutWindow } from './commandQueue.ts';
 
@@ -116,8 +117,25 @@ export function macMenu(state: MacMenuState, handlers: MacMenuHandlers): MenuIte
       entry.type === 'separator' ? ({ type: 'separator' } as const) : item(entry, state, handlers),
     ),
   }));
+  // Written out: the `appMenu` role has no place for Settings
+  const appMenu: MenuItemConstructorOptions = {
+    label: APP_INFO.name,
+    submenu: [
+      { role: 'about' },
+      { type: 'separator' },
+      item(SETTINGS_ENTRY, state, handlers),
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide' },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit' },
+    ],
+  };
   return [
-    { role: 'appMenu' },
+    appMenu,
     file!,
     // Not the role: macOS still adds Dictation and Emoji to a menu of this name
     {

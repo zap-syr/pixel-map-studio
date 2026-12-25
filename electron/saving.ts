@@ -3,15 +3,16 @@
  * files of a batch into the one folder the user has just chosen.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { open, readlink, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { fileReason } from '../src/lib/fileErrors.ts';
-import type { BatchStartResult, SaveResult } from '../src/types/desktop.ts';
+import type { BatchStartResult, FolderKind, SaveResult } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
 import { openDialog, saveDialog } from './dialogs.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
+import { createFolderSettings, parseFolders, type FolderSettings } from './folderSettings.ts';
 
 const MAX_BATCH = 1000;
 /** How many of the files that would be replaced are named in the question. */
@@ -38,11 +39,44 @@ const batches = new Map<number, Batch & { id: string }>();
 const askedBatches = new Map<number, AskedBatch>();
 let lastFolder: string | null = null;
 
-/** Where the next dialog starts. */
-export const defaultFolder = () => lastFolder ?? app.getPath('downloads');
+/** The folder used last (Downloads before one was), then Documents: a dialog starts in the first that is there. */
+const fallbackFolders = () => [lastFolder ?? app.getPath('downloads'), app.getPath('documents')];
 export function rememberFolder(folder: string): void {
   lastFolder = folder;
 }
+
+const foldersFile = () => join(app.getPath('userData'), 'folders.json');
+let folderSettings: FolderSettings | null = null;
+/** One write of folders.json after the other. */
+let foldersStored: Promise<void> = Promise.resolve();
+
+/** Made on the first use: the folder of the app data is set while the app starts. */
+function folders(): FolderSettings {
+  if (folderSettings) return folderSettings;
+  let text = '';
+  try {
+    text = readFileSync(foldersFile(), 'utf8');
+  } catch {
+    // None were chosen yet
+  }
+  folderSettings = createFolderSettings(parseFolders(text), {
+    save: (next) => {
+      const data = Buffer.from(JSON.stringify(next));
+      // Folders that cannot be stored are forgotten at the next start, nothing else is lost
+      foldersStored = foldersStored.then(() => writeSafely(foldersFile(), data)).catch(() => {});
+    },
+    isDirectory: (path) =>
+      stat(path).then(
+        (info) => info.isDirectory(),
+        () => false,
+      ),
+    fallbacks: fallbackFolders,
+  });
+  return folderSettings;
+}
+
+/** Where a dialog for this kind of file starts. */
+export const startFolder = (kind: FolderKind): Promise<string> => folders().start(kind);
 
 /** Why a file operation failed, for the end of a message. */
 export const codeOf = (err: unknown): string => fileReason((err as NodeJS.ErrnoException).code);
@@ -115,7 +149,7 @@ async function saveFile(window: BrowserWindow, name: unknown, data: unknown): Pr
   if (!fileName) return { status: 'error', message: 'This kind of file cannot be saved' };
   const extension = extensionOf(fileName);
   const { canceled, filePath } = await saveDialog(window, {
-    defaultPath: join(defaultFolder(), fileName),
+    defaultPath: join(await startFolder('export'), fileName),
     filters: [{ name: SAVE_TYPES[extension] ?? extension, extensions: [extension] }],
   });
   if (canceled || !filePath) return { status: 'cancelled' };
@@ -165,7 +199,7 @@ async function beginBatch(window: BrowserWindow, names: unknown): Promise<BatchS
   const { canceled, filePaths } = await openDialog(window, {
     title: `Choose a folder for ${names.length} files`,
     buttonLabel: 'Save here',
-    defaultPath: defaultFolder(),
+    defaultPath: await startFolder('export'),
     properties: ['openDirectory', 'createDirectory'],
   });
   const folder = filePaths[0];
@@ -178,6 +212,16 @@ async function writeBatchFile(window: BrowserWindow, id: unknown, name: unknown,
   const path = batch && batch.id === id && typeof name === 'string' ? batch.paths.get(name) : undefined;
   if (!path) return { status: 'error', message: 'This file was not announced' };
   return write(path, data);
+}
+
+/** The folder the user picks for the settings, or null when the dialog is left without one. */
+async function chooseFolder(window: BrowserWindow, start: string): Promise<string | null> {
+  const { canceled, filePaths } = await openDialog(window, {
+    title: 'Choose a folder',
+    defaultPath: start,
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  return canceled ? null : (filePaths[0] ?? null);
 }
 
 /** `isTrusted` checks that the call comes from the app's own page. */
@@ -200,4 +244,5 @@ export function registerSaving(isTrusted: (event: IpcMainInvokeEvent) => boolean
   handle(CHANNELS.beginBatch, (window, names) => beginBatch(window, names));
   handle(CHANNELS.answerBatch, async (window, token, replace) => answerBatch(window, token, replace));
   handle(CHANNELS.writeBatchFile, (window, id, name, data) => writeBatchFile(window, id, name, data));
+  handle(CHANNELS.folders, (window, request) => folders().request(request, (start) => chooseFolder(window, start)));
 }

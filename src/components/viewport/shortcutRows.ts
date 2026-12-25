@@ -1,3 +1,4 @@
+import type { ScrollMode } from '../../lib/appSettings';
 import type { FilePlatform } from '../../lib/fileCommands';
 import { getMenuPlatform } from '../../lib/platform';
 import { isMacPlatform } from '../ui/textHelpers';
@@ -14,6 +15,18 @@ export function viewRows(platform: FilePlatform): ShortcutRow[] {
     // "Control" stays as it is where "Ctrl" is shown as Cmd
     ...(desktop ? [{ keys: platform === 'mac' ? 'Control+Cmd+F' : 'F11', action: 'Full screen' }] : []),
   ];
+}
+
+/**
+ * The rows of a list with what the wheel and two fingers do under the Scroll setting. The keys stay, and no text
+ * gets long enough to widen the list.
+ */
+export function scrollRows(rows: ReadonlyArray<ShortcutRow>, scroll: ScrollMode, mac: boolean): ShortcutRow[] {
+  const actions: Record<string, string> = {
+    Wheel: scroll === 'pan' ? `Pan (${mac ? 'Cmd' : 'Ctrl'}: zoom)` : 'Zoom at the cursor',
+    'Two fingers': scroll === 'zoom' ? 'Zoom at the cursor' : 'Pan',
+  };
+  return rows.map((row) => ({ keys: row.keys, action: actions[row.keys] ?? row.action }));
 }
 
 /** Zoom shortcuts shared by both viewports. */
@@ -68,6 +81,6 @@ export const CANVAS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Arrows', action: 'Nudge by 1 px (Shift: 10 px)' },
   { keys: 'Delete', action: 'Remove from the canvas' },
   ...HISTORY_ROWS,
-  { keys: 'Alt+drag', action: 'Move without snapping' },
+  { keys: 'Alt+drag', action: 'Move with snapping off or on' },
   ...ZOOM_ROWS,
 ];

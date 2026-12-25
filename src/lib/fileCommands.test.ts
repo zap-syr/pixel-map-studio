@@ -24,6 +24,8 @@ describe('file commands', () => {
       'Save Ctrl+S',
       '|',
       'Export PDF...',
+      '|',
+      'Settings... Ctrl+,',
     ]);
   });
 
@@ -45,8 +47,17 @@ describe('file commands', () => {
       '|',
       'Export PDF...',
       '|',
+      'Settings... Ctrl+,',
+      '|',
       'Exit Alt+F4',
     ]);
+  });
+
+  it('opens the settings with Ctrl+, except on macOS, where the menu of the app has them', () => {
+    const comma = { ctrlKey: true, code: 'Comma' };
+    expect(matchFileShortcut(press(',', comma), false, fileMenu('windows'))).toBe('settings');
+    expect(matchFileShortcut(press(',', comma), false, fileMenu('web'))).toBe('settings');
+    expect(matchFileShortcut(press(',', { metaKey: true, code: 'Comma' }), true, fileMenu('mac'))).toBeNull();
   });
 
   it('has Close Window and no Exit on macOS, in title case', () => {

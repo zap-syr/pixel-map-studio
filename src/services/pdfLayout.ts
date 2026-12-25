@@ -1,4 +1,5 @@
 import { sanitizeFileNamePart } from '../lib/exportPng';
+import { DEFAULT_PDF_NAME, fillTemplate } from '../lib/nameTemplate';
 import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
 import { getProjectorName, getSurfaceMetrics, getThrowDistance } from '../lib/projection';
 import { formatDecimal } from '../lib/projectionLayout';
@@ -83,11 +84,22 @@ export function getAddressProblem(address: string): string | null {
     : 'Not printed: the address must start with http:// or https://';
 }
 
-/** ScreenMap-{projectName}-v{version}.pdf with characters unsafe for file names replaced. */
-export function pdfFileName(meta: Pick<PdfProjectMetadata, 'projectName' | 'version'>): string {
-  // Dots stay in the version (1.2), everything else unsafe becomes "_"
-  const version = meta.version.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_') || '1.0';
-  return `ScreenMap-${sanitizeFileNamePart(meta.projectName, 'project')}-v${version}.pdf`;
+/**
+ * The PDF name of the template of the settings, "ScreenMap-{project}-v{version}" without one, with characters unsafe
+ * for file names replaced. `{date}` is the date of the document.
+ */
+export function pdfFileName(
+  meta: Pick<PdfProjectMetadata, 'projectName' | 'version'> & Partial<Pick<PdfProjectMetadata, 'companyName' | 'date'>>,
+  template = DEFAULT_PDF_NAME,
+): string {
+  const name = fillTemplate(template, {
+    project: sanitizeFileNamePart(meta.projectName, 'project'),
+    // Dots stay in the version (1.2), everything else unsafe becomes "_"
+    version: meta.version.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_') || '1.0',
+    company: sanitizeFileNamePart(meta.companyName ?? '', 'company'),
+    date: sanitizeFileNamePart(meta.date ?? '', formatIsoDate(new Date())),
+  });
+  return `${name}.pdf`;
 }
 
 /** One page of the document, before it is turned into pdfmake content. */

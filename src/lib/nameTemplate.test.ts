@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_PDF_NAME,
+  DEFAULT_PNG_NAME,
+  MAX_TEMPLATE_LENGTH,
+  PDF_FIELDS,
+  PNG_FIELDS,
+  fillTemplate,
+  insertField,
+  templateError,
+  usableTemplate,
+} from './nameTemplate';
+
+describe('usableTemplate', () => {
+  it('is the typed text only where it can be used, else the one in use', () => {
+    const come = (draft: string | null) => usableTemplate(draft, 'Grid-{name}', PNG_FIELDS);
+    expect(come('{name}-{date}')).toBe('{name}-{date}');
+    for (const draft of [null, '', 'Grid-{', '{projekt}', 'a/b']) expect(come(draft)).toBe('Grid-{name}');
+  });
+});
+
+describe('templateError', () => {
+  it('accepts the default templates', () => {
+    expect(templateError(DEFAULT_PNG_NAME, PNG_FIELDS)).toBeNull();
+    expect(templateError(DEFAULT_PDF_NAME, PDF_FIELDS)).toBeNull();
+  });
+
+  it('refuses characters a file name cannot have', () => {
+    for (const char of ['/', '\\', ':', '*', '?', '"', '<', '>', '|', '\t']) {
+      expect(templateError(`Grid${char}{name}`, PNG_FIELDS)).toBe('A file name cannot contain / \\ : * ? " < > |');
+    }
+  });
+
+  it('names an unknown field and the known ones', () => {
+    expect(templateError('ScreenMap-{projekt}', PDF_FIELDS)).toBe(
+      'Unknown field {projekt}. Use {project}, {version}, {company} or {date}.',
+    );
+    // A field of the other kind is unknown too
+    expect(templateError('{size}', PDF_FIELDS)).toMatch(/^Unknown field \{size\}/);
+  });
+
+  it('refuses a brace that is no field', () => {
+    expect(templateError('Grid-{name', PNG_FIELDS)).toMatch(/only for fields/);
+    expect(templateError('Grid-name}', PNG_FIELDS)).toMatch(/only for fields/);
+  });
+
+  it('refuses nothing to name a file by, a device name of Windows and a name that is too long', () => {
+    for (const empty of ['', '   ', '...']) expect(templateError(empty, PNG_FIELDS)).toBe('Enter a name.');
+    for (const device of ['CON', 'nul', 'com1.grid', ' aux ']) {
+      expect(templateError(device, PNG_FIELDS)).toMatch(/Windows does not allow/);
+    }
+    expect(templateError('console', PNG_FIELDS)).toBeNull();
+    expect(templateError('a'.repeat(MAX_TEMPLATE_LENGTH), PNG_FIELDS)).toBeNull();
+    expect(templateError('a'.repeat(MAX_TEMPLATE_LENGTH + 1), PNG_FIELDS)).toMatch(/longer than/);
+  });
+});
+
+describe('fillTemplate', () => {
+  it('puts the values in place of the fields, each as often as it stands there', () => {
+    expect(fillTemplate('{name} {name}-{size}', { name: 'SL', size: '10x20' })).toBe('SL SL-10x20');
+  });
+
+  it('does not read a value as a template', () => {
+    expect(fillTemplate('{name}-{size}', { name: '{size}', size: '1x1' })).toBe('{size}-1x1');
+  });
+
+  it('drops dots and spaces at the ends of the template, not of a value', () => {
+    expect(fillTemplate(' Grid. ', {})).toBe('Grid');
+    expect(fillTemplate('v{version}', { version: '1.0.' })).toBe('v1.0.');
+  });
+
+  it('never gives an empty name or a device name', () => {
+    expect(fillTemplate('{name}', { name: '' })).toBe('file');
+    expect(fillTemplate('{name}', { name: 'CON' })).toBe('_CON');
+  });
+
+  it('cuts a very long name without splitting a character', () => {
+    const name = fillTemplate('{name}{name}', { name: '\u{1F600}'.repeat(150) });
+    expect(Array.from(name)).toHaveLength(200);
+    expect(name.endsWith('\u{1F600}')).toBe(true);
+  });
+});
+
+describe('insertField', () => {
+  it('replaces the selection and leaves the cursor after the field', () => {
+    expect(insertField('Grid-', 'date', 5, 5)).toEqual({ text: 'Grid-{date}', cursor: 11 });
+    expect(insertField('Grid-name', 'name', 5, 9)).toEqual({ text: 'Grid-{name}', cursor: 11 });
+  });
+});

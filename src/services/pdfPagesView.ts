@@ -28,6 +28,7 @@ import {
 import { listenSafariPinch } from '../lib/safariPinch';
 import { clampScale } from '../lib/viewZoom';
 import { createWheelReader } from '../lib/wheelInput';
+import { appSettings } from '../store/appSettingsStore';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -334,15 +335,21 @@ export function createPdfPagesView(
     return { x: point.clientX - rect.left, y: point.clientY - rect.top };
   };
 
-  const readWheel = createWheelReader(getWheelPlatform());
+  const scrollSetting = () => appSettings.getState().scroll;
+  const readWheel = createWheelReader(getWheelPlatform(), scrollSetting);
   const onWheel = (e: WheelEvent) => {
-    if (!e.ctrlKey && !e.metaKey) return;
+    // Pages scroll by themselves, unless the settings say that a scroll zooms
+    if (!e.ctrlKey && !e.metaKey && scrollSetting() !== 'zoom') return;
     // Zoom the pages instead of the whole browser page
     e.preventDefault();
     if (e.ctrlKey && pinch.active()) return;
     // The zoom of the viewports: one step for a notch of a mouse wheel, as much as the fingers moved for a pinch
     const gesture = readWheel(e);
     if (gesture?.kind === 'zoom') zoomBy(gesture.factor, anchorOf(e));
+    else if (gesture) {
+      scroller.scrollLeft -= gesture.dx;
+      scroller.scrollTop -= gesture.dy;
+    }
   };
   const pinch = listenSafariPinch(scroller, (step) => zoomBy(step.factor, anchorOf(step)));
 

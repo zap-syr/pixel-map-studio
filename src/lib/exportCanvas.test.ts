@@ -59,4 +59,12 @@ describe('uniqueCanvasFileNames', () => {
     const names = uniqueCanvasFileNames([withScreen('a', 'Wall'), withScreen('b', 'WALL')], [pattern]);
     expect(names).toEqual(['Grid-Wall-200x50.png', 'Grid-WALL-200x50-2.png']);
   });
+
+  it('gives no name twice where a template leaves a suffix of its own in the way', () => {
+    const named = { template: '{name}', project: '', date: '' };
+    const names = (...screens: string[]) =>
+      uniqueCanvasFileNames(screens.map((name, i) => withScreen(String(i), name)), [pattern], named);
+    expect(names('A', 'A', 'A-2')).toEqual(['A.png', 'A-2.png', 'A-2-2.png']);
+    expect(names('A-2', 'a', 'A', 'A')).toEqual(['A-2.png', 'a.png', 'A-3.png', 'A-4.png']);
+  });
 });

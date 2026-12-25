@@ -43,6 +43,15 @@ describe('matchesModShortcut', () => {
     expect(matchesModShortcut(event({ ctrlKey: true, key: 'r', code: 'KeyS' }), 's', false)).toBe(false);
   });
 
+  it('matches a comma by its sign, or by its key on a non-Latin layout', () => {
+    expect(matchesModShortcut(event({ ctrlKey: true, key: ',', code: 'Comma' }), ',', false)).toBe(true);
+    // Cyrillic on the comma key
+    expect(matchesModShortcut(event({ ctrlKey: true, key: '\u0431', code: 'Comma' }), ',', false)).toBe(true);
+    // AZERTY: the comma is elsewhere, and the comma key types a semicolon
+    expect(matchesModShortcut(event({ ctrlKey: true, key: ',', code: 'KeyM' }), ',', false)).toBe(true);
+    expect(matchesModShortcut(event({ ctrlKey: true, key: ';', code: 'Comma' }), ',', false)).toBe(false);
+  });
+
   it('does not match another letter', () => {
     expect(matchesModShortcut(event({ ctrlKey: true, key: 'o', code: 'KeyO' }), 's', false)).toBe(false);
   });

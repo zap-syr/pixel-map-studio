@@ -2,6 +2,7 @@ import type { PatternConfig } from '../types/pattern';
 import { formatResolution, getCanvasLimitError, getTotalResolution } from './calc';
 import { drawPattern } from './drawPattern';
 import { preloadPatternLogos } from './logoImage';
+import { DEFAULT_PNG_NAME, fillTemplate } from './nameTemplate';
 import { getDesktop, openBatchFolder, saveNative, type BatchWriter } from './platform';
 
 /** Pause between consecutive downloads so the browser does not block the burst. */
@@ -25,32 +26,51 @@ export function sanitizeFileNamePart(name: string, fallback: string): string {
   return name.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') || fallback;
 }
 
-/** Base file name (without extension): Grid-{name}-{WxH}. */
-function patternBaseName(p: PatternConfig): string {
-  return `Grid-${sanitizeFileNamePart(p.screenName, 'pattern')}-${formatResolution(p)}`;
+/** How the PNGs of screens and canvases are named: the template of the settings and what is true for all of them. */
+export interface PngNaming {
+  template: string;
+  project: string;
+  /** YYYY-MM-DD */
+  date: string;
 }
 
-export function patternFileName(p: PatternConfig): string {
-  return `${patternBaseName(p)}.png`;
+export const DEFAULT_PNG_NAMING: PngNaming = { template: DEFAULT_PNG_NAME, project: '', date: '' };
+
+/** Base file name (without extension) of a screen or canvas of this name and size. */
+export function pngBaseName(name: string, fallback: string, size: string, naming: PngNaming): string {
+  return fillTemplate(naming.template, {
+    name: sanitizeFileNamePart(name, fallback),
+    size,
+    project: sanitizeFileNamePart(naming.project, 'project'),
+    date: naming.date,
+  });
+}
+
+const patternBaseName = (p: PatternConfig, naming: PngNaming): string =>
+  pngBaseName(p.screenName, 'pattern', formatResolution(p), naming);
+
+export function patternFileName(p: PatternConfig, naming = DEFAULT_PNG_NAMING): string {
+  return `${patternBaseName(p, naming)}.png`;
 }
 
 /**
- * PNG file names for a batch of base names; duplicates get a numeric suffix (-2, -3, ...). Names that differ only
- * in letter case are duplicates too: Windows and macOS treat them as the same file.
+ * PNG file names for a batch of base names; duplicates get a numeric suffix (-2, -3, ...), one that no other name
+ * of the batch has taken. Names that differ only in letter case are duplicates too: Windows and macOS treat them
+ * as the same file.
  */
 export function uniquePngNames(baseNames: readonly string[]): string[] {
-  const used = new Map<string, number>();
+  const used = new Set<string>();
   return baseNames.map((base) => {
-    const key = base.toLowerCase();
-    const count = (used.get(key) ?? 0) + 1;
-    used.set(key, count);
-    return count === 1 ? `${base}.png` : `${base}-${count}.png`;
+    let name = base;
+    for (let count = 2; used.has(name.toLowerCase()); count++) name = `${base}-${count}`;
+    used.add(name.toLowerCase());
+    return `${name}.png`;
   });
 }
 
 /** File names for a batch of screens. */
-export function uniqueFileNames(patterns: readonly PatternConfig[]): string[] {
-  return uniquePngNames(patterns.map(patternBaseName));
+export function uniqueFileNames(patterns: readonly PatternConfig[], naming = DEFAULT_PNG_NAMING): string[] {
+  return uniquePngNames(patterns.map((p) => patternBaseName(p, naming)));
 }
 
 /** An offscreen canvas of the given size to draw an export into. */
@@ -141,8 +161,8 @@ export async function saveBlob(blob: Blob, fileName: string): Promise<string | n
 }
 
 /** Renders the pattern at native resolution and downloads it as PNG. */
-export async function downloadPatternPng(p: PatternConfig): Promise<void> {
-  await saveBlob(await renderPatternBlob(p), patternFileName(p));
+export async function downloadPatternPng(p: PatternConfig, naming = DEFAULT_PNG_NAMING): Promise<void> {
+  await saveBlob(await renderPatternBlob(p), patternFileName(p, naming));
 }
 
 /**
@@ -152,11 +172,12 @@ export async function downloadPatternPng(p: PatternConfig): Promise<void> {
 export async function downloadPatternsPng(
   patterns: readonly PatternConfig[],
   onProgress?: (done: number, total: number) => void,
+  naming = DEFAULT_PNG_NAMING,
 ): Promise<boolean> {
-  const names = uniqueFileNames(patterns);
+  const names = uniqueFileNames(patterns, naming);
   return downloadBatch(
     patterns.map((p, index) => {
-      const fileName = names[index] ?? patternFileName(p);
+      const fileName = names[index] ?? patternFileName(p, naming);
       return { fileName, label: fileName, render: () => renderPatternBlob(p) };
     }),
     onProgress,

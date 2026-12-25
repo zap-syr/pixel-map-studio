@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ViewGesture } from './viewZoom';
-import { createWheelReader, type WheelInput } from './wheelInput';
+import type { ScrollMode } from './appSettings';
+import { createWheelReader, type WheelInput, type WheelPlatform } from './wheelInput';
 
 // The events follow what Chromium (and, where said, Firefox) puts into the DOM; `wheelDelta` has the opposite sign
 
@@ -350,4 +351,42 @@ describe('a change of device within one breath', () => {
 
 it('ignores an event without movement', () => {
   expect(run([event(0, 0)])).toEqual([null]);
+});
+
+describe('the scroll setting', () => {
+  const read = (setting: ScrollMode, events: WheelInput[], platform: WheelPlatform = 'windows') => {
+    const reader = createWheelReader(platform, () => setting);
+    return events.map((e, i) => reader({ ...e, timeStamp: 1000 + i * 400 }));
+  };
+
+  it('"Zoom" zooms with two fingers too, and still pans straight sideways', () => {
+    expect(kinds(read('zoom', [winFinger(0, 30), winFinger(3, 30), notch(1)]))).toEqual(['zoom', 'zoom', 'zoom']);
+    expect(read('zoom', [winFinger(30, 0)])).toEqual([pan(-30, 0)]);
+    expect(read('zoom', [notch(1, { shiftKey: true })])).toEqual([pan(-100, 0)]);
+  });
+
+  it('"Pan" pans with a mouse wheel too, sideways with Shift', () => {
+    expect(read('pan', [notch(1), notch(-1), notch(1, { shiftKey: true })])).toEqual([
+      pan(0, -100),
+      pan(0, 100),
+      pan(-100, 0),
+    ]);
+    expect(kinds(read('pan', [winFinger(2, 30)]))).toEqual(['pan']);
+  });
+
+  it('zooms with Ctrl or Cmd and with a pinch whatever it says', () => {
+    for (const setting of ['auto', 'zoom', 'pan'] as const) {
+      expect(kinds(read(setting, [notch(1, { ctrlKey: true }), notch(1, { metaKey: true })]))).toEqual(['zoom', 'zoom']);
+      expect(kinds(read(setting, [pinch(1.05)]))).toEqual(['zoom']);
+      expect(kinds(read(setting, [winFinger(0, 30, { ctrlKey: true })]))).toEqual(['zoom']);
+    }
+  });
+
+  it('is read at every event', () => {
+    let setting: ScrollMode = 'auto';
+    const reader = createWheelReader('windows', () => setting);
+    expect(reader(notch(1, { timeStamp: 1000 }))?.kind).toBe('zoom');
+    setting = 'pan';
+    expect(reader(notch(1, { timeStamp: 2000 }))?.kind).toBe('pan');
+  });
 });

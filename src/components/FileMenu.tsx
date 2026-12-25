@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { FileDown, FileInput, FilePlus, FolderOpen, Save, X } from 'lucide-react';
+import { FileDown, FileInput, FilePlus, FolderOpen, Save, Settings, X } from 'lucide-react';
 import { AUTOSAVE_KEY } from '../lib/autosave';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen } from '../lib/domFocus';
@@ -20,7 +20,9 @@ import { isWritable, OPENABLE_EXTENSIONS } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
 import { withHint } from '../lib/notices';
 import { within } from '../lib/within';
+import { appSettings } from '../store/appSettingsStore';
 import { onEditNotice } from '../store/editStore';
+import { viewStore } from '../store/viewStore';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
@@ -51,6 +53,9 @@ const confirming = createOneAtATime();
 /** Read in event handlers only; a function of its own, as the purity rule of the linter cannot tell. */
 const clock = () => performance.now();
 
+/** A new project, with what the settings give its screen. */
+const freshProject = () => createNewProject({}, appSettings.getState().screen);
+
 const ICONS: Record<FileCommandId, ReactNode> = {
   new: <FilePlus size={16} aria-hidden />,
   open: <FolderOpen size={16} aria-hidden />,
@@ -59,6 +64,7 @@ const ICONS: Record<FileCommandId, ReactNode> = {
   save: <Save size={16} aria-hidden />,
   saveAs: null,
   exportPdf: <FileDown size={16} aria-hidden />,
+  settings: <Settings size={16} aria-hidden />,
   exit: null,
 };
 
@@ -265,7 +271,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const replaceWith = (target: Question['target'], note = '') => {
     if (target !== 'new') finishImport(target, 'replace', note);
     else {
-      replaceNow(createNewProject());
+      replaceNow(freshProject());
       focusMenu();
     }
   };
@@ -535,6 +541,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     save: () => void save(),
     saveAs: () => void save(true),
     exportPdf: onExportPdf,
+    settings: () => viewStore.setSettingsOpen(true),
     exit: () => getDesktop()?.closeWindow(),
     // The system menu closes the window by itself
     closeWindow: () => getDesktop()?.closeWindow(),
@@ -588,7 +595,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     } catch {
       // Without storage there is nothing to discard
     }
-    latest.current.replaceNow(back?.project ?? createNewProject(), back?.file);
+    latest.current.replaceNow(back?.project ?? freshProject(), back?.file);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await flushAll();
   };

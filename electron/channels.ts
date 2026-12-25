@@ -4,6 +4,7 @@ export const CHANNELS = {
   beginBatch: 'screenmap:begin-batch',
   answerBatch: 'screenmap:answer-batch',
   writeBatchFile: 'screenmap:write-batch-file',
+  folders: 'screenmap:folders',
   openProject: 'screenmap:open-project',
   openDroppedProject: 'screenmap:open-dropped-project',
   readProject: 'screenmap:read-project',
