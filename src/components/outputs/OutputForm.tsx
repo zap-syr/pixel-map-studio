@@ -7,11 +7,13 @@ import {
   OUTPUT_FORMATS,
   REFRESH_RATES,
   getOutputFormat,
+  type AddOutputsRequest,
   type OutputFormatKey,
 } from '../../lib/outputMap/formats';
+import { loadLastAdd, saveLastAdd } from '../../lib/outputMap/lastAdd';
 import NumberField from '../NumberField';
 import Button from '../ui/Button';
-import Select from '../ui/Select';
+import Select, { type SelectOption } from '../ui/Select';
 import { fieldClass, labelClass } from '../ui/styles';
 
 export interface OutputFormValues {
@@ -32,10 +34,36 @@ interface OutputFormProps {
   onCancel?: () => void;
 }
 
-const FORMAT_OPTIONS: { value: OutputFormatKey; label: string; secondary?: string }[] = [
-  ...OUTPUT_FORMATS.map((f) => ({ value: f.key, label: f.label, secondary: `${f.width} x ${f.height}` })),
-  { value: 'custom', label: 'Custom...' },
+const FORMAT_OPTIONS: SelectOption<OutputFormatKey>[] = [
+  ...OUTPUT_FORMATS.map((f) => ({
+    value: f.key,
+    label: f.label,
+    secondary: `${f.width} x ${f.height}`,
+    triggerLabel: `${f.label} - ${f.width} x ${f.height}`,
+  })),
+  { value: 'custom', label: 'Custom...', triggerLabel: 'Custom' },
 ];
+
+interface AddOutputsFormProps {
+  room?: number;
+  onSubmit: (request: AddOutputsRequest) => void;
+}
+
+/** The form of new outputs, starting from what it was last used with on this computer. */
+export function AddOutputsForm({ room, onSubmit }: AddOutputsFormProps) {
+  const [initial] = useState(() => ({ name: '', ...loadLastAdd() }));
+  return (
+    <OutputForm
+      mode="add"
+      initial={initial}
+      room={room}
+      onSubmit={(values) => {
+        saveLastAdd(values);
+        onSubmit(values);
+      }}
+    />
+  );
+}
 
 /** Count (or name), refresh rate and format of outputs: the card of an empty map, the Add and the Edit popover. */
 export default function OutputForm({ mode, initial, room = MAX_OUTPUTS, onSubmit, onCancel }: OutputFormProps) {

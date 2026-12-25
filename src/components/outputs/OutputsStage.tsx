@@ -19,12 +19,7 @@ import { formatCount, joinList } from '../../lib/names';
 import { getCompleteScreensText, type OutputCheck } from '../../lib/outputMap/checks';
 import { getCoverage, getScreenSlices } from '../../lib/outputMap/coverage';
 import { NUDGE_BIG_PX, NUDGE_PX, getDefaultSplit, getSplitRange, type Split, type SplitAxis } from '../../lib/outputMap/edit';
-import {
-  DEFAULT_OUTPUT_COUNT,
-  DEFAULT_OUTPUT_SIZE,
-  DEFAULT_REFRESH_HZ,
-  MAX_OUTPUTS,
-} from '../../lib/outputMap/formats';
+import { MAX_OUTPUTS } from '../../lib/outputMap/formats';
 import {
   findPlacedSlices,
   getOutsideRects,
@@ -58,7 +53,7 @@ import ZoomToolbar from '../viewport/ZoomToolbar';
 import { OUTPUTS_SHORTCUTS } from '../viewport/shortcutRows';
 import ChecksPanel from './ChecksPanel';
 import FrameHeader from './FrameHeader';
-import OutputForm, { type OutputFormValues } from './OutputForm';
+import OutputForm, { AddOutputsForm } from './OutputForm';
 import { createHatch } from './hatch';
 import { SliceLabel, SliceShape } from './SliceNodes';
 import SplitPopover from './SplitPopover';
@@ -215,15 +210,6 @@ export default function OutputsStage() {
       return pattern ? [getScreenLabel(pattern)] : [];
     });
     setNotice(names.length > 0 ? `No room for ${joinList(names)}` : null);
-  };
-
-  const lastOutput = outputs.at(-1);
-  const addValues: OutputFormValues = {
-    name: '',
-    count: DEFAULT_OUTPUT_COUNT,
-    width: lastOutput?.width ?? DEFAULT_OUTPUT_SIZE.width,
-    height: lastOutput?.height ?? DEFAULT_OUTPUT_SIZE.height,
-    refreshHz: lastOutput?.refreshHz ?? DEFAULT_REFRESH_HZ,
   };
 
   // ---- Commands ----
@@ -859,7 +845,7 @@ export default function OutputsStage() {
           <div className="absolute inset-x-0 top-0 bottom-14 flex overflow-y-auto p-4">
             <section aria-label="Add outputs" className="m-auto rounded-panel border border-popover bg-panel p-4 shadow-popover">
               <h2 className="mb-3 text-title font-semibold text-fg">Add outputs</h2>
-              <OutputForm key={activeMap.id} mode="add" initial={addValues} onSubmit={addOutputs} />
+              <AddOutputsForm key={activeMap.id} onSubmit={addOutputs} />
             </section>
           </div>
         )}
@@ -885,9 +871,7 @@ export default function OutputsStage() {
 
         {popover?.kind === 'add' && hasOutputs && (
           <StagePopover anchorRef={addButtonRef} label="Add outputs" onClose={() => setPopover(null)}>
-            <OutputForm
-              mode="add"
-              initial={addValues}
+            <AddOutputsForm
               room={MAX_OUTPUTS - outputs.length}
               onSubmit={(request) => {
                 addOutputs(request);
