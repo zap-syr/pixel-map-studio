@@ -9,8 +9,8 @@ import { collectPictures, hydratePictures } from './projectPictures';
 
 export const HISTORY_LIMIT = 100;
 /**
- * Data of the pictures that only the history still holds (removed and replaced ones). A picture is up to a few MB,
- * so the step limit alone would let a hundred replacements keep hundreds of MB.
+ * Data of the pictures and logos that only the history still holds (removed and replaced ones). Each is up to a few
+ * MB, so the step limit alone would let a hundred replacements keep hundreds of MB.
  */
 export const HISTORY_PICTURE_LIMIT = 200 * 1024 * 1024;
 
@@ -69,12 +69,20 @@ export interface History extends Mark {
 
 export const EMPTY_HISTORY: History = { past: [], future: [], open: null };
 
+/** What weighs in a project: its pictures by id, and the logos of screens and surfaces by their data. */
+function heavyData(content: ProjectContent): Array<[string, string]> {
+  const logos = [...content.patterns, ...content.surfaces].flatMap(({ customLogoUrl: url }): Array<[string, string]> =>
+    url ? [[url, url]] : [],
+  );
+  return [...collectPictures(content), ...logos];
+}
+
 function trim(past: Step[], current: ProjectContent): Step[] {
   let from = Math.max(0, past.length - HISTORY_LIMIT);
-  const held = new Set(collectPictures(current).keys());
+  const held = new Set(heavyData(current).map(([id]) => id));
   let size = 0;
   for (let i = past.length - 1; i >= from; i--) {
-    for (const [id, data] of collectPictures(past[i]!.before.content)) {
+    for (const [id, data] of heavyData(past[i]!.before.content)) {
       if (held.has(id)) continue;
       held.add(id);
       size += data.length;

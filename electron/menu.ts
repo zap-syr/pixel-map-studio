@@ -1,6 +1,6 @@
 /** The system menu of macOS. Its menus come from the same lists as the menu bar in the window. */
 import type { MenuItemConstructorOptions } from 'electron';
-import { appMenus, editMenu, type CommandId, type EditCommandId } from '../src/lib/appCommands.ts';
+import { appMenus, editMenu, isHistoryCommand, type CommandId, type EditCommandId } from '../src/lib/appCommands.ts';
 import type { MenuListEntry } from '../src/lib/fileCommands.ts';
 import type { EditMenuState, MenuState } from '../src/types/desktop.ts';
 import { worksWithoutWindow } from './commandQueue.ts';
@@ -16,7 +16,7 @@ export interface MacMenuState {
   page: MenuState | null;
 }
 
-const EDIT_FLAGS = ['text', 'undo', 'redo', 'duplicate', 'delete', 'selectAll', 'canvas'] as const;
+const EDIT_FLAGS = ['text', 'typed', 'undo', 'redo', 'duplicate', 'delete', 'selectAll', 'canvas'] as const;
 
 function parseEditState(value: unknown): EditMenuState {
   const edit = value as Partial<EditMenuState> | null | undefined;
@@ -91,7 +91,9 @@ function item(
 
 /**
  * An item of Edit. In a text field and in a dialog of the system it is the item of the system (a role), which acts
- * on what has the focus there and brings the keys of macOS with it; elsewhere it is a command for the page.
+ * on what has the focus there and brings the keys of macOS with it; elsewhere it is a command for the page. Copy
+ * is always the role, so that selected text of the page can be copied; Undo and Redo are one in a field only after
+ * something was typed into it.
  */
 function editItem(
   entry: Extract<MenuListEntry<EditCommandId>, { type: 'command' }>,
@@ -100,10 +102,10 @@ function editItem(
 ): MenuItemConstructorOptions {
   const { id, label, shortcut } = entry;
   const common: MenuItemConstructorOptions = { id: menuItemId(id), label };
-  if (id !== 'duplicate' && (systemDialog || page?.edit.text)) return { ...common, role: id };
-  // Cut, Copy and Paste are for text only
-  const enabled =
-    hasWindow && !systemDialog && id !== 'cut' && id !== 'copy' && id !== 'paste' && page?.edit[id] === true;
+  const text = page?.edit.text === true && (!isHistoryCommand(id) || page.edit.typed);
+  if (id === 'copy' || (id !== 'duplicate' && (systemDialog || text))) return { ...common, role: id };
+  // Cut and Paste are for text only
+  const enabled = hasWindow && !systemDialog && id !== 'cut' && id !== 'paste' && page?.edit[id] === true;
   return { ...common, ...(shortcut && { accelerator: accelerator(shortcut) }), enabled, click: () => run(id) };
 }
 

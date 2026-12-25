@@ -18,6 +18,7 @@ import { countMissingPictures } from '../lib/projectPictures';
 import { fileQuestionText } from '../lib/questionTexts';
 import { isWritable, OPENABLE_EXTENSIONS } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
+import { withHint } from '../lib/notices';
 import { within } from '../lib/within';
 import { onEditNotice } from '../store/editStore';
 import { usePages } from '../store/usePages';
@@ -742,7 +743,10 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   }, [message]);
 
   // What Edit could not do, shown where the other messages are
-  useEffect(() => onEditNotice((text) => setMessage({ kind: 'warning', text, brief: true })), []);
+  useEffect(
+    () => onEditNotice((text) => setMessage((current) => withHint<Message>(current, { kind: 'warning', text, brief: true }))),
+    [],
+  );
 
   return (
     <>

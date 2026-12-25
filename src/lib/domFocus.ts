@@ -31,6 +31,13 @@ export function isTextInput(target: EventTarget | null): boolean {
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable || target.closest(OWN_KEYS_SELECTOR) !== null;
 }
 
+/** Ctrl+A and Ctrl+D belong to what has the focus: a text field, an open menu, a popover or a dialog. */
+export function ownsEditKeys(target: EventTarget | null): boolean {
+  if (isModalOpen()) return true;
+  if (!(target instanceof HTMLElement)) return false;
+  return isTextEntry(target) || target.closest(TYPING_OR_POPUP_SELECTOR) !== null;
+}
+
 /** A modal dialog is open: window-level keys of the page behind it must do nothing, wherever the focus is. */
 export function isModalOpen(): boolean {
   return document.querySelector('[aria-modal="true"]') !== null;

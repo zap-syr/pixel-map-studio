@@ -5,6 +5,7 @@ import type { CommandId } from '../src/lib/appCommands.ts';
 
 const EDIT = {
   text: false,
+  typed: false,
   undo: true,
   redo: false,
   duplicate: true,
@@ -76,14 +77,16 @@ describe('macOS menu', () => {
       'Redo Shift+CmdOrCtrl+Z',
       '|',
       'Cut CmdOrCtrl+X',
-      'Copy CmdOrCtrl+C',
+      // The role brings the key of macOS
+      'Copy',
       'Paste CmdOrCtrl+V',
       'Duplicate CmdOrCtrl+D',
       'Delete',
       '|',
       'Select All CmdOrCtrl+A',
     ]);
-    expect(submenu(2).map((entry) => entry.role)).toEqual(Array(10).fill(undefined));
+    // Copy alone is the system's, so that selected text of the page can be copied
+    expect(submenu(2).map((entry) => entry.role).filter(Boolean)).toEqual(['copy']);
     expect(enabled().filter((id) => submenu(2).some((entry) => entry.id === `menu-${id}`))).toEqual([
       'undo',
       'duplicate',
@@ -97,12 +100,20 @@ describe('macOS menu', () => {
 
   it('gives Edit to the system in a text field and in a dialog of the system', () => {
     const roles = ['undo', 'redo', undefined, 'cut', 'copy', 'paste', undefined, 'delete', undefined, 'selectAll'];
-    const inText = menu({ page: { ...PAGE, edit: { ...EDIT, text: true, duplicate: false } } });
+    const inText = menu({ page: { ...PAGE, edit: { ...EDIT, text: true, typed: true, duplicate: false } } });
     expect(inText.submenu(2).map((entry) => entry.role)).toEqual(roles);
     expect(inText.item('duplicate')?.enabled).toBe(false);
     const inDialog = menu({ systemDialog: true });
     expect(inDialog.submenu(2).map((entry) => entry.role)).toEqual(roles);
     expect(inDialog.item('duplicate')?.enabled).toBe(false);
+  });
+
+  it('keeps Undo and Redo on the project in a field nothing was typed into', () => {
+    const { submenu, item, click, handlers } = menu({ page: { ...PAGE, edit: { ...EDIT, text: true } } });
+    expect(submenu(2).map((entry) => entry.role).slice(0, 4)).toEqual([undefined, undefined, undefined, 'cut']);
+    expect([item('undo')?.enabled, item('redo')?.enabled]).toEqual([true, false]);
+    click('undo');
+    expect(handlers.run.mock.calls).toEqual([['undo']]);
   });
 
   it('names Delete after the canvas', () => {

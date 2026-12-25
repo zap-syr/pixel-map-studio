@@ -5,10 +5,11 @@
 import { useEffect } from 'react';
 import { useListState } from '../hooks/useListState';
 import { matchHistoryShortcut } from '../lib/appCommands';
-import { isTextEntry } from '../lib/domFocus';
-import { getListKeyAction } from '../lib/listKeys';
+import { isTextEntry, ownsEditKeys } from '../lib/domFocus';
+import { matchPageEditKey } from '../lib/listKeys';
 import { LISTS_SELECTOR, showListRow } from '../lib/listRows';
 import { claimEditKey, deletionUndone, runEditFrom, setEditHistory } from '../store/editStore';
+import { isTyped } from '../store/historyStamp';
 import { showPlace } from '../store/placeStore';
 import { useCanvasUi } from '../store/useCanvasUi';
 import { useProject } from '../store/useProject';
@@ -71,21 +72,27 @@ export default function EditController() {
   }, [undoStep, redoStep, undo, redo, setSelection, setSurfaceSelection, check, listState]);
   useEffect(() => () => setEditHistory(null), []);
 
-  // Text fields keep their own undo
   useEffect(() => {
     const mac = isMacPlatform();
     const onKey = (e: KeyboardEvent) => {
+      const action = matchPageEditKey(e, mac);
       if (e.defaultPrevented) {
         // A list or canvas has run its key: the system menu of macOS must not run it a second time
-        const action = getListKeyAction(e, mac);
-        if (action === 'duplicate' || action === 'selectAll') claimEditKey(action);
+        if (action) claimEditKey(action);
         return;
       }
       const command = matchHistoryShortcut(e, mac);
-      if (!command || (e.target instanceof HTMLElement && isTextEntry(e.target))) return;
-      // Also when there is nothing to do: the browser has no undo of its own to offer here
-      e.preventDefault();
-      runEditFrom('key', command);
+      if (command) {
+        // A field keeps its own undo for what was typed into it
+        if (isTyped() && e.target instanceof HTMLElement && isTextEntry(e.target)) return;
+        // Also when there is nothing to do: the browser's own undo could reach a field from here
+        e.preventDefault();
+        runEditFrom('key', command);
+      } else if (action && !ownsEditKeys(e.target)) {
+        // The page takes them: the browser would select the whole page or bookmark it
+        e.preventDefault();
+        if (!e.repeat) runEditFrom('key', action);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

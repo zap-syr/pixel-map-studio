@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getListKeyAction } from './listKeys';
+import { getListKeyAction, matchPageEditKey } from './listKeys';
 
 const press = (key: string, mods: Partial<Record<'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey', boolean>> = {}, code = '') => ({
   key,
@@ -26,6 +26,16 @@ describe('getListKeyAction', () => {
     expect(getListKeyAction(press('\u0432', { ctrlKey: true }, 'KeyD'), false)).toBe('duplicate');
     expect(getListKeyAction(press('a', { metaKey: true }), true)).toBe('selectAll');
     expect(getListKeyAction(press('a', { ctrlKey: true }), true)).toBeNull();
+  });
+
+  it('takes on the page only Duplicate and Select all, never Delete', () => {
+    const ctrl = { ctrlKey: true };
+    expect([matchPageEditKey(press('d', ctrl), false), matchPageEditKey(press('a', ctrl), false)]).toEqual([
+      'duplicate',
+      'selectAll',
+    ]);
+    expect([matchPageEditKey(press('Delete'), false), matchPageEditKey(press('Backspace'), false)]).toEqual([null, null]);
+    expect([matchPageEditKey(press('ArrowDown'), false), matchPageEditKey(press('d'), false)]).toEqual([null, null]);
   });
 
   it('leaves modified arrows and plain letters alone', () => {

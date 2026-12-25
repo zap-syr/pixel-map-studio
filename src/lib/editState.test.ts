@@ -7,6 +7,8 @@ const run = () => {};
 
 const facts = (extra: Partial<EditFacts> = {}): EditFacts => ({
   text: false,
+  typed: false,
+  selection: false,
   dialog: 'none',
   gesture: false,
   undoStep: step(false),
@@ -29,7 +31,18 @@ describe('what Edit can do', () => {
 
   it('acts on the text of a focused field, where nothing is duplicated', () => {
     const all = ['undo', 'redo', 'cut', 'copy', 'paste', 'delete', 'selectAll'];
-    expect(enabled({ text: true, dialog: 'other', undoStep: null, target: null })).toEqual(all);
+    expect(enabled({ text: true, typed: true, dialog: 'other', undoStep: null, target: null })).toEqual(all);
+  });
+
+  it('gives undo and redo of a field nothing was typed into to the project', () => {
+    const text = ['cut', 'copy', 'paste', 'delete', 'selectAll'];
+    expect(enabled({ text: true })).toEqual(['undo', 'redo', ...text]);
+    expect(enabled({ text: true, redoStep: null })).toEqual(['undo', ...text]);
+    expect(enabled({ text: true, dialog: 'other' })).toEqual(text);
+  });
+
+  it('copies selected text of the page', () => {
+    expect(enabled({ selection: true, target: null, undoStep: null, redoStep: null })).toEqual(['copy']);
   });
 
   it('waits for the end of a gesture', () => {

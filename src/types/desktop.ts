@@ -16,6 +16,8 @@ export interface MenuState {
 
 /** What the system menu of macOS shows in Edit. */
 export type EditMenuState = Record<Exclude<EditCommandId, 'cut' | 'copy' | 'paste'>, boolean> & {
+  /** Something was typed into the focused field: only then are undo and redo its own. */
+  typed: boolean;
   /** A text field has the focus: Edit then acts on its text, as any Mac app does. */
   text: boolean;
   /** "Delete" takes screens off a canvas. */

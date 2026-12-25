@@ -34,4 +34,10 @@ export function runTextCommand(id: EditCommandId, field: HTMLElement, refused: (
   // Without a selection "delete" would take the character before the caret
   if (id === 'delete' && !hasSelection(field)) return;
   document.execCommand(id);
+  // The undo of the browser is one for the whole page: with nothing left of this field it takes back the typing
+  // in another one, and goes there. That is put right at once
+  if ((id === 'undo' || id === 'redo') && document.activeElement !== field) {
+    document.execCommand(id === 'undo' ? 'redo' : 'undo');
+    field.focus({ preventScroll: true });
+  }
 }

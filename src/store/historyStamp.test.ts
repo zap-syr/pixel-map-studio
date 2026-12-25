@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   beginGesture,
   currentStamp,
   endGesture,
+  initHistoryStamp,
   isGesturing,
+  isTyped,
   markRevert,
+  noteTyping,
+  runDetached,
   runHeld,
   startField,
   startFieldPart,
@@ -54,6 +58,52 @@ describe('which actions make one step', () => {
     expect(currentStamp('update', false)).toMatchObject({ revert: true, session: expect.stringMatching(/^field:/) });
     await nextEvent();
     expect(currentStamp('update', false)).toMatchObject({ revert: false, session: null });
+  });
+
+  it('keeps what arrives by itself apart from typing and dragging', async () => {
+    startField();
+    const typed = currentStamp('update', true);
+    let read = typed;
+    runDetached(() => (read = currentStamp('update', true)));
+    expect([read.group, read.session, read.tick === typed.tick]).toEqual([null, null, false]);
+    expect(currentStamp('update', true).tick).not.toBe(read.tick);
+    await nextEvent();
+
+    beginGesture();
+    runDetached(() => expect(currentStamp('update', false).group).toBeNull());
+    endGesture();
+
+    // Several screens get one logo in one step
+    runDetached(() => expect(currentStamp('update', false).tick).toBe(currentStamp('update', false).tick));
+    // An import read while a field has the focus
+    expect(currentStamp('project/append', true).group).toBeNull();
+  });
+
+  it('knows whether something was typed into the focused field', () => {
+    startField();
+    expect(isTyped()).toBe(false);
+    noteTyping();
+    expect(isTyped()).toBe(true);
+    startFieldPart();
+    expect(isTyped()).toBe(false);
+    noteTyping();
+    startField();
+    expect(isTyped()).toBe(false);
+  });
+
+  it('keeps the undo of the browser to the focused field', () => {
+    const listeners = new Map<string, (e: unknown) => void>();
+    vi.stubGlobal('HTMLElement', class {});
+    vi.stubGlobal('document', { activeElement: 'focused' });
+    initHistoryStamp({ addEventListener: (type: string, listener: unknown) => listeners.set(type, listener as never) });
+    const prevented = (inputType: string, target: string) => {
+      const preventDefault = vi.fn();
+      listeners.get('beforeinput')!({ inputType, target, preventDefault });
+      return preventDefault.mock.calls.length > 0;
+    };
+    expect([prevented('historyUndo', 'other'), prevented('historyRedo', 'other')]).toEqual([true, true]);
+    expect([prevented('historyUndo', 'focused'), prevented('insertText', 'other')]).toEqual([false, false]);
+    vi.unstubAllGlobals();
   });
 
   it('gives the project name and an import no view to go back to', () => {

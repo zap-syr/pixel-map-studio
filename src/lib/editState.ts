@@ -14,6 +14,10 @@ export interface EditTarget {
 export interface EditFacts {
   /** A text field has the focus: the menu acts on its text. */
   text: boolean;
+  /** Something was typed into that field: only then are undo and redo its own too. */
+  typed: boolean;
+  /** Text of the page outside a field is selected. */
+  selection: boolean;
   /** The PDF dialog is in front, or another dialog or question. */
   dialog: 'none' | 'pdf' | 'other';
   /** A drag or a paint stroke is going on. */
@@ -25,19 +29,20 @@ export interface EditFacts {
 
 export type EditState = Record<EditCommandId, boolean>;
 
-export function getEditState({ text, dialog, gesture, undoStep, redoStep, target }: EditFacts): EditState {
-  if (text) {
-    return { undo: true, redo: true, cut: true, copy: true, paste: true, duplicate: false, delete: true, selectAll: true };
-  }
+export function getEditState({ text, typed, selection, dialog, gesture, undoStep, redoStep, target }: EditFacts): EditState {
   // In the PDF dialog only what was made there: nothing changes behind it
   const step = (s: Step | null) =>
     !gesture && s !== null && (dialog === 'none' || (dialog === 'pdf' && s.place?.pdf === true));
+  const history = { undo: step(undoStep), redo: step(redoStep) };
+  if (text) {
+    const own = typed ? { undo: true, redo: true } : history;
+    return { ...own, cut: true, copy: true, paste: true, duplicate: false, delete: true, selectAll: true };
+  }
   const act = (run: (() => void) | null | undefined) => !gesture && dialog === 'none' && Boolean(run);
   return {
-    undo: step(undoStep),
-    redo: step(redoStep),
+    ...history,
     cut: false,
-    copy: false,
+    copy: selection,
     paste: false,
     duplicate: act(target?.duplicate),
     delete: act(target?.delete),

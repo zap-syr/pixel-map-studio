@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { menuBarTarget, type MenuBarKey } from './menuBarKeys';
+import { createPressedFocus, menuBarTarget, type MenuBarKey } from './menuBarKeys';
 
 const press = (key: string, mods: Partial<MenuBarKey> = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, ...mods });
 const LABELS = ['File', 'View', 'Help'];
@@ -22,5 +22,24 @@ describe('menu bar keys', () => {
     for (const key of ['Enter', ' ', 'Tab', 'Escape', 'ArrowDown', '+', '!']) expect(to(key, 0)).toBeNull();
     expect(menuBarTarget(press('v', { ctrlKey: true }), LABELS, 0)).toBeNull();
     expect(menuBarTarget(press('ArrowRight', { altKey: true }), LABELS, 0)).toBeNull();
+  });
+});
+
+describe('the focus taken by a press on a button of the bar', () => {
+  const after = (button: number, detail: number) => {
+    const pressed = createPressedFocus<string>();
+    pressed.press(button, 'field');
+    return pressed.take(detail);
+  };
+
+  it('goes to the click of that press, of the main button only', () => {
+    expect([after(0, 1), after(1, 1), after(2, 1)]).toEqual(['field', null, null]);
+  });
+
+  it('is never given to a menu opened by a key, nor twice', () => {
+    // A press that was dragged off has no click: a later key must not get it
+    const pressed = createPressedFocus<string>();
+    pressed.press(0, 'field');
+    expect([pressed.take(0), pressed.take(1)]).toEqual([null, null]);
   });
 });

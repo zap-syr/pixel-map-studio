@@ -169,6 +169,27 @@ describe('limits', () => {
     expect(s.history.past.length).toBeGreaterThanOrEqual(1);
     expect(undo(s).customPages[0]?.pictures.map((p) => p.id)).toEqual(['3']);
   });
+
+  it('counts the logos of screens and surfaces that only the history holds', () => {
+    // Two different ones, each more than half the room
+    const logo = (letter: string) => letter.repeat(HISTORY_PICTURE_LIMIT * 0.6);
+    const opened = open();
+    const screen = (customLogoUrl: string | undefined): ProjectAction => ({
+      type: 'update',
+      id: opened.activeId,
+      patch: { customLogoUrl },
+    });
+    const surface = (customLogoUrl: string): ProjectAction => ({
+      type: 'surfaces/update',
+      id: opened.activeSurfaceId,
+      patch: { customLogoUrl },
+    });
+    let s = run(opened, screen(logo('a')), surface(logo('b')), screen(undefined));
+    expect(s.history.past).toHaveLength(3);
+    s = run(s, surface(''));
+    expect(s.history.past).toHaveLength(1);
+    expect(undo(s).surfaces[0]?.customLogoUrl).toHaveLength(HISTORY_PICTURE_LIMIT * 0.6);
+  });
 });
 
 describe('pictures of the history', () => {

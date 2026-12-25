@@ -2,7 +2,7 @@
  * The menus of the window: File, Edit, View and Help, as a menu bar of Windows behaves. The desktop app on macOS has
  * them in the system menu instead. File comes with its items from FileMenu, the others are run from here.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { ArrowUpRight, Check, Copy, Redo2, Trash2, Undo2 } from 'lucide-react';
 import {
   appMenus,
@@ -16,7 +16,7 @@ import {
 import { openDialogs } from '../lib/dialogStack';
 import { isTextEntry } from '../lib/domFocus';
 import { getListKeyAction } from '../lib/listKeys';
-import { menuBarTarget } from '../lib/menuBarKeys';
+import { createPressedFocus, menuBarTarget } from '../lib/menuBarKeys';
 import { getMenuPlatform } from '../lib/platform';
 import { editFocus, getEditState, getEditTarget, runEdit, runEditFrom, setEditFocus, subscribeEdit } from '../store/editStore';
 import { runViewCommand, runViewCommandFrom, type ViewOrHelpId } from '../store/viewCommands';
@@ -100,6 +100,7 @@ export default function MenuBar({ fileItems, isFileShortcut, onReturn }: MenuBar
   /** The one button of the bar that Tab reaches: the last that had the focus. */
   const [tabStop, setTabStop] = useState<MenuName>('file');
   const barRef = useRef<HTMLDivElement | null>(null);
+  const [pressedFocus] = useState(() => createPressedFocus<Element>());
 
   const buttons = () => Array.from(barRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
 
@@ -221,13 +222,17 @@ export default function MenuBar({ fileItems, isFileShortcut, onReturn }: MenuBar
               }}
               // Edit works on what has the focus before the press takes it: a text field keeps it
               {...(menu.id === 'edit' && {
-                onPointerDown: () => {
+                onPointerDown: (e: PointerEvent) => {
                   const active = document.activeElement;
-                  setEditFocus(barRef.current?.contains(active) ? null : active);
+                  pressedFocus.press(e.button, barRef.current?.contains(active) ? null : active);
                 },
                 onMouseDown: (e: MouseEvent) => {
                   const active = document.activeElement;
-                  if (active instanceof HTMLElement && isTextEntry(active)) e.preventDefault();
+                  if (e.button === 0 && active instanceof HTMLElement && isTextEntry(active)) e.preventDefault();
+                },
+                onClick: (e: MouseEvent) => {
+                  setEditFocus(pressedFocus.take(e.detail));
+                  props.onClick();
                 },
               })}
               variant="ghost"
