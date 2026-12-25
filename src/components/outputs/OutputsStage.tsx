@@ -196,6 +196,8 @@ export default function OutputsStage() {
   const editOutput = popover?.kind === 'edit' ? outputs.find((o) => o.id === popover.outputId) : undefined;
   const checks = sliceCount > 0 ? (analysis?.checks ?? []) : [];
   const checksShown = checksOpen && checks.length > 0;
+  // An emptied list closes for good, so that a later check does not make it pop up by itself
+  if (checksOpen && checks.length === 0) setChecksOpen(false);
 
   const canAutoPlace =
     analysis !== null &&
