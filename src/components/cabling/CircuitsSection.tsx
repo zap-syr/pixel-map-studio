@@ -120,7 +120,7 @@ export default function CircuitsSection(props: CablingViewProps) {
       {limit && !routed && <p className="text-caption text-fg-subtle">Not routed yet.</p>}
       {chains.length > 0 && (
         <div className="flex flex-col">
-          <div aria-hidden className={`${columns} h-5 text-caption text-fg-muted`}>
+          <div aria-hidden className={`${columns} h-[18px] text-caption text-fg-muted`}>
             <span />
             <span className="pl-1.5">Circuit</span>
             <span className="text-right">Panels</span>

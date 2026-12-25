@@ -49,8 +49,11 @@ const FONT = '"Inter Variable", "Segoe UI", system-ui, sans-serif';
 /** A label outside the grid may move this many places further out to get out of the way of another. */
 const LEVELS = [0, 1, 2];
 
+/** On the stage a chain without a port says so; "#2" is only its name in lists. */
+const NO_PORT = 'no port';
+
 /** The text of a label without what follows its first space: "C4 L1" without the phase. */
-const shortText = (text: string) => text.split(' ')[0]!;
+const shortText = (text: string) => (text === NO_PORT ? text : text.split(' ')[0]!);
 
 interface Label {
   chain: number;
@@ -162,7 +165,7 @@ export function drawStage(
     ctx.setLineDash([]);
   });
 
-  const colorOf = (i: number) => getChainColor(scene.chains[i]!.color);
+  const colorOf = (i: number) => (scene.chains[i]!.loose ? colors.label : getChainColor(scene.chains[i]!.color));
   const picked = scene.picked === null ? undefined : scene.chains[scene.picked];
   if (picked) tint(picked.panels, colorOf(scene.picked!), 0.14, 'solid');
   if (picked && scene.drawing) tint(scene.drawing, colorOf(scene.picked!), 0.3, 'dashed');
@@ -226,7 +229,8 @@ export function drawStage(
   }
   const boxes: LabelBox[] = [];
   for (const i of order) {
-    ctx.globalAlpha = fade(i);
+    // The other labels stay readable while a chain is picked, only its line stands out
+    ctx.globalAlpha = picked && i !== scene.picked ? 0.7 : 1;
     for (const { label, rect } of labels) if (label.chain === i) drawLabel(label, rect);
   }
   ctx.globalAlpha = 1;
@@ -253,7 +257,8 @@ export function drawStage(
 
   /** A place for every label and jumper figure, or none where there is no room for it. */
   function placeAll() {
-    const texts = scene.chains.flatMap(({ label, endLabel }) => (endLabel === null ? [label] : [label, endLabel]));
+    const texts = scene.chains.flatMap(({ label, endLabel, loose }) =>
+      loose ? [NO_PORT] : endLabel === null ? [label] : [label, endLabel]);
     const widest = texts.reduce((max, text) => Math.max(max, textWidth(text)), 0);
     const widestShort = texts.reduce((max, text) => Math.max(max, textWidth(shortText(text))), 0);
     const sizes = sizeLabels({ width: cellW, height: cellH }, clampScale(scale, 0.8, 1.25), widest, widestShort);
@@ -272,7 +277,7 @@ export function drawStage(
       around(i, toScreen(shape.panels[0]!), 8);
       around(i, toScreen(shape.panels[shape.panels.length - 1]!), Math.max(12, 14 * arrowSize));
       const sought = [
-        { anchor: shape.start, text: chain.label, key: chain.panels[0]!, end: false },
+        { anchor: shape.start, text: chain.loose ? NO_PORT : chain.label, key: chain.panels[0]!, end: false },
         { anchor: shape.end, text: chain.endLabel, key: chain.panels[chain.panels.length - 1]!, end: true },
       ];
       for (const { anchor, text, key, end } of sought) {
@@ -399,10 +404,9 @@ export function drawStage(
     };
     const from = lead(false);
     const to = lead(true);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lineWidth;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    if (scene.chains[i]!.loose) ctx.setLineDash([12, 8]);
     ctx.beginPath();
     if (from) {
       ctx.moveTo(from.x, from.y);
@@ -413,6 +417,12 @@ export function drawStage(
       else ctx.lineTo(points[p]!.x, points[p]!.y);
     }
     if (to) ctx.lineTo(to.x, to.y);
+    // A thin edge of the background, so that of two crossing lines one is seen to lie over the other
+    ctx.strokeStyle = colors.background;
+    ctx.lineWidth = lineWidth + 2;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
     ctx.stroke();
 
     ctx.setLineDash([7, 7]);

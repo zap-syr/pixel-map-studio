@@ -190,7 +190,10 @@ export default function CablingViewport() {
     : (status.note ??
       (picked !== null
         ? `Drag from the end of ${chains[picked]!.label.split(' ')[0]} to extend it, elsewhere for a new chain.`
-        : `Drag across panels to draw a ${isData ? 'chain' : 'circuit'}`));
+        // Without the limit of a port there is nothing to draw against yet
+        : isData && !view.data.result.capacity
+          ? ''
+          : `Drag across panels to draw a ${isData ? 'chain' : 'circuit'}`));
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">

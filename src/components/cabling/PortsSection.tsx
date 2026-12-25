@@ -41,6 +41,8 @@ export default function PortsSection(props: PortsSectionProps) {
   const grouped = units.length > 1;
   const backup = cabling.controller.backup;
   const [dragOver, setDragOver] = useState<number | null>(null);
+  // The unit of the row being dragged; the data of a drag cannot be read before the drop
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
 
   const pick = (id: string, chain: number) => {
     if (id !== screen.id) onSelectScreen(id);
@@ -78,7 +80,7 @@ export default function PortsSection(props: PortsSectionProps) {
         label: `Move to unit ${getUnitLetter(u.unit)}`,
         onSelect: () => dispatch({ type: 'cabling/moveToUnit', id: result.id, index: chain, unit: u.unit }),
       })),
-      ...(own?.freePorts ?? []).slice(0, 8).map((free): MenuEntry => ({
+      ...(own?.freePorts ?? []).map((free): MenuEntry => ({
         type: 'item',
         id: `port-${free}`,
         label: `Move to ${formatPort('P', free, own!.unit, units.length)}`,
@@ -107,14 +109,24 @@ export default function PortsSection(props: PortsSectionProps) {
       <div
         key={`${result.id}-${chain}`}
         draggable={grouped}
-        onDragStart={(e: DragEvent) => e.dataTransfer.setData(DRAG_TYPE, `${result.id}\n${chain}`)}
-        onDragEnd={() => setDragOver(null)}
+        onDragStart={(e: DragEvent) => {
+          e.dataTransfer.setData(DRAG_TYPE, `${result.id}\n${chain}`);
+          setDragFrom(port?.unit ?? null);
+        }}
+        onDragEnd={() => {
+          setDragOver(null);
+          setDragFrom(null);
+        }}
         onClick={() => pick(result.id, chain)}
         className={`${COLUMNS} h-[22px] cursor-pointer rounded-control-sm text-caption tabular ${
           active ? 'bg-selected' : 'hover:bg-hover'
         } ${level === 'over' ? 'text-danger' : 'text-fg'}`}
       >
-        <span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: getChainColor(port ? port.port - 1 : chain) }} />
+        <span
+          aria-hidden
+          className="size-2.5 rounded-[2px] bg-fg-muted"
+          style={port ? { background: getChainColor(port.port - 1) } : undefined}
+        />
         <button
           type="button"
           aria-pressed={active}
@@ -166,6 +178,9 @@ export default function PortsSection(props: PortsSectionProps) {
     const onUnit = results.flatMap((result) =>
       result.chains.flatMap((chain, i) => (chain.port?.unit === unit.unit ? [{ result, i, port: chain.port.port }] : [])),
     );
+    // A full unit takes no chain of another one, and says so under the pointer
+    const full = unit.freePorts.length === 0 && dragFrom !== unit.unit;
+    const hovered = dragOver === unit.unit;
     return (
       <Fragment key={unit.unit}>
         <button
@@ -181,7 +196,7 @@ export default function PortsSection(props: PortsSectionProps) {
           }
           onDragOver={(e) => {
             if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
-            e.preventDefault();
+            if (!full) e.preventDefault();
             setDragOver(unit.unit);
           }}
           onDragLeave={() => setDragOver(null)}
@@ -192,12 +207,14 @@ export default function PortsSection(props: PortsSectionProps) {
             if (id) dispatch({ type: 'cabling/moveToUnit', id, index: Number(chain), unit: unit.unit });
           }}
           className={`flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-control-sm text-left text-caption tabular hover:bg-hover ${
-            dragOver === unit.unit ? 'bg-selected' : ''
+            hovered && !full ? 'bg-selected' : ''
           }`}
         >
           <ChevronDown size={14} aria-hidden className={`shrink-0 text-fg-muted ${closed ? '-rotate-90' : ''}`} />
           <span className="shrink-0 font-semibold text-fg">{name}</span>
-          <span className="min-w-0 flex-1 truncate text-fg-muted">{formatUnitScreens(unit.screens)}</span>
+          <span className={`min-w-0 flex-1 truncate ${hovered && full ? 'text-warning' : 'text-fg-muted'}`}>
+            {hovered && full ? 'No free port' : formatUnitScreens(unit.screens)}
+          </span>
           <span className="shrink-0 text-fg-muted">
             {unit.used} of {unit.slots}
           </span>
@@ -261,7 +278,7 @@ export default function PortsSection(props: PortsSectionProps) {
         <p className="text-caption text-fg-subtle">Not routed yet.</p>
       ) : (
         <div className="flex flex-col">
-          <div aria-hidden className={`${COLUMNS} h-5 text-caption text-fg-muted`}>
+          <div aria-hidden className={`${COLUMNS} h-[18px] text-caption text-fg-muted`}>
             <span />
             <span className="pl-1.5">Port</span>
             <span>{backup ? 'Backup' : ''}</span>
