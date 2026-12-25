@@ -150,11 +150,14 @@ export function moveChainToUnit(
   freePorts: readonly number[],
   ports: ProjectPorts,
 ): MoveResult {
+  // Held by another hand-made plan, or by another chain of this one
+  const isHeld = (port: PortRef) =>
+    ports.held.some((other) => isSamePort(other, port)) || chains.some((c, i) => i !== index && isSamePort(c.port, port));
   const current = chains[index]?.port;
-  if (current?.unit === unit && !getPortProblem(current, ports.slots, ports.units, false)) {
+  if (current?.unit === unit && !getPortProblem(current, ports.slots, ports.units, isHeld(current))) {
     return { chains: [...chains], problem: null };
   }
-  const port = freePorts.find((free) => !ports.held.some((other) => isSamePort(other, { unit, port: free })));
+  const port = freePorts.find((free) => !isHeld({ unit, port: free }));
   return port === undefined
     ? { chains: null, problem: 'taken' }
     : moveChainToPort(chains, index, { unit, port }, ports);

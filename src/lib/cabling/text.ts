@@ -262,7 +262,7 @@ export function formatScreenMove(
 ): string {
   const name = `unit ${getUnitLetter(unit)}`;
   if (move.problem === 'no-unit') return `There is no ${name}.`;
-  if (move.problem === 'pixels') return `Unit ${getUnitLetter(unit)} has not the pixels left for this screen.`;
+  if (move.problem === 'pixels') return `Unit ${getUnitLetter(unit)} does not have the pixels left for this screen.`;
   return `This screen needs ${formatCount(move.needed, 'port')} on ${name}, ${move.free} ${move.free === 1 ? 'is' : 'are'} free.`;
 }
 

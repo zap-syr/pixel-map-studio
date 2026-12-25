@@ -104,6 +104,10 @@ describe('other changes', () => {
     expect(formatPortProblem({ unit: 1, port: 11 }, 'backup', 2)).toBe('A-B11 is a backup port.');
     expect(moveChainToUnit(chains, 0, 2, [3, 4], ports).chains![0]!.port).toEqual({ unit: 2, port: 3 });
     expect(moveChainToUnit(chains, 0, 2, [], ports)).toEqual({ chains: null, problem: 'taken' });
+    // Its own stored port is held by another plan: it gets a free one of the same unit, or a refusal
+    const other = { ...ports, held: [{ unit: 1, port: 1 }] };
+    expect(moveChainToUnit(chains, 0, 1, [4], other).chains![0]!.port).toEqual({ unit: 1, port: 4 });
+    expect(moveChainToUnit(chains, 0, 1, [], other)).toEqual({ chains: null, problem: 'taken' });
     expect(moveChainToUnit(chains, 0, 1, [], ports).chains).toEqual(chains);
   });
 });

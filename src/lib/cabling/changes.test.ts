@@ -197,6 +197,14 @@ describe('a change of the power wiring', () => {
     expect(resolveProjectPower([A, B], setup).missing).toEqual([{ id: 'B', name: 'B' }]);
     expect(resolveProjectPower([A, B], cabling()).missing).toEqual([]);
   });
+
+  it('also names a screen that is only partly fed', () => {
+    const setup = editPower([A, B], cabling(), { id: 'B', chains: (chains) => deleteChain(chains, 0) });
+    const project = resolveProjectPower([A, B], setup);
+    expect(project.screens[1]!.chains.length).toBeGreaterThan(0);
+    expect(project.screens[1]!.unconnected.length).toBeGreaterThan(0);
+    expect(project.missing).toEqual([{ id: 'B', name: 'B' }]);
+  });
 });
 
 // The type of a whole project also serves both helpers

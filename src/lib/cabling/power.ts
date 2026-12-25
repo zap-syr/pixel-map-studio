@@ -285,7 +285,7 @@ export function resolvePower(screen: PowerScreen, cabling: ScreenCabling, supply
 export interface ProjectPower {
   screens: PowerResult[];    // With their phases, in the order given
   phases: PhaseLoads | null; // Of all circuits of the project together
-  /** Screens with panels that the loads do not include: not routed, no power data or no circuit. */
+  /** Screens with panels that the loads do not all include: not routed, no power data or panels in no circuit. */
   missing: { id: string; name: string }[];
 }
 
@@ -302,8 +302,10 @@ export function balanceProject(results: readonly PowerResult[], supply: SupplySe
     const chains = result.chains.map((chain) => (chain.load ? { ...chain, phase: all[next++]!.phase } : chain));
     return { ...result, chains, phases: result.limit ? getPhaseLoads(all.slice(from, next), supply) : null };
   });
+  // Also a screen that is only partly fed
   const missing = results
-    .filter((result) => result.totals?.panels !== 0 && !result.chains.some((chain) => chain.load))
+    .filter((result) => result.totals?.panels !== 0)
+    .filter((result) => result.unconnected.length > 0 || !result.chains.some((chain) => chain.load))
     .map(({ id, name }) => ({ id, name }));
   return { screens, phases: all.length > 0 ? getPhaseLoads(all, supply) : null, missing };
 }
