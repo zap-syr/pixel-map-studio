@@ -51,7 +51,10 @@ export default function StagePopover({ anchorRef, label, onClose, side = 'bottom
       cancelAnimationFrame(frame);
       document.removeEventListener('pointerdown', onPointerDown, true);
       const lost = document.activeElement === document.body || layer?.contains(document.activeElement);
-      if (lost && before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+      // Not to the hidden button of a context menu: the focus then stays with the stage
+      if (lost && before instanceof HTMLElement && before.isConnected && !before.closest('[aria-hidden]')) {
+        before.focus({ preventScroll: true });
+      }
     };
   }, [anchorRef]);
 

@@ -1,4 +1,6 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { isSingleLineInput } from '../../lib/domFocus';
+import { confirmsField } from '../../lib/fieldKeys';
 import { formatCount } from '../../lib/names';
 import {
   MAX_OUTPUTS,
@@ -32,6 +34,8 @@ interface OutputFormProps {
   room?: number;
   onSubmit: (values: OutputFormValues) => void;
   onCancel?: () => void;
+  /** For a form that is not in a popover: Enter in a field leaves it for the button, not for the page. */
+  enterToButton?: boolean;
 }
 
 const FORMAT_OPTIONS: SelectOption<OutputFormatKey>[] = [
@@ -47,16 +51,18 @@ const FORMAT_OPTIONS: SelectOption<OutputFormatKey>[] = [
 interface AddOutputsFormProps {
   room?: number;
   onSubmit: (request: AddOutputsRequest) => void;
+  enterToButton?: boolean;
 }
 
 /** The form of new outputs, starting from what it was last used with on this computer. */
-export function AddOutputsForm({ room, onSubmit }: AddOutputsFormProps) {
+export function AddOutputsForm({ room, onSubmit, enterToButton }: AddOutputsFormProps) {
   const [initial] = useState(() => ({ name: '', ...loadLastAdd() }));
   return (
     <OutputForm
       mode="add"
       initial={initial}
       room={room}
+      enterToButton={enterToButton}
       onSubmit={(values) => {
         saveLastAdd(values);
         onSubmit(values);
@@ -66,8 +72,9 @@ export function AddOutputsForm({ room, onSubmit }: AddOutputsFormProps) {
 }
 
 /** Count (or name), refresh rate and format of outputs: the card of an empty map, the Add and the Edit popover. */
-export default function OutputForm({ mode, initial, room = MAX_OUTPUTS, onSubmit, onCancel }: OutputFormProps) {
+export default function OutputForm({ mode, initial, room = MAX_OUTPUTS, onSubmit, onCancel, enterToButton }: OutputFormProps) {
   const [values, setValues] = useState(initial);
+  const submitRef = useRef<HTMLButtonElement | null>(null);
   const [format, setFormat] = useState<OutputFormatKey>(() => getOutputFormat(initial));
   const nameId = useId();
   const rateId = useId();
@@ -84,6 +91,12 @@ export default function OutputForm({ mode, initial, room = MAX_OUTPUTS, onSubmit
       onSubmit={(e) => {
         e.preventDefault();
         if (!full) onSubmit({ ...values, count });
+      }}
+      onKeyDown={(e) => {
+        // A field that cannot use its text has claimed the Enter and keeps the focus (see lib/fieldKeys.ts)
+        if (!enterToButton || !confirmsField(e.nativeEvent) || !isSingleLineInput(e.target)) return;
+        e.preventDefault();
+        submitRef.current?.focus();
       }}
     >
       {mode === 'edit' && (
@@ -148,7 +161,7 @@ export default function OutputForm({ mode, initial, room = MAX_OUTPUTS, onSubmit
             Cancel
           </Button>
         )}
-        <Button type="submit" variant="primary" disabled={full} className={onCancel ? '' : 'w-full'}>
+        <Button ref={submitRef} type="submit" variant="primary" disabled={full} className={onCancel ? '' : 'w-full'}>
           {mode === 'edit' ? 'Apply' : full ? `${MAX_OUTPUTS} outputs is the limit` : `Add ${formatCount(count, 'output')}`}
         </Button>
       </div>

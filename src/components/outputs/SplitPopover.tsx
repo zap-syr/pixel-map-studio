@@ -37,8 +37,9 @@ export default function SplitPopover({ anchorRef, placed, split, onAxis, onAfter
       <div
         className="flex w-64 flex-col gap-3"
         onKeyDown={(e) => {
-          // Enter on a button presses that button
-          if (e.key !== 'Enter' || e.repeat || e.target instanceof HTMLButtonElement) return;
+          // Enter on a button presses that button; on a chosen direction it has nothing to press, so it splits
+          const press = e.target instanceof HTMLButtonElement && e.target.role !== 'radio';
+          if (e.key !== 'Enter' || e.repeat || press) return;
           if (e.target instanceof HTMLInputElement && e.target.getAttribute('aria-invalid') === 'true') return;
           e.preventDefault();
           onApply();

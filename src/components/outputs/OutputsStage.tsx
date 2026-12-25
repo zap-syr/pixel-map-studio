@@ -606,13 +606,15 @@ export default function OutputsStage() {
     const keep = !single && level !== 'note';
     return [{ id: level, text, details: 'Show the checks', tone: level, keep, onClick: toggleChecks }];
   };
-  const targetName = outputs.find((o) => o.id === drag?.target)?.name;
+  // The output a drag is over, of a slice or of a row from the screens list
+  const targetName = outputs.find((o) => o.id === targetId)?.name;
   let hint: string | undefined;
   if (drag) {
     if (!drag.target) hint = 'Release outside an output to cancel.';
     else if (drag.x === 0 && drag.y === 0 && drag.ids.length === 1) hint = `Release to place. It snaps to the corner of ${targetName}.`;
     else hint = `Release to place in ${targetName}.`;
-  } else if (split) hint = 'Enter splits, Esc cancels.';
+  } else if (targetName !== undefined) hint = `Release to place in ${targetName}.`;
+  else if (split) hint = 'Enter splits, Esc cancels.';
   else if (checksShown) hint = 'Click a check to select its slice';
   else if (notice) hint = notice;
   else if (selectedSliceIds.length > 0) hint = 'Alt disables snapping. Arrows move by 1 px.';
@@ -633,6 +635,25 @@ export default function OutputsStage() {
   return (
     <div className="flex h-full w-full flex-col">
       <div className="relative min-h-0 flex-1">
+        {/* Before the stage in the DOM, so that Tab comes to them before the frame menus */}
+        {hasOutputs && (
+          <>
+            <Button
+              ref={addButtonRef}
+              size="sm"
+              icon={<Plus size={14} aria-hidden />}
+              aria-haspopup="dialog"
+              aria-expanded={popover?.kind === 'add'}
+              onClick={() => setPopover((p) => (p?.kind === 'add' ? null : { kind: 'add' }))}
+              className="absolute! top-3 left-4 z-[1] rounded-full! aria-expanded:border-(--focus)"
+            >
+              Add outputs
+            </Button>
+            <Button size="sm" disabled={!canAutoPlace} onClick={runAutoPlace} className="absolute! top-3 right-4 z-[1] rounded-full!">
+              Auto place
+            </Button>
+          </>
+        )}
         <div
           ref={containerRef}
           className="absolute inset-0 overflow-clip"
@@ -870,28 +891,9 @@ export default function OutputsStage() {
           <div className="absolute inset-x-0 top-0 bottom-14 flex overflow-y-auto p-4">
             <section aria-label="Add outputs" className="m-auto rounded-panel border border-popover bg-panel p-4 shadow-popover">
               <h2 className="mb-3 text-title font-semibold text-fg">Add outputs</h2>
-              <AddOutputsForm key={activeMap.id} onSubmit={addOutputs} />
+              <AddOutputsForm key={activeMap.id} onSubmit={addOutputs} enterToButton />
             </section>
           </div>
-        )}
-
-        {hasOutputs && (
-          <>
-            <Button
-              ref={addButtonRef}
-              size="sm"
-              icon={<Plus size={14} aria-hidden />}
-              aria-haspopup="dialog"
-              aria-expanded={popover?.kind === 'add'}
-              onClick={() => setPopover((p) => (p?.kind === 'add' ? null : { kind: 'add' }))}
-              className="absolute! top-3 left-4 rounded-full!"
-            >
-              Add outputs
-            </Button>
-            <Button size="sm" disabled={!canAutoPlace} onClick={runAutoPlace} className="absolute! top-3 right-4 rounded-full!">
-              Auto place
-            </Button>
-          </>
         )}
 
         {popover?.kind === 'add' && hasOutputs && (

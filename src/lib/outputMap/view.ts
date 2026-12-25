@@ -20,8 +20,8 @@ export const MAX_OUTPUT_ZOOM = 8;
 /** Below this stage width the frames are spaced as in the narrow window of the boards. */
 export const COMPACT_STAGE_WIDTH = 900;
 
-/** Room kept free around the frames by Fit: the buttons above, the zoom toolbar below. */
-export const FIT_INSETS = { top: 52, bottom: 56, side: 20 } as const;
+/** Room kept free around the frames by Fit: the buttons above; below, a line under a frame and the zoom toolbar. */
+export const FIT_INSETS = { top: 52, bottom: 74, side: 20 } as const;
 
 /** What Fit fits the frames into. */
 export function getFitViewport(stage: Size): Size {

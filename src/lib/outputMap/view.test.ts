@@ -72,7 +72,7 @@ describe('zoom of the output stage', () => {
 
 describe('centering', () => {
   it('centers a small layout and starts a large one at the top left', () => {
-    expect(centerLayout({ width: 100, height: 100 }, { width: 800, height: 600 }, 1)).toEqual({ x: 350, y: 248, scale: 1 });
+    expect(centerLayout({ width: 100, height: 100 }, { width: 800, height: 600 }, 1)).toEqual({ x: 350, y: 239, scale: 1 });
     expect(centerLayout({ width: 2000, height: 2000 }, { width: 800, height: 600 }, 1)).toEqual({ x: 20, y: 52, scale: 1 });
   });
 });
