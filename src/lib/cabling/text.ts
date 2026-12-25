@@ -1,11 +1,13 @@
 // Labels, summaries, reasons and warnings of the Cabling section, worded as on the approved boards. Pure.
-import type { ControllerSetup, PanelPower, RouteSettings, SupplySetup } from '../../types/cabling';
+import type { ControllerSetup, PanelPower, PortRef, RouteSettings, SupplySetup } from '../../types/cabling';
 import { formatCount, joinList } from '../names';
 import { formatDecimal } from '../projectionLayout';
-import { CONTROLLER_FAMILIES, getDevice, type PortCapacity } from './controllers';
+import { isImbalanced, type Finding } from './checks';
+import { CONTROLLER_FAMILIES, getDevice, type PortCapacity, type PortProblem } from './controllers';
 import type { PanelPitch } from './grid';
 import { toPercent, getLevel } from './load';
-import type { CircuitLimit, SupplyPart } from './power';
+import { MAX_CIRCUIT_VOLTAGE, isLineToLine, type CircuitLimit, type CircuitLoad, type SupplyPart } from './power';
+import { UNVERIFIED_TEXTS, type Unverified } from './unverified';
 
 export const PLANNING_NOTICE =
   'Planning aid only. Results use the values entered in this project and are not checked against your ' +
@@ -23,6 +25,9 @@ export const NO_PORT_LIMIT_TEXT = 'Enter the pixels one port can carry.';
 export const NO_POWER_TEXT = 'Enter the maximum power of one panel.';
 export const PANEL_OVER_PORT_TEXT = 'One panel has more pixels than a port carries.';
 export const PANEL_OVER_CIRCUIT_TEXT = 'One panel draws more than a circuit allows.';
+export const VOLTAGE_TEXT =
+  `Enter the voltage of one circuit, at most ${MAX_CIRCUIT_VOLTAGE} V. ` +
+  'On a three phase supply that is usually the voltage between a line and neutral.';
 export const NEAR_LIMIT_TEXT = 'Above 95% of the limit.';
 
 /** "9,000,000": the same separators on every computer. */
@@ -142,8 +147,9 @@ export function formatBreakerAbove(breakerA: number, part: SupplyPart, ratingA: 
   return `Breaker ${formatDecimal(breakerA)} A is above the ${part} rating, ${formatDecimal(ratingA)} A.`;
 }
 
-export function formatPortOverload(port: string, portPx: number, excess: number): string {
-  return `${port} carries more than a port's ${formatInt(portPx)} px. Move ${formatCount(excess, 'panel')} to another port.`;
+export function formatPortOverload(port: string, portPx: number, excess: number, narrow = false): string {
+  const text = `${port} carries more than a port's ${formatInt(portPx)} px. Move ${formatCount(excess, 'panel')} to another port.`;
+  return narrow ? `${text} ${UNVERIFIED_TEXTS['narrow-load']}` : text;
 }
 
 /** Brompton's limit of panels on a port; not on the boards. */
@@ -151,23 +157,97 @@ export function formatPanelCountOverload(port: string, maxPanels: number, excess
   return `${port} has more than a port's ${formatInt(maxPanels)} panels. Move ${formatCount(excess, 'panel')} to another port.`;
 }
 
-/** A circuit over its limit; not on the boards. */
-export function formatCircuitOverload(circuit: string, excess: number): string {
-  return `${circuit} is above the limit. Move ${formatCount(excess, 'panel')} to another circuit.`;
+/** How full a circuit is: "91%", or "14 of at most 13" over a maker's figure, where the percent says nothing. */
+export function formatCircuitFill(load: Pick<CircuitLoad, 'reason' | 'panels' | 'maxPanels' | 'percent'>): string {
+  return load.reason === 'maker' ? `${load.panels} of at most ${load.maxPanels}` : `${load.percent}%`;
 }
 
-/** "MAIN needs 40 ports, units A and B give 20 with backup. 200 panels are not connected." */
+/** A circuit over its limit; not on the boards. */
+export function formatCircuitOverload(
+  circuit: string,
+  finding: { reason: string; excess: number; panels: number; maxPanels: number | null },
+): string {
+  const { reason, excess, panels, maxPanels } = finding;
+  const over =
+    reason === 'maker' && maxPanels !== null
+      ? `${circuit} has ${formatCount(panels, 'panel')} of at most ${maxPanels}, the maker's figure.`
+      : `${circuit} is above the limit.`;
+  return `${over} Move ${formatCount(excess, 'panel')} to another circuit.`;
+}
+
+/**
+ * "MAIN needs 40 ports, units A and B give 20 with backup. 200 panels are not connected." When other screens
+ * hold ports the number left for this one is named, and when the pixels run out, the limit of a unit.
+ */
 export function formatNoPorts(
   screenName: string,
-  finding: { needed: number; available: number; units: number; panels: number },
+  finding: {
+    reason: 'ports' | 'pixels';
+    needed: number;
+    available: number;
+    shared: boolean;
+    totalPx: number | null;
+    units: number;
+    panels: number;
+  },
   backup: boolean,
 ): string {
-  const letters = Array.from({ length: finding.units }, (_, i) => getUnitLetter(i + 1));
-  const give = finding.units === 1 ? 'unit A gives' : `units ${joinList(letters)} give`;
-  return (
-    `${screenName} needs ${formatCount(finding.needed, 'port')}, ${give} ${finding.available}` +
-    `${backup ? ' with backup' : ''}. ${formatUnconnected(finding.panels)}.`
-  );
+  const { reason, needed, available, shared, totalPx, units, panels } = finding;
+  const letters = joinList(Array.from({ length: units }, (_, i) => getUnitLetter(i + 1)));
+  const one = units === 1;
+  const who = one ? 'unit A' : `units ${letters}`;
+  const needs = `${screenName} needs ${formatCount(needed, 'port')}`;
+  const loose = `${formatUnconnected(panels)}.`;
+  if (reason === 'pixels') {
+    const Who = who[0]!.toUpperCase() + who.slice(1);
+    return (
+      `${needs}. ${Who} ${one ? 'has' : 'have'} ports left but not the pixels: ` +
+      `one unit carries ${formatInt(totalPx ?? 0)} px. ${loose}`
+    );
+  }
+  const spare = backup ? ' with backup' : '';
+  if (shared) return `${needs}, ${who} ${one ? 'has' : 'have'} ${available} left for it${spare}. ${loose}`;
+  return `${needs}, ${who} ${one ? 'gives' : 'give'} ${available}${spare}. ${loose}`;
+}
+
+/** A port as a plan or a refused move names it, "B-P15" or "B11" for a backup port. */
+function formatPlannedPort(port: PortRef, problem: PortProblem, units: number): string {
+  return formatPort(problem === 'backup' ? 'B' : 'P', port.port, port.unit, Math.max(units, port.unit));
+}
+
+/** Why a chain cannot use a port: "There is no unit B." */
+export function formatPortProblem(port: PortRef, problem: PortProblem, units: number): string {
+  const label = formatPlannedPort(port, problem, units);
+  switch (problem) {
+    case 'no-unit':
+      return `There is no unit ${getUnitLetter(port.unit)}.`;
+    case 'backup':
+      return `${label} is a backup port.`;
+    case 'out-of-range':
+      return `${label} is not a port of this controller.`;
+    case 'taken':
+      return `${label} is held by another chain.`;
+  }
+}
+
+/** A plan that no longer matches the ports. The cables are plugged by these numbers, so both are named. */
+export function formatPortChanged(finding: {
+  stored: PortRef; port: PortRef | null; problem: PortProblem; units: number;
+}): string {
+  const { stored, port, problem, units } = finding;
+  const planned = formatPlannedPort(stored, problem, units);
+  const why = formatPortProblem(stored, problem, units);
+  const now = port
+    ? `The chain is now on ${formatPort('P', port.port, port.unit, units)}.`
+    : 'The chain has no port.';
+  return `The plan has this chain on ${planned}. ${why} ${now}`;
+}
+
+export function formatStartUnit(finding: { startUnit: number; problem: 'no-unit' | 'full'; unit: number | null }): string {
+  const chosen = getUnitLetter(finding.startUnit);
+  if (finding.problem === 'no-unit') return `The start unit of this screen, unit ${chosen}, is not in the project.`;
+  const instead = finding.unit === null ? '' : `, it starts on unit ${getUnitLetter(finding.unit)}`;
+  return `Unit ${chosen} has no room for this screen${instead}.`;
 }
 
 /** "12,533,760 px of 9,000,000 px. Move 6 chains to another unit. Unit A then carries 8,773,632 px (97%, amber)." */
@@ -203,7 +283,7 @@ export function formatJumperLength(lengthMm: number): string {
 /** "imbalance 43%, over 15%" */
 export function formatImbalance(imbalance: number, max: number): string {
   const text = `imbalance ${Math.round(imbalance * 100)}%`;
-  return imbalance > max ? `${text}, over ${Math.round(max * 100)}%` : text;
+  return isImbalanced(imbalance) ? `${text}, over ${Math.round(max * 100)}%` : text;
 }
 
 /** "P2 took 2 panels from P3." */
@@ -245,16 +325,31 @@ export function formatPowerCables(count: { jumpers: number; chains: number }): s
 export function formatDataAssumptions(setup: ControllerSetup, capacity: PortCapacity): string {
   const signal = `${formatDecimal(setup.frameRate)} Hz, ${setup.bitDepth} bit${setup.lowLatency ? ', low latency' : ''}`;
   const counts = capacity.countsRectangle ? 'the rectangle around its chain' : 'its panels only';
+  const own = capacity.ownLimit ? ', your own figure,' : '';
   return (
-    `${formatInt(capacity.portPx)} px per port at ${signal} (${formatControllerName(setup)}). ` +
+    `${formatInt(capacity.portPx)} px per port${own} at ${signal} (${formatControllerName(setup)}). ` +
     `A port's load counts ${counts}.`
   );
 }
 
-/** "230 V, three phase, breaker 16 A, cable 20 A, connector 16 A, load up to 80%, power factor 0.95." */
+export const formatUnverified = (flags: readonly Unverified[]) => flags.map((flag) => UNVERIFIED_TEXTS[flag]);
+
+/** Everything a data page states about where its figures come from. */
+export function formatDataAssumptionLines(
+  setup: ControllerSetup,
+  data: { capacity: PortCapacity | null; unverified: readonly Unverified[] },
+): string[] {
+  return data.capacity ? [formatDataAssumptions(setup, data.capacity), ...formatUnverified(data.unverified)] : [];
+}
+
+/**
+ * "230 V line to neutral, three phase, breaker 16 A, cable 20 A, connector 16 A, load up to 80%,
+ * power factor 0.95."
+ */
 export function formatSupplyAssumptions(supply: SupplySetup, panel: PanelPower): string {
+  const between = isLineToLine(supply) ? ' line to line' : supply.phases === 3 && supply.voltage >= 220 ? ' line to neutral' : '';
   return (
-    `${supply.voltage} V, ${PHASES_TEXT[supply.phases]}, breaker ${formatDecimal(supply.breakerA)} A, ` +
+    `${supply.voltage} V${between}, ${PHASES_TEXT[supply.phases]}, breaker ${formatDecimal(supply.breakerA)} A, ` +
     `cable ${formatDecimal(supply.cableA)} A, connector ${formatDecimal(panel.connectorA)} A, ` +
     `load up to ${formatDecimal(supply.loadPercent)}%, power factor ${formatDecimal(panel.powerFactor)}.`
   );
@@ -273,4 +368,24 @@ export function formatPanelAssumptions(panel: PanelPower): string {
 export function formatLimitAssumption(limit: CircuitLimit): string {
   const by = limit.by === 'maker' || limit.by === 'maker-chosen' ? "maker's figure" : limit.by;
   return `${formatCount(limit.panels, 'panel')} per circuit, set by the ${by}.`;
+}
+
+/** Everything a power page states, with the warning about the maker's figure when the plan leans on it. */
+export function formatPowerAssumptionLines(
+  supply: SupplySetup,
+  panel: PanelPower,
+  limit: CircuitLimit | null,
+  findings: readonly Finding[],
+): string[] {
+  if (!limit) return [];
+  const warnings = findings.flatMap((finding) =>
+    finding.kind === 'maker-chosen' ? [formatMakerChosen(finding, supply.loadPercent, panel.preset)] : [],
+  );
+  return [
+    formatSupplyAssumptions(supply, panel),
+    formatPanelAssumptions(panel),
+    formatLimitAssumption(limit),
+    ...warnings,
+    ...formatUnverified(limit.unverified),
+  ];
 }

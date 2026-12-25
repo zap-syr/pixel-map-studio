@@ -2,7 +2,8 @@
 // values and leaves its input alone. Pure; works on data and power chains alike.
 import type { DataChain, DataRouting, PanelKey, PortRef, PowerRouting } from '../../types/cabling';
 import { panelKey } from '../panels';
-import { areAdjacent, getPresentPanels, toCell, type ScreenGrid } from './grid';
+import { getPortProblem, type PortProblem, type PortSlot } from './controllers';
+import { areAdjacent, getPanelIndex, getPresentMask, isPresent, toCell, type ScreenGrid } from './grid';
 
 interface Chain {
   panels: PanelKey[];
@@ -38,14 +39,15 @@ function straightRun(from: PanelKey, to: PanelKey): PanelKey[] {
  * - any other panel is added only with `jump` (Shift), as a longer jumper.
  */
 export function extendPath(path: readonly PanelKey[], panel: PanelKey, grid: ScreenGrid, jump = false): PanelKey[] {
-  const present = getPresentPanels(grid);
-  if (!present.has(panel)) return [...path];
+  // Runs at every pointer move, so no set of all panels is built here
+  const mask = getPresentMask(grid);
+  if (!isPresent(panel, grid, mask)) return [...path];
   const at = path.indexOf(panel);
   if (at >= 0) return path.slice(0, at + 1);
   const last = path.at(-1);
   if (last === undefined || jump || areAdjacent(last, panel)) return [...path, panel];
   const run = straightRun(last, panel);
-  const whole = run.length > 0 && run.every((key) => present.has(key) && !path.includes(key));
+  const whole = run.length > 0 && run.every((key) => isPresent(key, grid, mask) && !path.includes(key));
   return whole ? [...path, ...run] : [...path];
 }
 
@@ -98,22 +100,48 @@ export function shortenChain<C extends Chain>(chains: readonly C[], index: numbe
   return chains.map((chain, i) => (i === index ? { ...chain, panels: chain.panels.slice(0, length) } : chain));
 }
 
-/** Plugs a chain into another port; null when another chain holds it. */
-export function moveChainToPort(chains: readonly DataChain[], index: number, port: PortRef): DataChain[] | null {
-  const held = chains.some((c, i) => i !== index && c.port?.unit === port.unit && c.port.port === port.port);
-  return held ? null : chains.map((chain, i) => (i === index ? { ...chain, port: { ...port } } : chain));
+/** The ports there are: `capacity.slots` of a `DataCabling` and the number of its units. */
+export interface ProjectPorts {
+  slots: readonly PortSlot[];
+  units: number;
 }
 
-/** Moves a chain to the first free port of a unit (`UnitResult.freePorts`); null when the unit is full. */
+export type MoveResult =
+  | { chains: DataChain[]; problem: null }
+  | { chains: null; problem: PortProblem };
+
+/** Plugs a chain into another port; refused for a port that is held, a backup port or one that is not there. */
+export function moveChainToPort(
+  chains: readonly DataChain[],
+  index: number,
+  port: PortRef,
+  { slots, units }: ProjectPorts,
+): MoveResult {
+  const held = chains.some((c, i) => i !== index && c.port?.unit === port.unit && c.port.port === port.port);
+  const problem = getPortProblem(port, slots, units, held);
+  if (problem) return { chains: null, problem };
+  return { chains: chains.map((chain, i) => (i === index ? { ...chain, port: { ...port } } : chain)), problem: null };
+}
+
+/**
+ * Moves a chain to the first free port of a unit (`UnitResult.freePorts`). A chain that already has a usable
+ * port there keeps it. A full unit counts as `taken`.
+ */
 export function moveChainToUnit(
   chains: readonly DataChain[],
   index: number,
   unit: number,
   freePorts: readonly number[],
-): DataChain[] | null {
-  if (chains[index]?.port?.unit === unit) return [...chains];
+  ports: ProjectPorts,
+): MoveResult {
+  const current = chains[index]?.port;
+  if (current?.unit === unit && !getPortProblem(current, ports.slots, ports.units, false)) {
+    return { chains: [...chains], problem: null };
+  }
   const port = freePorts[0];
-  return port === undefined ? null : moveChainToPort(chains, index, { unit, port });
+  return port === undefined
+    ? { chains: null, problem: 'taken' }
+    : moveChainToPort(chains, index, { unit, port }, ports);
 }
 
 export interface Reconciled<C> {
@@ -123,12 +151,16 @@ export interface Reconciled<C> {
 }
 
 export function reconcileChains<C extends Chain>(chains: readonly C[], grid: ScreenGrid): Reconciled<C> {
-  const present = getPresentPanels(grid);
+  const mask = getPresentMask(grid);
   const dropped: PanelKey[] = [];
   const kept: C[] = [];
   for (const chain of chains) {
-    const panels = chain.panels.filter((key) => present.has(key));
-    for (const key of chain.panels) if (!present.has(key)) dropped.push(key);
+    const panels = chain.panels.filter((key) => {
+      const index = getPanelIndex(key, grid);
+      const present = index >= 0 && mask[index] === 1;
+      if (!present) dropped.push(key);
+      return present;
+    });
     if (panels.length > 0) kept.push(panels.length === chain.panels.length ? chain : { ...chain, panels });
   }
   return { chains: kept, dropped, removedChains: chains.length - kept.length };

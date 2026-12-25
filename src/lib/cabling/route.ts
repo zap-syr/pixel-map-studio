@@ -1,9 +1,10 @@
 // Automatic routing, shared by data and power: only the test whether a chain still fits differs. Pure.
 import type { PanelKey, RouteSettings } from '../../types/cabling';
-import { panelKey } from '../panels';
-import { EMPTY_EXTENT, addToExtent, toCell, type Extent, type ScreenGrid } from './grid';
+import {
+  EMPTY_EXTENT, addToExtent, getExtent, getGridKeys, getPresentMask, mergeExtents, toCell, type Extent, type ScreenGrid,
+} from './grid';
 
-/** Whether one chain may hold panels of this count and rectangle. Must not turn true again by adding panels. */
+/** Whether one chain may hold panels of this count and rectangle. A path is cut where it first fails. */
 export type Fits = (extent: Extent) => boolean;
 
 /**
@@ -11,18 +12,26 @@ export type Fits = (extent: Extent) => boolean;
  * start side. Lines without a present panel are left out.
  */
 export function getRouteLines(grid: ScreenGrid, settings: Pick<RouteSettings, 'direction' | 'corner'>): PanelKey[][] {
-  const removed = new Set(grid.removedPanels);
+  const keys = getGridKeys(grid.cols, grid.rows);
+  const mask = getPresentMask(grid);
   const fromBottom = settings.corner.startsWith('bottom');
   const fromRight = settings.corner.endsWith('right');
-  const range = (count: number, reversed: boolean) =>
-    Array.from({ length: count }, (_, i) => (reversed ? count - i : i + 1));
-  const rows = range(grid.rows, fromBottom);
-  const cols = range(grid.cols, fromRight);
-  const lines =
-    settings.direction === 'columns'
-      ? cols.map((col) => rows.map((row) => panelKey(row, col)))
-      : rows.map((row) => cols.map((col) => panelKey(row, col)));
-  return lines.map((line) => line.filter((key) => !removed.has(key))).filter((line) => line.length > 0);
+  const columns = settings.direction === 'columns';
+  const [lineCount, length] = columns ? [grid.cols, grid.rows] : [grid.rows, grid.cols];
+  const linesReversed = columns ? fromRight : fromBottom;
+  const panelsReversed = columns ? fromBottom : fromRight;
+  const lines: PanelKey[][] = [];
+  for (let l = 0; l < lineCount; l++) {
+    const at = linesReversed ? lineCount - 1 - l : l;
+    const line: PanelKey[] = [];
+    for (let p = 0; p < length; p++) {
+      const step = panelsReversed ? length - 1 - p : p;
+      const index = columns ? step * grid.cols + at : at * grid.cols + step;
+      if (mask[index] === 1) line.push(keys[index]!);
+    }
+    if (line.length > 0) lines.push(line);
+  }
+  return lines;
 }
 
 /** Every second line runs back in a snake. */
@@ -30,8 +39,9 @@ function joinLines(lines: readonly PanelKey[][], settings: Pick<RouteSettings, '
   return lines.flatMap((line, i) => (settings.pattern === 'snake' && i % 2 === 1 ? [...line].reverse() : line));
 }
 
-function addAll(extent: Extent, line: readonly PanelKey[]): Extent {
-  return line.reduce((sum, key) => addToExtent(sum, toCell(key)), extent);
+/** A line runs one way, so its two ends span it. */
+function getLineExtent(line: readonly PanelKey[]): Extent {
+  return { ...getExtent([line[0]!, line.at(-1)!]), count: line.length };
 }
 
 /** Cuts a path into pieces as long as they fit. */
@@ -56,7 +66,8 @@ function cutPath(path: readonly PanelKey[], fits: Fits): PanelKey[][] {
 }
 
 /**
- * Chains over all present panels, in the order they are numbered. Every chain begins on the start side.
+ * Chains over all present panels, in the order they are numbered. A chain of whole lines begins on the start
+ * side. Pieces of a line that is longer than a chain, and filled ports (`keepWhole` off), may begin anywhere.
  * Null when not even one panel fits a chain.
  */
 export function autoRoute(grid: ScreenGrid, settings: RouteSettings, fits: Fits): PanelKey[][] | null {
@@ -75,14 +86,14 @@ export function autoRoute(grid: ScreenGrid, settings: RouteSettings, fits: Fits)
     extent = EMPTY_EXTENT;
   };
   for (const line of lines) {
-    const merged = addAll(extent, line);
+    const alone = getLineExtent(line);
+    const merged = mergeExtents(extent, alone);
     if (fits(merged)) {
       group.push(line);
       extent = merged;
       continue;
     }
     flush();
-    const alone = addAll(EMPTY_EXTENT, line);
     if (fits(alone)) {
       group = [line];
       extent = alone;

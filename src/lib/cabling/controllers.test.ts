@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { BitDepth } from '../../types/cabling';
-import { getCapacity, getDevice, getFamilyPortPx, getPortSlots } from './controllers';
+import {
+  getCapacity, getDevice, getDeviceGroups, getFamilyPortPx, getPortSlots, setControllerModel,
+} from './controllers';
 import { createControllerSetup } from './defaults';
+import { formatDataAssumptions, formatUnverified } from './text';
 
 const px = (family: 'novastar-mx' | 'novastar-legacy' | 'brompton', frameRate: number, bitDepth: BitDepth, lowLatency = false) =>
   getFamilyPortPx(family, { frameRate, bitDepth, lowLatency });
@@ -26,6 +29,60 @@ describe('pixels of a port', () => {
     expect(px('novastar-legacy', 60, 8)).toBe(650000);
     expect(px('novastar-legacy', 60, 10)).toBe(320000);
     expect(getFamilyPortPx('custom', { frameRate: 60, bitDepth: 8, lowLatency: false })).toBeNull();
+  });
+
+  it('never gives an older NovaStar port more than its 60 Hz figure', () => {
+    expect([30, 50, 60, 120].map((f) => px('novastar-legacy', f, 8))).toEqual([650000, 650000, 650000, 325000]);
+  });
+});
+
+describe('another model', () => {
+  const own = createControllerSetup({ family: 'novastar-mx', portPx: 500000 });
+
+  it('drops the own limit of a port, the same one keeps it', () => {
+    expect(setControllerModel(own, 'brompton', 's8').portPx).toBeNull();
+    expect(setControllerModel(own, 'novastar-mx', 'mx2000-pro').portPx).toBeNull();
+    expect(setControllerModel(own, 'custom')).toMatchObject({ family: 'custom', device: null, portPx: null });
+    expect(setControllerModel(own, 'novastar-mx', 'mx40-pro')).toMatchObject({ device: 'mx40-pro', portPx: 500000 });
+  });
+
+  it('tells that an own limit is used', () => {
+    expect(getCapacity(own).capacity).toMatchObject({ portPx: 500000, ownLimit: true });
+    expect(getCapacity(createControllerSetup({ family: 'novastar-mx' })).capacity?.ownLimit).toBe(false);
+    expect(formatDataAssumptions(own, getCapacity(own).capacity!)).toMatch(/^500,000 px per port, your own figure, at 60 Hz/);
+  });
+});
+
+describe('figures without a confirming source', () => {
+  const flags = (setup: Parameters<typeof createControllerSetup>[0]) =>
+    getCapacity(createControllerSetup(setup)).capacity!.unverified;
+
+  it('are named with the capacity', () => {
+    expect(flags({ family: 'novastar-mx' })).toEqual([]);
+    expect(flags({ family: 'novastar-mx', backup: true, frameRate: 50 })).toEqual(['backup-pairing', 'unit-total-signal']);
+    expect(flags({ family: 'novastar-legacy', device: 'vx600', frameRate: 30, lowLatency: true })).toEqual([
+      'legacy-rectangle', 'legacy-frame-rate', 'legacy-low-latency', 'port-figure', 'unit-total-signal',
+    ]);
+    expect(flags({ family: 'brompton', device: 's4', backup: true })).toEqual(['unit-total-approx']);
+    expect(flags({ family: 'brompton', device: 'sx40', backup: true })).toEqual([]);
+  });
+
+  it('have their fixed texts', () => {
+    expect(formatUnverified(['backup-pairing'])).toEqual([
+      'Backup port numbers are assumed, check them in the controller software.',
+    ]);
+  });
+});
+
+describe('the model list', () => {
+  it('lists the devices under their families', () => {
+    const groups = getDeviceGroups();
+    expect(groups.map((g) => [g.family.id, g.devices.map((d) => d.name)])).toEqual([
+      ['novastar-legacy', ['MCTRL4K', 'VX600', 'VX1000']],
+      ['novastar-mx', ['MX40 Pro', 'MX2000 Pro']],
+      ['brompton', ['S8', 'S4', 'M2', 'T1', 'SX40']],
+      ['custom', []],
+    ]);
   });
 });
 

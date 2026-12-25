@@ -1,14 +1,14 @@
 // Board 5 of the approved mockup: a 6 x 6 screen with three chains of two columns.
 import { describe, expect, it } from 'vitest';
 import type { DataChain } from '../../types/cabling';
-import { getCapacity } from './controllers';
+import { getCapacity, getPortSlots } from './controllers';
 import { getChainLoad } from './data';
 import { createDataRouting, createPowerRouting } from './defaults';
 import {
   deleteChain, drawChain, extendPath, getNeighbor, moveChainToPort, moveChainToUnit, reconcileRouting, shortenChain,
 } from './edit';
 import { columns, makeScreen, MX40 } from './testScreens';
-import { formatChainChip, formatTaken, formatUnconnected } from './text';
+import { formatChainChip, formatPortProblem, formatTaken, formatUnconnected } from './text';
 
 const screen = makeScreen('S', 6, 6);
 const chains: DataChain[] = [[1, 2], [3, 4], [5, 6]].map((cols, i) => ({
@@ -90,11 +90,15 @@ describe('other changes', () => {
     expect(deleteChain(chains, 1).map((c) => c.port?.port)).toEqual([1, 3]);
   });
 
-  it('moves a chain only onto a free port', () => {
-    expect(moveChainToPort(chains, 0, { unit: 1, port: 2 })).toBeNull();
-    expect(moveChainToUnit(chains, 0, 2, [3, 4])![0]!.port).toEqual({ unit: 2, port: 3 });
-    expect(moveChainToUnit(chains, 0, 2, [])).toBeNull();
-    expect(moveChainToUnit(chains, 0, 1, [])).toEqual(chains);
+  it('moves a chain only onto a free port that is there', () => {
+    const ports = { slots: getPortSlots(20, 'half', true), units: 2 };
+    const refused = (unit: number, port: number) => moveChainToPort(chains, 0, { unit, port }, ports).problem;
+    expect([refused(1, 2), refused(1, 11), refused(1, 25), refused(3, 1), refused(1, 4)])
+      .toEqual(['taken', 'backup', 'out-of-range', 'no-unit', null]);
+    expect(formatPortProblem({ unit: 1, port: 11 }, 'backup', 2)).toBe('A-B11 is a backup port.');
+    expect(moveChainToUnit(chains, 0, 2, [3, 4], ports).chains![0]!.port).toEqual({ unit: 2, port: 3 });
+    expect(moveChainToUnit(chains, 0, 2, [], ports)).toEqual({ chains: null, problem: 'taken' });
+    expect(moveChainToUnit(chains, 0, 1, [], ports).chains).toEqual(chains);
   });
 });
 

@@ -3,14 +3,16 @@ import { describe, expect, it } from 'vitest';
 import type { CablingSetup, DataChain } from '../../types/cabling';
 import { checkData, isError } from './checks';
 import { getCapacity } from './controllers';
-import { autoRouteData, getChainLoad, getUnitsNeeded, resolveDataCabling, toEditedData } from './data';
+import {
+  acceptPorts, autoRouteData, getChainLoad, getUnitsNeeded, resolveDataCabling, toEditedData,
+} from './data';
 import { createControllerSetup, createDataRouting, createRouteSettings } from './defaults';
 import { countCables } from './grid';
-import { CENTER, CENTER_HOLES, columns, IMAG_L, IMAG_R, MAIN, MX40, PROJECT, routed } from './testScreens';
+import { CENTER, CENTER_HOLES, columns, IMAG_L, IMAG_R, MAIN, makeScreen, MX40, PROJECT, routed } from './testScreens';
 import {
   formatControllerSummary, formatDataAssumptions, formatDataCables, formatGapJumpers, formatJumperLength,
-  formatNoPorts, formatPort, formatPortOverload, formatPortsUsed, formatRouteSummary, formatUnitOverload,
-  formatUnitScreens, getUnitLetter,
+  formatNoPorts, formatPort, formatPortChanged, formatPortOverload, formatPortsUsed, formatRouteSummary,
+  formatStartUnit, formatUnitOverload, formatUnitScreens, getUnitLetter,
 } from './text';
 
 const withData = (setup: CablingSetup, id: string, chains: DataChain[]): CablingSetup => ({
@@ -160,15 +162,43 @@ describe('board 8, several units', () => {
     );
   });
 
-  it('moves only the screen with a chosen start unit', () => {
+  it('places a screen with a chosen start unit before the others', () => {
     const chosen = routed(PROJECT, { ...MX40, units: 6 });
     chosen.screens.CENTER!.data!.startUnit = 6;
-    const result = resolveDataCabling(PROJECT, chosen, { addUnits: true });
-    expect(result.units.map((u) => u.used)).toEqual([10, 10, 10, 10, 0, 10, 3]);
-    expect(formatUnitScreens(result.units[5]!.screens)).toBe('CENTER 1-6, IMAG L, IMAG R');
-    // Without adding a unit the rest goes to free ports of an earlier one
-    const fixed = resolveDataCabling(PROJECT, chosen);
-    expect(fixed.units.map((u) => u.used)).toEqual([10, 10, 10, 10, 3, 10]);
+    const result = resolveDataCabling(PROJECT, chosen);
+    expect(result.units.map((u) => formatUnitScreens(u.screens))).toEqual([
+      'MAIN 1-10', 'MAIN 11-20', 'MAIN 21-30', 'MAIN 31-40', 'IMAG L, IMAG R', 'CENTER',
+    ]);
+    expect(result.screens[1]!.startProblem).toBeNull();
+  });
+
+  // Ten whole columns of ten panels: each screen fills the ten port pairs of one unit
+  it('honors two start units that cross each other, without a third unit', () => {
+    const [a, b] = [makeScreen('A', 10, 10), makeScreen('B', 10, 10)];
+    const setup = routed([a, b]);
+    setup.screens.A!.data!.startUnit = 2;
+    setup.screens.B!.data!.startUnit = 1;
+    const result = resolveDataCabling([a, b], setup, { addUnits: true });
+    expect(result.units.map((u) => formatUnitScreens(u.screens))).toEqual(['B', 'A']);
+    expect(checkData(a, result)).toEqual([]);
+    expect(getUnitsNeeded([a, b], setup)).toBe(2);
+  });
+
+  it('says when a start unit cannot be honored', () => {
+    const [a, b] = [makeScreen('A', 10, 10), makeScreen('B', 10, 10)];
+    const setup = routed([a, b], { ...MX40, units: 2 });
+    setup.screens.A!.data!.startUnit = 1;
+    setup.screens.B!.data!.startUnit = 1;
+    const taken = checkData(b, resolveDataCabling([a, b], setup)).find((f) => f.kind === 'start-unit')!;
+    expect(taken).toEqual({ kind: 'start-unit', startUnit: 1, problem: 'full', unit: 2 });
+    expect(formatStartUnit(taken)).toBe('Unit A has no room for this screen, it starts on unit B.');
+
+    setup.screens.B!.data!.startUnit = 7;
+    const missing = checkData(b, resolveDataCabling([a, b], setup)).find((f) => f.kind === 'start-unit')!;
+    expect(missing).toMatchObject({ problem: 'no-unit', unit: 2 });
+    expect(formatStartUnit(missing)).toBe('The start unit of this screen, unit G, is not in the project.');
+    // "Auto route" adds the units up to it
+    expect(getUnitsNeeded([a, b], setup)).toBe(7);
   });
 
   it('keeps the numbers of an edited screen whatever the others take', () => {
@@ -181,6 +211,99 @@ describe('board 8, several units', () => {
     // MAIN flows around the pinned ports of unit A
     expect(result.screens[0]!.chains[0]!.port).toEqual({ unit: 1, port: 10 });
     expect(result.screens[0]!.chains.filter((c) => !c.port)).toEqual([]);
+  });
+});
+
+describe('a stored port that can no longer be used', () => {
+  const hand = (port: number, unit = 1): DataChain => ({ panels: ['1,1'], port: { unit, port } });
+  const resolve = (chains: DataChain[], controller = MX40) => {
+    const result = resolveDataCabling([CENTER], withData(routed([CENTER], controller), 'CENTER', chains));
+    const changed = checkData(CENTER, result).filter((f) => f.kind === 'port-changed');
+    return { result, changed };
+  };
+
+  it('is kept and reported after its unit is removed', () => {
+    const { result, changed } = resolve([hand(15, 2)], { ...MX40, backup: false, units: 1 });
+    expect(result.screens[0]!.chains[0]).toMatchObject({
+      stored: { unit: 2, port: 15 }, port: { unit: 1, port: 1 }, problem: 'no-unit',
+    });
+    expect(changed).toHaveLength(1);
+    expect(isError(changed[0]!)).toBe(true);
+    expect(formatPortChanged(changed[0]!)).toBe(
+      'The plan has this chain on B-P15. There is no unit B. The chain is now on P1.',
+    );
+    // A later edit keeps the number the cable was plugged by, until the change is accepted
+    const routing = createDataRouting({ edited: true, chains: [hand(15, 2)] });
+    expect(toEditedData(routing, result.screens[0]!).chains[0]!.port).toEqual({ unit: 2, port: 15 });
+    expect(acceptPorts(routing, result.screens[0]!).chains[0]!.port).toEqual({ unit: 1, port: 1 });
+  });
+
+  it('is reported when backup turns it into a backup port', () => {
+    const { changed } = resolve([hand(15)]);
+    expect(formatPortChanged(changed[0]!)).toBe('The plan has this chain on B15. B15 is a backup port. The chain is now on P1.');
+  });
+
+  it('is reported when the number is held twice or out of range', () => {
+    const { result, changed } = resolve([hand(3), { ...hand(3), panels: ['1,2'] }, { ...hand(25), panels: ['1,3'] }]);
+    expect(result.screens[0]!.chains.map((c) => c.problem)).toEqual([null, 'taken', 'out-of-range']);
+    expect(changed.map((f) => f.chain)).toEqual([1, 2]);
+    expect(new Set(result.screens[0]!.chains.map((c) => c.port!.port)).size).toBe(3);
+  });
+
+  it('is left alone while there is no controller', () => {
+    const { result, changed } = resolve([hand(15, 2)], createControllerSetup());
+    expect(result.screens[0]!.chains[0]).toMatchObject({ port: { unit: 2, port: 15 }, problem: null });
+    expect(changed).toEqual([]);
+  });
+});
+
+describe('narrow chains on COEX', () => {
+  const tall = makeScreen('TALL', 4, 60, { panelResX: 104, panelResY: 104 });
+  const capacity = getCapacity(MX40).capacity!;
+  const column = columns(60, [1]);
+
+  it('counts a chain narrower than 128 px as 128 px wide, and says so', () => {
+    const load = getChainLoad(column, tall, capacity);
+    expect(load).toMatchObject({ px: 798720, level: 'over', narrow: true });
+    const result = resolveDataCabling([tall], withData(routed([tall]), 'TALL', [{ panels: column, port: null }]));
+    expect(result.unverified).toContain('narrow-load');
+    expect(formatPortOverload('P1', capacity.portPx, load.excess, load.narrow)).toContain('128 px');
+  });
+
+  it('charges two columns and other families their own width', () => {
+    expect(getChainLoad(columns(10, [1, 2]), tall, capacity)).toMatchObject({ px: 216320, narrow: false });
+    const brompton = getCapacity(createControllerSetup({ family: 'brompton' })).capacity!;
+    expect(getChainLoad(column, tall, brompton)).toMatchObject({ px: 648960, narrow: false });
+  });
+
+  it('routes within the port', () => {
+    const chains = autoRouteData(tall, createRouteSettings(), capacity)!;
+    for (const panels of chains) expect(getChainLoad(panels, tall, capacity).level).not.toBe('over');
+    expect(chains.flat()).toHaveLength(240);
+  });
+});
+
+describe('when a screen gets no port', () => {
+  const [a, b] = [makeScreen('A', 20, 10), makeScreen('B', 4, 10)];
+
+  it('names the ports left for it when others hold the rest', () => {
+    const result = resolveDataCabling([a, b], routed([a, b]));
+    const missing = checkData(b, result).find((f) => f.kind === 'no-ports')!;
+    expect(missing).toMatchObject({ reason: 'ports', needed: 4, available: 0, shared: true });
+    expect(formatNoPorts('B', missing, true)).toBe(
+      'B needs 4 ports, unit A has 0 left for it with backup. 40 panels are not connected.',
+    );
+  });
+
+  it('names the pixels of a unit when they are the reason', () => {
+    const custom = createControllerSetup({ family: 'custom', portPx: 650000, custom: { ports: 8, totalPx: 1_000_000, countsRectangle: false } });
+    const screen = makeScreen('C', 5, 20, { panelResX: 216, panelResY: 216 });
+    const result = resolveDataCabling([screen], routed([screen], custom));
+    const missing = checkData(screen, result).find((f) => f.kind === 'no-ports')!;
+    expect(missing).toMatchObject({ reason: 'pixels', totalPx: 1_000_000 });
+    expect(formatNoPorts('C', missing, false)).toMatch(
+      /^C needs 10 ports\. Unit A has ports left but not the pixels: one unit carries 1,000,000 px\. 80 panels are not connected\.$/,
+    );
   });
 });
 

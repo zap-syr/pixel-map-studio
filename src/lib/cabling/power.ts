@@ -1,14 +1,20 @@
 // Power circuits: the limit of one, their loads, phases and the totals of a screen. Planning aid only,
 // sources in design/cabling-panels-power.md of the notes repository. Pure.
-import type { PanelKey, PanelPower, PowerChain, ScreenCabling, SupplySetup } from '../../types/cabling';
+// Two steps, so the costly one can be memoized: `resolvePower` for each screen, `balanceProject` for the phases.
+import type { CablingSetup, PanelKey, PanelPower, PowerChain, PowerRouting, ScreenCabling, SupplySetup } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
-import { getPresentPanels, type ScreenGrid } from './grid';
+import { createPanelPower, createScreenCabling } from './defaults';
+import { getPresentMask, getUnfedPanels, type ScreenGrid } from './grid';
 import { getLevel, toPercent, type LoadLevel } from './load';
 import { autoRoute } from './route';
+import type { Unverified } from './unverified';
 
 export type PowerScreen = ScreenGrid & Pick<PatternConfig, 'id' | 'screenName'>;
 
 const BTU_PER_WATT_HOUR = 3.412;
+
+/** `voltage` is that of one circuit; mains circuits of panels are 100 to 240 V. */
+export const MAX_CIRCUIT_VOLTAGE = 250;
 
 export type SupplyPart = 'breaker' | 'connector' | 'cable';
 
@@ -28,6 +34,14 @@ export function getMakerFigure(panel: PanelPower, voltage: number): number | nul
   return voltage >= 180 ? panel.makerChain230 : panel.makerChain120;
 }
 
+export type PowerProblem = 'no-power' | 'voltage';
+
+/** Why there is no result at all. */
+export function getPowerProblem(panel: PanelPower, supply: SupplySetup): PowerProblem | null {
+  if (panel.maxW === null || !(panel.maxW > 0)) return 'no-power';
+  return supply.voltage > 0 && supply.voltage <= MAX_CIRCUIT_VOLTAGE ? null : 'voltage';
+}
+
 export interface CircuitLimit {
   panels: number;             // Of one circuit
   calculated: number;
@@ -36,17 +50,22 @@ export interface CircuitLimit {
   part: SupplyPart;           // The lowest rated part
   ratingA: number;
   maxWatts: number;           // What the calculation lets a circuit draw
+  unverified: Unverified[];
 }
 
-/** Null without the maximum power of a panel: never a guess. */
+/** Null without the maximum power of a panel (never a guess) or with a voltage no circuit has. */
 export function getCircuitLimit(panel: PanelPower, supply: SupplySetup, useMakerFigure: boolean): CircuitLimit | null {
-  if (panel.maxW === null || !(panel.maxW > 0)) return null;
+  if (getPowerProblem(panel, supply)) return null;
   const { part, ratingA } = getLowestRating(panel, supply);
   const maxWatts = supply.voltage * ratingA * (supply.loadPercent / 100) * panel.powerFactor;
   // The small addition keeps an exact multiple from losing a panel to floating point
-  const calculated = Math.max(0, Math.floor(maxWatts / panel.maxW + 1e-9));
+  const calculated = Math.max(0, Math.floor(maxWatts / panel.maxW! + 1e-9));
   const maker = getMakerFigure(panel, supply.voltage);
-  const base = { calculated, maker, part, ratingA, maxWatts };
+  const unverified: Unverified[] = [];
+  const defaults = createPanelPower();
+  if (panel.powerFactor === defaults.powerFactor) unverified.push('power-factor-default');
+  if (panel.connectorA === defaults.connectorA) unverified.push('connector-default');
+  const base = { calculated, maker, part, ratingA, maxWatts, unverified };
   if (maker !== null && maker < calculated) return { ...base, panels: maker, by: 'maker' };
   if (useMakerFigure && maker !== null && maker > calculated) return { ...base, panels: maker, by: 'maker-chosen' };
   return { ...base, panels: calculated, by: part };
@@ -54,34 +73,41 @@ export function getCircuitLimit(panel: PanelPower, supply: SupplySetup, useMaker
 
 export interface CircuitLoad {
   panels: number;
+  maxPanels: number;        // The limit of the circuit
   watts: number;            // At maximum power
   avgWatts: number | null;
   amps: number;
-  percent: number;          // Of what the calculation allows
+  percent: number;          // Current against what the calculation allows
   level: LoadLevel;
-  reason: 'current' | 'maker' | null;
+  /** `maker`: more panels than the maker allows. `maker-chosen`: above the calculation by the user's choice. */
+  reason: 'current' | 'maker' | 'maker-chosen' | null;
   excess: number;           // Panels beyond the limit that is broken
 }
 
 export function getCircuitLoad(count: number, panel: PanelPower, supply: SupplySetup, limit: CircuitLimit): CircuitLoad {
   const watts = count * (panel.maxW ?? 0);
   const ratio = watts / limit.maxWatts;
-  const overMaker = limit.by === 'maker' && count > limit.panels;
+  const amps = watts / (supply.voltage * panel.powerFactor);
   const byCurrent = getLevel(ratio);
-  const level = overMaker ? 'over' : byCurrent;
-  let reason: CircuitLoad['reason'] = null;
-  let excess = 0;
-  if (byCurrent !== 'ok') reason = 'current';
-  if (byCurrent === 'over') excess = count - limit.calculated;
-  if (overMaker) {
+  let level = byCurrent;
+  let reason: CircuitLoad['reason'] = byCurrent === 'ok' ? null : 'current';
+  let excess = byCurrent === 'over' ? count - limit.calculated : 0;
+  if ((limit.by === 'maker' || limit.by === 'maker-chosen') && count > limit.panels) {
+    level = 'over';
     reason = 'maker';
     excess = count - limit.panels;
+  } else if (limit.by === 'maker-chosen' && byCurrent === 'over') {
+    // The user's choice is one warning for the screen: amber, red only beyond the rating itself
+    level = amps > limit.ratingA ? 'over' : 'near';
+    reason = 'maker-chosen';
+    excess = 0;
   }
   return {
     panels: count,
+    maxPanels: limit.panels,
     watts,
     avgWatts: panel.avgW === null ? null : count * panel.avgW,
-    amps: watts / (supply.voltage * panel.powerFactor),
+    amps,
     percent: toPercent(ratio),
     level,
     reason,
@@ -101,8 +127,8 @@ export interface PowerTotals {
 }
 
 export function getPowerTotals(panels: number, panel: PanelPower, supply: SupplySetup): PowerTotals | null {
-  if (panel.maxW === null || !(panel.maxW > 0)) return null;
-  const maxW = panels * panel.maxW;
+  if (getPowerProblem(panel, supply)) return null;
+  const maxW = panels * panel.maxW!;
   const avgW = panel.avgW === null ? null : panels * panel.avgW;
   // Three line-to-neutral legs or three line pairs share the load; a line-to-line system has sqrt(3) in place of 3
   const spread = supply.phases === 1 ? 1 : isLineToLine(supply) ? Math.sqrt(3) : 3;
@@ -133,21 +159,21 @@ export function getPhaseNames(supply: Pick<SupplySetup, 'phases' | 'voltage'>): 
   return isLineToLine(supply) ? ['L1-L2', 'L2-L3', 'L3-L1'] : ['L1', 'L2', 'L3'];
 }
 
-/** Largest circuits first, each to the least loaded phase. A phase chosen by hand is kept. */
-export function balancePhases(circuits: readonly { watts: number; phase: number | null }[]): number[] {
+/**
+ * A phase for every circuit: the chosen ones are kept and counted first, then each open one takes the least
+ * loaded phase so far, in the order given.
+ */
+export function balancePhases(circuits: readonly { amps: number; phase: number | null }[]): number[] {
   const loads = [0, 0, 0];
-  const phases = circuits.map((circuit) => circuit.phase);
-  circuits.forEach((circuit) => {
-    if (circuit.phase !== null) loads[circuit.phase] = loads[circuit.phase]! + circuit.watts;
+  for (const { amps, phase } of circuits) if (phase !== null) loads[phase] = loads[phase]! + amps;
+  return circuits.map(({ amps, phase }) => {
+    if (phase !== null) return phase;
+    // Sums of the same currents in another order must still count as equal
+    let least = 0;
+    for (let i = 1; i < 3; i++) if (loads[i]! < loads[least]! - 1e-9) least = i;
+    loads[least] = loads[least]! + amps;
+    return least;
   });
-  const open = circuits.flatMap((circuit, i) => (circuit.phase === null ? [{ i, watts: circuit.watts }] : []));
-  // Stable, so equal circuits go L1, L2, L3, L1 in their order
-  for (const { i, watts } of open.sort((a, b) => b.watts - a.watts)) {
-    const phase = loads.indexOf(Math.min(...loads));
-    phases[i] = phase;
-    loads[phase] = loads[phase]! + watts;
-  }
-  return phases.map((phase) => phase ?? 0);
 }
 
 export interface PhaseLoads {
@@ -156,10 +182,9 @@ export interface PhaseLoads {
 }
 
 /**
- * Current of each line of a three phase supply; null for single phase. Pass the circuits of several screens
- * together for their common supply. Line-to-line circuits load two lines each: with equal power factors the
- * line current is the vector sum of the two pair currents, 120 degrees apart. Harmonics and the neutral are
- * not calculated.
+ * Current of each line of a three phase supply; null for single phase. Line-to-line circuits load two lines
+ * each: with equal power factors the line current is the vector sum of the two pair currents, 120 degrees
+ * apart. Harmonics and the neutral are not calculated.
  */
 export function getPhaseLoads(
   circuits: readonly { amps: number; phase: number | null }[],
@@ -182,7 +207,7 @@ export function getPhaseLoads(
 export interface ResolvedPowerChain {
   panels: PanelKey[];
   circuit: number;           // C1, C2, ...
-  phase: number | null;      // null for single phase
+  phase: number | null;      // null for single phase, and before `balanceProject` unless chosen
   load: CircuitLoad | null;  // null without a result
 }
 
@@ -191,11 +216,11 @@ export interface PowerResult {
   name: string;
   routed: boolean;
   edited: boolean;
-  problem: 'no-power' | 'panel-too-large' | null;
+  problem: PowerProblem | 'panel-too-large' | null;
   limit: CircuitLimit | null;
   chains: ResolvedPowerChain[];
   totals: PowerTotals | null;  // Of all present panels, routed or not
-  phases: PhaseLoads | null;
+  phases: PhaseLoads | null;   // Of this screen alone, filled by `balanceProject`
   unconnected: PanelKey[];     // Present panels in no circuit; empty for a screen that is not routed
 }
 
@@ -216,11 +241,14 @@ function numberCircuits(chains: readonly PowerChain[]): number[] {
   });
 }
 
+/**
+ * The circuits of one screen without automatic phases. It depends on the screen, its cabling and the supply
+ * alone: memoize it on those.
+ */
 export function resolvePower(screen: PowerScreen, cabling: ScreenCabling, supply: SupplySetup): PowerResult {
   const { panelPower: panel, power: routing } = cabling;
-  const present = getPresentPanels(screen);
   const limit = getCircuitLimit(panel, supply, cabling.useMakerFigure);
-  let problem: PowerResult['problem'] = limit ? null : 'no-power';
+  let problem: PowerResult['problem'] = getPowerProblem(panel, supply);
 
   let stored: PowerChain[] = [];
   if (routing?.edited) stored = routing.chains;
@@ -231,50 +259,71 @@ export function resolvePower(screen: PowerScreen, cabling: ScreenCabling, supply
   }
 
   const numbers = numberCircuits(stored);
-  const loads = stored.map((chain) => (limit ? getCircuitLoad(chain.panels.length, panel, supply, limit) : null));
-  const balanced =
-    supply.phases === 3
-      ? balancePhases(stored.map((chain, i) => ({ watts: loads[i]?.watts ?? 0, phase: chain.phase })))
-      : null;
   const chains = stored.map((chain, i): ResolvedPowerChain => ({
     panels: chain.panels,
     circuit: numbers[i]!,
-    phase: balanced ? balanced[i]! : null,
-    load: loads[i]!,
+    phase: supply.phases === 3 ? chain.phase : null,
+    load: limit ? getCircuitLoad(chain.panels.length, panel, supply, limit) : null,
   }));
-
-  let unconnected: PanelKey[] = [];
-  if (routing && limit) {
-    const fed = new Set(stored.flatMap((chain) => chain.panels));
-    unconnected = [...present].filter((key) => !fed.has(key));
-  }
+  const present = getPresentMask(screen).reduce((sum, one) => sum + one, 0);
 
   return {
     id: screen.id,
     name: screen.screenName,
-    routed: routing !== null,
+    routed: !!routing,
     edited: routing?.edited ?? false,
     problem,
     limit,
     chains,
-    totals: getPowerTotals(present.size, panel, supply),
-    phases: limit
-      ? getPhaseLoads(chains.map((chain) => ({ amps: chain.load!.amps, phase: chain.phase })), supply)
-      : null,
-    unconnected,
+    totals: getPowerTotals(present, panel, supply),
+    phases: null,
+    // Automatic chains hold every present panel
+    unconnected: routing && limit && (routing.edited || problem) ? getUnfedPanels(screen, stored) : [],
   };
 }
 
-/** The circuits of a screen as an edited plan with their numbers, the start of every change by hand. */
-export function toEditedPower(
-  routing: NonNullable<ScreenCabling['power']>,
-  result: PowerResult,
-): NonNullable<ScreenCabling['power']> {
-  if (routing.edited) return routing;
-  return {
-    ...routing,
-    edited: true,
-    // The phases stay automatic until one is chosen by hand
-    chains: result.chains.map(({ panels, circuit }) => ({ panels: [...panels], circuit, phase: null })),
-  };
+export interface ProjectPower {
+  screens: PowerResult[];    // With their phases, in the order given
+  phases: PhaseLoads | null; // Of all circuits of the project together
+}
+
+/** Balances the phases over the whole project, screen by screen in list order. */
+export function balanceProject(results: readonly PowerResult[], supply: SupplySetup): ProjectPower {
+  const circuits = results.flatMap((result) =>
+    result.chains.flatMap((chain) => (chain.load ? [{ amps: chain.load.amps, phase: chain.phase }] : [])),
+  );
+  const balanced = supply.phases === 3 ? balancePhases(circuits) : null;
+  const all = circuits.map(({ amps }, i) => ({ amps, phase: balanced?.[i] ?? null }));
+  let next = 0;
+  const screens = results.map((result) => {
+    const from = next;
+    const chains = result.chains.map((chain) => (chain.load ? { ...chain, phase: all[next++]!.phase } : chain));
+    return { ...result, chains, phases: result.limit ? getPhaseLoads(all.slice(from, next), supply) : null };
+  });
+  return { screens, phases: all.length > 0 ? getPhaseLoads(all, supply) : null };
+}
+
+export function resolveProjectPower(
+  screens: readonly PowerScreen[],
+  cabling: Pick<CablingSetup, 'supply' | 'screens'>,
+): ProjectPower {
+  const results = screens.map((screen) =>
+    resolvePower(screen, cabling.screens[screen.id] ?? createScreenCabling(), cabling.supply),
+  );
+  return balanceProject(results, cabling.supply);
+}
+
+/**
+ * The circuits of a screen as an edited plan with fixed numbers and phases, the start of every change by hand.
+ * Call it before each change, with the screen's result out of `balanceProject`.
+ */
+export function toEditedPower(routing: PowerRouting, result: PowerResult): PowerRouting {
+  const chains = routing.edited
+    ? routing.chains.map((chain, i) => ({
+        ...chain,
+        circuit: chain.circuit ?? result.chains[i]?.circuit ?? null,
+        phase: chain.phase ?? result.chains[i]?.phase ?? null,
+      }))
+    : result.chains.map(({ panels, circuit, phase }) => ({ panels: [...panels], circuit, phase }));
+  return { ...routing, edited: true, chains };
 }

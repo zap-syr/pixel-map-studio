@@ -1,20 +1,25 @@
 // The numbers of boards 2, 4 and 7 of the approved mockup.
 import { describe, expect, it } from 'vitest';
 import type { PanelPower, ScreenCabling, SupplySetup } from '../../types/cabling';
-import { checkPower, MAX_IMBALANCE } from './checks';
+import { checkPower, checkProjectPower, isError, MAX_IMBALANCE } from './checks';
 import { createPanelPower, createPowerRouting, createScreenCabling, createSupplySetup } from './defaults';
 import { countCables } from './grid';
 import {
-  balancePhases, getCircuitLimit, getCircuitLoad, getPhaseLoads, getPhaseNames, getPowerTotals, isLineToLine,
-  resolvePower, toEditedPower,
+  balancePhases, balanceProject, getCircuitLimit, getCircuitLoad, getPhaseLoads, getPhaseNames, getPowerTotals,
+  isLineToLine, resolvePower, resolveProjectPower, toEditedPower,
 } from './power';
-import { CENTER, CENTER_HOLES, columns, IMAG_L, MAIN, RUBY } from './testScreens';
+import { CENTER, CENTER_HOLES, columns, IMAG_L, MAIN, makeScreen, RUBY } from './testScreens';
 import {
-  formatBreakerAbove, formatCalculatedNote, formatImbalance, formatLimit, formatLimitAssumption, formatMakerChosen,
-  formatPanelAssumptions, formatPanelSummary, formatPowerCables, formatSupplyAssumptions, formatSupplySummary,
+  formatBreakerAbove, formatCalculatedNote, formatCircuitFill, formatCircuitOverload, formatImbalance, formatLimit,
+  formatLimitAssumption, formatMakerChosen, formatPanelAssumptions, formatPanelSummary, formatPowerAssumptionLines,
+  formatPowerCables, formatSupplyAssumptions, formatSupplySummary,
 } from './text';
+import { UNVERIFIED_TEXTS } from './unverified';
 
 const supply = createSupplySetup();
+/** One screen as the whole project. */
+const balanced = (screen: Parameters<typeof resolvePower>[0], cabling: ScreenCabling, on: SupplySetup = supply) =>
+  balanceProject([resolvePower(screen, cabling, on)], on).screens[0]!;
 const BP2V2 = createPanelPower({ preset: 'ROE BP2V2', maxW: 190, makerChain230: 20, makerChain120: 10 });
 const ABSEN = createPanelPower({ preset: 'Absen PL2.5 Pro V2', maxW: 170, makerChain230: 14, makerChain120: 7 });
 
@@ -88,7 +93,7 @@ describe('limit of a circuit', () => {
 
 describe('boards 2 and 7, CENTER', () => {
   const cabling = routedPower(RUBY);
-  const result = resolvePower(CENTER, cabling, supply);
+  const result = balanced(CENTER, cabling);
 
   it('has nine circuits of twelve panels, 2,520 W, 11.5 A and 90%', () => {
     expect(result.chains.map((c) => c.panels)).toEqual(Array.from({ length: 9 }, (_, i) => columns(6, [2 * i + 1, 2 * i + 2])));
@@ -119,7 +124,7 @@ describe('boards 2 and 7, CENTER', () => {
     expect(formatPanelSummary(RUBY)).toBe('ROE Ruby RB2.6F, 210 W max');
     expect(formatPowerCables(countCables(result.chains))).toBe('9 mains leads, 99 power jumpers.');
     expect(formatSupplyAssumptions(supply, RUBY)).toBe(
-      '230 V, three phase, breaker 16 A, cable 20 A, connector 16 A, load up to 80%, power factor 0.95.',
+      '230 V line to neutral, three phase, breaker 16 A, cable 20 A, connector 16 A, load up to 80%, power factor 0.95.',
     );
     expect(formatPanelAssumptions(RUBY)).toBe(
       'ROE Ruby RB2.6F, 210 W max, 105 W average, 8.1 kg (ROE brochure, Sep 2025).',
@@ -151,11 +156,12 @@ describe('board 4, circuits', () => {
 
   it('keeps a phase chosen by hand and reports the imbalance', () => {
     const cabling = routedPower(RUBY);
-    const edited = toEditedPower(cabling.power!, resolvePower(CENTER_HOLES, cabling, supply));
+    const edited = toEditedPower(cabling.power!, balanced(CENTER_HOLES, cabling));
     const power = { ...edited, chains: edited.chains.map((c) => ({ ...c, phase: 0 })) };
-    const result = resolvePower(CENTER_HOLES, { ...cabling, power }, supply);
+    const project = balanceProject([resolvePower(CENTER_HOLES, { ...cabling, power }, supply)], supply);
+    const result = project.screens[0]!;
     expect(result.chains.every((c) => c.phase === 0)).toBe(true);
-    expect(checkPower(CENTER_HOLES, result, { ...cabling, power }, supply)).toContainEqual({ kind: 'imbalance', imbalance: 1 });
+    expect(checkProjectPower(project)).toEqual([{ kind: 'imbalance', imbalance: 1 }]);
     expect(result.totals?.panels).toBe(100);
   });
 
@@ -200,10 +206,102 @@ describe('phases', () => {
     expect(total.amps).toBeCloseTo(22680 / (Math.sqrt(3) * 208 * 0.95));
   });
 
-  it('balances largest first and keeps chosen phases', () => {
-    const c = (watts: number, phase: number | null = null) => ({ watts, phase });
-    // 5, 3, 3 go to L1, L2, L3, then the smallest to the first of the two lightest
-    expect(balancePhases([c(1), c(5), c(3), c(3)])).toEqual([1, 0, 1, 2]);
-    expect(balancePhases([c(5, 1), c(5), c(5)])).toEqual([1, 0, 2]);
+  it('gives each circuit in turn the least loaded phase, after the chosen ones', () => {
+    const c = (amps: number, phase: number | null = null) => ({ amps, phase });
+    expect(balancePhases([c(1), c(5), c(3), c(3)])).toEqual([0, 1, 2, 0]);
+    // The chosen one counts from the start, also when it comes later in the list
+    expect(balancePhases([c(5), c(5), c(5, 0)])).toEqual([1, 2, 0]);
+  });
+});
+
+describe('phases of the whole project', () => {
+  const small = ['A', 'B', 'C', 'D'].map((name) => makeScreen(name, 2, 6));
+  const cabling = { supply, screens: Object.fromEntries(small.map((s) => [s.id, routedPower(RUBY)])) };
+
+  it('spreads four one-circuit screens over the three phases', () => {
+    const project = resolveProjectPower(small, cabling);
+    expect(project.screens.map((s) => s.chains[0]!.phase)).toEqual([0, 1, 2, 0]);
+    expect(project.phases!.amps.map((a) => a.toFixed(1))).toEqual(['23.1', '11.5', '11.5']);
+    // One circuit more than a full round cannot be even
+    expect(checkProjectPower(project)).toMatchObject([{ kind: 'imbalance' }]);
+    expect(checkProjectPower(resolveProjectPower(small.slice(0, 3), cabling))).toEqual([]);
+    // A screen shows its own loads and has no warning of its own about them
+    expect(project.screens[0]!.phases!.imbalance).toBe(1);
+    expect(checkPower(small[0]!, project.screens[0]!, routedPower(RUBY), supply)).toEqual([]);
+  });
+
+  it('keeps the phases of an edited plan and counts them before the others', () => {
+    const project = resolveProjectPower(small, cabling);
+    const edited = toEditedPower(cabling.screens.D!.power!, project.screens[3]!);
+    const fixed = { ...edited, chains: edited.chains.map((c) => ({ ...c, phase: 0 })) };
+    const changed = { ...cabling, screens: { ...cabling.screens, D: routedPower(RUBY, { power: fixed }) } };
+    expect(resolveProjectPower(small, changed).screens.map((s) => s.chains[0]!.phase)).toEqual([1, 2, 0, 0]);
+  });
+
+  it('does not warn about fewer than three circuits', () => {
+    expect(checkProjectPower(resolveProjectPower(small.slice(0, 2), cabling))).toEqual([]);
+  });
+
+  it('prints no "over" for an imbalance that rounds to the limit', () => {
+    expect(formatImbalance(0.1504, MAX_IMBALANCE)).toBe('imbalance 15%');
+    expect(formatImbalance(0.156, MAX_IMBALANCE)).toBe('imbalance 16%, over 15%');
+  });
+});
+
+describe('voltage of a circuit', () => {
+  it('refuses a voltage between lines of a 400 V supply', () => {
+    const high = createSupplySetup({ voltage: 400 });
+    expect(getCircuitLimit(RUBY, high, false)).toBeNull();
+    expect(getPowerTotals(10, RUBY, high)).toBeNull();
+    expect(resolvePower(CENTER, routedPower(RUBY), high)).toMatchObject({ problem: 'voltage', chains: [] });
+    expect(getCircuitLimit(RUBY, createSupplySetup({ voltage: 250 }), false)).not.toBeNull();
+  });
+
+  it('prints which voltage is meant', () => {
+    const text = (voltage: number, phases: 1 | 3) => formatSupplyAssumptions(createSupplySetup({ voltage, phases }), RUBY);
+    expect(text(208, 3)).toMatch(/^208 V line to line, three phase/);
+    expect(text(240, 3)).toMatch(/^240 V line to neutral, three phase/);
+    expect(text(230, 1)).toMatch(/^230 V, single phase/);
+    expect(text(120, 3)).toMatch(/^120 V, three phase/);
+  });
+});
+
+describe('the figure of the maker', () => {
+  it('gives one amber warning for the screen while the current stays under the rating', () => {
+    // 2,850 W on 230 V is 13.0 A: above 80% of 16 A, below 16 A
+    const panel = createPanelPower({ maxW: 190, makerChain230: 15 });
+    const cabling = routedPower(panel, { useMakerFigure: true });
+    const tall = makeScreen('TALL', 4, 15);
+    const result = balanced(tall, cabling);
+    const findings = checkPower(tall, result, cabling, supply);
+    expect(findings).toMatchObject([{ kind: 'maker-chosen', level: 'near', panels: 15, aboveRating: false }]);
+    expect(findings.filter(isError)).toEqual([]);
+    expect(result.chains[0]!.load).toMatchObject({ level: 'near', reason: 'maker-chosen', excess: 0 });
+  });
+
+  it('turns red above the rating itself, still one finding', () => {
+    const cabling = routedPower(BP2V2, { useMakerFigure: true });
+    const findings = checkPower(MAIN, balanced(MAIN, cabling), cabling, supply);
+    expect(findings).toMatchObject([{ kind: 'maker-chosen', level: 'over', aboveRating: true }]);
+  });
+
+  it('is printed with the assumptions', () => {
+    const cabling = routedPower(BP2V2, { useMakerFigure: true });
+    const result = balanced(MAIN, cabling);
+    const findings = checkPower(MAIN, result, cabling, supply);
+    const lines = formatPowerAssumptionLines(supply, BP2V2, result.limit, findings);
+    expect(lines).toContain(
+      'At 190 W a panel the chain draws 17.4 A, above the 16 A breaker. The calculation allows 14 panels (ROE BP2V2).',
+    );
+    expect(lines).toContain(UNVERIFIED_TEXTS['power-factor-default']);
+    expect(lines).toContain(UNVERIFIED_TEXTS['connector-default']);
+  });
+
+  it('names the panels of a chain over a lower figure instead of a percent', () => {
+    const load = getCircuitLoad(15, ABSEN, supply, getCircuitLimit(ABSEN, supply, false)!);
+    expect(formatCircuitFill(load)).toBe('15 of at most 14');
+    expect(formatCircuitOverload('C1', { ...load, reason: 'maker' })).toBe(
+      "C1 has 15 panels of at most 14, the maker's figure. Move 1 panel to another circuit.",
+    );
   });
 });
