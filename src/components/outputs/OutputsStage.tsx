@@ -56,7 +56,7 @@ import ChecksPanel from './ChecksPanel';
 import FrameHeader from './FrameHeader';
 import OutputForm, { AddOutputsForm } from './OutputForm';
 import { createHatch } from './hatch';
-import { HatchRect, SliceLabel, SliceShape } from './SliceNodes';
+import { Hatch, SliceLabel, SliceShape } from './SliceNodes';
 import SplitPopover from './SplitPopover';
 import StagePopover from './StagePopover';
 import { SNAP_SCREEN_PX, getDragState, type DragSource, type DragState } from './stageDrag';
@@ -742,9 +742,7 @@ export default function OutputsStage() {
                   />
                 ))}
                 {moving.map((item) => shape(item, 0.85))}
-                {overlaps.map((rect, i) => (
-                  <HatchRect key={`overlap-${i}`} rect={rect} hatch={hatch} colors={colors} />
-                ))}
+                <Hatch rects={overlaps} hatch={hatch} colors={colors} />
                 {items.map((item) => {
                   if (item.id === splitItem?.id && preview) return null;
                   // While several move, each keeps its own label
@@ -754,6 +752,7 @@ export default function OutputsStage() {
                       rect={item.rect}
                       name={getSliceLabel(item.current.span, item.current.pattern)}
                       details={getSliceDetails(item.current)}
+                      mark={item.showTop ? item.current.slice.rotation : undefined}
                       colors={colors}
                     />
                   );
