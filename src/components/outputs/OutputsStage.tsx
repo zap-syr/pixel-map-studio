@@ -598,8 +598,11 @@ export default function OutputsStage() {
     const found = checks.filter((c) => c.level === level);
     const [first] = found;
     if (!first) return [];
-    const text = level === 'note' && found.length === 1 ? first.text : formatCount(found.length, level);
-    return [{ id: level, text, details: 'Show the checks', tone: level, onClick: toggleChecks }];
+    const single = found.length === 1;
+    const text = single ? first.text : formatCount(found.length, level);
+    // A count of errors or warnings stays whole in a narrow bar; a text and the notes may be cut
+    const keep = !single && level !== 'note';
+    return [{ id: level, text, details: 'Show the checks', tone: level, keep, onClick: toggleChecks }];
   };
   const targetName = outputs.find((o) => o.id === drag?.target)?.name;
   let hint: string | undefined;
