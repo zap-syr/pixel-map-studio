@@ -17,13 +17,18 @@ not lost without a question.
 - A dot at the project name while there are changes that are not in the file
 - The question "Save changes?" before New and Open, and in the desktop versions
   before the window is closed
-- Desktop versions: `.pixelmap` files open with a double click
+- Desktop versions: `.smstudio` files open with a double click
 - A warning before a file is overwritten that has changed on the disk since it
   was opened
 - Desktop versions: a menu with Cut, Copy, Paste and Select all on a right click
   in text fields
 
 ### Changed
+- PixelMap Studio is now called ScreenMap Studio
+- Project files are saved as `.smstudio`. Files with the former extension
+  `.pixelmap` still open
+- The desktop versions install as a new program: save open work of 1.0.0 to a
+  project file, then remove PixelMap Studio
 - The density setting moved from the gear button to the View menu
 - Enter confirms the value of a field and leaves it
 - The LED Wall / Projection switch stays in the center of the window at any

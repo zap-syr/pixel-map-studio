@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
-    <img src="docs/images/logo-light.png" alt="PixelMap Studio" width="440">
+    <img src="docs/images/logo-light.png" alt="ScreenMap Studio" width="488">
   </picture>
 </h1>
 
@@ -10,16 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zap-syr/pixel-map-studio/releases/latest">Releases</a> |
+  <a href="https://github.com/zap-syr/screenmap-studio/releases/latest">Releases</a> |
   <a href="CHANGELOG.md">Changelog</a> |
   <a href="LICENSE">MIT license</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/led-screen.webp" width="100%" alt="PixelMap Studio showing the test pattern of an LED screen of 16 x 9 panels with numbered panels, color bars and cut-out corners, with the screen list and panel settings on the left">
+  <img src="docs/images/led-screen.webp" width="100%" alt="ScreenMap Studio showing the test pattern of an LED screen of 16 x 9 panels with numbered panels, color bars and cut-out corners, with the screen list and panel settings on the left">
 </p>
 
-PixelMap Studio is made for video engineers, LED and projection technicians and media server operators. Describe the screens and surfaces of a show, and get the pictures to put on them, the pixel layout for the media server and a drawing set to hand to the client or the crew.
+ScreenMap Studio is made for video engineers, LED and projection technicians and media server operators. Describe the screens and surfaces of a show, and get the pictures to put on them, the pixel layout for the media server and a drawing set to hand to the client or the crew.
 
 - **LED walls:** test patterns built from panels, at the exact resolution of the wall
 - **Canvas:** several screens arranged into one pixel map, with the position of each
@@ -99,7 +99,7 @@ Turn the project into a drawing set on A4 or A3 landscape, with a live preview t
 
 ## Projects
 
-A project holds the screens, canvases, surfaces, cover and custom pages in one `.pixelmap` file.
+A project holds the screens, canvases, surfaces, cover and custom pages in one `.smstudio` file. Files saved as `.pixelmap`, the extension of the former name PixelMap Studio, still open.
 
 - Open a project, or add the screens, canvases and surfaces of another file to the current one
 - Save writes to the same file, Save as makes a new one; a dot at the project name marks changes that are not in the file yet
@@ -111,7 +111,7 @@ There are no accounts, no analytics and no uploads: your projects and pictures s
 
 ## Desktop versions
 
-Desktop versions for Windows and macOS are published on the [Releases page](https://github.com/zap-syr/pixel-map-studio/releases/latest).
+Desktop versions for Windows and macOS are published on the [Releases page](https://github.com/zap-syr/screenmap-studio/releases/latest).
 
 ## License
 
