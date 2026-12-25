@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasProject } from '../types/canvas';
-import type { ProjectData } from '../types/project';
-import { createCablingSetup } from './cabling/defaults';
+import { BASE_FILE_VERSION, PROJECT_FILE_VERSION, type ProjectData } from '../types/project';
+import {
+  createCablingSetup, createControllerSetup, createDataRouting, createPanelPower, createPowerRouting,
+  createScreenCabling, createSupplySetup,
+} from './cabling/defaults';
 import { createDefaultCover } from './customPages';
 import { createDefaultPattern } from './defaults';
-import { createProjectFile, getTakenIds, parseProjectFile, projectFileName, remapForMerge } from './projectFile';
+import {
+  createAutosaveFile, createProjectFile, getTakenIds, parseProjectFile, projectFileName, remapForMerge,
+} from './projectFile';
 
 function counter(): () => string {
   let n = 0;
@@ -71,6 +76,38 @@ describe('project file round trip', () => {
     const { name: _name, ...rest } = createProjectFile(sampleProject());
     const result = parseProjectFile(JSON.stringify(rest), counter());
     expect(result.ok && result.project.name).toBe('Untitled project');
+  });
+});
+
+describe('the version of a project file with cabling', () => {
+  const withCabling = (cabling: Partial<ProjectData['cabling']>) => ({
+    ...sampleProject(),
+    cabling: { ...createCablingSetup(), ...cabling },
+  });
+  const versionOf = (data: ProjectData) => createProjectFile(data).version;
+
+  it('stays the base one for defaults, left over entries included', () => {
+    expect(versionOf(sampleProject())).toBe(BASE_FILE_VERSION);
+    expect(versionOf(withCabling({ screens: { p1: createScreenCabling() } }))).toBe(BASE_FILE_VERSION);
+    // The entry of a screen that is gone is not written at all
+    const gone = createScreenCabling({ data: createDataRouting() });
+    expect(versionOf(withCabling({ screens: { gone } }))).toBe(BASE_FILE_VERSION);
+  });
+
+  it('is raised by a controller, a supply or anything of a screen', () => {
+    const changed = [
+      { controller: createControllerSetup({ family: 'novastar-mx' }) },
+      { supply: createSupplySetup({ breakerA: 32 }) },
+      { screens: { p1: createScreenCabling({ data: createDataRouting() }) } },
+      { screens: { p1: createScreenCabling({ power: createPowerRouting() }) } },
+      { screens: { p1: createScreenCabling({ panelPower: createPanelPower({ maxW: 200 }) }) } },
+    ];
+    for (const cabling of changed) expect(versionOf(withCabling(cabling))).toBe(PROJECT_FILE_VERSION);
+  });
+
+  it('stays the base one in the autosave', () => {
+    const data = withCabling({ screens: { p1: createScreenCabling({ data: createDataRouting() }) } });
+    expect(createAutosaveFile(data).version).toBe(BASE_FILE_VERSION);
   });
 });
 

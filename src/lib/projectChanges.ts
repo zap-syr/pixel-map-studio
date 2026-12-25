@@ -46,14 +46,14 @@ function hashLongText(text: string): string {
 }
 
 /** JSON with sorted keys: a reloaded project must give the same text although its fields come in another order. */
-function serialize(value: unknown): string {
+export function stableJson(value: unknown): string {
   if (typeof value === 'string') return value.length > LONG_TEXT ? hashLongText(value) : JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(serialize).join(',')}]`;
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
   if (typeof value !== 'object' || value === null) return JSON.stringify(value) ?? 'null';
   const fields = Object.entries(value)
     .filter(([key, v]) => v !== undefined && !SKIPPED.has(key))
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([key, v]) => `${JSON.stringify(key)}:${serialize(v)}`);
+    .map(([key, v]) => `${JSON.stringify(key)}:${stableJson(v)}`);
   return `{${fields.join(',')}}`;
 }
 
@@ -63,7 +63,7 @@ const digests = new WeakMap<object, string>();
 function digest(value: object): string {
   let known = digests.get(value);
   if (known === undefined) {
-    known = hash(serialize(value));
+    known = hash(stableJson(value));
     digests.set(value, known);
   }
   return known;
