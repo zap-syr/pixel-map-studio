@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import type { OutputMap } from '../types/outputMap';
+import { drawOutput, getOutputExportPlan, outputFileName, uniqueOutputFileNames } from './exportOutputs';
+import { MAIN, SCREENS, fhd, mapOf, rotatedMap, slice, uhd } from './outputMap/testFixtures';
+import { recordingContext } from './testCanvas';
+
+const map = (id: string, name: string, outputs = [fhd(1), uhd(2)]): OutputMap => ({ id, name, outputs });
+
+describe('getOutputExportPlan', () => {
+  const maps = [map('a', 'Arena'), map('e', 'Empty', []), map('b', 'Club', [fhd(1)])];
+  const plan = (checked: string[], activeId = 'a') => {
+    const { targets, label, reason } = getOutputExportPlan(maps, new Set(checked), activeId);
+    return [targets.map((t) => `${t.map.id}/${t.output.name}`), label, reason];
+  };
+
+  it('takes every output of the checked maps, or of the active one, and names the maps', () => {
+    expect(plan([])).toEqual([['a/OUT 1', 'a/OUT 2'], 'Export Arena', undefined]);
+    expect(plan(['b', 'a'])).toEqual([['a/OUT 1', 'a/OUT 2', 'b/OUT 1'], 'Export 2 maps', undefined]);
+  });
+
+  it('says why there is nothing to export', () => {
+    expect(plan([], 'e')).toEqual([[], 'Export Empty', 'Add outputs to the map first']);
+    expect(getOutputExportPlan([], new Set(), '')).toEqual({
+      targets: [],
+      label: 'Export map',
+      reason: 'There is no output map yet',
+    });
+  });
+});
+
+describe('output file names', () => {
+  it('are Output-{map}-{output}-{WxH}.png', () => {
+    expect(outputFileName({ map: map('a', 'Map 1'), output: uhd(2) })).toBe('Output-Map_1-OUT2-3840x2160.png');
+    const blank = { ...fhd(1), name: ' / ' };
+    expect(outputFileName({ map: map('a', ''), output: blank })).toBe('Output-map-_-1920x1080.png');
+  });
+
+  it('get a suffix when two maps and outputs are named alike', () => {
+    const targets = [map('a', 'Wall'), map('b', 'WALL')].map((m) => ({ map: m, output: fhd(1) }));
+    expect(uniqueOutputFileNames(targets)).toEqual([
+      'Output-Wall-OUT1-1920x1080.png',
+      'Output-WALL-OUT1-1920x1080-2.png',
+    ]);
+  });
+});
+
+/** Every canvas made for a slice, with the calls made on it. */
+function tiles() {
+  const made: Array<{ width: number; height: number; rec: ReturnType<typeof recordingContext> }> = [];
+  const create = (width: number, height: number) => {
+    const rec = recordingContext();
+    made.push({ width, height, rec });
+    return { canvas: { width, height } as HTMLCanvasElement, ctx: rec.ctx };
+  };
+  return { made, create };
+}
+
+describe('drawOutput', () => {
+  const draw = (output: OutputMap['outputs'][number], transparent = false) => {
+    const main = recordingContext();
+    const { made, create } = tiles();
+    drawOutput(main.ctx, output, SCREENS, { transparent }, create);
+    const args = (name: string) => main.calls.filter((c) => c.name === name).map((c) => c.args);
+    return { main, made, args };
+  };
+
+  it('fills black first, unless the background is transparent', () => {
+    expect(draw(fhd(1)).args('fillRect')).toEqual([[0, 0, 1920, 1080]]);
+    expect(draw(fhd(1), true).args('fillRect')).toEqual([]);
+  });
+
+  it('draws each slice upright and moves it into place without smoothing', () => {
+    const { made, args, main } = draw(rotatedMap().outputs[0]!);
+    expect(made.map((t) => [t.width, t.height])).toEqual([
+      [800, 1000],
+      [800, 1000],
+    ]);
+    // IMAG R at 800, 0, turned by 90 degrees: its top edge is at the right
+    expect(args('transform')).toEqual([
+      [1, 0, 0, 1, 0, 0],
+      [0, 1, -1, 0, 1800, 0],
+    ]);
+    expect(args('drawImage').map((a) => a.slice(1))).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+    expect(main.values('imageSmoothingEnabled')).toEqual([false, false]);
+  });
+
+  it('asks for a canvas of the visible part only', () => {
+    // The right half of MAIN, 600 px beyond the left edge and far beyond the right one
+    const output = mapOf(fhd(1, [slice('a', MAIN, { col: 21, cols: 20, x: -600, y: 100 })])).outputs[0]!;
+    const { made, args } = draw(output);
+    expect(made.map((t) => [t.width, t.height])).toEqual([[1920, 980]]);
+    // 20 columns of 192 px are 3840 px into the screen, plus the 600 px that are cut off
+    expect(args('drawImage')[0]!.slice(1)).toEqual([4440, 0]);
+    expect(made[0]!.rec.calls[0]).toEqual({ name: 'translate', args: [-4440, -0] });
+  });
+
+  it('leaves out a slice that is wholly outside', () => {
+    const output = fhd(1, [slice('a', MAIN, { x: 5000 })]);
+    expect(draw(output).made).toEqual([]);
+  });
+});

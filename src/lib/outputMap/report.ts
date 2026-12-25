@@ -56,6 +56,21 @@ export function getOutputDrawPlan(output: MediaOutput, patterns: readonly Patter
   };
 }
 
+/** The part of the pattern that lands on `rect` of the output: the matrix run backwards. */
+export function getSourcePart({ matrix }: Pick<DrawItem, 'matrix'>, rect: Rect): Rect {
+  const [a, b, c, d, e, f] = matrix;
+  // The linear part only turns and mirrors, so its inverse is its transpose
+  const corner = (x: number, y: number) => ({ x: a * (x - e) + b * (y - f), y: c * (x - e) + d * (y - f) });
+  const one = corner(rect.x, rect.y);
+  const two = corner(rect.x + rect.width, rect.y + rect.height);
+  return {
+    x: Math.min(one.x, two.x),
+    y: Math.min(one.y, two.y),
+    width: Math.abs(two.x - one.x),
+    height: Math.abs(two.y - one.y),
+  };
+}
+
 /** Area of the output under any of the rectangles, overlaps counted once. */
 function getUsedArea(output: MediaOutput, rects: readonly Rect[]): number {
   const clipped = rects

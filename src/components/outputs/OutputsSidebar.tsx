@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import { useMapAnalysis } from '../../hooks/useMapAnalysis';
-import { getExportLabel, getExportTargets } from '../../lib/exportTargets';
+import { downloadOutputPng, downloadOutputsPng, getOutputExportPlan } from '../../lib/exportOutputs';
+import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
 import type { ScreenState } from '../../lib/outputMap/checks';
 import { MAX_MAP_SLICES, SLICE_LIMIT_MESSAGE, countSlices } from '../../lib/outputMap/formats';
 import { findPlacedSlices } from '../../lib/outputMap/geometry';
+import { outputExports } from '../../store/outputExportStore';
 import { useOutputs } from '../../store/useOutputs';
 import { useOutputsUi } from '../../store/useOutputsUi';
 import { usePatterns } from '../../store/usePatterns';
@@ -12,8 +14,6 @@ import ScreenLibraryList, { type ScreenRowState } from '../ScreenLibraryList';
 import Checkbox from '../ui/Checkbox';
 import OutputMapListSection from './OutputMapListSection';
 import OutputSelectionSection from './OutputSelectionSection';
-
-const NOT_BUILT = 'The PNG export of output maps is not available yet';
 
 function getRowState(state: ScreenState | undefined, hasOutputs: boolean, selected: boolean): ScreenRowState {
   const row = { draggable: false, addable: false, removable: false, selected };
@@ -53,12 +53,34 @@ export default function OutputsSidebar() {
     activeMap ? findPlacedSlices(activeMap, patterns, selectedSliceIds).map((s) => s.pattern.id) : [],
   );
 
-  const targets = getExportTargets(
-    maps,
-    (m) => checkedIds.has(m.id),
-    (m) => m.id === activeMap?.id,
-  );
-  const label = targets.length === 0 ? 'Export map' : getExportLabel(targets.map((m) => m.name || 'Untitled'), 'map', 'maps');
+  // The export state outlives this component, so a running export survives a view switch
+  const { job, progress, error, label: runningLabel } = outputExports.useState();
+  const { targets, label, reason } = getOutputExportPlan(maps, checkedIds, activeMap?.id ?? '');
+
+  const exportTargets = () => {
+    const [first] = targets;
+    if (!first) return;
+    if (targets.length === 1) {
+      void outputExports.run(
+        'single',
+        async (setProgress) => {
+          setProgress(RENDERING);
+          await downloadOutputPng(first, patterns, { transparent });
+        },
+        label,
+      );
+      return;
+    }
+    void outputExports.run(
+      'batch',
+      (setProgress) => {
+        // Shown before the first output is rendered
+        setProgress(savingText(1, targets.length));
+        return downloadOutputsPng(targets, patterns, { transparent }, reportSaving(setProgress));
+      },
+      label,
+    );
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -83,8 +105,16 @@ export default function OutputsSidebar() {
       </div>
       {/* Pinned with the footer: the Position fields are always in view */}
       <OutputSelectionSection />
-      {/* The PNG export comes with the next package: the button stands in its place */}
-      <ExportFooter label={label} onExport={() => {}} loading={false} disabled disabledReason={NOT_BUILT} error={null} onDismissError={() => {}}>
+      <ExportFooter
+        label={runningLabel ?? label}
+        onExport={exportTargets}
+        loading={job !== null}
+        disabled={targets.length === 0}
+        disabledReason={job === null ? reason : undefined}
+        progress={progress}
+        error={error}
+        onDismissError={outputExports.dismissError}
+      >
         <Checkbox checked={transparent} onChange={setTransparent}>
           Transparent background
         </Checkbox>
