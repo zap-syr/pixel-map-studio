@@ -20,8 +20,11 @@ describe('scaleDownImage', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   /** A picture of this size that the canvas writes with `bytes` characters of data. */
-  function stub(width: number, height: number, bytes: number) {
-    const toDataURL = vi.fn((type: string) => `data:${type};base64,${'s'.repeat(bytes)}`);
+  function stub(width: number, height: number, bytes: number | ((width: number, height: number) => number)) {
+    const toDataURL = vi.fn((type: string) => {
+      const length = typeof bytes === 'number' ? bytes : bytes(canvas.width, canvas.height);
+      return `data:${type};base64,${'s'.repeat(length)}`;
+    });
     const drawImage = vi.fn();
     const canvas = { width: 0, height: 0, toDataURL, getContext: () => ({ drawImage }) };
     const createElement = vi.fn(() => canvas);
@@ -58,6 +61,16 @@ describe('scaleDownImage', () => {
   it('keeps the original where the scaled one is not smaller', async () => {
     stub(2048, 2048, 500);
     expect(await scaleDownImage(original('image/png'), 512)).toBe(original('image/png'));
+  });
+
+  it('scales a picture within the side further while its data is too long', async () => {
+    // As noise does: the data is as long as the picture has pixels
+    const { drawImage } = stub(500, 250, (width, height) => width * height);
+    const url = `data:image/png;base64,${'o'.repeat(125_000)}`;
+    const small = await scaleDownImage(url, 512, 60_000);
+    expect(small.length).toBeLessThanOrEqual(60_000);
+    expect(drawImage).toHaveBeenCalled();
+    expect(await scaleDownImage(url, 512, 200_000)).toBe(url);
   });
 });
 

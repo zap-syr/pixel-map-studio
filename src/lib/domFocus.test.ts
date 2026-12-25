@@ -1,6 +1,6 @@
 /** The tests have no DOM, so a small one stands in. */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { ownsEditKeys } from './domFocus';
+import { ownsEditKeys, selectsPageBehindDialog } from './domFocus';
 
 class FakeElement {
   tagName = 'BUTTON';
@@ -37,5 +37,21 @@ describe('who has Ctrl+A and Ctrl+D', () => {
   it('is still the popover around a closed Select', () => {
     expect(owns(select(false, new FakeElement({ role: 'dialog' }, true)))).toBe(true);
     expect(owns(select(false, new FakeElement()))).toBe(false);
+  });
+});
+
+describe('Ctrl+A with a dialog open', () => {
+  const selects = (element: FakeElement) => selectsPageBehindDialog(element as unknown as EventTarget);
+  const element = (tagName: string) => Object.assign(new FakeElement(), { tagName });
+
+  it('is kept from the browser outside of text fields', () => {
+    vi.stubGlobal('document', { querySelector: () => ({}) });
+    expect([element('BUTTON'), element('DIV'), element('BODY')].map(selects)).toEqual([true, true, true]);
+    expect(selects(element('TEXTAREA'))).toBe(false);
+  });
+
+  it('is left alone without a dialog', () => {
+    vi.stubGlobal('document', { querySelector: () => null });
+    expect(selects(element('DIV'))).toBe(false);
   });
 });

@@ -49,32 +49,46 @@ export async function readImageAsDataUrl(file: File, maxBytes = MAX_IMAGE_BYTES)
   return blobToDataUrl(image);
 }
 
-/** The longest side of the default logo: every new screen keeps a copy of it, and the autosave holds them all. */
+/** The limits of the default logo: every new screen keeps a copy of it, and the autosave holds them all. */
 export const DEFAULT_LOGO_SIDE = 512;
+export const DEFAULT_LOGO_CHARS = 200_000;
 const JPEG_QUALITY = 0.92;
+/** How often a picture is scaled to get it under a length: each round takes off a fifth of a side or more. */
+const SCALE_ROUNDS = 5;
 
-/**
- * A PNG or JPEG data URL with no side longer than `side`, or the one given where that is not the smaller of the
- * two. A PNG stays a PNG, with its transparency.
- */
-export async function scaleDownImage(dataUrl: string, side: number): Promise<string> {
-  const image = new Image();
-  image.src = dataUrl;
-  await image.decode();
-  const scale = side / Math.max(image.naturalWidth, image.naturalHeight);
-  if (!(scale < 1)) return dataUrl;
-
+/** The picture drawn at `scale`, or null without a canvas to do it. */
+function redraw(image: HTMLImageElement, scale: number, type: string): string | null {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
   const ctx = canvas.getContext('2d');
-  if (!ctx) return dataUrl;
+  if (!ctx) return null;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const type = dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png';
-  const scaled = canvas.toDataURL(type, JPEG_QUALITY);
+  const url = canvas.toDataURL(type, JPEG_QUALITY);
   canvas.width = canvas.height = 0;
-  return scaled.length < dataUrl.length ? scaled : dataUrl;
+  return url;
+}
+
+/**
+ * A PNG or JPEG data URL with no side longer than `side`, scaled further while it is longer than `chars`; the one
+ * given where scaling makes nothing smaller. A PNG stays a PNG, with its transparency.
+ */
+export async function scaleDownImage(dataUrl: string, side: number, chars = Infinity): Promise<string> {
+  const image = new Image();
+  image.src = dataUrl;
+  await image.decode();
+  const type = dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png';
+  let scale = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight));
+  let best = dataUrl;
+  for (let round = 0; round < SCALE_ROUNDS; round++) {
+    const scaled = scale < 1 ? redraw(image, scale, type) : null;
+    if (scaled !== null && scaled.length < best.length) best = scaled;
+    if (best.length <= chars) break;
+    // The length goes roughly with the area
+    scale *= Math.min(0.8, Math.sqrt(chars / best.length));
+  }
+  return best;
 }
 
 export function blobToDataUrl(image: Blob): Promise<string> {

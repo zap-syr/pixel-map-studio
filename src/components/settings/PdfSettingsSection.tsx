@@ -55,7 +55,8 @@ export default function PdfSettingsSection() {
         The same values as in Export to PDF: a change in either place shows in both.
       </p>
       <div className="mt-4 flex gap-7.5">
-        <div className="flex w-75 shrink-0 flex-col gap-2.5">
+        {/* The message of a failed logo upload hangs under this column, in the free line above the footnote */}
+        <div className="relative flex w-75 shrink-0 flex-col gap-2.5 self-start">
           <TextField label="Company name" value={metadata.companyName ?? ''} onChange={(companyName) => setMeta({ companyName })} />
           <TextField label="Drawn by" value={metadata.drawnBy} onChange={(drawnBy) => setMeta({ drawnBy })} />
           <div className="flex flex-col gap-1.5">
@@ -64,6 +65,7 @@ export default function PdfSettingsSection() {
               value={metadata.companyLogoUrl}
               onChange={(companyLogoUrl) => setMeta({ companyLogoUrl })}
               revision={metadata.companyLogoUrl}
+              messageUnderParent
             />
           </div>
           <div className="mt-1.5 flex flex-col gap-1">
@@ -82,7 +84,7 @@ export default function PdfSettingsSection() {
           </div>
         </div>
         <div className="flex w-75 shrink-0 flex-col gap-2">
-          <NoticeField value={metadata.notice} onChange={(notice) => setMeta({ notice })} rows={8} stacked />
+          <NoticeField value={metadata.notice} onChange={(notice) => setMeta({ notice })} fieldClassName="h-37" stacked />
         </div>
       </div>
       <div className="mt-8 flex flex-col gap-1.5 text-caption text-fg-subtle">

@@ -82,7 +82,7 @@ export default function LogoControl({ targets, onChange, note, prepare }: LogoCo
         )}
       </div>
       {(error ?? note) && (
-        <p role="alert" className="absolute inset-x-0 top-full pt-1 text-caption text-danger">
+        <p role="alert" className={`absolute inset-x-0 top-full pt-1 text-caption ${error ? 'text-danger' : 'text-warning'}`}>
           {error ?? note}
         </p>
       )}

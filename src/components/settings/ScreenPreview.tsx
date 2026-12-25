@@ -18,40 +18,48 @@ export default function ScreenPreview({ screen }: { screen: ScreenDefaults }) {
     () => ({ ...screen, id: 'new-screen', screenName: 'SCREEN', removedPanels: [] }),
     [screen],
   );
+  // Cells in the proportions of the panel in mm, with the resolution of the screen written on it
+  const drawn = useMemo<PatternConfig>(() => {
+    const cell = getPreviewPanelRes(pattern);
+    return { ...pattern, panelResX: cell.x, panelResY: cell.y };
+  }, [pattern]);
+  const real = getTotalResolution(pattern);
+  const view = getTotalResolution(drawn);
+  // A grid too large to be drawn says why, as the Screens view does
+  const error = getCanvasLimitError(real.width, real.height) ?? getCanvasLimitError(view.width, view.height);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // Cells in the proportions of the panel in mm, with the resolution of the screen written on it
-    const cell = getPreviewPanelRes(pattern);
-    const drawn: PatternConfig = { ...pattern, panelResX: cell.x, panelResY: cell.y };
-    const real = getTotalResolution(pattern);
-    const view = getTotalResolution(drawn);
-    if (getCanvasLimitError(real.width, real.height) ?? getCanvasLimitError(view.width, view.height)) {
-      canvas.width = canvas.height = 0;
-      return;
-    }
-    const fit = Math.min(WIDTH / view.width, HEIGHT / view.height);
-    canvas.style.width = `${view.width * fit}px`;
-    canvas.style.height = `${view.height * fit}px`;
+    const size = getTotalResolution(drawn);
+    const fit = Math.min(WIDTH / size.width, HEIGHT / size.height);
+    canvas.style.width = `${size.width * fit}px`;
+    canvas.style.height = `${size.height * fit}px`;
     // Twice the box, so that the picture stays sharp on a dense display
-    canvas.width = Math.max(1, Math.round(view.width * fit * 2));
-    canvas.height = Math.max(1, Math.round(view.height * fit * 2));
+    canvas.width = Math.max(1, Math.round(size.width * fit * 2));
+    canvas.height = Math.max(1, Math.round(size.height * fit * 2));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.scale(canvas.width / view.width, canvas.height / view.height);
+    ctx.scale(canvas.width / size.width, canvas.height / size.height);
     drawPattern(ctx, drawn, { resolutionStamp: formatResolution(pattern) });
-    // logoVersion redraws once a custom logo image has been decoded
-  }, [pattern, logoVersion]);
+    // logoVersion redraws once a custom logo image has been decoded; an error takes the canvas away for a while
+  }, [pattern, drawn, error, logoVersion]);
 
   const [resolution, size] = getScreenMetrics(pattern);
 
   return (
     <>
-      <div className="mt-1 flex h-[153px] w-68 items-center justify-center">
-        <canvas ref={canvasRef} role="img" aria-label="Preview of a new screen" className="block" />
+      {/* Its top is level with the top of the Panel size field beside it */}
+      <div className="mt-1.5 flex h-[153px] w-68 items-start justify-center">
+        {error ? (
+          <p className="w-full rounded-control border border-danger/40 bg-(--danger-bg) p-3 text-center text-caption text-danger">
+            {error}
+          </p>
+        ) : (
+          <canvas ref={canvasRef} role="img" aria-label="Preview of a new screen" className="block" />
+        )}
       </div>
-      <p className="mt-0.5 truncate text-caption text-fg-subtle tabular">{`${resolution}, ${size}`}</p>
+      <p className="truncate text-caption text-fg-subtle tabular">{`${resolution}, ${size}`}</p>
     </>
   );
 }

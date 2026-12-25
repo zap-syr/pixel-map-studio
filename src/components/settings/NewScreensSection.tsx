@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { factoryScreenDefaults, sameScreenValues, takenFrom, withoutLogo, type ScreenDefaults } from '../../lib/appSettings';
-import { DEFAULT_LOGO_SIDE, scaleDownImage } from '../../lib/imageFile';
+import { DEFAULT_LOGO_CHARS, DEFAULT_LOGO_SIDE, scaleDownImage } from '../../lib/imageFile';
 import { ELEMENT_LABELS } from '../../lib/patternElements';
 import { appSettings, useAppSettings } from '../../store/appSettingsStore';
 import { usePatterns } from '../../store/usePatterns';
@@ -10,12 +10,13 @@ import PanelFields from '../PanelFields';
 import Button from '../ui/Button';
 import { labelClass } from '../ui/styles';
 import Switch from '../ui/Switch';
+import Tooltip from '../ui/Tooltip';
 import ScreenPreview from './ScreenPreview';
 import SectionFrame from './SectionFrame';
 
 const change = (screen: Partial<ScreenDefaults>) => appSettings.update({ screen });
 
-const shrinkLogo = (dataUrl: string) => scaleDownImage(dataUrl, DEFAULT_LOGO_SIDE);
+const shrinkLogo = (dataUrl: string) => scaleDownImage(dataUrl, DEFAULT_LOGO_SIDE, DEFAULT_LOGO_CHARS);
 
 export default function NewScreensSection() {
   const { screen, logoUnsaved } = useAppSettings();
@@ -26,6 +27,8 @@ export default function NewScreensSection() {
     change(next);
     setVersion((v) => v + 1);
   };
+
+  const takeLabel = `Take from ${activePattern.screenName || 'screen'}`;
 
   // The logo of the screen stays as it is, the default one made from it is scaled down like an upload
   const takeFromScreen = () => {
@@ -60,9 +63,11 @@ export default function NewScreensSection() {
         <p className="min-w-0 truncate text-caption text-fg-muted">
           For Add screen and New project. Screens you already have do not change.
         </p>
-        <Button size="sm" className="w-35" onClick={takeFromScreen}>
-          <span className="block max-w-30 truncate">Take from {activePattern.screenName || 'screen'}</span>
-        </Button>
+        <Tooltip content={takeLabel} onlyWhenTruncated className="shrink-0">
+          <Button size="sm" className="w-35" onClick={takeFromScreen}>
+            <span className="block max-w-30 truncate">{takeLabel}</span>
+          </Button>
+        </Tooltip>
       </div>
 
       <div className="mt-2.5 flex gap-7.5">
@@ -84,7 +89,7 @@ export default function NewScreensSection() {
               targets={[screen]}
               onChange={change}
               prepare={shrinkLogo}
-              note={logoUnsaved ? 'Too large to be remembered: it lasts until the app closes.' : undefined}
+              note={logoUnsaved ? 'Too large to keep: lasts until the app closes.' : undefined}
             />
           </div>
         </div>

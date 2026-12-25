@@ -7,24 +7,26 @@ import { loadPdfSettings } from '../../services/pdfSettings';
 import { appSettings, useAppSettings } from '../../store/appSettingsStore';
 import { usePatterns } from '../../store/usePatterns';
 import { useProject } from '../../store/useProject';
-import type { DesktopBridge, FolderKind, FolderRequest, Folders } from '../../types/desktop';
+import type { DesktopBridge, FolderKind, FolderRequest, FoldersState } from '../../types/desktop';
 import Button from '../ui/Button';
 import { labelClass, unavailableClass } from '../ui/styles';
 import Tooltip from '../ui/Tooltip';
 import SectionFrame from './SectionFrame';
 import TemplateField from './TemplateField';
 
-const NO_FOLDERS: Folders = { project: null, export: null };
+const NO_FOLDERS: FoldersState = { project: null, export: null, gone: [] };
 
 interface FolderFieldProps {
   label: string;
   path: string | null;
+  /** The folder is set and cannot be reached: it stays set, and the field says so. */
+  gone: boolean;
   onChoose: () => void;
   onClear: () => void;
 }
 
 /** A folder can only be chosen with the dialog of the system, so the field just shows it. */
-function FolderField({ label, path, onChoose, onClear }: FolderFieldProps) {
+function FolderField({ label, path, gone, onChoose, onClear }: FolderFieldProps) {
   const labelId = useId();
   return (
     <div role="group" aria-labelledby={labelId} className="flex flex-col gap-0.5">
@@ -32,10 +34,27 @@ function FolderField({ label, path, onChoose, onClear }: FolderFieldProps) {
         {label}
       </span>
       <div className="flex gap-2">
-        <div className="flex h-control w-103 items-center rounded-control border border-field-line bg-field px-2.5 text-body">
+        {/* The message sits inside the field, as those of the number fields do: nothing moves */}
+        <div
+          className={`flex h-control w-103 items-center gap-2 rounded-control border bg-field px-2.5 text-body ${
+            gone ? 'border-warning' : 'border-field-line'
+          }`}
+        >
           <Tooltip content={path ?? ''} onlyWhenTruncated className="min-w-0 flex-1">
-            <span className={`block w-full truncate ${path ? 'text-fg' : 'text-fg-subtle'}`}>{path ?? 'Last used folder'}</span>
+            {path === null ? (
+              <span className="block w-full truncate text-fg-subtle">Last used folder</span>
+            ) : (
+              // Right to left, so that a long path is cut at its start and its end stays visible
+              <span dir="rtl" className="block w-full truncate text-left text-fg">
+                <bdi dir="ltr">{path}</bdi>
+              </span>
+            )}
           </Tooltip>
+          {gone && (
+            <span role="status" className="shrink-0 text-caption font-medium text-warning">
+              This folder is not available now
+            </span>
+          )}
         </div>
         <Button size="sm" className="h-control! w-21" onClick={onChoose}>
           Choose...
@@ -70,6 +89,7 @@ export default function FilesSection({ desktop }: { desktop: DesktopBridge }) {
     <FolderField
       label={label}
       path={folders[kind]}
+      gone={folders.gone.includes(kind)}
       onChoose={() => void ask({ action: 'choose', kind })}
       onClear={() => void ask({ action: 'clear', kind })}
     />
@@ -99,7 +119,7 @@ export default function FilesSection({ desktop }: { desktop: DesktopBridge }) {
   return (
     <SectionFrame
       title="Files"
-      values={[folders, pngName, pdfName]}
+      values={[folders.project, folders.export, pngName, pdfName]}
       isDefault={!folders.project && !folders.export && pngName === DEFAULT_PNG_NAME && pdfName === DEFAULT_PDF_NAME}
       onReset={reset}
       message="Files is back to the defaults."

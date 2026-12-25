@@ -95,7 +95,10 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             Settings
           </h2>
           <span className="min-w-0 truncate text-caption text-fg-subtle">Saved on this computer, not in the project</span>
-          <IconButton label="Close settings" icon={<X size={16} aria-hidden />} className="ml-auto size-7!" onClick={onClose} />
+          {/* The margin goes on a wrapper: the button sits inside the span of its tooltip */}
+          <span className="ml-auto inline-flex">
+            <IconButton label="Close settings" icon={<X size={16} aria-hidden />} className="size-7!" onClick={onClose} />
+          </span>
         </header>
         <div className="flex min-h-0 flex-1">
           <div

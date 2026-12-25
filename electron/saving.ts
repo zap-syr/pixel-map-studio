@@ -39,7 +39,8 @@ const batches = new Map<number, Batch & { id: string }>();
 const askedBatches = new Map<number, AskedBatch>();
 let lastFolder: string | null = null;
 
-const lastUsedFolder = () => lastFolder ?? app.getPath('downloads');
+/** The folder used last (Downloads before one was), then Documents: a dialog starts in the first that is there. */
+const fallbackFolders = () => [lastFolder ?? app.getPath('downloads'), app.getPath('documents')];
 export function rememberFolder(folder: string): void {
   lastFolder = folder;
 }
@@ -69,7 +70,7 @@ function folders(): FolderSettings {
         (info) => info.isDirectory(),
         () => false,
       ),
-    fallback: lastUsedFolder,
+    fallbacks: fallbackFolders,
   });
   return folderSettings;
 }

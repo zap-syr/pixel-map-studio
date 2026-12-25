@@ -6,7 +6,7 @@ import type {
   ClosingHandlers,
   DesktopBridge,
   DesktopSaveResult,
-  Folders,
+  FoldersState,
   OpenResult,
   SaveResult,
 } from '../src/types/desktop.ts';
@@ -57,7 +57,7 @@ const open = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel
 
 const bridge: DesktopBridge = {
   platform: process.platform,
-  folders: (request) => ipcRenderer.invoke(CHANNELS.folders, request) as Promise<Folders>,
+  folders: (request) => ipcRenderer.invoke(CHANNELS.folders, request) as Promise<FoldersState>,
   saveFile: (fileName, data) => ipcRenderer.invoke(CHANNELS.saveFile, fileName, data) as Promise<SaveResult>,
   beginBatch: (fileNames) => ipcRenderer.invoke(CHANNELS.beginBatch, fileNames) as Promise<BatchStartResult>,
   answerBatch: (token, replace) => ipcRenderer.invoke(CHANNELS.answerBatch, token, replace) as Promise<BatchStartResult>,

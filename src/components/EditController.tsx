@@ -5,7 +5,7 @@
 import { useEffect } from 'react';
 import { useListState } from '../hooks/useListState';
 import { matchHistoryShortcut } from '../lib/appCommands';
-import { isTextEntry, ownsEditKeys } from '../lib/domFocus';
+import { isTextEntry, ownsEditKeys, selectsPageBehindDialog } from '../lib/domFocus';
 import { matchPageEditKey } from '../lib/listKeys';
 import { LISTS_SELECTOR, showListRow } from '../lib/listRows';
 import { claimEditKey, deletionUndone, runEditFrom, setEditHistory } from '../store/editStore';
@@ -92,6 +92,8 @@ export default function EditController() {
         // The page takes them: the browser would select the whole page or bookmark it
         e.preventDefault();
         if (!e.repeat) runEditFrom('key', action);
+      } else if (action === 'selectAll' && selectsPageBehindDialog(e.target)) {
+        e.preventDefault();
       }
     };
     window.addEventListener('keydown', onKey);

@@ -13,15 +13,18 @@ export default function LogoUpload({
   value,
   onChange,
   revision,
+  messageUnderParent = false,
 }: {
   value?: string;
   onChange: (dataUrl: string | undefined) => void;
   revision: unknown;
+  /** A failed upload says so under the `relative` parent, where what follows the row must stay readable. */
+  messageUnderParent?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { message, alertRef, fail, clear } = useUploadError(revision);
   return (
-    <div className="relative flex items-center gap-3">
+    <div className={`flex items-center gap-3 ${messageUnderParent ? '' : 'relative'}`}>
       <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-control-sm border border-field-line bg-white">
         {value ? (
           <img src={value} alt="Logo preview" className="max-h-full max-w-full object-contain" />

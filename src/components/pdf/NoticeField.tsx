@@ -11,12 +11,15 @@ export default function NoticeField({
   onChange,
   rows = 5,
   stacked = false,
+  fieldClassName = '',
 }: {
   value: string;
   onChange: (notice: string) => void;
   rows?: number;
   /** The button under the hint, where one line is too narrow for both. */
   stacked?: boolean;
+  /** For a textarea of a set height, which counts over the rows. */
+  fieldClassName?: string;
 }) {
   const noticeId = useId();
   const hintId = useId();
@@ -35,7 +38,7 @@ export default function NoticeField({
           maxLength={NOTICE_MAX_LENGTH}
           rows={rows}
           aria-describedby={hintId}
-          className={`scroll-stable resize-none py-1 ${fieldClass}`}
+          className={`scroll-stable resize-none py-1 ${fieldClass} ${fieldClassName}`}
         />
       </div>
       <div className={`flex gap-2 ${stacked ? 'flex-col items-start' : 'items-center justify-between'}`}>

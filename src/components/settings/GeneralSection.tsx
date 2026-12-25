@@ -6,6 +6,7 @@ import { chooseDensity, useViewState } from '../../store/viewStore';
 import SegmentedControl, { type Segment } from '../ui/SegmentedControl';
 import { labelClass } from '../ui/styles';
 import Switch from '../ui/Switch';
+import { isMacPlatform } from '../ui/textHelpers';
 import SectionFrame from './SectionFrame';
 
 const DENSITY_CHOICES: ReadonlyArray<Segment<Density>> = [
@@ -18,6 +19,13 @@ const SCROLL_CHOICES: ReadonlyArray<Segment<ScrollMode>> = [
   { value: 'zoom', label: 'Zoom' },
   { value: 'pan', label: 'Pan' },
 ];
+
+/** What the chosen mode does. */
+const SCROLL_HINTS: Record<ScrollMode, string> = {
+  auto: 'Auto: a mouse wheel zooms, two fingers on a touchpad pan.',
+  zoom: 'Zoom: a mouse wheel and two fingers on a touchpad zoom.',
+  pan: `Pan: a mouse wheel and two fingers pan, ${isMacPlatform() ? 'Cmd' : 'Ctrl'} + wheel zooms.`,
+};
 
 /** A label, its control and what it does in a line under it. */
 function Group({ label, hint, children }: { label: string; hint: string; children: (labelId: string) => ReactNode }) {
@@ -63,10 +71,7 @@ export default function GeneralSection() {
             </div>
           )}
         </Group>
-        <Group
-          label="Mouse and touchpad scroll"
-          hint="Auto: a mouse wheel zooms, two fingers on a touchpad pan. A pinch always zooms."
-        >
+        <Group label="Mouse and touchpad scroll" hint={`${SCROLL_HINTS[scroll]} A pinch always zooms.`}>
           {(labelId) => (
             <div className="w-90">
               <SegmentedControl

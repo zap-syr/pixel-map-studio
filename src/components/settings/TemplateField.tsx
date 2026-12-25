@@ -2,6 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { leaveField } from '../../lib/domFocus';
 import { MAX_TEMPLATE_LENGTH, insertField, templateError, usableTemplate } from '../../lib/nameTemplate';
 import { fieldClass, labelClass } from '../ui/styles';
+import Tooltip from '../ui/Tooltip';
 
 interface TemplateFieldProps {
   label: string;
@@ -27,6 +28,7 @@ export default function TemplateField({ label, value, fields, onChange, example 
   const typed = useRef<string | null>(null);
   const shown = draft ?? value;
   const error = draft === null ? null : templateError(draft, fields);
+  const message = error ?? `Example: ${example(usableTemplate(draft, value, fields))}`;
 
   const edit = (text: string | null) => {
     typed.current = text;
@@ -95,9 +97,11 @@ export default function TemplateField({ label, value, fields, onChange, example 
               {`{${field}}`}
             </button>
           ))}
-        <p role="status" id={messageId} className={`min-w-0 truncate text-caption ${error ? 'text-danger' : 'ml-auto text-fg-subtle'}`}>
-          {error ?? `Example: ${example(usableTemplate(draft, value, fields))}`}
-        </p>
+        <Tooltip content={message} onlyWhenTruncated className={`min-w-0 ${error ? '' : 'ml-auto'}`}>
+          <p role="status" id={messageId} className={`min-w-0 truncate text-caption ${error ? 'text-danger' : 'text-fg-subtle'}`}>
+            {message}
+          </p>
+        </Tooltip>
       </div>
     </div>
   );
