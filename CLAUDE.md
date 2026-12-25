@@ -2,18 +2,17 @@
 
 Web app that generates procedural LED-screen test patterns on an HTML5 Canvas, exports them as PNG at native resolution, and composes several screens on an interactive canvas. An Electron desktop build (Windows, macOS) is planned.
 
-This file holds only what rarely changes: rules, workflow, domain model, conventions. Progress is not recorded here: the current state is in `agent_docs/HANDOVER.md`, stages, decisions and checklists are in `agent_docs/PLAN.md`.
+This file holds only what rarely changes: rules, workflow, domain model, conventions. Progress is not recorded here: the current state is in `HANDOVER.md`, stages, decisions and checklists are in `PLAN.md` of the notes repository (see below).
 
 ## Agent docs and workflow
 
-- `agent_docs/` (gitignored) is the knowledge base: `HANDOVER.md` (current state and next steps, read it first in a new session), `PLAN.md` (development plan, decisions, stage checklists - read it before starting a task and keep it up to date: tick checklists, record new decisions), `design-research.md`, `design-audit.md`, `frontend-design-guide.md`, `react-best-practices.md`, `electron-packaging-guide.md`, `agent-orchestration.md`.
-- `mockup/index.html` is the approved single-file interactive mockup for Stage 6 (and the Projection draft for Stage 7). It is a visual reference only: implement in `src/`, do not develop the mockup further. Serve it with `npx vite mockup --port 5174 --host` (without `--host` Vite binds only to `::1` and the browser extension cannot reach it).
-- The main agent is the orchestrator: plans, delegates to subagents (usually `sonnet`, effort chosen by task complexity), verifies, updates `agent_docs/PLAN.md` and reports. Subagents get a complete brief (files, rules from this file, acceptance criteria); two subagents never edit the same file at once.
+- The knowledge base is the private repository `screenmap-studio-notes`, cloned next to this checkout (`../screenmap-studio-notes`): `HANDOVER.md` (current state and next steps, read it first in a new session), `PLAN.md` (development plan, decisions, stage checklists, future tasks - read it before starting a task and keep it up to date), `guides/`, `design/`, `tools/`, `archive/` (see its `README.md`). All helper files for agents go there, never into this repository.
+- The main agent is the orchestrator: plans, delegates to subagents (usually `sonnet`, effort chosen by task complexity), verifies, updates `PLAN.md` in the notes repository and reports. Subagents get a complete brief (files, rules from this file, acceptance criteria); two subagents never edit the same file at once.
 - Pipeline for every work package:
-  1. **Coder** subagents work in separate git worktrees, each on its own branch (`feat/...`, `fix/...`). Worktrees do not contain the gitignored `agent_docs/` and `mockup/`: pass their absolute paths in the main checkout.
+  1. **Coder** subagents work in separate git worktrees, each on its own branch (`feat/...`, `fix/...`). Worktrees do not contain the notes repository: pass its absolute path.
   2. **Tester** subagent after each coder: reviews the diff for bugs and rule violations, runs `tsc`, lint, tests and build, exercises the app in the browser with unusual user behavior (odd input, fast repeated actions, undo of half-done gestures, extreme sizes, empty states, keyboard only) and reports findings. Findings go back to the coder; repeat until clean.
   3. **Merge** verified branches into `main`, then rerun the checks on `main`.
-  4. **Designer** subagent reviews every larger UI change in `src/`. `agent_docs/agent-orchestration.md` was written for Gemini model tiers; where it differs on commits, the commit rule below wins.
+  4. **Designer** subagent reviews every larger UI change in `src/`. `guides/agent-orchestration.md` in the notes repository was written for Gemini model tiers; where it differs on commits, the commit rule below wins.
      **Constancy of elements is a mandatory check:** an element that exists in several views or states (export button, zoom toolbar, status bar, section headers, list rows) keeps the same position and size when switching Screens / Canvas, selecting, exporting or showing a message. The designer measures every such element with `getBoundingClientRect` in each view, both densities, normal and short windows, and reports any difference, even 1 px, as a must-fix defect. The brief of every designer run must include this rule.
 
 ## Stack
@@ -31,7 +30,7 @@ Before finishing a task run `npx tsc -b`, `npm run lint`, `npm test` (and `npm r
 
 ## Project rules
 
-- **Language:** chat with the user in Russian. Everything in the project is English: UI text, code, comments, exception messages, `agent_docs/`, docs.
+- **Language:** chat with the user in Russian. Everything in the project is English: UI text, code, comments, exception messages, the notes repository, docs.
 - **Punctuation:** plain ASCII. A hyphen instead of a long dash, commas (or `|` or `/`) instead of the middle dot between values, no typographic ellipsis or curly quotes.
 - **File edits:** use the Edit and Write tools only. Do not change files with shell scripts (python, sed, heredocs). The shell is for running commands (build, git, dev server).
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`). No signature and no `Co-Authored-By` lines. **Never commit right after a change:** the user tests the implementation first and either confirms or sends remarks to fix. Commit only after an explicit go-ahead. Exception approved by the owner for the subagent pipeline: coders commit on their own feature branches, and the orchestrator merges a branch into `main` once the tester reports it clean. Push only when the user asks.

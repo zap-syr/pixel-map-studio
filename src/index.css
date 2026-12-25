@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Design tokens (source of truth: agent_docs/design-audit.md, section 2.2).
+ * Design tokens (source of truth: design/design-audit.md in the notes repository, section 2.2).
  *
  * Layer 1, plain CSS custom properties on :root (switchable at runtime, e.g. density).
  * Layer 2, `@theme inline` maps them to Tailwind utilities.
