@@ -30,6 +30,13 @@ const page = {
   execCommand: vi.fn<(command: string) => boolean>(() => true),
 };
 
+/** The capture listeners for `input` on the window. */
+const listeners = new Set<(e: unknown) => void>();
+const view = {
+  addEventListener: (_: string, listener: (e: unknown) => void) => listeners.add(listener),
+  removeEventListener: (_: string, listener: (e: unknown) => void) => listeners.delete(listener),
+};
+
 const undo = vi.fn();
 const redo = vi.fn();
 const step = { place: null, deletion: null } as unknown as Step;
@@ -40,6 +47,7 @@ beforeAll(() => {
   vi.stubGlobal('HTMLInputElement', FakeInput);
   vi.stubGlobal('HTMLTextAreaElement', class {});
   vi.stubGlobal('document', page);
+  vi.stubGlobal('window', view);
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => run());
 });
 afterAll(() => vi.unstubAllGlobals());
@@ -90,16 +98,33 @@ describe('undo and redo with a field focused', () => {
     expect([undo.mock.calls.length, field.blur.mock.calls.length, commands()]).toEqual([0, 0, []]);
   });
 
-  it('puts right an undo of the browser that reached another field', () => {
+  it('puts right an undo of the browser that reached another field, unheard by the app', () => {
     const other = new FakeInput();
+    /** Targets whose input event got past the capture listeners of the window, as far as React. */
+    const heard: unknown[] = [];
+    const input = (target: FakeInput) => {
+      let stopped = false;
+      listeners.forEach((listener) => listener({ target, stopImmediatePropagation: () => (stopped = true) }));
+      if (!stopped) heard.push(target);
+    };
     page.execCommand.mockImplementation((command) => {
       if (command === 'undo') page.activeElement = other;
+      input(other);
       return true;
     });
     noteTyping();
     runEdit('undo');
     expect(commands()).toEqual(['undo', 'redo']);
     expect(page.activeElement).toBe(field);
+    expect([heard, listeners.size]).toEqual([[], 0]);
+
+    // The field's own undo is heard
+    page.execCommand.mockImplementation(() => {
+      input(field);
+      return true;
+    });
+    runEdit('undo');
+    expect(heard).toEqual([field]);
   });
 
   it('is told to the system menu', () => {

@@ -96,6 +96,9 @@ function setTyped(next: boolean): void {
 
 export const noteTyping = (): void => setTyped(true);
 
+/** The app has written over what was typed (a clamped number), so the browser cannot take it back any more. */
+export const forgetTyping = (): void => setTyped(false);
+
 /** A press or release of a stepper button or arrow key in a field: what follows is its own step. */
 export function startFieldPart(): void {
   part++;

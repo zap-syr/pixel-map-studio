@@ -9,7 +9,7 @@ import {
   validateNumberInput,
 } from '../lib/numberInput';
 import { leaveField } from '../lib/domFocus';
-import { markRevert, startFieldPart } from '../store/historyStamp';
+import { forgetTyping, markRevert, startFieldPart } from '../store/historyStamp';
 import NumberStepper from './ui/NumberStepper';
 import Tooltip from './ui/Tooltip';
 import { numberInputProps } from './ui/numberInputProps';
@@ -122,6 +122,8 @@ export default function NumberField({
       commit(check.value);
     } else if (check.kind === 'clamped') {
       setText(String(check.value));
+      // Ctrl+Z would otherwise stay with a field that has nothing left to take back
+      forgetTyping();
       commit(check.value);
       setNotice(clampNotice(check.value));
       setNoticeTick((n) => n + 1);

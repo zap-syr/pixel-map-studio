@@ -13,6 +13,10 @@ export function getListKeyAction(e: ShortcutKeyEvent, mac: boolean): ListKeyActi
   return e.key === 'Escape' ? 'collapse' : null;
 }
 
+/** Whether a list acts on this press: a held key must not delete or duplicate row after row. */
+export const actsOnPress = (action: ListKeyAction, repeat: boolean): boolean =>
+  !repeat || (action !== 'delete' && action !== 'duplicate');
+
 /**
  * Duplicate or Select all pressed on the page itself, where no list or canvas took the key: they act as the items of
  * the Edit menu. Delete is not among them, so that a key on the page removes nothing.

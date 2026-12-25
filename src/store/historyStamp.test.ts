@@ -3,6 +3,7 @@ import {
   beginGesture,
   currentStamp,
   endGesture,
+  forgetTyping,
   initHistoryStamp,
   isGesturing,
   isTyped,
@@ -89,6 +90,14 @@ describe('which actions make one step', () => {
     noteTyping();
     startField();
     expect(isTyped()).toBe(false);
+  });
+
+  it('forgets the typing a clamp wrote over, without beginning a new step', () => {
+    startField();
+    noteTyping();
+    const { group } = currentStamp('update', true);
+    forgetTyping();
+    expect([isTyped(), currentStamp('update', true).group]).toEqual([false, group]);
   });
 
   it('keeps the undo of the browser to the focused field', () => {

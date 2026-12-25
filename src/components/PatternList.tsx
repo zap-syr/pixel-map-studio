@@ -26,7 +26,7 @@ import {
   toggleMany,
   toggleSelection,
 } from '../lib/screenSelection';
-import { getListKeyAction, isRowTarget } from '../lib/listKeys';
+import { actsOnPress, getListKeyAction, isRowTarget } from '../lib/listKeys';
 import { useEditTarget } from '../hooks/useEditTarget';
 import { useListScroll } from '../hooks/useListScroll';
 import { useScreenSelection } from '../hooks/useScreenSelection';
@@ -314,10 +314,9 @@ export default function PatternList() {
         focusRow(next);
       }
     } else if (action === 'delete') {
-      // A held key must not delete screen after screen: only the last deletion can be undone
-      if (!e.repeat) removeScreens(rowTargets(screenId));
+      if (actsOnPress(action, e.repeat)) removeScreens(rowTargets(screenId));
     } else if (action === 'duplicate') {
-      duplicateScreens(rowTargets(screenId));
+      if (actsOnPress(action, e.repeat)) duplicateScreens(rowTargets(screenId));
     } else if (action === 'selectAll') {
       selectEverything();
     } else if (action === 'collapse' && multi) {

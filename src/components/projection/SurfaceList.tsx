@@ -4,7 +4,7 @@ import { useEditTarget } from '../../hooks/useEditTarget';
 import { useListScroll } from '../../hooks/useListScroll';
 import { useSurfaceSelection } from '../../hooks/useSurfaceSelection';
 import { isTextEntry } from '../../lib/domFocus';
-import { getListKeyAction, isRowTarget } from '../../lib/listKeys';
+import { actsOnPress, getListKeyAction, isRowTarget } from '../../lib/listKeys';
 import { revealInList } from '../../lib/listScroll';
 import { getSurfaceMetrics } from '../../lib/projection';
 import {
@@ -119,10 +119,9 @@ export default function SurfaceList() {
         focusRow(() => next);
       }
     } else if (action === 'delete') {
-      // A held key must not delete surface after surface: only the last deletion can be undone
-      if (!e.repeat) remove(rowTargets(id));
+      if (actsOnPress(action, e.repeat)) remove(rowTargets(id));
     } else if (action === 'duplicate') {
-      duplicate(rowTargets(id));
+      if (actsOnPress(action, e.repeat)) duplicate(rowTargets(id));
     } else if (action === 'selectAll') {
       apply(selectAll(allIds, activeId));
     } else if (action === 'collapse' && multi) {

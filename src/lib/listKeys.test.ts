@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getListKeyAction, matchPageEditKey } from './listKeys';
+import { actsOnPress, getListKeyAction, matchPageEditKey } from './listKeys';
 
 const press = (key: string, mods: Partial<Record<'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey', boolean>> = {}, code = '') => ({
   key,
@@ -26,6 +26,12 @@ describe('getListKeyAction', () => {
     expect(getListKeyAction(press('\u0432', { ctrlKey: true }, 'KeyD'), false)).toBe('duplicate');
     expect(getListKeyAction(press('a', { metaKey: true }), true)).toBe('selectAll');
     expect(getListKeyAction(press('a', { ctrlKey: true }), true)).toBeNull();
+  });
+
+  it('deletes and duplicates once per press, however long the key is held', () => {
+    expect([actsOnPress('delete', true), actsOnPress('duplicate', true)]).toEqual([false, false]);
+    expect([actsOnPress('delete', false), actsOnPress('duplicate', false)]).toEqual([true, true]);
+    expect([actsOnPress('next', true), actsOnPress('selectAll', true)]).toEqual([true, true]);
   });
 
   it('takes on the page only Duplicate and Select all, never Delete', () => {
