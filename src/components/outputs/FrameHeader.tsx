@@ -13,8 +13,8 @@ const FLAG_TEXT_MIN_WIDTH = 235;
 /** Below this the parts move closer. */
 const TIGHT_WIDTH = 190;
 /** A size is never cut: where it does not fit beside the name, it is left out. */
-const SIZE_MIN_WIDTH = 135;
-const SIZE_MIN_WIDTH_FLAGGED = 155;
+const SIZE_MIN_WIDTH = 140;
+const SIZE_MIN_WIDTH_FLAGGED = 160;
 
 interface FrameHeaderProps {
   output: MediaOutput;
