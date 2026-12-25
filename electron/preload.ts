@@ -103,4 +103,4 @@ const bridge: DesktopBridge = {
   },
 };
 
-contextBridge.exposeInMainWorld('pixelmapDesktop', bridge);
+contextBridge.exposeInMainWorld('screenmapDesktop', bridge);

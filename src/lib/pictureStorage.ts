@@ -7,6 +7,7 @@ export interface PictureStorage {
   delete: (id: string) => Promise<void>;
 }
 
+/** The former name of the app, kept on purpose: the saved pictures are in this database. */
 const DB_NAME = 'pixelmap-studio';
 const STORE = 'pictures';
 /** A blocked or broken database may never answer. */

@@ -11,7 +11,7 @@ const MAX_BYTES = 240;
 export const SAVE_TYPES: Readonly<Record<string, string>> = {
   png: 'PNG image',
   pdf: 'PDF document',
-  pixelmap: 'PixelMap Studio project',
+  smstudio: 'ScreenMap Studio project',
 };
 
 export function extensionOf(fileName: string): string {

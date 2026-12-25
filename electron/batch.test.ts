@@ -33,7 +33,7 @@ const write = (batch: BatchStartResult, name: string) =>
 
 beforeAll(() => registerSaving(() => true));
 beforeEach(() => {
-  electron.folder = mkdtempSync(join(tmpdir(), 'pixelmap-batch-'));
+  electron.folder = mkdtempSync(join(tmpdir(), 'screenmap-batch-'));
 });
 afterAll(() => rmSync(electron.folder, { recursive: true, force: true }));
 

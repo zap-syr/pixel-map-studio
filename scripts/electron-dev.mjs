@@ -16,7 +16,7 @@ const url = server.resolvedUrls?.local[0];
 if (!url) throw new Error('The dev server has no local address');
 
 const electron = createRequire(import.meta.url)('electron');
-const child = spawn(electron, [root], { stdio: 'inherit', env: { ...process.env, PIXELMAP_DEV_URL: url } });
+const child = spawn(electron, [root], { stdio: 'inherit', env: { ...process.env, SCREENMAP_DEV_URL: url } });
 child.on('close', async (code) => {
   await server.close();
   process.exit(code ?? 0);

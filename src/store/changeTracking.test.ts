@@ -174,8 +174,8 @@ describe('new project', () => {
   });
 
   it('belongs to the file it was opened from or last saved to, and a new one to none', () => {
-    const first = { id: 'a', name: 'A.pixelmap', revision: 'r1' };
-    const second = { id: 'b', name: 'B.pixelmap', revision: 'r2' };
+    const first = { id: 'a', name: 'A.smstudio', revision: 'r1' };
+    const second = { id: 'b', name: 'B.smstudio', revision: 'r2' };
     const opened = run(empty, { type: 'project/replace', project: richProject(), file: first });
     expect(opened.file).toEqual(first);
     // Neither a new name nor added screens move it
@@ -196,7 +196,7 @@ describe('new project', () => {
   });
 
   it('is not saved while its file does not hold what it is based on', () => {
-    const file = { id: 'a', name: 'A.pixelmap', revision: 'r1' };
+    const file = { id: 'a', name: 'A.smstudio', revision: 'r1' };
     const opened = run(empty, { type: 'project/replace', project: richProject(), file });
     const away = run(opened, { type: 'project/checked', file, same: false });
     expect(unsaved(away)).toBe(true);
@@ -213,7 +213,7 @@ describe('new project', () => {
   });
 
   it('keeps over a restart that its file did not hold it, until a check finds it does', () => {
-    const file = { id: 'a', name: 'A.pixelmap', revision: 'r1' };
+    const file = { id: 'a', name: 'A.smstudio', revision: 'r1' };
     const project = richProject();
     const opened = run(empty, { type: 'project/replace', project, file });
     const autosave = { savedKey: opened.savedKey, file };

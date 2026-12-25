@@ -61,4 +61,12 @@ export function frameState(
 }
 
 // The steps of Save are the browser's too
-export { isOpenable, isWritable, saveStep, type DiskState, type SaveStep } from '../src/lib/saveStep.ts';
+export {
+  isOpenable,
+  isProjectFile,
+  isWritable,
+  OPENABLE_EXTENSIONS,
+  saveStep,
+  type DiskState,
+  type SaveStep,
+} from '../src/lib/saveStep.ts';

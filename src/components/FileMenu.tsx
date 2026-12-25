@@ -16,7 +16,7 @@ import { createProjectFile, parseProjectFile, projectFileName } from '../lib/pro
 import { getProjectFiles, type FileAnswer, type FileQuestion, type FileSaveResult } from '../lib/projectFiles';
 import { countMissingPictures } from '../lib/projectPictures';
 import { fileQuestionText } from '../lib/questionTexts';
-import { isWritable } from '../lib/saveStep';
+import { isWritable, OPENABLE_EXTENSIONS } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
 import { within } from '../lib/within';
 import { usePages } from '../store/usePages';
@@ -743,7 +743,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       <input
         ref={inputRef}
         type="file"
-        accept={`${PROJECT_FILE_EXTENSION},.json,application/json`}
+        accept={[...OPENABLE_EXTENSIONS, 'application/json'].join(',')}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];

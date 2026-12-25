@@ -1,6 +1,6 @@
 import type { DocumentRef } from '../types/desktop';
 
-/** localStorage key of the autosaved project. */
+/** localStorage key of the autosaved project. It keeps the former name of the app, so no saved work is lost. */
 export const AUTOSAVE_KEY = 'pixelmap-studio:project';
 
 export type AutosaveResult = { ok: true } | { ok: false; reason: string };

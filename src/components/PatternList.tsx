@@ -42,7 +42,7 @@ import type { MenuEntry } from './ui/Menu';
 import { isMacPlatform } from './ui/textHelpers';
 
 /** dataTransfer type of a drag inside the screens list (not accepted anywhere else). */
-const LIST_DRAG_TYPE = 'application/x-pixelmap-screens-list';
+const LIST_DRAG_TYPE = 'application/x-screenmap-screens-list';
 
 interface DropState {
   target: DropTarget;

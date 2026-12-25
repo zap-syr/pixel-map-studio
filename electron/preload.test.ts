@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
     on: (channel: string, listener: (event: unknown, ...args: unknown[]) => void) =>
       electron.listeners.set(channel, listener),
     send: (channel: string, result: unknown) => {
-      if (channel === 'pixelmap:close-reply') electron.replies.push(result);
+      if (channel === 'screenmap:close-reply') electron.replies.push(result);
     },
     invoke: () => Promise.resolve(),
   },

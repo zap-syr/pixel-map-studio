@@ -1,6 +1,7 @@
 /** The file type is named in the configuration of the installers, in the NSIS script and in the app: all agree. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PROJECT_FILE_EXTENSION } from '../src/types/project.ts';
 
 interface Config {
   appId: string;
@@ -9,7 +10,10 @@ interface Config {
   mac: {
     fileAssociations?: unknown;
     extendInfo: {
-      UTExportedTypeDeclarations: { UTTypeIdentifier: string }[];
+      UTExportedTypeDeclarations: {
+        UTTypeIdentifier: string;
+        UTTypeTagSpecification: { 'public.filename-extension': string[] };
+      }[];
       CFBundleDocumentTypes: { LSItemContentTypes: string[] }[];
     };
   };
@@ -27,11 +31,20 @@ describe('the file type of a project', () => {
     expect(read('../build/installer.nsh')).toContain(`!define PROGID "${association?.name}"`);
   });
 
-  it('has no key deleted by the NSIS script but its own ProgIDs', () => {
-    // Keys of the extension are shared with other programs
-    const deleted = read('../build/installer.nsh').match(/^\s*DeleteRegKey\b.*$/gm) ?? [];
-    expect(deleted.length).toBeGreaterThan(0);
-    for (const line of deleted) expect(line.trim()).toMatch(/^DeleteRegKey \S+ "Software\\Classes\\\$\{(OLD_)?PROGID\}"$/);
+  it('has the extension the app writes, on both systems', () => {
+    const extension = PROJECT_FILE_EXTENSION.slice(1);
+    expect(config.win.fileAssociations[0]?.ext).toBe(extension);
+    const [exported] = config.mac.extendInfo.UTExportedTypeDeclarations;
+    expect(exported?.UTTypeTagSpecification['public.filename-extension']).toEqual([extension]);
+  });
+
+  it('lets the NSIS script touch no registry key but those of its own file type', () => {
+    const script = read('../build/installer.nsh');
+    // The key of the extension is shared with other programs, and electron-builder removes that of the ProgID
+    expect(script).not.toMatch(/^\s*DeleteRegKey\b/m);
+    const keys = [...script.matchAll(/Software\\Classes\\([^\\"]+)/g)].map((match) => match[1]);
+    expect(keys.length).toBeGreaterThan(0);
+    for (const key of keys) expect(['${PROGID}', PROJECT_FILE_EXTENSION]).toContain(key);
   });
 
   it('gives the file type the AppUserModelID of the process', () => {

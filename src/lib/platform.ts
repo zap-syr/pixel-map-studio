@@ -11,7 +11,7 @@ import { askReplace } from './replaceQuestion';
 
 declare global {
   interface Window {
-    pixelmapDesktop?: DesktopBridge;
+    screenmapDesktop?: DesktopBridge;
   }
 }
 
@@ -19,7 +19,7 @@ declare global {
 const COMMIT_WAIT_MS = 50;
 
 export function getDesktop(): DesktopBridge | undefined {
-  return typeof window === 'undefined' ? undefined : window.pixelmapDesktop;
+  return typeof window === 'undefined' ? undefined : window.screenmapDesktop;
 }
 
 /** Which menus there are: those of the browser, or of the desktop app on this system. */

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
-<title>PixelMap Studio, small mark, 16 px</title>
+<title>ScreenMap Studio, small mark, 16 px</title>
 <defs>
 <linearGradient id="s16-field" gradientUnits="userSpaceOnUse" x1="4.800" y1="0" x2="9.600" y2="16"><stop offset="0" stop-color="#ffeee3"/><stop offset="1" stop-color="#f2ab95"/></linearGradient>
 <linearGradient id="s16-disc" gradientUnits="userSpaceOnUse" x1="6.900" y1="2.500" x2="9.100" y2="13.500"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient>

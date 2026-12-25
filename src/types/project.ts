@@ -4,10 +4,13 @@ import type { PatternConfig } from './pattern';
 import type { ScreenGroup, ScreenOrderEntry } from './screenGroup';
 import type { SurfaceConfig } from './surface';
 
-export const PROJECT_APP_ID = 'pixelmap-studio';
+export const PROJECT_APP_ID = 'screenmap-studio';
 export const PROJECT_FILE_VERSION = 1;
 /** Extension of project files (the content is JSON text). */
-export const PROJECT_FILE_EXTENSION = '.pixelmap';
+export const PROJECT_FILE_EXTENSION = '.smstudio';
+/** App id and extension of files saved under the former name of the app: they are read, never written. */
+export const LEGACY_APP_ID = 'pixelmap-studio';
+export const LEGACY_FILE_EXTENSION = '.pixelmap';
 export const DEFAULT_PROJECT_NAME = 'Untitled project';
 /** The pictures of the cover and the custom pages are inside the file; a longer text would not fit a string. */
 export const MAX_PROJECT_BYTES = 500 * 1024 * 1024;
@@ -35,7 +38,7 @@ export interface ProjectData {
 }
 
 /**
- * Content of a `*.pixelmap` file. `screenGroups` and `screenOrder` are absent in files saved before
+ * Content of a `*.smstudio` file. `screenGroups` and `screenOrder` are absent in files saved before
  * screen groups existed, `surfaces` and `activeSurfaceId` in files saved before projection, `cover` and
  * `customPages` in files saved before those were part of the project (the format stays version 1: older files
  * simply load without them). Pictures are inline data URLs; only the autosave leaves them out.

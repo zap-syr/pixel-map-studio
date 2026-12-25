@@ -5,6 +5,6 @@ declare const __APP_INFO__: { name: string; version: string; copyright: string; 
 
 export const APP_INFO = __APP_INFO__;
 
-const REPOSITORY_URL = 'https://github.com/zap-syr/pixel-map-studio';
+const REPOSITORY_URL = 'https://github.com/zap-syr/screenmap-studio';
 export const RELEASE_NOTES_URL = `${REPOSITORY_URL}/releases`;
 export const REPORT_PROBLEM_URL = `${REPOSITORY_URL}/issues/new`;

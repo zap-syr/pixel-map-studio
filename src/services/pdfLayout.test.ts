@@ -148,9 +148,9 @@ describe('validatePdfOptions', () => {
 describe('helpers', () => {
   it('builds the file name from the project name and version', () => {
     expect(pdfFileName({ projectName: 'Lexus Launch / Pixel Map', version: '1.2' })).toBe(
-      'PixelMap-Lexus_Launch_Pixel_Map-v1.2.pdf',
+      'ScreenMap-Lexus_Launch_Pixel_Map-v1.2.pdf',
     );
-    expect(pdfFileName({ projectName: ' ', version: '' })).toBe('PixelMap-project-v1.0.pdf');
+    expect(pdfFileName({ projectName: ' ', version: '' })).toBe('ScreenMap-project-v1.0.pdf');
   });
 
   it('defaults the metadata to today and version 1.0', () => {

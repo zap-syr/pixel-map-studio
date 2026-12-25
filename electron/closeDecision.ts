@@ -9,7 +9,7 @@ export function closeAnswer(value: unknown): CloseAnswer {
 /** Asked when the page takes longer than usual; Esc and the default wait. */
 export const BUSY_BUTTONS = ['Wait', 'Close anyway'];
 export const BUSY_QUESTION = {
-  message: 'PixelMap Studio is still busy.',
+  message: 'ScreenMap Studio is still busy.',
   detail: 'A large project can take a while. If you close anyway, unsaved changes can be lost.',
 };
 

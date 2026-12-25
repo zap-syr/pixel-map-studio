@@ -51,9 +51,9 @@ describe('project file round trip', () => {
   });
 
   it('names the file after the project, with the project extension', () => {
-    expect(projectFileName('Lexus Launch')).toBe('Lexus_Launch.pixelmap');
-    expect(projectFileName('a/b:c')).toBe('a_b_c.pixelmap');
-    expect(projectFileName('   ')).toBe('project.pixelmap');
+    expect(projectFileName('Lexus Launch')).toBe('Lexus_Launch.smstudio');
+    expect(projectFileName('a/b:c')).toBe('a_b_c.smstudio');
+    expect(projectFileName('   ')).toBe('project.smstudio');
   });
 
   it('falls back to a default name when the file has none', () => {
@@ -65,27 +65,36 @@ describe('project file round trip', () => {
 
 describe('project file validation', () => {
   it('rejects broken and foreign files with a readable error', () => {
-    for (const text of ['not json', '[]', '{"app":"other","version":1}', '{"app":"pixelmap-studio"}']) {
+    for (const text of ['not json', '[]', '{"app":"other","version":1}', '{"app":"screenmap-studio"}']) {
       const result = parseProjectFile(text, counter());
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.error.length).toBeGreaterThan(5);
     }
   });
 
+  it('accepts a file of the former name of the app and refuses a foreign one', () => {
+    const file = createProjectFile(sampleProject());
+    expect(file.app).toBe('screenmap-studio');
+    const former = parseProjectFile(JSON.stringify({ ...file, app: 'pixelmap-studio' }), counter());
+    expect(former).toMatchObject({ ok: true, warnings: [] });
+    const foreign = parseProjectFile(JSON.stringify({ ...file, app: 'other-studio' }), counter());
+    expect(foreign).toEqual({ ok: false, error: 'This is not a ScreenMap Studio project file.' });
+  });
+
   it('rejects files from a newer version', () => {
-    const result = parseProjectFile('{"app":"pixelmap-studio","version":99,"patterns":[]}', counter());
+    const result = parseProjectFile('{"app":"screenmap-studio","version":99,"patterns":[]}', counter());
     expect(result).toMatchObject({ ok: false });
     if (!result.ok) expect(result.error).toContain('newer');
   });
 
   it('rejects a project without valid screens', () => {
-    const result = parseProjectFile('{"app":"pixelmap-studio","version":1,"patterns":[1,"x"]}', counter());
+    const result = parseProjectFile('{"app":"screenmap-studio","version":1,"patterns":[1,"x"]}', counter());
     expect(result).toMatchObject({ ok: false });
   });
 
   it('repairs invalid fields with defaults and reports warnings', () => {
     const text = JSON.stringify({
-      app: 'pixelmap-studio',
+      app: 'screenmap-studio',
       version: 1,
       patterns: [{ id: 'p1', screenName: 'X', cols: -5, rows: 3, panelResX: 'big', colorTheme: 'nope', removedPanels: ['1,1', '9,9', 5] }],
       canvases: [],
@@ -102,7 +111,7 @@ describe('project file validation', () => {
 
   it('regenerates duplicate ids and skips canvas items that point to missing screens', () => {
     const text = JSON.stringify({
-      app: 'pixelmap-studio',
+      app: 'screenmap-studio',
       version: 1,
       patterns: [{ id: 'same', screenName: 'A' }, { id: 'same', screenName: 'B' }],
       canvases: [
@@ -156,7 +165,7 @@ function oldPattern(id: string, extra: Record<string, unknown> = {}): Record<str
 }
 
 function fileWith(patterns: unknown[], extra: Record<string, unknown> = {}): string {
-  return JSON.stringify({ app: 'pixelmap-studio', version: 1, patterns, canvases: [], ...extra });
+  return JSON.stringify({ app: 'screenmap-studio', version: 1, patterns, canvases: [], ...extra });
 }
 
 describe('pattern element fields', () => {

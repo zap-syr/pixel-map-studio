@@ -11,7 +11,7 @@ describe('savingText', () => {
   });
 
   it('says "Saving" in the desktop app', () => {
-    vi.stubGlobal('window', { pixelmapDesktop: {} });
+    vi.stubGlobal('window', { screenmapDesktop: {} });
     expect(savingText(3, 10)).toBe('Saving 3 / 10...');
   });
 });

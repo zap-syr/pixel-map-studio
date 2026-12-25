@@ -42,7 +42,7 @@ describe('menus', () => {
       'Release notes',
       'Report a problem',
       '|',
-      'About PixelMap Studio',
+      'About ScreenMap Studio',
     ]);
   });
 

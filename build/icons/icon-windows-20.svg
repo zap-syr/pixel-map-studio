@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
-<title>PixelMap Studio, Windows icon, 20 px</title>
+<title>ScreenMap Studio, Windows icon, 20 px</title>
 <defs><linearGradient id="w20-disc" gradientUnits="userSpaceOnUse" x1="8.200" y1="1" x2="11.800" y2="19"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient></defs>
 <g fill="url(#w20-disc)"><path transform="translate(0 2)" d="M5 2.517A9 9 0 0 0 5 17.483Z"/><path transform="translate(0 1)" d="M5 2.517A9 9 0 0 1 10 1V19A9 9 0 0 1 5 17.483Z"/><path transform="translate(0 -1)" d="M10 1A9 9 0 0 1 15 2.517V17.483A9 9 0 0 1 10 19Z"/><path transform="translate(0 -2)" d="M15 2.517A9 9 0 0 1 15 17.483Z"/></g>
 <path fill="#fff" fill-opacity="0.6" d="M5 3.500h1v15H5zM10 0h1v18h-1zM15 1.300h1v13.400h-1z"/>

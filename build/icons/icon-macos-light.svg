@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-<title>PixelMap Studio, macOS icon, light</title>
+<title>ScreenMap Studio, macOS icon, light</title>
 <defs>
 <path id="ml-plate" d="M361 0H663C767 0 819 0 875 18C936 40 984 88 1006 149C1024 205 1024 257 1024 361V663C1024 767 1024 819 1006 875C984 936 936 984 875 1006C819 1024 767 1024 663 1024H361C257 1024 205 1024 149 1006C88 984 40 936 18 875C0 819 0 767 0 663V361C0 257 0 205 18 149C40 88 88 40 149 18C205 0 257 0 361 0Z"/>
 <clipPath id="ml-clip"><use href="#ml-plate"/></clipPath>

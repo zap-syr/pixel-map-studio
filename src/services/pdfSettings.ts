@@ -8,6 +8,7 @@ import {
 import { createDefaultDeliverySpec } from './deliverySpec';
 import { createDefaultPdfMetadata, normalizeScreensPerPage } from './pdfLayout';
 
+/** Keeps the former name of the app, so saved settings are not lost. */
 const STORAGE_KEY = 'pixelmap-studio:pdf-settings';
 
 export const DEFAULT_LINK_TEXT = 'Pixel Grids';

@@ -26,7 +26,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-const folder = mkdtempSync(join(tmpdir(), 'pixelmap-write-'));
+const folder = mkdtempSync(join(tmpdir(), 'screenmap-write-'));
 const path = join(folder, 'a.txt');
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 

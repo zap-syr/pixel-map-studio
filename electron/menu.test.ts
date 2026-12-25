@@ -80,8 +80,8 @@ describe('macOS menu', () => {
     click('releaseNotes');
     click('reportProblem');
     expect(handlers.openLink.mock.calls).toEqual([
-      ['https://github.com/zap-syr/pixel-map-studio/releases'],
-      ['https://github.com/zap-syr/pixel-map-studio/issues/new'],
+      ['https://github.com/zap-syr/screenmap-studio/releases'],
+      ['https://github.com/zap-syr/screenmap-studio/issues/new'],
     ]);
   });
 

@@ -46,7 +46,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const folder = mkdtempSync(join(tmpdir(), 'pixelmap-test-'));
+const folder = mkdtempSync(join(tmpdir(), 'screenmap-test-'));
 const at = (name: string) => join(folder, name);
 
 const call = <T>(channel: string, ...args: unknown[]) => electron.handlers.get(channel)?.({ sender: {} }, ...args) as Promise<T>;
@@ -54,7 +54,7 @@ const call = <T>(channel: string, ...args: unknown[]) => electron.handlers.get(c
 const revisions = new Map<string, string>();
 const request = (id: string | null, text: string, saveAs = false) => {
   const revision = (id && revisions.get(id)) || null;
-  return { id, revision, suggestedName: 'Tour.pixelmap', data: Buffer.from(text), saveAs };
+  return { id, revision, suggestedName: 'Tour.smstudio', data: Buffer.from(text), saveAs };
 };
 const ask = (id: string, text: string) => call<DesktopSaveResult>(CHANNELS.saveProject, request(id, text));
 const answer = (asked: DesktopSaveResult, how: FileAnswer) =>
@@ -91,87 +91,87 @@ describe('saving a project', () => {
   let id = '';
 
   it('asks for a place once, then writes to the same file', async () => {
-    electron.save.push(at('Tour.pixelmap'));
+    electron.save.push(at('Tour.smstudio'));
     const first = await save(null, 'one');
-    expect(first).toMatchObject({ status: 'saved', fileName: 'Tour.pixelmap' });
+    expect(first).toMatchObject({ status: 'saved', fileName: 'Tour.smstudio' });
     id = first.status === 'saved' ? first.id : '';
 
     electron.asked.length = 0;
-    const saved = { status: 'saved', id, fileName: 'Tour.pixelmap', revision: expect.any(String) };
+    const saved = { status: 'saved', id, fileName: 'Tour.smstudio', revision: expect.any(String) };
     expect(await save(id, 'two')).toEqual(saved);
-    expect(read('Tour.pixelmap')).toBe('two');
+    expect(read('Tour.smstudio')).toBe('two');
     expect(electron.asked).toEqual([]);
   });
 
   it('asks before writing over a change made elsewhere', async () => {
-    writeFileSync(at('Tour.pixelmap'), 'other PC');
+    writeFileSync(at('Tour.smstudio'), 'other PC');
     electron.answers.push('cancel');
     expect(await save(id, 'three')).toEqual({ status: 'cancelled' });
-    expect(read('Tour.pixelmap')).toBe('other PC');
+    expect(read('Tour.smstudio')).toBe('other PC');
 
     electron.answers.push('overwrite');
     expect(await save(id, 'three')).toMatchObject({ status: 'saved', id });
-    expect(read('Tour.pixelmap')).toBe('three');
+    expect(read('Tour.smstudio')).toBe('three');
   });
 
   it('takes an answer once, and only for the question that is open', async () => {
-    writeFileSync(at('Tour.pixelmap'), 'other PC');
+    writeFileSync(at('Tour.smstudio'), 'other PC');
     const first = await ask(id, 'late');
     const second = await ask(id, 'now');
     expect(await answer(first, 'overwrite')).toEqual({ status: 'cancelled' });
-    expect(read('Tour.pixelmap')).toBe('other PC');
+    expect(read('Tour.smstudio')).toBe('other PC');
     expect(await answer(second, 'overwrite')).toMatchObject({ status: 'saved' });
-    writeFileSync(at('Tour.pixelmap'), 'other PC');
+    writeFileSync(at('Tour.smstudio'), 'other PC');
     expect(await answer(second, 'overwrite')).toEqual({ status: 'cancelled' });
-    expect(read('Tour.pixelmap')).toBe('other PC');
+    expect(read('Tour.smstudio')).toBe('other PC');
   });
 
   it('asks again when the file changes once more before Overwrite', async () => {
-    writeFileSync(at('Tour.pixelmap'), 'other PC');
+    writeFileSync(at('Tour.smstudio'), 'other PC');
     const asked = await ask(id, 'mine');
-    writeFileSync(at('Tour.pixelmap'), 'changed again');
+    writeFileSync(at('Tour.smstudio'), 'changed again');
     const again = await answer(asked, 'overwrite');
     expect(again).toMatchObject({ status: 'ask', question: { kind: 'changed' } });
-    expect(read('Tour.pixelmap')).toBe('changed again');
+    expect(read('Tour.smstudio')).toBe('changed again');
     expect(await answer(again, 'overwrite')).toMatchObject({ status: 'saved' });
-    expect(read('Tour.pixelmap')).toBe('mine');
+    expect(read('Tour.smstudio')).toBe('mine');
   });
 
   it('offers Save as for a change made elsewhere, and binds to the new file', async () => {
-    writeFileSync(at('Tour.pixelmap'), 'other PC');
+    writeFileSync(at('Tour.smstudio'), 'other PC');
     electron.answers.push('saveAs');
-    electron.save.push(at('Mine.pixelmap'));
+    electron.save.push(at('Mine.smstudio'));
     const result = await save(id, 'mine');
-    expect(result).toMatchObject({ status: 'saved', fileName: 'Mine.pixelmap' });
+    expect(result).toMatchObject({ status: 'saved', fileName: 'Mine.smstudio' });
     expect(result.status === 'saved' && result.id).not.toBe(id);
-    expect(read('Tour.pixelmap')).toBe('other PC');
+    expect(read('Tour.smstudio')).toBe('other PC');
     id = result.status === 'saved' ? result.id : '';
   });
 
   it('says that the file is gone instead of writing it again', async () => {
-    rmSync(at('Mine.pixelmap'));
+    rmSync(at('Mine.smstudio'));
     electron.asked.length = 0;
     electron.answers.push('cancel');
     expect(await save(id, 'x')).toEqual({ status: 'cancelled' });
-    expect(electron.asked).toEqual([fileQuestionText({ kind: 'missing', name: 'Mine.pixelmap' })]);
-    expect(readdirSync(folder)).not.toContain('Mine.pixelmap');
+    expect(electron.asked).toEqual([fileQuestionText({ kind: 'missing', name: 'Mine.smstudio' })]);
+    expect(readdirSync(folder)).not.toContain('Mine.smstudio');
     // Overwrite is for a changed file only
     expect(await answer(await ask(id, 'x'), 'overwrite')).toEqual({ status: 'cancelled' });
-    expect(readdirSync(folder)).not.toContain('Mine.pixelmap');
+    expect(readdirSync(folder)).not.toContain('Mine.smstudio');
   });
 
   it('says that the file cannot be written and offers another place', async () => {
-    electron.save.push(at('blocked.pixelmap'));
+    electron.save.push(at('blocked.smstudio'));
     const first = await save(null, 'one');
     // A folder in its place cannot be read or written over
-    rmSync(at('blocked.pixelmap'));
-    mkdirSync(at('blocked.pixelmap'));
+    rmSync(at('blocked.smstudio'));
+    mkdirSync(at('blocked.smstudio'));
     electron.asked.length = 0;
     electron.answers.push('saveAs');
-    electron.save.push(at('free.pixelmap'));
+    electron.save.push(at('free.smstudio'));
     const result = await save(first.status === 'saved' ? first.id : null, 'two');
-    expect(electron.asked[0]).toBe(fileQuestionText({ kind: 'unreadable', name: 'blocked.pixelmap' }));
-    expect(result).toMatchObject({ status: 'saved', fileName: 'free.pixelmap' });
+    expect(electron.asked[0]).toBe(fileQuestionText({ kind: 'unreadable', name: 'blocked.smstudio' }));
+    expect(result).toMatchObject({ status: 'saved', fileName: 'free.smstudio' });
   });
 
   it('never writes over an opened .json', async () => {
@@ -179,66 +179,77 @@ describe('saving a project', () => {
     const opened = await open('old.json');
     electron.asked.length = 0;
     expect(await save(opened.id, 'new')).toEqual({ status: 'cancelled' });
-    expect(electron.asked).toEqual([`save as ${at('old.pixelmap')}`]);
+    expect(electron.asked).toEqual([`save as ${at('old.smstudio')}`]);
     expect(read('old.json')).toBe('{}');
   });
 
+  it('opens a file of the former extension and saves it beside it, leaving it untouched', async () => {
+    writeFileSync(at('Show.pixelmap'), 'former');
+    const opened = await open('Show.pixelmap');
+    electron.asked.length = 0;
+    electron.save.push(at('Show.smstudio'));
+    expect(await save(opened.id, 'new')).toMatchObject({ status: 'saved', fileName: 'Show.smstudio' });
+    expect(electron.asked).toEqual([`save as ${at('Show.smstudio')}`]);
+    expect(read('Show.smstudio')).toBe('new');
+    expect(read('Show.pixelmap')).toBe('former');
+  });
+
   it('keeps what a binding has seen when the file is opened again and the question is cancelled', async () => {
-    writeFileSync(at('two.pixelmap'), 'seen');
-    const bound = await open('two.pixelmap');
-    writeFileSync(at('two.pixelmap'), 'changed elsewhere');
-    await open('two.pixelmap');
+    writeFileSync(at('two.smstudio'), 'seen');
+    const bound = await open('two.smstudio');
+    writeFileSync(at('two.smstudio'), 'changed elsewhere');
+    await open('two.smstudio');
     electron.answers.push('cancel');
     expect(await save(bound.id, 'mine')).toEqual({ status: 'cancelled' });
-    expect(read('two.pixelmap')).toBe('changed elsewhere');
+    expect(read('two.smstudio')).toBe('changed elsewhere');
   });
 
   it('compares the file with what the page is based on, not with what was read last', async () => {
-    writeFileSync(at('stale.pixelmap'), 'old');
-    const opened = await open('stale.pixelmap');
+    writeFileSync(at('stale.smstudio'), 'old');
+    const opened = await open('stale.smstudio');
     await save(opened.id, 'newer');
     // A page restored from an autosave that was not updated by that save
     revisions.set(opened.id, opened.revision);
     electron.asked.length = 0;
     electron.answers.push('cancel');
     expect(await save(opened.id, 'old again')).toEqual({ status: 'cancelled' });
-    expect(electron.asked).toEqual([fileQuestionText({ kind: 'changed', name: 'stale.pixelmap' })]);
-    expect(read('stale.pixelmap')).toBe('newer');
+    expect(electron.asked).toEqual([fileQuestionText({ kind: 'changed', name: 'stale.smstudio' })]);
+    expect(read('stale.smstudio')).toBe('newer');
   });
 
   it('writes through a link, which stays a link', async (context) => {
-    writeFileSync(at('target.pixelmap'), 'one');
+    writeFileSync(at('target.smstudio'), 'one');
     try {
-      symlinkSync(at('target.pixelmap'), at('link.pixelmap'), 'file');
+      symlinkSync(at('target.smstudio'), at('link.smstudio'), 'file');
     } catch {
       // Windows without the right to make links
       context.skip();
     }
-    const opened = await open('link.pixelmap');
-    expect(await save(opened.id, 'two')).toMatchObject({ status: 'saved', fileName: 'link.pixelmap' });
-    expect(lstatSync(at('link.pixelmap')).isSymbolicLink()).toBe(true);
-    expect(read('target.pixelmap')).toBe('two');
+    const opened = await open('link.smstudio');
+    expect(await save(opened.id, 'two')).toMatchObject({ status: 'saved', fileName: 'link.smstudio' });
+    expect(lstatSync(at('link.smstudio')).isSymbolicLink()).toBe(true);
+    expect(read('target.smstudio')).toBe('two');
   });
 
   it('does not replace a read-only file', async () => {
-    writeFileSync(at('locked.pixelmap'), 'keep');
-    const opened = await open('locked.pixelmap');
-    chmodSync(at('locked.pixelmap'), 0o444);
+    writeFileSync(at('locked.smstudio'), 'keep');
+    const opened = await open('locked.smstudio');
+    chmodSync(at('locked.smstudio'), 0o444);
     electron.asked.length = 0;
     electron.answers.push('cancel');
     expect(await save(opened.id, 'new')).toEqual({ status: 'cancelled' });
-    expect(electron.asked).toEqual([expect.stringContaining('"locked.pixelmap" could not be written. ')]);
-    expect(read('locked.pixelmap')).toBe('keep');
-    expect(statSync(at('locked.pixelmap')).mode & 0o200).toBe(0);
-    chmodSync(at('locked.pixelmap'), 0o644);
+    expect(electron.asked).toEqual([expect.stringContaining('"locked.smstudio" could not be written. ')]);
+    expect(read('locked.smstudio')).toBe('keep');
+    expect(statSync(at('locked.smstudio')).mode & 0o200).toBe(0);
+    chmodSync(at('locked.smstudio'), 0o644);
   });
 
   it('refuses requests that are not a project', async () => {
     for (const request of [
       null,
       { id: null, suggestedName: 'a.png', data: Buffer.from('x'), saveAs: false },
-      { id: null, suggestedName: 'a.pixelmap', data: 'x', saveAs: false },
-      { id: null, suggestedName: 'a.pixelmap', data: Buffer.from('x') },
+      { id: null, suggestedName: 'a.smstudio', data: 'x', saveAs: false },
+      { id: null, suggestedName: 'a.smstudio', data: Buffer.from('x') },
     ]) {
       expect(await call<SaveProjectResult>(CHANNELS.saveProject, request)).toMatchObject({ status: 'error' });
     }
@@ -246,9 +257,9 @@ describe('saving a project', () => {
 
   it('reads only what it was asked for by an id or the system, never a path of the page', async () => {
     expect(await call(CHANNELS.readProject, at('old.json'))).toEqual({ status: 'none' });
-    expect(await call(CHANNELS.openDroppedProject, 'relative.pixelmap')).toEqual({ status: 'none' });
-    queueExternalProject(at('two.pixelmap'));
-    expect(await call(CHANNELS.takeExternalProject)).toMatchObject({ status: 'opened', fileName: 'two.pixelmap' });
+    expect(await call(CHANNELS.openDroppedProject, 'relative.smstudio')).toEqual({ status: 'none' });
+    queueExternalProject(at('two.smstudio'));
+    expect(await call(CHANNELS.takeExternalProject)).toMatchObject({ status: 'opened', fileName: 'two.smstudio' });
     expect(await call(CHANNELS.takeExternalProject)).toEqual({ status: 'none' });
   });
 });

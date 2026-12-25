@@ -83,11 +83,11 @@ export function getAddressProblem(address: string): string | null {
     : 'Not printed: the address must start with http:// or https://';
 }
 
-/** PixelMap-{projectName}-v{version}.pdf with characters unsafe for file names replaced. */
+/** ScreenMap-{projectName}-v{version}.pdf with characters unsafe for file names replaced. */
 export function pdfFileName(meta: Pick<PdfProjectMetadata, 'projectName' | 'version'>): string {
   // Dots stay in the version (1.2), everything else unsafe becomes "_"
   const version = meta.version.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_') || '1.0';
-  return `PixelMap-${sanitizeFileNamePart(meta.projectName, 'project')}-v${version}.pdf`;
+  return `ScreenMap-${sanitizeFileNamePart(meta.projectName, 'project')}-v${version}.pdf`;
 }
 
 /** One page of the document, before it is turned into pdfmake content. */

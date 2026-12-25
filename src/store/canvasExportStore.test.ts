@@ -7,7 +7,7 @@ afterEach(() => {
 
 describe('runCanvasExport', () => {
   it('says "Done" in the desktop app, where the files are written by then', async () => {
-    vi.stubGlobal('window', { pixelmapDesktop: {} });
+    vi.stubGlobal('window', { screenmapDesktop: {} });
     await runCanvasExport('batch', async () => {});
     expect(getCanvasExportState().progress).toBe('Done');
     vi.unstubAllGlobals();

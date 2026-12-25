@@ -11,7 +11,7 @@ import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION } from '../types/project';
 import { fileReason } from './fileErrors';
 import { randomId } from './id';
 import type { FileQuestion, FileSaveRequest, FileSaveResult, ProjectFiles } from './projectFiles';
-import { isOpenable, isWritable, saveStep, type DiskState } from './saveStep';
+import { isOpenable, isWritable, OPENABLE_EXTENSIONS, saveStep, type DiskState } from './saveStep';
 
 export interface FileWriter {
   write: (data: Uint8Array<ArrayBuffer>) => Promise<void>;
@@ -72,8 +72,8 @@ export function findPickers(win: Window): FilePickers | undefined {
 }
 
 /** The pickers of both directions open in the same folder. */
-const PICKER_ID = 'pixelmap-project';
-const PROJECT_TYPE = 'PixelMap Studio project';
+const PICKER_ID = 'screenmap-project';
+const PROJECT_TYPE = 'ScreenMap Studio project';
 
 const errorName = (err: unknown): string => (err instanceof Error || err instanceof DOMException ? err.name : '');
 const reason = (err: unknown): string => fileReason(errorName(err) || undefined);
@@ -227,7 +227,7 @@ export function createBrowserFiles({ pickers, isActive }: BrowserFilesEnv) {
     try {
       const [handle] = await pickers.showOpenFilePicker({
         id: PICKER_ID,
-        types: [{ description: PROJECT_TYPE, accept: { 'application/json': [PROJECT_FILE_EXTENSION, '.json'] } }],
+        types: [{ description: PROJECT_TYPE, accept: { 'application/json': [...OPENABLE_EXTENSIONS] } }],
       });
       return handle ? await read(handle) : { status: 'none' };
     } catch (err) {

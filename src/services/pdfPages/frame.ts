@@ -57,7 +57,7 @@ export function getNoticeLines(measure: Measure, notice: string, companyName: st
 
 /** The mark and the name of the app, centered on cx, cy: what the logo cell shows without an uploaded logo. */
 function appLogo(measure: Measure, cx: number, cy: number): PageItem[] {
-  const first = 'PixelMap ';
+  const first = 'ScreenMap ';
   const second = 'Studio';
   const markW = APP_MARK_H * MARK_RATIO;
   const firstW = measure(first, APP_NAME_SIZE, true);

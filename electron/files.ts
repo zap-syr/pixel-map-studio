@@ -8,7 +8,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { DesktopSaveResult, FileQuestion, OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
-import { MAX_PROJECT_BYTES } from '../src/types/project.ts';
+import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION } from '../src/types/project.ts';
 import { CHANNELS } from './channels.ts';
 import { openDialog, saveDialog } from './dialogs.ts';
 import {
@@ -17,6 +17,7 @@ import {
   hashOf,
   isOpenable,
   isWritable,
+  OPENABLE_EXTENSIONS,
   parseDocuments,
   saveStep,
   type DiskState,
@@ -25,7 +26,9 @@ import {
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
 import { codeOf, defaultFolder, handleTrusted, rememberFolder, writeSafely } from './saving.ts';
 
-const PROJECT_TYPE = SAVE_TYPES['pixelmap'] ?? 'pixelmap';
+/** The extension as the dialogs of Electron take it, without the dot. */
+const EXTENSION = PROJECT_FILE_EXTENSION.slice(1);
+const PROJECT_TYPE = SAVE_TYPES[EXTENSION] ?? EXTENSION;
 const NOT_WRITTEN: SaveProjectResult = { status: 'error', message: 'There is nothing to write' };
 
 let registry = createRegistry();
@@ -64,7 +67,7 @@ async function readProjectFile(path: string, id: string = randomUUID()): Promise
 async function openProject(window: BrowserWindow): Promise<OpenResult> {
   const { canceled, filePaths } = await openDialog(window, {
     defaultPath: defaultFolder(),
-    filters: [{ name: PROJECT_TYPE, extensions: ['pixelmap', 'json'] }],
+    filters: [{ name: PROJECT_TYPE, extensions: OPENABLE_EXTENSIONS.map((extension) => extension.slice(1)) }],
     properties: ['openFile'],
   });
   const path = filePaths[0];
@@ -111,14 +114,14 @@ async function saveAs(
 ): Promise<SaveProjectResult> {
   // The present file, as a project file, in its folder
   const defaultPath = entry
-    ? join(dirname(entry.path), `${basename(entry.path, extname(entry.path))}.pixelmap`)
+    ? join(dirname(entry.path), `${basename(entry.path, extname(entry.path))}${PROJECT_FILE_EXTENSION}`)
     : join(defaultFolder(), suggestedName);
   const { canceled, filePath } = await saveDialog(window, {
     defaultPath,
-    filters: [{ name: PROJECT_TYPE, extensions: ['pixelmap'] }],
+    filters: [{ name: PROJECT_TYPE, extensions: [EXTENSION] }],
   });
   if (canceled || !filePath) return { status: 'cancelled' };
-  if (!isWritable(filePath)) return { status: 'error', message: 'The name of a project file ends with .pixelmap.' };
+  if (!isWritable(filePath)) return { status: 'error', message: `The name of a project file ends with ${PROJECT_FILE_EXTENSION}.` };
   return writeProject(randomUUID(), filePath, data);
 }
 
@@ -178,7 +181,7 @@ async function saveProject(window: BrowserWindow, request: unknown): Promise<Des
   const { id, revision, suggestedName, data, saveAs: asNew } = request as Record<string, unknown>;
   const name = cleanFileName(suggestedName);
   if (!(data instanceof Uint8Array) || data.length === 0 || data.length > MAX_PROJECT_BYTES) return NOT_WRITTEN;
-  if (!name || extensionOf(name) !== 'pixelmap' || typeof asNew !== 'boolean') return NOT_WRITTEN;
+  if (!name || extensionOf(name) !== EXTENSION || typeof asNew !== 'boolean') return NOT_WRITTEN;
 
   const entry = registry.get(id);
   if (!entry || asNew || !isWritable(entry.path)) return saveAs(window, entry, name, data);

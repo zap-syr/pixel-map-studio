@@ -38,7 +38,7 @@ describe('cleanFileName', () => {
   it('never returns a path or a name Windows cannot write', () => {
     expect(cleanFileName('..\\..\\evil.png')).toBe('_.._evil.png');
     expect(cleanFileName('/etc/passwd.pdf')).toBe('_etc_passwd.pdf');
-    expect(cleanFileName('CON.pixelmap')).toBe('_CON.pixelmap');
+    expect(cleanFileName('CON.smstudio')).toBe('_CON.smstudio');
     expect(cleanFileName('...png')).toBe('file.png');
   });
 

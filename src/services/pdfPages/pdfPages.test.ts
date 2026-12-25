@@ -95,7 +95,7 @@ describe('title block', () => {
 
   it('shows the logo of the app, inside its cell, only without an uploaded one', () => {
     const items = buildFrame(measure, { ...meta, companyName: 'Acme' }, null, 'Cover', 1, 3);
-    expect(words(items)).toEqual(expect.arrayContaining(['PixelMap', 'Studio']));
+    expect(words(items)).toEqual(expect.arrayContaining(['ScreenMap', 'Studio']));
     // The typed name stays in the notice and gets no cell of its own
     expect(words(items)).not.toContain('Acme');
     expect(words(items).join(' ')).toContain('Acme');
@@ -110,7 +110,7 @@ describe('title block', () => {
 
     const own = buildFrame(measure, meta, { key: 'logo', aspect: 3 }, 'Cover', 1, 3);
     expect(own.some((i) => i.kind === 'svg')).toBe(false);
-    expect(words(own)).not.toContain('PixelMap');
+    expect(words(own)).not.toContain('ScreenMap');
     expect(own).toContainEqual(expect.objectContaining({ kind: 'image', key: 'logo' }));
   });
 

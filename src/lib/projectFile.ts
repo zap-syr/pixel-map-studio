@@ -2,6 +2,7 @@ import type { CanvasItem, CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import {
   DEFAULT_PROJECT_NAME,
+  LEGACY_APP_ID,
   PROJECT_APP_ID,
   PROJECT_FILE_EXTENSION,
   PROJECT_FILE_VERSION,
@@ -210,7 +211,7 @@ function sanitizeCanvas(
 }
 
 /**
- * Parses and validates the text of a project file. Anything that is not a PixelMap Studio file
+ * Parses and validates the text of a project file. Anything that is not a ScreenMap Studio file
  * gives a readable error; recoverable problems are repaired and reported as warnings. `withoutData` is for the
  * autosave, which keeps the picture data elsewhere.
  */
@@ -234,8 +235,8 @@ export function parseProjectValue(
   newId: IdFactory = randomId,
   withoutData = false,
 ): ParseResult {
-  if (!isObject(raw) || raw.app !== PROJECT_APP_ID) {
-    return { ok: false, error: 'This is not a PixelMap Studio project file.' };
+  if (!isObject(raw) || (raw.app !== PROJECT_APP_ID && raw.app !== LEGACY_APP_ID)) {
+    return { ok: false, error: 'This is not a ScreenMap Studio project file.' };
   }
   if (typeof raw.version !== 'number' || !Number.isInteger(raw.version) || raw.version < 1) {
     return { ok: false, error: 'The project file has no valid version.' };
@@ -243,7 +244,7 @@ export function parseProjectValue(
   if (raw.version > PROJECT_FILE_VERSION) {
     return {
       ok: false,
-      error: `The project was saved by a newer version of PixelMap Studio (file version ${raw.version}).`,
+      error: `The project was saved by a newer version of ScreenMap Studio (file version ${raw.version}).`,
     };
   }
   const file = migrateProjectFile(raw);

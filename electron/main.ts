@@ -12,7 +12,7 @@ import { askPage, confirmClose, GONE, watchSteps } from './closing.ts';
 import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
 import { contextMenuTemplate } from './contextMenu.ts';
 import { bringForward } from './dialogs.ts';
-import { isWritable } from './documents.ts';
+import { isProjectFile } from './documents.ts';
 import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
 import { macMenu, parseMenuState } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
@@ -20,7 +20,7 @@ import { registerSaving } from './saving.ts';
 import { boundsToSave, MIN_WINDOW, parseWindowState, placeWindow, type WindowState } from './windowBounds.ts';
 
 /** Address of the Vite dev server; ignored by a packaged app. */
-const devUrl = app.isPackaged ? undefined : process.env['PIXELMAP_DEV_URL'];
+const devUrl = app.isPackaged ? undefined : process.env['SCREENMAP_DEV_URL'];
 const appUrl = devUrl ?? `${APP_ORIGIN}/index.html`;
 const webRoot = join(__dirname, '..', 'dist');
 
@@ -214,7 +214,7 @@ function createWindow(): void {
     minHeight: MIN_WINDOW.height,
     show: false,
     backgroundColor: BACKGROUND,
-    title: 'PixelMap Studio',
+    title: 'ScreenMap Studio',
     // A packaged app takes the icon of its executable
     ...(!app.isPackaged && process.platform === 'win32' && { icon: join(__dirname, '..', 'build/icons/icon.ico') }),
     ...(custom && {
@@ -375,7 +375,7 @@ function start(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
   ]);
-  if (process.platform === 'win32') app.setAppUserModelId('io.github.zapsyr.pixelmapstudio');
+  if (process.platform === 'win32') app.setAppUserModelId('io.github.zapsyr.screenmapstudio');
 
   app.on('second-instance', (_event, argv, workingDirectory, data) => {
     // The arguments as the second start had them; Chromium may reorder those of `argv`
@@ -386,7 +386,7 @@ function start(): void {
   // macOS, also before the app is ready
   app.on('open-file', (event, path) => {
     event.preventDefault();
-    if (!isWritable(path) || Date.now() - lastOpenFile < SAME_SELECTION_MS) return;
+    if (!isProjectFile(path) || Date.now() - lastOpenFile < SAME_SELECTION_MS) return;
     lastOpenFile = Date.now();
     openExternalProject(path);
   });

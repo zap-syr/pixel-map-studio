@@ -10,8 +10,8 @@ describe('saveChangesText', () => {
 
 describe('fileQuestionText', () => {
   it('carries the reason of a file that could not be written', () => {
-    const problem = '"a.pixelmap" could not be written (no permission).';
-    expect(fileQuestionText({ kind: 'unwritable', name: 'a.pixelmap', problem })).toContain(problem);
+    const problem = '"a.smstudio" could not be written (no permission).';
+    expect(fileQuestionText({ kind: 'unwritable', name: 'a.smstudio', problem })).toContain(problem);
   });
 });
 

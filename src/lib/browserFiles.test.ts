@@ -44,7 +44,7 @@ function fakeFile(name: string, content = '') {
   return file;
 }
 
-function setup(chosen = fakeFile('Stage.pixelmap'), active = true) {
+function setup(chosen = fakeFile('Stage.smstudio'), active = true) {
   const asked: FileQuestion[] = [];
   const answers: FileAnswer[] = [];
   const pickers = {
@@ -66,7 +66,7 @@ function setup(chosen = fakeFile('Stage.pixelmap'), active = true) {
   const request = (over: Partial<FileSaveRequest> = {}): FileSaveRequest => ({
     id: null,
     revision: (over.id && seen.get(over.id)) || null,
-    suggestedName: 'Project.pixelmap',
+    suggestedName: 'Project.smstudio',
     saveAs: false,
     data: () => bytes('new'),
     ask: async (question) => {
@@ -89,7 +89,7 @@ describe('saving in a browser', () => {
     const { files, pickers, chosen, request, bind } = setup();
     const id = await bind();
     expect(chosen.content).toBe('first');
-    const saved = { status: 'saved', id, fileName: 'Stage.pixelmap', revision: expect.any(String) };
+    const saved = { status: 'saved', id, fileName: 'Stage.smstudio', revision: expect.any(String) };
     expect(await files.save(request({ id }))).toEqual(saved);
     expect(await files.save(request({ id }))).toMatchObject({ status: 'saved' });
     expect(chosen.content).toBe('new');
@@ -128,7 +128,7 @@ describe('saving in a browser', () => {
     expect(await files.save(request())).toEqual({
       status: 'error',
       message:
-        '"Stage.pixelmap" could not be written: there is not enough free space. The chosen file may be empty now: save the project again.',
+        '"Stage.smstudio" could not be written: there is not enough free space. The chosen file may be empty now: save the project again.',
     });
     expect(chosen.aborted).toBe(1);
   });
@@ -149,7 +149,7 @@ describe('saving in a browser', () => {
     expect(chosen.content).toBe('first');
     expect(chosen.aborted).toBe(1);
     expect(asked).toEqual([
-      { kind: 'unwritable', name: 'Stage.pixelmap', problem: 'The browser reported an error (InvalidStateError).' },
+      { kind: 'unwritable', name: 'Stage.smstudio', problem: 'The browser reported an error (InvalidStateError).' },
       // A code without a plain reason stays as it is
     ]);
   });
@@ -167,8 +167,8 @@ describe('saving in a browser', () => {
     expect(asked.map((q) => q.kind)).toEqual(['unwritable', 'unwritable']);
 
     answers.push('saveAs');
-    pickers.showSaveFilePicker.mockResolvedValueOnce(fakeFile('Copy.pixelmap').handle);
-    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'Copy.pixelmap' });
+    pickers.showSaveFilePicker.mockResolvedValueOnce(fakeFile('Copy.smstudio').handle);
+    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'Copy.smstudio' });
   });
 
   it('asks before writing over a file changed elsewhere', async () => {
@@ -177,16 +177,16 @@ describe('saving in a browser', () => {
     chosen.content = 'other';
     expect(await files.save(request({ id }))).toEqual({ status: 'cancelled' });
     expect(chosen.content).toBe('other');
-    expect(asked).toEqual([{ kind: 'changed', name: 'Stage.pixelmap' }]);
+    expect(asked).toEqual([{ kind: 'changed', name: 'Stage.smstudio' }]);
 
-    const copy = fakeFile('Copy.pixelmap');
+    const copy = fakeFile('Copy.smstudio');
     pickers.showSaveFilePicker.mockResolvedValueOnce(copy.handle);
     answers.push('saveAs');
-    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'Copy.pixelmap' });
+    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'Copy.smstudio' });
     expect([chosen.content, copy.content]).toEqual(['other', 'new']);
 
     answers.push('overwrite');
-    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'Stage.pixelmap' });
+    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'Stage.smstudio' });
     expect(chosen.content).toBe('new');
   });
 
@@ -195,10 +195,10 @@ describe('saving in a browser', () => {
     const id = await bind();
     chosen.gone = true;
     expect(await files.save(request({ id }))).toEqual({ status: 'cancelled' });
-    expect(asked).toEqual([{ kind: 'missing', name: 'Stage.pixelmap' }]);
+    expect(asked).toEqual([{ kind: 'missing', name: 'Stage.smstudio' }]);
     answers.push('saveAs');
-    pickers.showSaveFilePicker.mockResolvedValueOnce(fakeFile('New.pixelmap').handle);
-    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'New.pixelmap' });
+    pickers.showSaveFilePicker.mockResolvedValueOnce(fakeFile('New.smstudio').handle);
+    expect(await files.save(request({ id }))).toMatchObject({ status: 'saved', fileName: 'New.smstudio' });
   });
 
   it('always asks for "Save as", suggesting the present file in its folder', async () => {
@@ -206,7 +206,7 @@ describe('saving in a browser', () => {
     const id = await bind();
     await files.save(request({ id, saveAs: true }));
     expect(pickers.showSaveFilePicker).toHaveBeenLastCalledWith(
-      expect.objectContaining({ suggestedName: 'Stage.pixelmap', startIn: chosen.handle }),
+      expect.objectContaining({ suggestedName: 'Stage.smstudio', startIn: chosen.handle }),
     );
   });
 
@@ -215,16 +215,34 @@ describe('saving in a browser', () => {
     const { files, pickers, request } = setup(json);
     const opened = await files.open();
     if (opened.status !== 'opened') throw new Error(opened.status);
-    pickers.showSaveFilePicker.mockResolvedValueOnce(fakeFile('old.pixelmap').handle);
-    expect(await files.save(request({ id: opened.id }))).toMatchObject({ fileName: 'old.pixelmap' });
+    pickers.showSaveFilePicker.mockResolvedValueOnce(fakeFile('old.smstudio').handle);
+    expect(await files.save(request({ id: opened.id }))).toMatchObject({ fileName: 'old.smstudio' });
     expect(pickers.showSaveFilePicker).toHaveBeenLastCalledWith(
-      expect.objectContaining({ suggestedName: 'old.pixelmap' }),
+      expect.objectContaining({ suggestedName: 'old.smstudio' }),
     );
     expect(json.content).toBe('{}');
   });
 
+  it('offers the former extension in the open dialog and never writes over such a file', async () => {
+    const former = fakeFile('Show.pixelmap', 'old');
+    const { files, pickers, request } = setup(former);
+    const opened = await files.open();
+    if (opened.status !== 'opened') throw new Error(opened.status);
+    expect(pickers.showOpenFilePicker).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        types: [expect.objectContaining({ accept: { 'application/json': ['.smstudio', '.pixelmap', '.json'] } })],
+      }),
+    );
+    pickers.showSaveFilePicker.mockResolvedValueOnce(fakeFile('Show.smstudio').handle);
+    expect(await files.save(request({ id: opened.id }))).toMatchObject({ fileName: 'Show.smstudio' });
+    expect(pickers.showSaveFilePicker).toHaveBeenLastCalledWith(
+      expect.objectContaining({ suggestedName: 'Show.smstudio', startIn: former.handle }),
+    );
+    expect(former.content).toBe('old');
+  });
+
   it('writes to an opened project file without a picker', async () => {
-    const { files, pickers, chosen, request } = setup(fakeFile('a.pixelmap', 'old'));
+    const { files, pickers, chosen, request } = setup(fakeFile('a.smstudio', 'old'));
     const opened = await files.open();
     if (opened.status !== 'opened') throw new Error(opened.status);
     expect(await files.save(request({ id: opened.id }))).toMatchObject({ status: 'saved' });
@@ -292,16 +310,16 @@ describe('a dropped file', () => {
     ({ getAsFileSystemHandle: async () => handle }) as unknown as DataTransferItem;
 
   it('is bound when the drop gives a handle', async () => {
-    const { files, chosen } = setup(fakeFile('a.pixelmap', 'old'));
-    expect(await files.openDropped(new File([], 'a.pixelmap'), item(chosen.handle))).toMatchObject({
+    const { files, chosen } = setup(fakeFile('a.smstudio', 'old'));
+    expect(await files.openDropped(new File([], 'a.smstudio'), item(chosen.handle))).toMatchObject({
       status: 'opened',
-      fileName: 'a.pixelmap',
+      fileName: 'a.smstudio',
     });
   });
 
   it('is read as a plain file otherwise', async () => {
     const { files } = setup();
-    const file = new File([], 'a.pixelmap');
+    const file = new File([], 'a.smstudio');
     for (const dropped of [undefined, item(null), item({ kind: 'directory', name: 'x' })]) {
       expect(await files.openDropped(file, dropped)).toEqual({ status: 'none' });
     }

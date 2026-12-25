@@ -4,6 +4,7 @@ import type { Density } from '../types/app'
 
 export type { Density }
 
+// The former name of the app is kept in the key, so the saved choice stays
 export const DENSITY_STORAGE_KEY = 'pixelmap.density'
 export const DEFAULT_DENSITY: Density = 'comfortable'
 

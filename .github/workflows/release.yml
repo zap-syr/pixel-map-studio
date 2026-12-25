@@ -137,9 +137,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            installers/PixelMapStudio-Setup.exe \
-            installers/PixelMapStudio-macOS-arm64.dmg \
-            installers/PixelMapStudio-macOS-x64.dmg \
+            installers/ScreenMapStudio-Setup.exe \
+            installers/ScreenMapStudio-macOS-arm64.dmg \
+            installers/ScreenMapStudio-macOS-x64.dmg \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md \
             --verify-tag

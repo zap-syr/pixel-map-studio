@@ -40,7 +40,7 @@ export default function TopBar({ domain, onDomainChange }: TopBarProps) {
     <header className="app-titlebar grid h-11 min-w-[calc(643px+2*var(--space-pad))] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 border-b border-line bg-panel select-none">
       <div className="app-titlebar-start flex min-w-0 items-center gap-1.5">
         <AppMark />
-        <h1 className="sr-only">PixelMap Studio</h1>
+        <h1 className="sr-only">ScreenMap Studio</h1>
         <FileMenu onExportPdf={() => setPdfOpen(true)} />
         <span aria-hidden className="app-titlebar-divider h-4 w-px shrink-0 bg-popover" />
         <ProjectNameField name={projectName} unsaved={unsaved} onRename={setProjectName} />

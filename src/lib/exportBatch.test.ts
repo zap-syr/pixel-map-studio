@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 const job = (name: string) => ({ fileName: `${name}.png`, label: name, render: async () => new Blob(['x']) });
-const desktop = (over: object) => vi.stubGlobal('window', { pixelmapDesktop: over });
+const desktop = (over: object) => vi.stubGlobal('window', { screenmapDesktop: over });
 
 describe('downloadBatch in the desktop app', () => {
   it('is cancelled with the folder dialog', async () => {

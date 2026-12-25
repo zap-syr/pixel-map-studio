@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="168 126 688 772">
-<title>PixelMap Studio, mark</title>
+<title>ScreenMap Studio, mark</title>
 <defs>
 <linearGradient id="mk-disc" gradientUnits="userSpaceOnUse" x1="443" y1="168" x2="581" y2="856"><stop offset="0" stop-color="#ffa257"/><stop offset="0.45" stop-color="#ff4a22"/><stop offset="1" stop-color="#cc0d3d"/></linearGradient>
 <linearGradient id="mk-glass"><stop offset="0" stop-color="#7a1420" stop-opacity="0.34"/><stop offset="0.012" stop-color="#7a1420" stop-opacity="0.3"/><stop offset="0.016" stop-color="#fff" stop-opacity="0.85"/><stop offset="0.045" stop-color="#fff" stop-opacity="0.8"/><stop offset="0.075" stop-color="#fff" stop-opacity="0.36"/><stop offset="0.15" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#7a1420" stop-opacity="0.3"/></linearGradient>

@@ -11,12 +11,12 @@ const signed = Boolean(process.env.CSC_LINK || process.env.CSC_NAME);
 const notarized = signed && Boolean(process.env.APPLE_ID || process.env.APPLE_API_KEY);
 
 // The project file: the name Explorer and Finder show, and the identifier of the type on macOS
-const FILE_TYPE_NAME = 'PixelMap Studio project';
-const FILE_TYPE_UTI = 'io.github.zapsyr.pixelmapstudio.project';
+const FILE_TYPE_NAME = 'ScreenMap Studio project';
+const FILE_TYPE_UTI = 'io.github.zapsyr.screenmapstudio.project';
 
 /** @type {import('electron-builder').Configuration} */
 export default {
-  appId: 'io.github.zapsyr.pixelmapstudio',
+  appId: 'io.github.zapsyr.screenmapstudio',
   productName: pkg.productName,
   copyright: pkg.copyright,
   directories: { output: 'release', buildResources: 'build' },
@@ -41,11 +41,11 @@ export default {
     // A double click on a project file opens it, with the icon of the app. NSIS writes this for the user or for
     // the computer, as the installation is made. `name` is the ProgID (no spaces, with a version) and
     // `description` the type shown in Explorer; build/installer.nsh has what electron-builder leaves out
-    fileAssociations: [{ ext: 'pixelmap', name: 'PixelMapStudio.Project.1', description: FILE_TYPE_NAME }],
+    fileAssociations: [{ ext: 'smstudio', name: 'ScreenMapStudio.Project.1', description: FILE_TYPE_NAME }],
   },
   nsis: {
     // Fixed names keep the releases/latest/download links valid
-    artifactName: 'PixelMapStudio-Setup.${ext}',
+    artifactName: 'ScreenMapStudio-Setup.${ext}',
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
@@ -54,7 +54,7 @@ export default {
     selectPerMachineByDefault: true,
     installerIcon: 'build/icons/icon.ico',
     uninstallerIcon: 'build/icons/icon.ico',
-    uninstallDisplayName: 'PixelMap Studio ${version}',
+    uninstallDisplayName: 'ScreenMap Studio ${version}',
     deleteAppDataOnUninstall: false,
     differentialPackage: false,
   },
@@ -70,7 +70,7 @@ export default {
           UTTypeIdentifier: FILE_TYPE_UTI,
           UTTypeDescription: FILE_TYPE_NAME,
           UTTypeConformsTo: ['public.json', 'public.data'],
-          UTTypeTagSpecification: { 'public.filename-extension': ['pixelmap'] },
+          UTTypeTagSpecification: { 'public.filename-extension': ['smstudio'] },
         },
       ],
       CFBundleDocumentTypes: [
@@ -87,7 +87,7 @@ export default {
     ...(notarized ? {} : { notarize: false }),
   },
   dmg: {
-    artifactName: 'PixelMapStudio-macOS-${arch}.${ext}',
+    artifactName: 'ScreenMapStudio-macOS-${arch}.${ext}',
     // The default adds the processor to the name of the volume
     title: '${productName} ${version}',
     // The size of the window is that of the picture; background@2x.png next to it is found by its name

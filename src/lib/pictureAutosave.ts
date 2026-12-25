@@ -162,6 +162,7 @@ export function createPictureAutosave(
   };
 }
 
+/** Keeps the former name of the app: tabs of both versions must share the lock of the same database. */
 const TAB_LOCK = 'pixelmap-studio:pictures';
 
 /**
