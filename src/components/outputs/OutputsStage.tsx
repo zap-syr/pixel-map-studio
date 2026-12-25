@@ -5,6 +5,8 @@ import { flushSync } from 'react-dom';
 import { Layer, Line, Rect as KonvaRect, Stage, Text } from 'react-konva';
 import { Plus, RotateCw, Rows2, Columns2, X } from 'lucide-react';
 import { useCanvasColors } from '../../hooks/useCanvasColors';
+import { isSnapping } from '../../lib/appSettings';
+import { appSettings, useAppSettings } from '../../store/appSettingsStore';
 import { useEditTarget } from '../../hooks/useEditTarget';
 import { useElementSize } from '../../hooks/useElementSize';
 import { useLogoImagesVersion } from '../../hooks/useLogoImagesVersion';
@@ -117,6 +119,7 @@ export default function OutputsStage() {
   } = useOutputs();
   const { split: splitRequest, openSplit, closeSplit } = useOutputsUi();
   const { projectEpoch } = useProject();
+  const { snapping } = useAppSettings();
   const colors = useCanvasColors();
   const hatch = useMemo(() => createHatch(colors), [colors]);
   const [containerRef, size] = useElementSize<HTMLDivElement>();
@@ -309,7 +312,7 @@ export default function OutputsStage() {
         beginGesture();
       }
       const { stageLayout: at, outputs: list, placed: slices } = latest.current;
-      g.state = getDragState(g.source, pointer, at, list, slices, !e.altKey);
+      g.state = getDragState(g.source, pointer, at, list, slices, isSnapping(appSettings.getState().snapping, e.altKey));
       setDrag(g.state);
     };
     // Only the button that started the gesture ends it
@@ -494,7 +497,8 @@ export default function OutputsStage() {
     const row = layoutGroupRow(sizes, { x: 0, y: 0 });
     const dropped = { ...getDropPosition(at, row, output), width: row.width, height: row.height };
     const others = (placed.get(output.id) ?? []).map((p) => p.rect);
-    const snapped = snapSlicePosition(dropped, output, others, SNAP_SCREEN_PX / scale, !e.altKey);
+    const snap = isSnapping(appSettings.getState().snapping, e.altKey);
+    const snapped = snapSlicePosition(dropped, output, others, SNAP_SCREEN_PX / scale, snap);
     placeScreens(output.id, layoutGroupRow(sizes, { x: snapped.x, y: snapped.y }).entries);
   };
 
@@ -631,13 +635,17 @@ export default function OutputsStage() {
   let hint: string | undefined;
   if (drag) {
     if (!drag.target) hint = 'Release outside an output to cancel.';
-    else if (drag.x === 0 && drag.y === 0 && drag.ids.length === 1) hint = `Release to place. It snaps to the corner of ${targetName}.`;
-    else hint = `Release to place in ${targetName}.`;
+    // At 0, 0 with a guide: snapped there, not just put there with snapping off
+    else if (drag.x === 0 && drag.y === 0 && drag.ids.length === 1 && drag.vertical.length > 0) {
+      hint = `Release to place. It snaps to the corner of ${targetName}.`;
+    } else hint = `Release to place in ${targetName}.`;
   } else if (targetName !== undefined) hint = `Release to place in ${targetName}.`;
   else if (split) hint = 'Enter splits, Esc cancels.';
   else if (checksShown) hint = 'Click a check to select its slice';
   else if (notice) hint = notice;
-  else if (selectedSliceIds.length > 0) hint = 'Alt disables snapping. Arrows move by 1 px.';
+  else if (selectedSliceIds.length > 0) {
+    hint = `Alt ${snapping ? 'disables snapping' : 'turns snapping on'}. Arrows move by 1 px.`;
+  }
   else if (hasOutputs) hint = 'Drag a screen into an output';
 
   const selectCheck = (check: OutputCheck) => {

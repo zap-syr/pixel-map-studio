@@ -82,7 +82,7 @@ export const OUTPUTS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'R', action: 'Rotate by 90 degrees' },
   { keys: 'Delete', action: 'Remove from the output' },
   ...HISTORY_ROWS,
-  { keys: 'Alt+drag', action: 'Move without snapping' },
+  { keys: 'Alt+drag', action: 'Move with snapping off or on' },
   ...ZOOM_ROWS,
 ];
 
