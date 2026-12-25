@@ -32,6 +32,23 @@ export function zoomViewAround(
   return { scale, x: anchor.x - worldX * scale, y: anchor.y - worldY * scale };
 }
 
+/**
+ * What a wheel or pinch gesture does to a view: move it by screen pixels, or zoom it around the pointer.
+ * `smooth` marks a zoom in proportion to the fingers, not by the steps of a wheel.
+ */
+export type ViewGesture = { kind: 'pan'; dx: number; dy: number } | { kind: 'zoom'; factor: number; smooth?: boolean };
+
+export function applyViewGesture(
+  view: ViewTransform,
+  gesture: ViewGesture,
+  anchor: { x: number; y: number },
+  min: number,
+  max: number,
+): ViewTransform {
+  if (gesture.kind === 'zoom') return zoomViewAround(view, gesture.factor, anchor, min, max);
+  return { ...view, x: view.x + gesture.dx, y: view.y + gesture.dy };
+}
+
 /** The view at an exact scale (for example 100%), keeping the world point under `anchor` in place. */
 export function setViewScaleAround(
   view: ViewTransform,

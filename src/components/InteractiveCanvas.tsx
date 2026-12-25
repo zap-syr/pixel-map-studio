@@ -24,12 +24,13 @@ import { setPanCursor } from '../lib/panCursor';
 import { getPatternTexture } from '../lib/patternTexture';
 import { getCanvasMetrics } from '../lib/screenLabels';
 import { matchesModShortcut } from '../lib/shortcuts';
-import { BUTTON_ZOOM_STEP, clampScale, setViewScaleAround, zoomViewAround } from '../lib/viewZoom';
+import { BUTTON_ZOOM_STEP, applyViewGesture, clampScale, setViewScaleAround, zoomViewAround } from '../lib/viewZoom';
 import { useCanvasColors } from '../hooks/useCanvasColors';
 import { useCanvasLayout } from '../hooks/useCanvasLayout';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { useViewportCommands } from '../hooks/useViewportCommands';
+import { useWheelGestures } from '../hooks/useWheelGestures';
 import type { CanvasView } from '../store/CanvasUiContext';
 import { useCanvases } from '../store/useCanvases';
 import { useCanvasUi } from '../store/useCanvasUi';
@@ -46,7 +47,6 @@ Konva.dragButtons = [0];
 
 const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 16;
-const WHEEL_STEP = 1.1;
 /** Snap distance in screen pixels (converted to canvas units by the current zoom). */
 const SNAP_SCREEN_PX = 8;
 const FIT_PADDING = 60;
@@ -78,10 +78,10 @@ function getGridStep(scale: number): number {
   return Math.max(1, mantissa * pow);
 }
 
-/** Pointer gesture in progress on the empty canvas space. */
+/** Pointer gesture in progress on the empty canvas space; `x`, `y` are the last position of the pointer. */
 type Gesture =
-  | { kind: 'pan'; startX: number; startY: number; viewX: number; viewY: number }
-  | { kind: 'marquee'; startX: number; startY: number; base: string[] };
+  | { kind: 'pan'; x: number; y: number }
+  | { kind: 'marquee'; x: number; y: number; startX: number; startY: number; base: string[] };
 
 /** State of a screen drag; all selected screens move together. */
 interface DragState {
@@ -223,14 +223,27 @@ export default function InteractiveCanvas() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedItemIds, selectAll, setSelection, removeItems, moveItems]);
 
+  /** The marquee from where it began to the pointer, and the selection it makes. */
+  const updateMarquee = useCallback(() => {
+    const g = gestureRef.current;
+    const box = containerRef.current?.getBoundingClientRect();
+    if (g?.kind !== 'marquee' || !box) return;
+    const { view: v, itemRects: rects, setSelection: select } = latest.current;
+    const rect = {
+      x: g.startX,
+      y: g.startY,
+      width: (g.x - box.left - v.x) / v.scale - g.startX,
+      height: (g.y - box.top - v.y) / v.scale - g.startY,
+    };
+    setMarquee(rect);
+    select([...new Set([...g.base, ...getItemsInRect(rects, rect)])]);
+  }, [containerRef]);
+
+  // A wheel or a zoom key moves the canvas under a resting pointer: the far corner stays with the pointer
+  useEffect(() => updateMarquee(), [view, updateMarquee]);
+
   // Window-level pointer listeners keep panning and the marquee working outside the stage
   useEffect(() => {
-    const toWorld = (clientX: number, clientY: number) => {
-      const box = containerRef.current?.getBoundingClientRect();
-      const v = latest.current.view;
-      return { x: (clientX - (box?.left ?? 0) - v.x) / v.scale, y: (clientY - (box?.top ?? 0) - v.y) / v.scale };
-    };
-
     const end = () => {
       if (!gestureRef.current) return;
       gestureRef.current = null;
@@ -246,15 +259,13 @@ export default function InteractiveCanvas() {
         end();
         return;
       }
-      if (g.kind === 'pan') {
-        setView((v) => ({ ...v, x: g.viewX + e.clientX - g.startX, y: g.viewY + e.clientY - g.startY }));
-        return;
-      }
-      const p = toWorld(e.clientX, e.clientY);
-      const rect = { x: g.startX, y: g.startY, width: p.x - g.startX, height: p.y - g.startY };
-      setMarquee(rect);
-      const hits = getItemsInRect(latest.current.itemRects, rect);
-      latest.current.setSelection([...new Set([...g.base, ...hits])]);
+      // A pan goes by the movement since the last event, so that a zoom in the middle of it stays
+      const dx = e.clientX - g.x;
+      const dy = e.clientY - g.y;
+      g.x = e.clientX;
+      g.y = e.clientY;
+      if (g.kind === 'pan') setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+      else updateMarquee();
     };
 
     // Only the button that started the gesture ends it
@@ -276,16 +287,16 @@ export default function InteractiveCanvas() {
       gestureRef.current = null;
       setPanCursor(false);
     };
-  }, [containerRef]);
+  }, [updateMarquee]);
 
-  const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
-    e.evt.preventDefault();
-    const stage = e.target.getStage();
-    const pointer = stage?.getPointerPosition();
-    if (!pointer) return;
-    const factor = e.evt.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP;
-    setView((v) => zoomViewAround(v, factor, pointer, MIN_ZOOM, MAX_ZOOM));
-  };
+  useWheelGestures(containerRef, (gesture, pointer) => {
+    // A screen is held down: Konva keeps a dragged screen at its offset on screen, so it would jump
+    if (pointer.buttons & 1 && gestureRef.current?.kind !== 'marquee') return;
+    const box = containerRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const anchor = { x: pointer.clientX - box.left, y: pointer.clientY - box.top };
+    setView((v) => applyViewGesture(v, gesture, anchor, MIN_ZOOM, MAX_ZOOM));
+  });
 
   // Toolbar buttons and keys zoom around the center of the stage
   const zoomBy = (factor: number) =>
@@ -386,7 +397,7 @@ export default function InteractiveCanvas() {
     if (gestureRef.current) return;
     if (e.evt.button === 1) {
       // Middle button: pan the view
-      gestureRef.current = { kind: 'pan', startX: e.evt.clientX, startY: e.evt.clientY, viewX: view.x, viewY: view.y };
+      gestureRef.current = { kind: 'pan', x: e.evt.clientX, y: e.evt.clientY };
       setPanCursor(true);
       return;
     }
@@ -396,7 +407,14 @@ export default function InteractiveCanvas() {
     const additive = e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey;
     const start = e.target.getStage()?.getRelativePointerPosition();
     if (!start) return;
-    gestureRef.current = { kind: 'marquee', startX: start.x, startY: start.y, base: additive ? selectedItemIds : [] };
+    gestureRef.current = {
+      kind: 'marquee',
+      x: e.evt.clientX,
+      y: e.evt.clientY,
+      startX: start.x,
+      startY: start.y,
+      base: additive ? selectedItemIds : [],
+    };
     if (!additive) setSelection([]);
   };
 
@@ -486,7 +504,6 @@ export default function InteractiveCanvas() {
             y={view.y}
             scaleX={view.scale}
             scaleY={view.scale}
-            onWheel={handleWheel}
             onMouseDown={handleStageMouseDown}
             onContextMenu={(e) => e.evt.preventDefault()}
           >

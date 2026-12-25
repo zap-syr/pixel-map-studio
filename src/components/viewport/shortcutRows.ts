@@ -19,6 +19,8 @@ export function viewRows(platform: FilePlatform): ShortcutRow[] {
 const ZOOM_ROWS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Wheel', action: 'Zoom at the cursor' },
   { keys: 'Middle drag', action: 'Pan' },
+  { keys: 'Two fingers', action: 'Pan' },
+  { keys: 'Pinch', action: 'Zoom at the cursor' },
   ...viewRows(getMenuPlatform()),
   { keys: 'Up / Down', action: 'Step a number field (Shift: 10)' },
   { keys: 'Enter / Esc', action: 'Confirm / cancel a field' },

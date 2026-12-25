@@ -1,12 +1,26 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type RefObject,
+} from 'react';
 import { setPanCursor } from '../lib/panCursor';
-import { BUTTON_ZOOM_STEP, setViewScaleAround, zoomViewAround, type ViewTransform } from '../lib/viewZoom';
+import {
+  BUTTON_ZOOM_STEP,
+  applyViewGesture,
+  setViewScaleAround,
+  zoomViewAround,
+  type ViewTransform,
+} from '../lib/viewZoom';
 import { useViewportCommands } from './useViewportCommands';
+import { useWheelGestures } from './useWheelGestures';
 import type { Size } from '../types/canvas';
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
-const WHEEL_STEP = 1.1;
 
 /** Zoom/pan chosen by the user; only valid while `key` matches the current content. */
 export interface ManualView {
@@ -27,7 +41,7 @@ interface ViewportZoomOptions {
 }
 
 /**
- * Zoom and pan of a preview: wheel around the cursor, middle button pan, toolbar buttons and the zoom keys.
+ * Zoom and pan of a preview: wheel and touchpad gestures, middle button pan, toolbar buttons and the zoom keys.
  * Shared by the Screens preview and the Surfaces stage so they behave alike.
  */
 export function useViewportZoom({ containerRef, containerSize, viewKey, fitView, getStored, setStored }: ViewportZoomOptions) {
@@ -46,27 +60,31 @@ export function useViewportZoom({ containerRef, containerSize, viewKey, fitView,
 
   // Latest values for the native/window listeners below
   const latest = useRef({ current, viewKey, minScale, maxScale });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { current, viewKey, minScale, maxScale };
   });
+  /** A step of a gesture: several can arrive before the next render, so each builds on the one before. */
+  const step = useCallback(
+    (view: ViewTransform) => {
+      latest.current = { ...latest.current, current: view };
+      setManual({ key: latest.current.viewKey, view });
+    },
+    [setManual],
+  );
 
-  // Mouse wheel zooms around the cursor (native listener: it must be non-passive to prevent page scrolling)
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const { current: v, viewKey: key, minScale: min, maxScale: max } = latest.current;
-      if (!(v.scale > 0)) return;
-      const box = container.getBoundingClientRect();
-      const anchor = { x: e.clientX - box.left, y: e.clientY - box.top };
-      setManual({ key, view: zoomViewAround(v, e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, anchor, min, max) });
-    };
-    container.addEventListener('wheel', onWheel, { passive: false });
-    return () => container.removeEventListener('wheel', onWheel);
-  }, [containerRef, setManual]);
+  useWheelGestures(
+    containerRef,
+    (gesture, pointer) => {
+      const { current: v, minScale: min, maxScale: max } = latest.current;
+      const box = containerRef.current?.getBoundingClientRect();
+      if (!box || !(v.scale > 0)) return;
+      step(applyViewGesture(v, gesture, { x: pointer.clientX - box.left, y: pointer.clientY - box.top }, min, max));
+    },
+    'parent',
+  );
 
-  const panRef = useRef<{ startX: number; startY: number; view: ViewTransform; key: string } | null>(null);
+  /** The last pointer position of the middle button pan, and the content it began on. */
+  const panRef = useRef<{ x: number; y: number; key: string } | null>(null);
 
   // The pan goes on and ends wherever the mouse is
   useEffect(() => {
@@ -83,7 +101,13 @@ export function useViewportZoom({ containerRef, containerSize, viewKey, fitView,
         end();
         return;
       }
-      setManual({ key: g.key, view: { ...g.view, x: g.view.x + e.clientX - g.startX, y: g.view.y + e.clientY - g.startY } });
+      // By the movement since the last event, so that a zoom in the middle of the pan stays
+      const { current: v, viewKey: key } = latest.current;
+      const dx = e.clientX - g.x;
+      const dy = e.clientY - g.y;
+      g.x = e.clientX;
+      g.y = e.clientY;
+      if (key === g.key) step({ ...v, x: v.x + dx, y: v.y + dy });
     };
     // Only the middle button ends the pan, not a click of another one in between
     const onUp = (e: MouseEvent) => {
@@ -102,13 +126,13 @@ export function useViewportZoom({ containerRef, containerSize, viewKey, fitView,
       // A view switch in the middle of a pan
       end();
     };
-  }, [setManual]);
+  }, [step]);
 
   /** Starts a pan when the middle button was pressed; returns false for other buttons. */
   const startPan = (e: ReactMouseEvent<HTMLElement>): boolean => {
     if (e.button !== 1) return false;
     e.preventDefault();
-    panRef.current = { startX: e.clientX, startY: e.clientY, view: current, key: viewKey };
+    panRef.current = { x: e.clientX, y: e.clientY, key: viewKey };
     setPanCursor(true);
     return true;
   };
