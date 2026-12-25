@@ -1,7 +1,7 @@
-import { MoreHorizontal } from 'lucide-react';
+import { Check, MoreHorizontal } from 'lucide-react';
 import { MAX_IMBALANCE, isImbalanced } from '../../lib/cabling/checks';
 import { getChainColor } from '../../lib/cabling/colors';
-import { getMakerFigure, getPhaseNames, type PhaseLoads } from '../../lib/cabling/power';
+import { MAX_CIRCUIT_VOLTAGE, getMakerFigure, getPhaseNames, type PhaseLoads } from '../../lib/cabling/power';
 import {
   formatCalculatedNote, formatImbalance, formatInt, formatLimit, formatUnverified, formatUseMaker,
 } from '../../lib/cabling/text';
@@ -64,6 +64,7 @@ export default function CircuitsSection(props: CablingViewProps) {
           label: `Phase ${names[phase]}`,
           kind: 'radio',
           checked: chains[chain]!.phase === phase,
+          icon: chains[chain]!.phase === phase ? <Check size={16} aria-hidden /> : undefined,
           onSelect: () => dispatch({ type: 'cabling/phase', id: screen.id, index: chain, phase }),
         }))
       : []),
@@ -95,7 +96,11 @@ export default function CircuitsSection(props: CablingViewProps) {
       onUiChange={onUiChange}
     >
       {!limit ? (
-        <p className="text-caption text-fg-subtle">No result without the maximum power.</p>
+        <p className="text-caption text-fg-subtle">
+          {powerResult.problem === 'voltage'
+            ? `No result at ${supply.voltage} V, a circuit has at most ${MAX_CIRCUIT_VOLTAGE} V.`
+            : 'No result without the maximum power.'}
+        </p>
       ) : (
         <p className="text-caption text-fg-muted">{formatLimit(limit, supply)}</p>
       )}
@@ -183,6 +188,9 @@ export default function CircuitsSection(props: CablingViewProps) {
             <span className="font-medium text-fg">Phase load, {screen.screenName}</span>
           </p>
           <PhaseBoxes loads={phases} names={names} marked={false} />
+          <p className="text-caption text-fg-subtle">
+            After a hand edit the phases of this screen stay as they are until Auto route.
+          </p>
         </div>
       )}
       {three && project.phases && (
@@ -206,7 +214,7 @@ export default function CircuitsSection(props: CablingViewProps) {
       )}
       {missing.length > 0 && project.phases && (
         <p className="text-caption text-warning">
-          The project loads do not include all of {joinList(missing)}.
+          Not all panels of {joinList(missing)} are counted.
         </p>
       )}
       {limit &&

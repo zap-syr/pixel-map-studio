@@ -36,6 +36,8 @@ const PAD = { x: 90, top: 126, units: 26, labels: 50 };
 type Margins = { side: number; top: number; bottom: number };
 /** Height of the zoom toolbar with its gaps, below the captions. */
 const BELOW_CAPTIONS = 56;
+/** Between the screen and the message of an empty stage below it. */
+const EMPTY_GAP = 16;
 
 const MODES = [
   { value: 'data' as const, label: 'Data' },
@@ -142,13 +144,12 @@ export default function CablingViewport() {
     selectAll: () => onUiChange((current) => ({ ...current, checked: patterns.map((p) => p.id) })),
   }));
 
-  const empty = getEmptyStage(
-    ui.mode,
-    view.data.result,
-    view.powerResult,
-    view.routed,
-    chains.length,
-  );
+  const empty = getEmptyStage(ui.mode, view.data.result, view.powerResult, chains.length);
+  // Under the screen while there is room above the captions, else over it
+  const [emptyRef, emptySize] = useElementSize<HTMLDivElement>();
+  const below = transform.y + layout.height * transform.scale + EMPTY_GAP;
+  const room = size.height - BELOW_CAPTIONS - captionsSize.height;
+  const emptyTop = below + emptySize.height <= room ? below : (size.height - emptySize.height) / 2;
   const chip =
     picked === null
       ? ''
@@ -164,14 +165,15 @@ export default function CablingViewport() {
       : 'Filled pill: main port, start of the chain.';
   const zoomForLabels = `Zoom in to read ${isData ? 'port' : 'circuit'} labels.`;
   const captions = [
-    chains.length === 0 ? '' : hidden.labels ? `${pills} ${zoomForLabels}` : pills,
+    // Its line is held without chains, so that the first one does not move the fitted screen
+    hidden.labels ? `${pills} ${zoomForLabels}` : pills,
     gaps
       ? 'Dashed: the jumper crosses removed panels. ' +
         (hidden.lengths
           ? 'Zoom in to read the jumper lengths.'
           : 'The figure is the distance between panel centers, the cable must be longer.')
       : '',
-    chains.length > 0 && !hasPanelLabels(layout, transform.scale)
+    !hasPanelLabels(layout, transform.scale)
       ? 'Cells under 40 px show column and row numbers on the edges instead of panel labels.'
       : '',
     units ? 'Dashed lines: from one unit to the next.' : '',
@@ -252,21 +254,30 @@ export default function CablingViewport() {
           </div>
         </div>
 
-        {empty && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center px-6">
+        <div
+          ref={emptyRef}
+          className="pointer-events-none absolute inset-x-6 flex justify-center"
+          style={{ top: emptyTop }}
+        >
+          {empty && (
             <div className="rounded-control bg-panel/90 px-4 py-3 text-center">
               <p className="text-title font-semibold text-fg">{empty.title}</p>
               <p className="mt-1 text-body text-fg-muted">{empty.text}</p>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         <div
           ref={captionsRef}
           className="pointer-events-none absolute inset-x-6 bottom-14 flex flex-col items-center gap-1 text-center"
         >
-          {captions.map((caption) => (
-            <p key={caption} className="rounded-control-sm bg-app/85 px-2 text-caption text-fg-muted">
+          {captions.map((caption, i) => (
+            <p
+              key={caption}
+              className={`rounded-control-sm bg-app/85 px-2 text-caption text-fg-muted ${
+                i === 0 && chains.length === 0 ? 'invisible' : ''
+              }`}
+            >
               {caption}
             </p>
           ))}

@@ -268,6 +268,22 @@ export function formatUnitLetters(units: readonly number[]): string {
   );
 }
 
+/** How many of them are named one by one. */
+const MAX_LISTED_PORTS = 6;
+
+/** The same for several chains at once. */
+export function formatPortsChanged(
+  findings: readonly { stored: PortRef; port: PortRef | null; problem: PortProblem; units: number }[],
+): string {
+  const moves = findings.slice(0, MAX_LISTED_PORTS).map(({ stored, port, problem, units }) => {
+    const planned = formatPlannedPort(stored, problem, units);
+    return `${planned} ${port ? `is now on ${formatPort('P', port.port, port.unit, units)}` : 'has no port'}`;
+  });
+  const more = findings.length - moves.length;
+  if (more > 0) moves.push(`${more} more`);
+  return `${findings.length} chains cannot use the ports of the plan: ${joinList(moves)}.`;
+}
+
 export function formatStartUnit(
   finding: {
     startUnit: number; problem: 'no-unit' | 'full'; unit: number | null; partly: boolean; rest?: readonly number[];

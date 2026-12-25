@@ -61,11 +61,14 @@ export default function RoutingSection(props: CablingViewProps) {
     dispatch({ type: 'cabling/routing', mode: ui.mode, id: screen.id, patch });
 
   const units = data.result.units;
-  // A hand-made plan is where its ports are, whatever start unit it has stored; over several units it starts on the lowest
-  const taken = dataResult.chains.flatMap((chain) => (chain.port ? [chain.port.unit] : []));
-  const first = taken.length > 0 ? Math.min(...taken) : null;
+  // A hand-made plan is where its ports are, whatever start unit it has stored, also on several units at once
+  const taken = [...new Set(dataResult.chains.flatMap((chain) => (chain.port ? [chain.port.unit] : [])))]
+    .sort((a, b) => a - b);
+  const first = taken[0] ?? null;
   const onUnit = dataResult.edited ? first : dataResult.startUnit;
-  const [refusal, setRefusal] = useState<{ screen: string; text: string } | null>(null);
+  const mixed = dataResult.edited && taken.length > 1;
+  // A refusal speaks of the plan and the controller of that moment
+  const [refusal, setRefusal] = useState<{ screen: string; at: typeof cabling; text: string } | null>(null);
 
   const chooseUnit = (value: string) => {
     const grow = value === 'new';
@@ -74,7 +77,7 @@ export default function RoutingSection(props: CablingViewProps) {
     const move = moveScreenToUnit(patterns, tried, screen.id, unit);
     setRefusal(
       move.problem
-        ? { screen: screen.id, text: formatScreenMove({ ...move, problem: move.problem }, unit ?? 1) }
+        ? { screen: screen.id, at: cabling, text: formatScreenMove({ ...move, problem: move.problem }, unit ?? 1) }
         : null,
     );
     if (move.problem) return;
@@ -83,12 +86,16 @@ export default function RoutingSection(props: CablingViewProps) {
   };
 
   const unitOptions = [
-    { value: 'auto', label: first && onUnit === null ? `Auto - unit ${getUnitLetter(first)}` : 'Auto' },
+    // Where a plan made by hand is now; no choice of its own
+    ...(mixed ? [{ value: 'mixed', label: taken.map(getUnitLetter).join(', '), disabled: true }] : []),
+    dataResult.edited
+      ? { value: 'auto', label: 'Auto', secondary: 'after Auto route', disabled: true }
+      : { value: 'auto', label: first && onUnit === null ? `Auto - unit ${getUnitLetter(first)}` : 'Auto' },
     ...units.map(({ unit, freePorts }) => ({
       value: String(unit),
       label: `Unit ${getUnitLetter(unit)}`,
       secondary: freePorts.length === 0 ? 'full' : `${freePorts.length} free`,
-      disabled: freePorts.length === 0 && unit !== onUnit,
+      disabled: freePorts.length === 0 && !taken.includes(unit),
     })),
     ...(units.length < MAX_UNITS ? [{ value: 'new', label: `New unit ${getUnitLetter(units.length + 1)}` }] : []),
   ];
@@ -142,13 +149,13 @@ export default function RoutingSection(props: CablingViewProps) {
           <span className={labelClass}>{screen.screenName} starts on unit</span>
           <Select
             aria-label={`${screen.screenName} starts on unit`}
-            value={onUnit === null ? 'auto' : String(onUnit)}
+            value={mixed ? 'mixed' : onUnit === null ? 'auto' : String(onUnit)}
             options={unitOptions}
             onChange={chooseUnit}
           />
           {/* Kept free, so that a refused move shifts nothing */}
           <p role="status" className="min-h-8 text-caption text-warning">
-            {refusal?.screen === screen.id ? refusal.text : ''}
+            {refusal?.screen === screen.id && refusal.at === cabling ? refusal.text : ''}
           </p>
         </div>
       )}

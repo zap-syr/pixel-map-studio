@@ -11,7 +11,7 @@ import {
   NEAR_LIMIT_TEXT, NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT, NO_POWER_TEXT, PANEL_OVER_CIRCUIT_TEXT,
   PANEL_OVER_PORT_TEXT, VOLTAGE_TEXT, formatBreakerAbove, formatChainChip, formatCircuit, formatCircuitFill,
   formatCircuitOverload, formatDuplicate, formatErrorCount, formatGapJumpers, formatMakerChosen, formatNoPorts,
-  formatPanelCountOverload, formatPort, formatPortChanged, formatPortOverload, formatRemovedPanels,
+  formatPanelCountOverload, formatPort, formatPortChanged, formatPortOverload, formatPortsChanged, formatRemovedPanels,
   formatStartUnit, formatUnconnected, formatUnitOverload, formatInt, formatPortsUsed,
 } from './text';
 
@@ -23,6 +23,7 @@ export interface StageChain {
   level: LoadLevel;
   color: number;           // By port or circuit number, so a chain keeps it when another one goes
   unit?: number;           // Unit of the data port, once the project has two
+  loose?: boolean;         // A data chain that has no port
 }
 
 export function getDataChains(result: DataScreenResult, units: number): StageChain[] {
@@ -35,6 +36,7 @@ export function getDataChains(result: DataScreenResult, units: number): StageCha
     level: load?.level ?? 'ok',
     color: port ? port.port - 1 : i,
     ...(port && units > 1 ? { unit: port.unit } : {}),
+    ...(port ? {} : { loose: true }),
   }));
 }
 
@@ -130,8 +132,13 @@ export function getDataMessages(
           'add-units',
           ...(backup ? (['backup-off'] as const) : []),
         ]);
-      case 'port-changed':
-        return message(finding, id, formatPortChanged(finding), ['accept-ports']);
+      case 'port-changed': {
+        // One box for all of them, where the first one stood: there is one thing to do about it
+        const moved = findings.filter((other) => other.kind === 'port-changed');
+        if (moved[0] !== finding) return null;
+        const text = moved.length === 1 ? formatPortChanged(finding) : formatPortsChanged(moved);
+        return message(finding, id, text, ['accept-ports']);
+      }
       case 'start-unit':
         return message(finding, id, formatStartUnit(finding));
       case 'duplicate':
@@ -238,12 +245,11 @@ export interface EmptyStage {
   text: string;
 }
 
-/** What the stage says while there is no chain to draw; null once there is one, or nothing is missing. */
+/** What the stage says while there is no chain to draw, also after the last one was deleted. */
 export function getEmptyStage(
   mode: 'data' | 'power',
   data: Pick<DataCabling, 'problem'> | null,
   power: Pick<PowerResult, 'limit' | 'problem'> | null,
-  routed: boolean,
   chains: number,
 ): EmptyStage | null {
   if (chains > 0) return null;
@@ -255,7 +261,6 @@ export function getEmptyStage(
     if (power?.problem === 'no-power') return { title, text: NO_POWER_TEXT };
     if (power?.problem === 'voltage') return { title, text: VOLTAGE_TEXT };
   }
-  if (routed) return null;
   const what = mode === 'data' ? 'chain' : 'circuit';
   return { title, text: `Use Auto route, or drag across panels to draw a ${what}.` };
 }
@@ -269,11 +274,16 @@ export interface ScreenStatus {
 export function getDataStatus(result: DataScreenResult, problem: DataCabling['problem'], errors: number): ScreenStatus {
   if (problem) return { text: '-', tone: errors > 0 ? 'error' : 'plain' };
   if (!result.routed) return { text: 'not routed', tone: 'plain' };
+  if (result.chains.length === 0) return { text: 'no ports', tone: errors > 0 ? 'error' : 'warn' };
   return { text: formatCount(result.chains.length, 'port'), tone: errors > 0 ? 'error' : 'plain' };
 }
 
 export function getPowerStatus(result: PowerResult, errors: number): ScreenStatus {
-  if (!result.limit) return { text: 'no power data', tone: errors > 0 ? 'error' : 'warn' };
+  if (!result.limit) {
+    const text = result.problem === 'voltage' ? 'voltage too high' : 'no power data';
+    return { text, tone: errors > 0 ? 'error' : 'warn' };
+  }
   if (!result.routed) return { text: 'not routed', tone: errors > 0 ? 'error' : 'plain' };
+  if (result.chains.length === 0) return { text: 'no circuits', tone: errors > 0 ? 'error' : 'warn' };
   return { text: formatCount(result.chains.length, 'circuit'), tone: errors > 0 ? 'error' : 'plain' };
 }
