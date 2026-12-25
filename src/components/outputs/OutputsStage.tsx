@@ -37,7 +37,7 @@ import { autoPlace, getUnplacedSpans } from '../../lib/outputMap/place';
 import { getDropPosition, snapSlicePosition } from '../../lib/outputMap/snap';
 import { applyOutputGesture } from '../../lib/outputMap/view';
 import { setPanCursor } from '../../lib/panCursor';
-import { getPatternTexture } from '../../lib/patternTexture';
+import { getPatternTexture, keepPatternTextures } from '../../lib/patternTexture';
 import { matchesModShortcut } from '../../lib/shortcuts';
 import { beginGesture, endGesture, runHeld } from '../../store/historyStamp';
 import { useOutputs } from '../../store/useOutputs';
@@ -138,8 +138,9 @@ export default function OutputsStage() {
   );
   const sliceCount = outputs.reduce((sum, o) => sum + o.slices.length, 0);
 
-  // Drawn once and kept: the texture cache holds fewer screens than a map may show. The logo version is part of
-  // the key, so a custom logo that has been decoded draws them again.
+  useEffect(() => keepPatternTextures(patterns), [patterns]);
+  // Looked up when a screen changes, not at every move of a drag. The logo version is part of the key, so a
+  // custom logo that has been decoded draws them again.
   const usedKey = [logoVersion, ...new Set(outputs.flatMap((o) => o.slices.map((s) => s.patternId)))].join(' ');
   const textures = useMemo(() => {
     const used = new Set(usedKey.split(' ').slice(1));
