@@ -1,43 +1,40 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Info } from 'lucide-react';
 import { useEditTarget } from '../../hooks/useEditTarget';
 import { useElementSize } from '../../hooks/useElementSize';
 import { useViewportCommands } from '../../hooks/useViewportCommands';
 import { useWheelGestures } from '../../hooks/useWheelGestures';
 import { hasPanelLabels } from '../../lib/cabling/draw';
-import { getStageLayout, getUnitGroups, type StageLayout } from '../../lib/cabling/layout';
-import { PLANNING_NOTICE } from '../../lib/cabling/text';
+import { STAGE_ROOM, fitStage, getStageLayout, getUnitGroups } from '../../lib/cabling/layout';
+import {
+  BACKUP_PILLS_TEXT, DATA_PILLS_TEXT, EDGE_NUMBERS_TEXT, GAPS_TEXT, GAPS_ZOOM_TEXT, POWER_PILLS_TEXT,
+  REAR_NUMBERS_TEXT, UNIT_LINES_TEXT, ZOOM_FOR_CIRCUITS_TEXT, ZOOM_FOR_PORTS_TEXT,
+} from '../../lib/cabling/text';
 import { setPicked, type StageSide } from '../../lib/cabling/ui';
 import {
   getDataChip, getEmptyStage, getPortsMetric, getPowerChip, getPowerMetrics,
 } from '../../lib/cabling/view';
 import { getScreenMetrics } from '../../lib/screenLabels';
 import {
-  BUTTON_ZOOM_STEP, applyViewGesture, clampScale, setViewScaleAround, zoomViewAround, type ViewTransform,
+  BUTTON_ZOOM_STEP, applyViewGesture, setViewScaleAround, zoomViewAround, type ViewTransform,
 } from '../../lib/viewZoom';
 import { useCablingUi } from '../../store/useCablingUi';
-import type { CablingMode, ScreenCabling } from '../../types/cabling';
-import type { Size } from '../../types/canvas';
+import type { CablingMode, CablingSetup } from '../../types/cabling';
+import type { PatternConfig } from '../../types/pattern';
 import SegmentedControl from '../ui/SegmentedControl';
 import { CABLING_SHORTCUTS } from '../viewport/shortcutRows';
 import ViewportStatusBar from '../viewport/ViewportStatusBar';
 import ZoomToolbar from '../viewport/ZoomToolbar';
 import CablingStage from './CablingStage';
 import { getScreenView } from './getScreenView';
+import StageCaptions, { EmptyMessage } from './StageCaptions';
 import { useCablingViewProps } from './useCablingViewProps';
 
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
-/**
- * Room around the screen: the sides for labels of the chains, the top for the title, labels and edge numbers, more
- * of either for the headings of units. The bottom is measured.
- */
-const PAD = { x: 90, top: 126, units: 26, labels: 50 };
-type Margins = { side: number; top: number; bottom: number };
-/** Height of the zoom toolbar with its gaps, below the captions. */
-const BELOW_CAPTIONS = 56;
 /** Between the screen and the message of an empty stage below it. */
 const EMPTY_GAP = 16;
+/** The title ends above this. */
+const BELOW_TITLE = 56;
 
 const MODES = [
   { value: 'data' as const, label: 'Data' },
@@ -48,16 +45,10 @@ const SIDES = [
   { value: 'rear' as const, label: 'Rear' },
 ];
 
-/** The whole screen in the middle of the free part of the stage. */
-function fitView(layout: StageLayout, size: Size, maxScale: number, free: Margins): ViewTransform {
-  const width = Math.max(1, size.width - free.side * 2);
-  const height = Math.max(1, size.height - free.top - free.bottom);
-  const scale = clampScale(Math.min(width / layout.width, height / layout.height), MIN_ZOOM, maxScale);
-  return {
-    scale,
-    x: (size.width - layout.width * scale) / 2,
-    y: free.top + (height - layout.height * scale) / 2,
-  };
+interface NoteAt {
+  cabling: CablingSetup;
+  patterns: readonly PatternConfig[];
+  id: string;
 }
 
 /** The stage of the Cabling view with its controls and the status bar. */
@@ -70,15 +61,15 @@ export default function CablingViewport() {
   const rear = ui.side === 'rear';
   const layout = getStageLayout(screen, rear);
   const [containerRef, size] = useElementSize<HTMLDivElement>();
-  // `plan`: the wiring the note speaks of, null until the render that has it
-  const [status, setStatus] = useState<{ drawing: boolean; note: string | null; plan?: ScreenCabling | null }>({
+  // `at`: the project the note speaks of, null until the render that has it
+  const [status, setStatus] = useState<{ drawing: boolean; note: string | null; at?: NoteAt | null }>({
     drawing: false,
     note: null,
   });
-  // The hint after a drawing goes with its plan: an undo or a deletion takes it away
-  const plan = cabling.screens[screen.id];
-  if (status.note && status.plan !== plan) {
-    setStatus(status.plan === null ? { ...status, plan } : { drawing: false, note: null });
+  // The hint after a drawing goes with the next change of any kind, an undo included
+  const { at } = status;
+  if (status.note && (at?.cabling !== cabling || at.patterns !== patterns || at.id !== screen.id)) {
+    setStatus(at === null ? { ...status, at: { cabling, patterns, id: screen.id } } : { drawing: false, note: null });
   }
 
   // Fitted until the user moves it; the zoom then stays with the screen and its grid, also over a view switch
@@ -87,15 +78,10 @@ export default function CablingViewport() {
   const [zoom, setZoom] = useState(() => ({ key: fitKey, view: getView(fitKey) }));
   if (zoom.key !== fitKey) setZoom({ key: fitKey, view: getView(fitKey) });
   useEffect(() => keepView(zoom.key, zoom.view), [zoom, keepView]);
-  // The captions and the planning notice must not lie over the chains
+  // The block of captions keeps one height per width of the stage, whatever it says
   const [captionsRef, captionsSize] = useElementSize<HTMLDivElement>();
-  const units = getUnitGroups(layout, chains);
-  const free = {
-    side: PAD.x + (units?.axis === 'rows' ? PAD.units : 0),
-    top: PAD.top + (units?.axis === 'columns' ? PAD.units : 0),
-    bottom: BELOW_CAPTIONS + captionsSize.height + PAD.labels,
-  };
-  const fitted = size.width > 0 ? fitView(layout, size, 1, free) : { x: 0, y: 0, scale: 1 };
+  const fitTo = (max: number) => fitStage(layout, size, captionsSize.height, { min: MIN_ZOOM, max });
+  const fitted = size.width > 0 ? fitTo(1) : { x: 0, y: 0, scale: 1 };
   const transform = zoom.view ?? fitted;
   const fittedRef = useRef(fitted);
   useLayoutEffect(() => {
@@ -110,7 +96,7 @@ export default function CablingViewport() {
   const center = { x: size.width / 2, y: size.height / 2 };
   const zoomBy = (factor: number) => setView((v) => zoomViewAround(v, factor, center, MIN_ZOOM, MAX_ZOOM));
   const zoomTo = (scale: number) => setView((v) => setViewScaleAround(v, scale, center, MIN_ZOOM, MAX_ZOOM));
-  const fit = () => setView(() => fitView(layout, size, MAX_ZOOM, free));
+  const fit = () => setView(() => fitTo(MAX_ZOOM));
   const canZoomIn = transform.scale < MAX_ZOOM;
   const canZoomOut = transform.scale > MIN_ZOOM;
   useWheelGestures(containerRef, (gesture, pointer) => {
@@ -145,11 +131,14 @@ export default function CablingViewport() {
   }));
 
   const empty = getEmptyStage(ui.mode, view.data.result, view.powerResult, chains.length);
-  // Under the screen while there is room above the captions, else over it
-  const [emptyRef, emptySize] = useElementSize<HTMLDivElement>();
-  const below = transform.y + layout.height * transform.scale + EMPTY_GAP;
-  const room = size.height - BELOW_CAPTIONS - captionsSize.height;
-  const emptyTop = below + emptySize.height <= room ? below : (size.height - emptySize.height) / 2;
+  // Under the screen; a screen that was moved or zoomed down leaves it at the top of the block of captions
+  const emptyTop = Math.max(
+    BELOW_TITLE,
+    Math.min(
+      transform.y + layout.height * transform.scale + EMPTY_GAP,
+      size.height - STAGE_ROOM.toolbar - captionsSize.height,
+    ),
+  );
   const chip =
     picked === null
       ? ''
@@ -158,26 +147,14 @@ export default function CablingViewport() {
         : getPowerChip(view.powerResult, picked);
   const gaps = view.findings.some((f) => f.kind === 'gap-jumpers');
   const [hidden, setHidden] = useState({ labels: false, lengths: false });
-  const pills = !isData
-    ? 'Filled pill: mains lead into the first panel, circuit and phase. Square: last panel of the circuit.'
-    : chains.some((c) => c.endLabel)
-      ? 'Filled pill: main port, start of the chain. Outlined box: backup port, end of the chain.'
-      : 'Filled pill: main port, start of the chain.';
-  const zoomForLabels = `Zoom in to read ${isData ? 'port' : 'circuit'} labels.`;
+  const pills = !isData ? POWER_PILLS_TEXT : chains.some((c) => c.endLabel) ? BACKUP_PILLS_TEXT : DATA_PILLS_TEXT;
+  const zoomForLabels = isData ? ZOOM_FOR_PORTS_TEXT : ZOOM_FOR_CIRCUITS_TEXT;
   const captions = [
-    // Its line is held without chains, so that the first one does not move the fitted screen
-    hidden.labels ? `${pills} ${zoomForLabels}` : pills,
-    gaps
-      ? 'Dashed: the jumper crosses removed panels. ' +
-        (hidden.lengths
-          ? 'Zoom in to read the jumper lengths.'
-          : 'The figure is the distance between panel centers, the cable must be longer.')
-      : '',
-    !hasPanelLabels(layout, transform.scale)
-      ? 'Cells under 40 px show column and row numbers on the edges instead of panel labels.'
-      : '',
-    units ? 'Dashed lines: from one unit to the next.' : '',
-    rear ? 'Panel numbers stay the same as on the test pattern: 1,1 is now at the top right.' : '',
+    chains.length === 0 ? '' : hidden.labels ? `${pills} ${zoomForLabels}` : pills,
+    gaps ? (hidden.lengths ? GAPS_ZOOM_TEXT : GAPS_TEXT) : '',
+    hasPanelLabels(layout, transform.scale) ? '' : EDGE_NUMBERS_TEXT,
+    getUnitGroups(layout, chains) ? UNIT_LINES_TEXT : '',
+    rear ? REAR_NUMBERS_TEXT : '',
   ].filter(Boolean);
   const metrics = [
     ...getScreenMetrics(screen),
@@ -216,7 +193,7 @@ export default function CablingViewport() {
           onDraw={(index, path) => dispatch({ type: 'cabling/drawChain', mode: ui.mode, id: screen.id, index, path })}
           onDelete={(index) => dispatch({ type: 'cabling/deleteChain', mode: ui.mode, id: screen.id, index })}
           onPan={(dx, dy) => setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }))}
-          onStatus={(next) => setStatus({ ...next, plan: null })}
+          onStatus={(next) => setStatus({ ...next, at: null })}
           onHidden={setHidden}
         />
 
@@ -257,40 +234,12 @@ export default function CablingViewport() {
           </div>
         </div>
 
-        <div
-          ref={emptyRef}
-          className="pointer-events-none absolute inset-x-6 flex justify-center"
-          style={{ top: emptyTop }}
-        >
-          {empty && (
-            <div className="rounded-control bg-panel/90 px-4 py-3 text-center">
-              <p className="text-title font-semibold text-fg">{empty.title}</p>
-              <p className="mt-1 text-body text-fg-muted">{empty.text}</p>
-            </div>
-          )}
-        </div>
-
-        <div
-          ref={captionsRef}
-          className="pointer-events-none absolute inset-x-6 bottom-14 flex flex-col items-center gap-1 text-center"
-        >
-          {captions.map((caption, i) => (
-            <p
-              key={caption}
-              className={`rounded-control-sm bg-app/85 px-2 text-caption text-fg-muted ${
-                i === 0 && chains.length === 0 ? 'invisible' : ''
-              }`}
-            >
-              {caption}
-            </p>
-          ))}
-          {!isData && (
-            <p className="flex max-w-3xl items-start gap-2 rounded-control-sm bg-app/85 px-2 text-left text-caption text-fg-subtle">
-              <Info size={14} aria-hidden className="mt-px shrink-0" />
-              {PLANNING_NOTICE}
-            </p>
-          )}
-        </div>
+        <StageCaptions ref={captionsRef} lines={captions} notice={!isData} />
+        {empty && (
+          <div className="pointer-events-none absolute inset-x-6 flex justify-center" style={{ top: emptyTop }}>
+            <EmptyMessage {...empty} />
+          </div>
+        )}
 
         <ZoomToolbar
           scale={transform.scale}
@@ -307,6 +256,7 @@ export default function CablingViewport() {
       <ViewportStatusBar
         metrics={metrics}
         notices={view.notices}
+        noticesFirst
         hint={hint}
         shortcutsTitle="Cabling shortcuts"
         shortcuts={CABLING_SHORTCUTS}

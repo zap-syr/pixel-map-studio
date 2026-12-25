@@ -1,7 +1,9 @@
 // Where the panels, chains and labels of one screen are on the stage, in world units: a panel is 56 wide and as
 // high as its physical shape. Pure. Panel keys stay those of the front view; the rear view mirrors the columns.
 import type { PanelKey } from '../../types/cabling';
+import type { Size } from '../../types/canvas';
 import { panelKey } from '../panels';
+import { clampScale, type ViewTransform } from '../viewZoom';
 import { mirrorColumn, toCell, type PanelPitch, type ScreenGrid } from './grid';
 
 export const CELL_WIDTH = 56;
@@ -12,6 +14,33 @@ const OUTSIDE_Y = 19;
 const OUTSIDE_X = 27;
 /** A label inside its panel sits below the chain point, clear of the end handle, as a share of the panel height. */
 const INSIDE = 0.32;
+
+/**
+ * Room around the screen on the stage, in pixels: the sides for the labels of the chains and the headings of units,
+ * the top for the title, labels, edge numbers and unit headings, below for the labels above the block of captions and
+ * for the zoom toolbar. Units get their room always: chains, mode and side must not move the screen.
+ */
+export const STAGE_ROOM = { side: 116, top: 144, labels: 36, toolbar: 56 } as const;
+
+/**
+ * The whole screen in the free part of a stage, above a block of captions of the given height. Nothing that is drawn
+ * or said goes in: a fit that followed it could chase itself.
+ */
+export function fitStage(
+  grid: { width: number; height: number },
+  size: Size,
+  captions: number,
+  limits: { min: number; max: number },
+): ViewTransform {
+  const width = Math.max(1, size.width - STAGE_ROOM.side * 2);
+  const height = Math.max(1, size.height - STAGE_ROOM.top - STAGE_ROOM.labels - captions - STAGE_ROOM.toolbar);
+  const scale = clampScale(Math.min(width / grid.width, height / grid.height), limits.min, limits.max);
+  return {
+    scale,
+    x: (size.width - grid.width * scale) / 2,
+    y: STAGE_ROOM.top + (height - grid.height * scale) / 2,
+  };
+}
 
 export interface Point {
   x: number;

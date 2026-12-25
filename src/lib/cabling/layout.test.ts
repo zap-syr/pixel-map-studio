@@ -2,12 +2,51 @@ import { describe, expect, it } from 'vitest';
 import { FALLBACK_CABLING_COLORS, readCablingColors } from './colors';
 import { resolveDataCabling } from './data';
 import { drawStage } from './draw';
-import { getCellCenter, getChainShape, getPanelAt, getStageLayout, getUnitGroups } from './layout';
+import {
+  STAGE_ROOM, fitStage, getCellCenter, getChainShape, getPanelAt, getStageLayout, getUnitGroups,
+} from './layout';
 import { CENTER, CENTER_HOLES, MX40, columns, makeScreen, routed } from './testScreens';
 import { getDataChains } from './view';
 
 const layout = getStageLayout(CENTER, false);
 const rear = getStageLayout(CENTER, true);
+
+describe('the fit of the stage', () => {
+  const limits = { min: 0.05, max: 1 };
+  // A fixed seed: the same cases on every run
+  let seed = 7;
+  const random = (from: number, to: number) => {
+    seed = (seed * 48271) % 2147483647;
+    return from + (seed % (to - from + 1));
+  };
+  const cases = Array.from({ length: 300 }, () => ({
+    screen: makeScreen('ANY', random(1, 100), random(1, 60), { physicalHeightMm: random(2, 4) * 250 }),
+    size: { width: random(700, 2000), height: random(500, 1200) },
+    captions: random(60, 200),
+  }));
+
+  it('keeps every screen clear of the title, the sides and the block of captions', () => {
+    for (const { screen, size, captions } of cases) {
+      const grid = getStageLayout(screen, false);
+      const view = fitStage(grid, size, captions, limits);
+      if (view.scale === limits.min) continue;
+      expect(view.x).toBeGreaterThanOrEqual(STAGE_ROOM.side - 0.001);
+      expect(view.y).toBeGreaterThanOrEqual(STAGE_ROOM.top - 0.001);
+      expect(view.y + grid.height * view.scale).toBeLessThanOrEqual(
+        size.height - captions - STAGE_ROOM.labels - STAGE_ROOM.toolbar + 0.001,
+      );
+    }
+  });
+
+  // It takes nothing that follows from the view, so a fit cannot change the next one
+  it('gives the same view from the front and the rear, however often it is asked', () => {
+    for (const { screen, size, captions } of cases) {
+      const front = fitStage(getStageLayout(screen, false), size, captions, limits);
+      expect(fitStage(getStageLayout(screen, true), size, captions, limits)).toEqual(front);
+      expect(fitStage(getStageLayout(screen, false), size, captions, limits)).toEqual(front);
+    }
+  });
+});
 
 describe('stage layout', () => {
   it('finds the panel under a point, mirrored from behind', () => {
