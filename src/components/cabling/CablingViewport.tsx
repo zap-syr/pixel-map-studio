@@ -30,9 +30,10 @@ const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
 /**
  * Room around the screen: the sides for labels of the chains, the top for the title, labels and edge numbers, more
- * of it for the headings of units. The bottom is measured.
+ * of either for the headings of units. The bottom is measured.
  */
 const PAD = { x: 90, top: 126, units: 26, labels: 50 };
+type Margins = { side: number; top: number; bottom: number };
 /** Height of the zoom toolbar with its gaps, below the captions. */
 const BELOW_CAPTIONS = 56;
 
@@ -46,8 +47,8 @@ const SIDES = [
 ];
 
 /** The whole screen in the middle of the free part of the stage. */
-function fitView(layout: StageLayout, size: Size, maxScale: number, free: { top: number; bottom: number }): ViewTransform {
-  const width = Math.max(1, size.width - PAD.x * 2);
+function fitView(layout: StageLayout, size: Size, maxScale: number, free: Margins): ViewTransform {
+  const width = Math.max(1, size.width - free.side * 2);
   const height = Math.max(1, size.height - free.top - free.bottom);
   const scale = clampScale(Math.min(width / layout.width, height / layout.height), MIN_ZOOM, maxScale);
   return {
@@ -88,6 +89,7 @@ export default function CablingViewport() {
   const [captionsRef, captionsSize] = useElementSize<HTMLDivElement>();
   const units = getUnitGroups(layout, chains);
   const free = {
+    side: PAD.x + (units?.axis === 'rows' ? PAD.units : 0),
     top: PAD.top + (units?.axis === 'columns' ? PAD.units : 0),
     bottom: BELOW_CAPTIONS + captionsSize.height + PAD.labels,
   };
