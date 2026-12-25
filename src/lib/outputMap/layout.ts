@@ -57,18 +57,13 @@ function wrap<T extends FrameSource>(outputs: readonly T[], scale: number, width
   return rows;
 }
 
-/** Frames at a scale, wrapped for `width`; the layout starts at 0, 0 with the header of the first row. */
-export function layoutFrames(
-  outputs: readonly FrameSource[],
-  scale: number,
-  width: number,
-  spacing: FrameSpacing = FRAME_SPACING,
-): FrameLayout {
+/** Frames at a scale in the given rows; the layout starts at 0, 0 with the header of the first row. */
+function place(rowsOfOutputs: readonly FrameSource[][], scale: number, spacing: FrameSpacing): FrameLayout {
   const frames: OutputFrame[] = [];
   const rows: string[][] = [];
   let top = 0;
   let total = 0;
-  for (const row of wrap(outputs, scale, width, spacing.gap)) {
+  for (const row of rowsOfOutputs) {
     let left = 0;
     let tallest = 0;
     for (const output of row) {
@@ -82,6 +77,28 @@ export function layoutFrames(
     top += spacing.header + tallest + spacing.gap;
   }
   return { frames, rows, width: total, height: rows.length > 0 ? top - spacing.gap : 0, scale };
+}
+
+/** Frames at a scale, wrapped for `width` (stage px). */
+export function layoutFrames(
+  outputs: readonly FrameSource[],
+  scale: number,
+  width: number,
+  spacing: FrameSpacing = FRAME_SPACING,
+): FrameLayout {
+  return place(wrap(outputs, scale, width, spacing.gap), scale, spacing);
+}
+
+/** The same rows at another scale: zooming must not move an output to another row. */
+export function zoomLayout(
+  layout: FrameLayout,
+  outputs: readonly FrameSource[],
+  scale: number,
+  spacing: FrameSpacing = FRAME_SPACING,
+): FrameLayout {
+  const byId = new Map(outputs.map((o) => [o.id, o]));
+  const rows = layout.rows.map((row) => row.flatMap((id) => byId.get(id) ?? []));
+  return place(rows, scale, spacing);
 }
 
 const MIN_FIT_SCALE = 0.005;

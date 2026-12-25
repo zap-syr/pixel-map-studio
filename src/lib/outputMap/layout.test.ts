@@ -7,6 +7,7 @@ import {
   layoutFrames,
   toOutputPoint,
   toStageRect,
+  zoomLayout,
 } from './layout';
 import { fhd, overviewMap, uhd } from './testFixtures';
 
@@ -44,6 +45,14 @@ describe('layoutFrames', () => {
       [0, 148, 171],
       [0, 276, 342],
     ]);
+  });
+
+  it('keeps the rows when zoomed', () => {
+    const fit = layoutFrames(nine, 171 / 1920, 720, COMPACT_FRAME_SPACING);
+    const zoomed = zoomLayout(fit, nine, 0.5, COMPACT_FRAME_SPACING);
+    expect(zoomed.rows).toEqual(fit.rows);
+    expect(zoomed.frames[0]!.rect.width).toBe(960);
+    expect(zoomed.scale).toBe(0.5);
   });
 
   it('gives a frame wider than the stage its own row, and handles no outputs', () => {
