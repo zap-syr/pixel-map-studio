@@ -26,14 +26,19 @@ export function setPanelRemoved(
   return next ? [...removed, key] : removed.filter((k) => k !== key);
 }
 
+/** Row and column of a panel key, or null when the text is not one. */
+export function parsePanelKey(key: string): { row: number; col: number } | null {
+  const match = /^(\d+),(\d+)$/.exec(key);
+  return match ? { row: Number(match[1]), col: Number(match[2]) } : null;
+}
+
 /** Drops malformed keys, duplicates and panels outside the grid (for example after the grid shrinks). */
 export function pruneRemovedPanels(removed: readonly string[], grid: { cols: number; rows: number }): string[] {
   const result: string[] = [];
   for (const key of removed) {
-    const match = /^(\d+),(\d+)$/.exec(key);
-    if (!match) continue;
-    const row = Number(match[1]);
-    const col = Number(match[2]);
+    const cell = parsePanelKey(key);
+    if (!cell) continue;
+    const { row, col } = cell;
     if (row < 1 || col < 1 || row > grid.rows || col > grid.cols) continue;
     const normalized = panelKey(row, col);
     if (!result.includes(normalized)) result.push(normalized);
