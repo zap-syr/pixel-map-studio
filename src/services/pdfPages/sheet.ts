@@ -37,6 +37,7 @@ export const COLORS = {
   link: '#1d4ed8',
   head: '#e5e7eb',
   placeholder: '#f3f4f6',
+  error: '#b91c1c',
 } as const;
 
 export type PageItem =

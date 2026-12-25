@@ -21,6 +21,7 @@ import { canvasSheets } from './pdfPages/canvas';
 import { coverImageKey, coverSheet } from './pdfPages/cover';
 import { customSheet } from './pdfPages/custom';
 import { buildFrame, type FrameLogo } from './pdfPages/frame';
+import { outputSheets } from './pdfPages/outputs';
 import { screensSheet } from './pdfPages/screens';
 import type { Measure, PageItem, Sheet } from './pdfPages/sheet';
 import { specSheets } from './pdfPages/spec';
@@ -88,6 +89,8 @@ function contentSheets(
           rows: getCanvasRows(page.canvas, patterns),
         });
       }
+      case 'outputs':
+        return outputSheets(measure, page.map, patterns);
       case 'surface': {
         const key = getImageId('surface', page.surface.id);
         return surfaceSheets(measure, { spec: getSurfaceSpec(page.surface), key, aspect: aspect(key) });

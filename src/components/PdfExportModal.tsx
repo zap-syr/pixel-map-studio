@@ -13,6 +13,8 @@ import { pdfFileName, validatePdfOptions } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
 import { useCanvases } from '../store/useCanvases';
 import { getPdfNameTemplate } from '../store/exportNaming';
+import { countOutputPages } from '../services/pdfPages/outputs';
+import { useOutputs } from '../store/useOutputs';
 import { usePages } from '../store/usePages';
 import { usePatterns } from '../store/usePatterns';
 import { setPlace, usePlace } from '../store/placeStore';
@@ -67,6 +69,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   const { patterns } = usePatterns();
   const { canvases } = useCanvases();
   const { surfaces } = useSurfaces();
+  const { maps } = useOutputs();
   const { cover, customPages, picturesLoading, dispatch } = usePages();
   const { projectName, autosaveWarning } = useProject();
 
@@ -75,9 +78,14 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     // The project name of the open project is the default PDF project name
     return { ...loaded, metadata: { ...loaded.metadata, projectName: projectName || loaded.metadata.projectName } };
   });
+  const mapEntries = useMemo(
+    () =>
+      maps.map((m) => ({ id: m.id, name: m.name, outputs: m.outputs.length, pages: countOutputPages(m, patterns) })),
+    [maps, patterns],
+  );
   const contentRows = useMemo(
-    () => getContentRows(patterns, canvases, surfaces, customPages, picturesLoading),
-    [patterns, canvases, surfaces, customPages, picturesLoading],
+    () => getContentRows(patterns, canvases, surfaces, customPages, picturesLoading, mapEntries),
+    [patterns, canvases, surfaces, customPages, picturesLoading, mapEntries],
   );
   // A limit that was just hit, told in the footer
   const [notice, setNotice] = useState<{ text: string } | null>(null);
@@ -100,6 +108,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
       screensPerPage: settings.screensPerPage,
       selectedScreenIds: selection.screens,
       selectedCanvasIds: selection.canvases,
+      selectedOutputMapIds: selection.outputs,
       selectedSurfaceIds: selection.surfaces,
       selectedPageIds: selection.pages,
       includeCover: cover.enabled,
@@ -115,7 +124,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     }),
     [settings, selection, cover, picturesLoading],
   );
-  const problems = validatePdfOptions(options, patterns, canvases, surfaces, customPages);
+  const problems = validatePdfOptions(options, patterns, canvases, surfaces, customPages, maps);
 
   // Remember the settings between exports (debounced, the logo can be large); closing saves at once
   const settingsRef = useRef(settings);
@@ -128,7 +137,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   useEffect(() => saveNow, [saveNow]);
   useEffect(() => onFlush(saveNow), [saveNow]);
 
-  const preview = usePdfPreview({ options, patterns, canvases, surfaces, customPages });
+  const preview = usePdfPreview({ options, patterns, canvases, surfaces, customPages, outputMaps: maps });
   const buildFailed = preview.error !== null && !preview.building;
 
   const update = (patch: Partial<PdfSettings>) => setSettings((s) => ({ ...s, ...patch }));

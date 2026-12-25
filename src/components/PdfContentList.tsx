@@ -19,6 +19,7 @@ import Tooltip from './ui/Tooltip';
 const TITLES: Record<ContentKind, string> = {
   screens: 'Screens',
   canvases: 'Canvases',
+  outputs: 'Output maps',
   surfaces: 'Surfaces',
   pages: 'Custom pages',
 };
@@ -197,7 +198,8 @@ export default function PdfContentList({ rows, selection, onChange, domain, page
         </div>
       </div>
       <ul className="scroll-stable flex min-h-0 flex-1 flex-col gap-0.5 py-1 pl-1">
-        {CONTENT_KINDS.map(renderSection)}
+        {/* A project without output maps has no section of them */}
+        {CONTENT_KINDS.filter((kind) => kind !== 'outputs' || rows.outputs.length > 0).map(renderSection)}
       </ul>
     </div>
   );
