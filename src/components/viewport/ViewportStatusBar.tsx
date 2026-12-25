@@ -13,6 +13,8 @@ export interface StatusNotice {
   tone?: 'warning' | 'error' | 'note';
   /** Makes the chip a button. */
   onClick?: () => void;
+  /** A short chip, such as a count, that is never cut. */
+  keep?: boolean;
 }
 
 const TONE_CLASS = { warning: 'text-warning', error: 'text-danger', note: 'text-fg-muted' } as const;
@@ -49,8 +51,8 @@ export default function ViewportStatusBar({
     <div className="box-border flex h-7 shrink-0 items-center gap-3 border-t border-line bg-panel px-pad text-caption text-fg-muted tabular">
       {/*
         The only part that shrinks when the bar is narrow, so the hint never moves anything when it appears.
-        Inside it the notices give way first (down to their icons), then the metrics from the last one; the
-        first metric is never cut. The shrink factors are so far apart that a later part keeps every fraction of a
+        Inside it the notices give way first (down to their icons, a note before the others, a kept one not at
+        all), then the metrics from the last one; the first metric is never cut. The shrink factors are so far apart that a later part keeps every fraction of a
         pixel (which would already show an ellipsis) until the one before it has nothing left to give.
       */}
       <div className="flex min-w-0 shrink items-center">
@@ -85,7 +87,11 @@ export default function ViewportStatusBar({
                 </>
               );
               return (
-                <Tooltip key={notice.id} content={`${notice.text}. ${notice.details}`} className="min-w-3.5">
+                <Tooltip
+                  key={notice.id}
+                  content={`${notice.text}. ${notice.details}`}
+                  className={notice.keep ? 'shrink-0' : `min-w-3.5 ${tone === 'note' ? 'shrink-[100000]' : ''}`}
+                >
                   {notice.onClick ? (
                     <button type="button" onClick={notice.onClick} className={`${chipClass} cursor-pointer hover:underline`}>
                       {content}
