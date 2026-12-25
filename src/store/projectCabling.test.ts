@@ -70,6 +70,15 @@ describe('cabling follows the screens', () => {
     expect(after.history.past).toHaveLength(before.history.past.length);
   });
 
+  it('brings the plan back when Escape undoes what arrow presses did', () => {
+    const before = hand();
+    const arrow = typed('field:1:1:update');
+    const escape = { ...typed('field:1:2:update'), revert: true };
+    const after = run(before, resize(19, arrow), resize(CENTER.cols, escape));
+    expect(after.cabling).toEqual(before.cabling);
+    expect(after.history.past).toHaveLength(before.history.past.length);
+  });
+
   it('gives a duplicate the chains on ports of its own', () => {
     const copy = createDefaultPattern({ ...CENTER, id: 'copy' });
     // Ports enough for both screens

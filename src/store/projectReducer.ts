@@ -365,8 +365,14 @@ function syncScreens(
   if (action.type === 'project/replace' || next.patterns === state.patterns) return next;
 
   const { open, past } = state.history;
-  const group = action.stamp?.group;
-  const base = group && open?.group === group ? past[past.length - 1]!.before.content : getContent(state);
+  const { group, session, revert } = action.stamp ?? NO_STAMP;
+  // Escape takes back what the whole field did, also over several steps (an arrow is one of its own)
+  const base =
+    revert && session && open?.session === session
+      ? open.sessionStart.content
+      : group && open?.group === group
+        ? past[past.length - 1]!.before.content
+        : getContent(state);
 
   let from = base.cabling;
   let added: Record<string, ScreenCabling> = {};

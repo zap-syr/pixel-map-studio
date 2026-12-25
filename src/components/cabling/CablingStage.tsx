@@ -13,6 +13,7 @@ import { beginGesture, endGesture, runHeld } from '../../store/historyStamp';
 import type { PanelKey } from '../../types/cabling';
 import type { Size } from '../../types/canvas';
 import type { PatternConfig } from '../../types/pattern';
+import { formatShortcut, isMacPlatform } from '../ui/textHelpers';
 
 export interface CablingStageProps {
   screen: PatternConfig;
@@ -51,9 +52,9 @@ const ARROWS: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', Ar
 const MIRRORED: Record<Direction, Direction> = { up: 'up', down: 'down', left: 'right', right: 'left' };
 
 /**
- * The drawing of one screen and the editing of its chains by hand. A drag from a panel draws the picked chain
- * (or a new one), Shift jumps to a panel that does not touch, the end handle takes the chain on; arrows do the
- * same for the keyboard. Nothing is written until the button is released.
+ * The drawing of one screen and the editing of its chains by hand. A drag from the end of the picked chain takes it
+ * on, any other drag draws a new chain, so none is replaced without being asked; Shift jumps to a panel that does
+ * not touch, arrows move the end. Nothing is written until the button is released.
  */
 export default function CablingStage({
   screen,
@@ -114,7 +115,8 @@ export default function CablingStage({
   const describe = (index: number | null, taken: { chain: number; count: number }[]) => {
     if (taken.length === 0) return null;
     const name = index === null ? 'The new chain' : chains[index]!.label;
-    return `${taken.map(({ chain, count }) => formatTaken(name, count, chains[chain]!.label)).join(' ')} Ctrl+Z undoes.`;
+    const takes = taken.map(({ chain, count }) => ({ count, from: chains[chain]!.label }));
+    return `${formatTaken(name, takes)} ${formatShortcut('Ctrl+Z', isMacPlatform())} undoes.`;
   };
 
   const commit = ({ index, path }: Drawing) => {
@@ -189,6 +191,14 @@ export default function CablingStage({
     else onPick(null);
   };
 
+  /** What a drag from this panel draws: the picked chain goes on from its end, anywhere else a new one begins. */
+  const startOf = (panel: PanelKey): Drawing => {
+    const chain = picked === null ? undefined : chains[picked];
+    return chain?.panels[chain.panels.length - 1] === panel
+      ? { index: picked, path: [...chain.panels] }
+      : { index: null, path: [panel] };
+  };
+
   const onPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const current = gesture.current;
     if (!current || current.pointer !== e.pointerId) return;
@@ -204,8 +214,8 @@ export default function CablingStage({
       return;
     }
     const { x, y } = screenPoint(e);
-    const started = current.kind === 'draw' ? current.drawing : null;
-    let path = started ? started.path : [current.kind === 'press' ? current.panel : ''];
+    const origin = current.kind === 'draw' ? current.drawing : startOf(current.panel);
+    let path = origin.path;
     if (e.shiftKey) {
       // A jump goes to where the pointer is, not to everything it passed
       const panel = panelAt(x, y);
@@ -221,9 +231,8 @@ export default function CablingStage({
     }
     current.x = x;
     current.y = y;
-    const changed = started ? path.join() !== started.path.join() : path.length > 1;
-    if (!changed) return;
-    const next = { index: started ? started.index : picked, path };
+    if (path.join() === origin.path.join()) return;
+    const next = { index: origin.index, path };
     if (current.kind === 'draw') {
       current.drawing = next;
       setDrawing(next);
@@ -254,6 +263,9 @@ export default function CablingStage({
       }
       const chain = picked === null ? undefined : chains[picked];
       if (!chain || gesture.current) return;
+      // Keys pressed in the sidebar, after a click into its lists, are not meant for the drawing
+      const stage = canvasRef.current?.parentElement;
+      if (e.target !== document.body && !(e.target instanceof Node && stage?.contains(e.target))) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         onDelete(picked!);

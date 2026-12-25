@@ -338,9 +338,13 @@ export function formatImbalance(imbalance: number, max: number): string {
   return isImbalanced(imbalance) ? `${text}, over ${Math.round(max * 100)}%` : text;
 }
 
-/** "P2 took 2 panels from P3." */
-export function formatTaken(port: string, count: number, from: string): string {
-  return `${port} took ${formatCount(count, 'panel')} from ${from}.`;
+/** "P2 took 2 panels from P3 and 1 panel from P4."; many chains by their number. */
+export function formatTaken(port: string, takes: readonly { count: number; from: string }[]): string {
+  if (takes.length > 3) {
+    const total = takes.reduce((sum, take) => sum + take.count, 0);
+    return `${port} took ${formatCount(total, 'panel')} from ${takes.length} chains.`;
+  }
+  return `${port} took ${joinList(takes.map(({ count, from }) => `${formatCount(count, 'panel')} from ${from}`))}.`;
 }
 
 // ---------- Printed pages ----------

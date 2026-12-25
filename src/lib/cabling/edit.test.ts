@@ -63,7 +63,13 @@ describe('drawing port 2 anew', () => {
     ]);
     expect(chip('P2', drawn.chains[1]!)).toBe('P2: 14 panels, 516,096 px, 78%');
     expect(chip('P3', drawn.chains[2]!)).toBe('P3: 10 panels, 368,640 px, 56%');
-    expect(formatTaken('P2', 2, 'P3')).toBe('P2 took 2 panels from P3.');
+    expect(formatTaken('P2', [{ count: 2, from: 'P3' }])).toBe('P2 took 2 panels from P3.');
+    expect(formatTaken('P2', [{ count: 2, from: 'P3' }, { count: 1, from: 'P4' }])).toBe(
+      'P2 took 2 panels from P3 and 1 panel from P4.',
+    );
+    expect(formatTaken('P2', ['P1', 'P3', 'P4', 'P5'].map((from) => ({ count: 2, from })))).toBe(
+      'P2 took 8 panels from 4 chains.',
+    );
     // The input is left as it was, for undo
     expect(chains[2]!.panels).toHaveLength(12);
   });

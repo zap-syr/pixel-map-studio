@@ -88,7 +88,7 @@ export const OUTPUTS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
 
 /** Gestures and keys of the Cabling stage. */
 export const CABLING_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
-  { keys: 'Drag', action: 'Draw the picked chain or a new one' },
+  { keys: 'Drag', action: 'Draw a new chain, or extend the picked one from its end' },
   { keys: 'Shift+drag', action: 'Jump to a panel that does not touch' },
   { keys: 'Click', action: 'Pick a chain' },
   { keys: 'Arrows', action: 'Move the end of the chain (Shift: jump)' },

@@ -165,7 +165,7 @@ export default function CablingViewport() {
     ? 'Release to keep. Drag back to take panels off.'
     : (status.note ??
       (picked !== null
-        ? `Drag from a panel to draw ${chains[picked]!.label.split(' ')[0]} anew. Esc cancels.`
+        ? `Drag from the end of ${chains[picked]!.label.split(' ')[0]} to extend it, elsewhere for a new chain.`
         : `Drag across panels to draw a ${isData ? 'chain' : 'circuit'}`));
 
   return (
