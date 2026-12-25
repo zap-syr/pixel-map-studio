@@ -7,9 +7,14 @@ import Tooltip from '../ui/Tooltip';
 
 /** Frames narrower than this leave out the refresh rate; more is needed beside a flag. */
 const RATE_MIN_WIDTH = 190;
-const RATE_MIN_WIDTH_FLAGGED = 260;
+const RATE_MIN_WIDTH_FLAGGED = 280;
 /** Below this a flag is its icon alone. */
-const FLAG_TEXT_MIN_WIDTH = 200;
+const FLAG_TEXT_MIN_WIDTH = 235;
+/** Below this the parts move closer. */
+const TIGHT_WIDTH = 190;
+/** A size is never cut: where it does not fit beside the name, it is left out. */
+const SIZE_MIN_WIDTH = 135;
+const SIZE_MIN_WIDTH_FLAGGED = 155;
 
 interface FrameHeaderProps {
   output: MediaOutput;
@@ -29,20 +34,32 @@ export default function FrameHeader({ output, rect, flag, first, last, onEdit, o
   const ref = useRef<HTMLDivElement | null>(null);
   const withRate = rect.width >= (flag ? RATE_MIN_WIDTH_FLAGGED : RATE_MIN_WIDTH);
   const format = `${output.width} x ${output.height}${withRate ? `, ${output.refreshHz} Hz` : ''}`;
+  const full = `${output.width} x ${output.height}, ${output.refreshHz} Hz`;
+  const withSize = rect.width >= (flag ? SIZE_MIN_WIDTH_FLAGGED : SIZE_MIN_WIDTH);
 
   return (
     <div
       ref={ref}
       data-output-id={output.id}
-      className="absolute flex items-center gap-2 text-caption whitespace-nowrap text-fg-muted tabular"
+      className={`absolute flex items-center text-caption whitespace-nowrap text-fg-muted tabular ${
+        rect.width < TIGHT_WIDTH ? 'gap-1.5' : 'gap-2'
+      }`}
       style={{ left: rect.x, top: rect.y, width: Math.max(rect.width, 44), height: rect.height }}
     >
-      <Tooltip content={output.name} onlyWhenTruncated className="min-w-4 shrink-0 max-w-[50%]">
+      {/* With the size left out, the tooltip of the name says it */}
+      <Tooltip
+        content={withSize ? output.name : `${output.name}: ${full}`}
+        onlyWhenTruncated={withSize}
+        className={`shrink ${withSize ? 'min-w-8' : 'min-w-4'}`}
+      >
         <span className="w-full min-w-0 truncate font-semibold text-fg">{output.name}</span>
       </Tooltip>
-      <Tooltip content={`${output.width} x ${output.height}, ${output.refreshHz} Hz`} onlyWhenTruncated className="min-w-0">
-        <span className="min-w-0 truncate">{format}</span>
-      </Tooltip>
+      {withSize && (
+        // Says the rate where it is left out
+        <Tooltip content={full} onlyWhenTruncated={withRate} className="shrink-0">
+          <span>{format}</span>
+        </Tooltip>
+      )}
       {flag && (
         <span className="flex shrink-0 items-center gap-1.5 text-danger">
           <TriangleAlert size={14} aria-hidden />
