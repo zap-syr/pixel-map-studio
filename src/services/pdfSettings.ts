@@ -110,10 +110,13 @@ export function loadPdfSettings(projectName = ''): PdfSettings {
   return createDefaultPdfSettings(projectName);
 }
 
-export function savePdfSettings(settings: PdfSettings): void {
+/** False when it could not be stored. */
+export function savePdfSettings(settings: PdfSettings): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    return true;
   } catch {
     // Quota exceeded (a big logo) or storage unavailable: remembering is a convenience only
+    return false;
   }
 }

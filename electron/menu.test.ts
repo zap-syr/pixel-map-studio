@@ -33,7 +33,7 @@ describe('macOS menu', () => {
   it('stands as App, File, Edit, View, Window, Help', () => {
     const { template } = menu();
     expect(template.map((top) => top.label ?? top.role)).toEqual([
-      'appMenu',
+      'ScreenMap Studio',
       'File',
       'Edit',
       'View',
@@ -41,6 +41,26 @@ describe('macOS menu', () => {
       'Help',
     ]);
     expect(template[5]?.role).toBe('help');
+  });
+
+  it('has the standard items of the app menu, and Settings', () => {
+    const { submenu, item, click, handlers } = menu();
+    expect(submenu(0).map((entry) => (entry.type === 'separator' ? '|' : (entry.role ?? entry.label)))).toEqual([
+      'about',
+      '|',
+      'Settings...',
+      '|',
+      'services',
+      '|',
+      'hide',
+      'hideOthers',
+      'unhide',
+      '|',
+      'quit',
+    ]);
+    expect(item('settings')?.accelerator).toBe('CmdOrCtrl+,');
+    click('settings');
+    expect(handlers.run.mock.calls).toEqual([['settings']]);
   });
 
   it('has the items of File, View and Help in title case', () => {
@@ -161,8 +181,14 @@ describe('macOS menu', () => {
     expect(nothing.enabled()).not.toContain('actualSize');
   });
 
-  it('leaves New, Open and the links enabled with no window', () => {
-    expect(menu({ hasWindow: false, page: null }).enabled()).toEqual(['new', 'open', 'releaseNotes', 'reportProblem']);
+  it('leaves Settings, New, Open and the links enabled with no window', () => {
+    expect(menu({ hasWindow: false, page: null }).enabled()).toEqual([
+      'settings',
+      'new',
+      'open',
+      'releaseNotes',
+      'reportProblem',
+    ]);
   });
 
   it('writes the accelerators of Electron', () => {

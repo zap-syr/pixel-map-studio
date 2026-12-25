@@ -3,6 +3,7 @@ import AutosaveWarning from './components/AutosaveWarning';
 import EditController from './components/EditController';
 import PatternCanvas from './components/PatternCanvas';
 import ReplaceFilesDialog from './components/ReplaceFilesDialog';
+import SettingsHost from './components/SettingsHost';
 import Sidebar from './components/Sidebar';
 import SidebarFrame, { WORKSPACE_PANEL_ID } from './components/SidebarFrame';
 import TopBar from './components/TopBar';
@@ -125,6 +126,7 @@ export default function App() {
         </CanvasUiProvider>
       </ScreensUiProvider>
       <AutosaveWarning />
+      <SettingsHost />
       <ReplaceFilesDialog />
     </ProjectProvider>
   );

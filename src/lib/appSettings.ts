@@ -40,6 +40,21 @@ export function screenDefaultsFrom(pattern: PatternConfig | ScreenDefaults): Scr
 
 export const factoryScreenDefaults = (): ScreenDefaults => screenDefaultsFrom(createDefaultPattern());
 
+/** The defaults taken from a screen, as a change: a screen with the app logo takes an uploaded one away. */
+export const takenFrom = (pattern: PatternConfig): Partial<ScreenDefaults> => ({
+  customLogoUrl: undefined,
+  customLogoName: undefined,
+  ...screenDefaultsFrom(pattern),
+});
+
+/** The same defaults with no word about the logo: as a change they leave the logo as it is. */
+export function withoutLogo(defaults: ScreenDefaults): Partial<ScreenDefaults> {
+  const rest: Partial<ScreenDefaults> = { ...defaults };
+  delete rest.customLogoUrl;
+  delete rest.customLogoName;
+  return rest;
+}
+
 export function createDefaultSettings(): AppSettings {
   return {
     scroll: 'auto',

@@ -22,6 +22,7 @@ import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
 import type { PdfExportOptions, PdfLayoutMode } from '../types/pdf';
 import PdfContentList from './PdfContentList';
 import PdfPreview from './PdfPreview';
+import { PAPER_CHOICES } from './pdf/paperChoices';
 import PdfCoverSection from './pdf/PdfCoverSection';
 import PdfDeliverySection from './pdf/PdfDeliverySection';
 import PdfPageEditor from './pdf/PdfPageEditor';
@@ -40,11 +41,6 @@ const LAYOUT_CHOICES: ReadonlyArray<Segment<LayoutChoice>> = [
   { value: 'multi-2', label: '2', tooltip: '2 screens per page', ariaLabel: '2 screens per page' },
   { value: 'multi-3', label: '3', tooltip: '3 screens per page', ariaLabel: '3 screens per page' },
   { value: 'multi-4', label: '4', tooltip: '4 screens per page', ariaLabel: '4 screens per page' },
-];
-
-const PAPER_CHOICES: ReadonlyArray<Segment<PdfSettings['paperSize']>> = [
-  { value: 'A4', label: 'A4' },
-  { value: 'A3', label: 'A3' },
 ];
 
 const SAVE_DELAY_MS = 400;
@@ -128,8 +124,9 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     const timer = setTimeout(() => savePdfSettings(settings), SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [settings]);
-  useEffect(() => () => savePdfSettings(settingsRef.current), []);
-  useEffect(() => onFlush(() => savePdfSettings(settingsRef.current)), []);
+  const saveNow = useCallback(() => void savePdfSettings(settingsRef.current), []);
+  useEffect(() => saveNow, [saveNow]);
+  useEffect(() => onFlush(saveNow), [saveNow]);
 
   const preview = usePdfPreview({ options, patterns, canvases, surfaces, customPages });
   const buildFailed = preview.error !== null && !preview.building;

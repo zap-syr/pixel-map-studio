@@ -12,6 +12,8 @@ interface LogoControlProps {
   targets: readonly LogoFields[];
   /** Applies an upload or a reset to every target. */
   onChange: (patch: LogoFields) => void;
+  /** What else there is to say about the logo, in the line of an upload error. */
+  note?: string;
 }
 
 /**
@@ -19,7 +21,7 @@ interface LogoControlProps {
  * Reset (only offered when a custom logo is set). An upload error shows below the row, in the space the
  * section's bottom padding already provides, so nothing moves.
  */
-export default function LogoControl({ targets, onChange }: LogoControlProps) {
+export default function LogoControl({ targets, onChange, note }: LogoControlProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   // Decoding a large image takes a moment: a later upload or Reset must win over it
   const lastAction = useRef(0);
@@ -76,9 +78,9 @@ export default function LogoControl({ targets, onChange }: LogoControlProps) {
           </Button>
         )}
       </div>
-      {error && (
+      {(error ?? note) && (
         <p role="alert" className="absolute inset-x-0 top-full pt-1 text-caption text-danger">
-          {error}
+          {error ?? note}
         </p>
       )}
     </div>

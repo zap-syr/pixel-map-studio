@@ -4,8 +4,11 @@
  */
 import type { CommandId } from '../src/lib/appCommands.ts';
 
+/** A file from the system takes their place: it would replace what they are about to show. */
+const replacesProject = (id: CommandId): boolean => id === 'new' || id === 'open';
+
 /** With no window these make one; every other command for the page needs the window that is there. */
-export const worksWithoutWindow = (id: CommandId): boolean => id === 'new' || id === 'open';
+export const worksWithoutWindow = (id: CommandId): boolean => replacesProject(id) || id === 'settings';
 
 export function createCommandQueue(send: (id: CommandId) => void) {
   /** One at a time: of commands chosen while waiting, the last one counts. */
@@ -27,7 +30,7 @@ export function createCommandQueue(send: (id: CommandId) => void) {
     },
     /** A file the system asks to open takes the place of a held New or Open, which would replace it. */
     fileFromSystem(): void {
-      if (waiting !== null && worksWithoutWindow(waiting)) waiting = null;
+      if (waiting !== null && replacesProject(waiting)) waiting = null;
     },
     pageListens(): void {
       listening = true;

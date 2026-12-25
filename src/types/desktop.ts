@@ -108,7 +108,18 @@ export interface ClosingHandlers {
   discard: () => Promise<void>;
 }
 
+/** The folders the settings name for the file dialogs; null for the one used last. */
+export type FolderKind = 'project' | 'export';
+export type Folders = Record<FolderKind, string | null>;
+
+/** `reset` forgets both, `restore` brings back what the last reset forgot. */
+export type FolderRequest =
+  | { action: 'get' | 'reset' | 'restore' }
+  | { action: 'choose' | 'clear'; kind: FolderKind };
+
 export interface DesktopBridge {
+  /** Reads or changes the folders of the settings; the answer is what they are then. */
+  folders: (request: FolderRequest) => Promise<Folders>;
   /** `process.platform` of the desktop app. */
   platform: string;
   /** Asks for a place with the native save dialog and writes the file there. */

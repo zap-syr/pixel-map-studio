@@ -3,9 +3,21 @@ import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
 import { appMenus } from '../src/lib/appCommands.ts';
 
 describe('commands of the macOS menu', () => {
-  it('keeps New and Open without a window, and nothing that needs a project', () => {
+  it('keeps New, Open and Settings without a window, and nothing that needs a project', () => {
     const ids = appMenus('mac').flatMap((menu) => menu.entries.flatMap((e) => (e.type === 'command' ? [e.id] : [])));
     expect(ids.filter(worksWithoutWindow)).toEqual(['new', 'open']);
+    // In the app menu, not in one of the lists above
+    expect(worksWithoutWindow('settings')).toBe(true);
+  });
+
+  it('keeps held Settings when a file from the system arrives', () => {
+    const send = vi.fn();
+    const queue = createCommandQueue(send);
+    queue.run('settings');
+    queue.fileFromSystem();
+    queue.pageListens();
+    queue.windowShown();
+    expect(send.mock.calls).toEqual([['settings']]);
   });
 
   it('waits for a page that listens in a window that is shown, in either order', () => {

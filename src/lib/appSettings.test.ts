@@ -6,6 +6,8 @@ import {
   parseSettings,
   sameScreenValues,
   screenDefaultsFrom,
+  takenFrom,
+  withoutLogo,
 } from './appSettings';
 import { createDefaultPattern } from './defaults';
 
@@ -49,6 +51,18 @@ describe('screen defaults', () => {
     expect(screenDefaultsFrom({ ...pattern, customLogoUrl: undefined, customLogoName: 'x' })).not.toHaveProperty(
       'customLogoName',
     );
+  });
+
+  it('taken from a screen bring its logo or take the uploaded one away', () => {
+    const own = createDefaultPattern({ customLogoUrl: LOGO, customLogoName: 'a.png' });
+    expect({ customLogoUrl: 'old', ...takenFrom(own) }).toMatchObject({ customLogoUrl: LOGO, customLogoName: 'a.png' });
+    const plain = takenFrom(createDefaultPattern({ rows: 4 }));
+    expect({ customLogoUrl: 'old', ...plain }).toMatchObject({ rows: 4, customLogoUrl: undefined });
+  });
+
+  it('can be put back without touching the logo', () => {
+    const own = screenDefaultsFrom(createDefaultPattern({ cols: 7, customLogoUrl: LOGO }));
+    expect({ customLogoUrl: 'kept', ...withoutLogo(own) }).toMatchObject({ cols: 7, customLogoUrl: 'kept' });
   });
 
   it('are the same whatever their logo is', () => {
