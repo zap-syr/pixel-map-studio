@@ -86,27 +86,29 @@ export default function OutputForm({ mode, initial, room = MAX_OUTPUTS, onSubmit
         if (!full) onSubmit({ ...values, count });
       }}
     >
-      <div className="flex gap-field">
-        <div className="w-20 shrink-0">
-          {mode === 'add' ? (
-            <NumberField label="Count" value={Math.max(1, count)} onChange={(n) => set({ count: n })} min={1} max={Math.max(1, room)} disabled={full} />
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={nameId} className={labelClass}>
-                Name
-              </label>
-              <input
-                id={nameId}
-                type="text"
-                value={values.name}
-                spellCheck={false}
-                autoComplete="off"
-                onChange={(e) => set({ name: e.target.value })}
-                className={`${fieldClass} h-control`}
-              />
-            </div>
-          )}
+      {mode === 'edit' && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={nameId} className={labelClass}>
+            Name
+          </label>
+          <input
+            id={nameId}
+            type="text"
+            value={values.name}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => set({ name: e.target.value })}
+            className={`${fieldClass} h-control`}
+          />
         </div>
+      )}
+      <div className="flex gap-field">
+        {mode === 'add' && (
+          // Room for two digits beside the stepper
+          <div className="w-24 shrink-0">
+            <NumberField label="Count" value={Math.max(1, count)} onChange={(n) => set({ count: n })} min={1} max={Math.max(1, room)} disabled={full} />
+          </div>
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <label htmlFor={rateId} className={labelClass}>
             Refresh rate
