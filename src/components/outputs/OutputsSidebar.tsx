@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useMapAnalysis } from '../../hooks/useMapAnalysis';
 import { getExportLabel, getExportTargets } from '../../lib/exportTargets';
 import type { ScreenState } from '../../lib/outputMap/checks';
+import { MAX_MAP_SLICES, SLICE_LIMIT_MESSAGE, countSlices } from '../../lib/outputMap/formats';
 import { findPlacedSlices } from '../../lib/outputMap/geometry';
 import { useOutputs } from '../../store/useOutputs';
 import { useOutputsUi } from '../../store/useOutputsUi';
@@ -39,6 +40,7 @@ export default function OutputsSidebar() {
   const { checkedIds, transparent, setTransparent, getLibraryScroll, setLibraryScroll } = useOutputsUi();
   const analysis = useMapAnalysis(activeMap);
   const hasOutputs = (activeMap?.outputs.length ?? 0) > 0;
+  const slicesFull = activeMap !== null && countSlices(activeMap) >= MAX_MAP_SLICES;
 
   const placed = useMemo(
     () =>
@@ -71,6 +73,7 @@ export default function OutputsSidebar() {
             canAdd={hasOutputs}
             completeText="Placed"
             dragGroupHint="Or drag the group row into an output"
+            addBlocked={slicesFull ? SLICE_LIMIT_MESSAGE : undefined}
             onAdd={addScreen}
             onRemove={removeScreen}
             getScroll={getLibraryScroll}

@@ -19,7 +19,12 @@ import { formatCount, joinList } from '../../lib/names';
 import { getCompleteScreensText, type OutputCheck } from '../../lib/outputMap/checks';
 import { getCoverage, getScreenSlices } from '../../lib/outputMap/coverage';
 import { NUDGE_BIG_PX, NUDGE_PX, getDefaultSplit, getSplitRange, type Split, type SplitAxis } from '../../lib/outputMap/edit';
-import { MAX_OUTPUTS } from '../../lib/outputMap/formats';
+import {
+  MAX_MAP_SLICES,
+  MAX_OUTPUTS,
+  SLICE_LIMIT_MESSAGE,
+  countSlices,
+} from '../../lib/outputMap/formats';
 import {
   findPlacedSlices,
   getOutsideRects,
@@ -49,6 +54,7 @@ import type { MediaOutput } from '../../types/outputMap';
 import Button from '../ui/Button';
 import Menu from '../ui/Menu';
 import { isMacPlatform } from '../ui/textHelpers';
+import Tooltip from '../ui/Tooltip';
 import ViewportStatusBar, { type StatusNotice } from '../viewport/ViewportStatusBar';
 import ZoomToolbar from '../viewport/ZoomToolbar';
 import { OUTPUTS_SHORTCUTS } from '../viewport/shortcutRows';
@@ -140,7 +146,8 @@ export default function OutputsStage() {
     () => new Map(outputs.map((o) => [o.id, getPlacedSlices(o, patterns)])),
     [outputs, patterns],
   );
-  const sliceCount = outputs.reduce((sum, o) => sum + o.slices.length, 0);
+  const sliceCount = activeMap ? countSlices(activeMap) : 0;
+  const slicesFull = sliceCount >= MAX_MAP_SLICES;
 
   useEffect(() => keepPatternTextures(patterns), [patterns]);
   // Looked up when a screen changes, not at every move of a drag. The logo version is part of the key, so a
@@ -213,7 +220,11 @@ export default function OutputsStage() {
 
   const runAutoPlace = () => {
     if (!activeMap) return;
-    const { unplaced } = autoPlace(activeMap, patterns, sequentialIds(randomId()));
+    const { map, unplaced } = autoPlace(activeMap, patterns, sequentialIds(randomId()));
+    if (countSlices(map) > MAX_MAP_SLICES) {
+      setNotice(SLICE_LIMIT_MESSAGE);
+      return;
+    }
     autoPlaceSlices();
     const names = unplaced.flatMap((u) => {
       const pattern = patterns.find((p) => p.id === u.patternId);
@@ -455,11 +466,14 @@ export default function OutputsStage() {
     if (!frame || !output) return;
     const at = toOutputPoint(frame, scale, point);
     // What is left to place of a screen is what gets dropped
+    let added = 0;
     const sizeOf = (patternId: string) => {
       const pattern = patterns.find((p) => p.id === patternId);
       if (!pattern) return [];
-      const [span] = getUnplacedSpans(getCoverage(pattern, getScreenSlices(activeMap, patternId)));
+      const spans = getUnplacedSpans(getCoverage(pattern, getScreenSlices(activeMap, patternId)));
+      const [span] = spans;
       if (!span) return [];
+      added += spans.length;
       const { width, height } = getSpanRect(span, pattern);
       return [{ patternId, width, height }];
     };
@@ -473,6 +487,10 @@ export default function OutputsStage() {
       : [e.dataTransfer.getData(PATTERN_DRAG_TYPE)];
     const sizes = ids.flatMap(sizeOf);
     if (sizes.length === 0) return;
+    if (sliceCount + added > MAX_MAP_SLICES) {
+      setNotice(SLICE_LIMIT_MESSAGE);
+      return;
+    }
     const row = layoutGroupRow(sizes, { x: 0, y: 0 });
     const dropped = { ...getDropPosition(at, row, output), width: row.width, height: row.height };
     const others = (placed.get(output.id) ?? []).map((p) => p.rect);
@@ -630,7 +648,7 @@ export default function OutputsStage() {
   const menuPlaced = menu && activeMap ? findPlacedSlices(activeMap, patterns, menu.ids) : [];
   const menuSingle = menuPlaced.length === 1 ? menuPlaced[0] : undefined;
   const splitFrom = (axis: SplitAxis) => ({
-    disabled: !menuSingle || !getSplitRange(menuSingle.span, axis),
+    disabled: slicesFull || !menuSingle || !getSplitRange(menuSingle.span, axis),
     onSelect: () => menuSingle && openSplit({ sliceId: menuSingle.slice.id, axis }),
   });
 
@@ -651,9 +669,11 @@ export default function OutputsStage() {
             >
               Add outputs
             </Button>
-            <Button size="sm" disabled={!canAutoPlace} onClick={runAutoPlace} className="absolute! top-3 right-4 z-[1] rounded-full!">
-              Auto place
-            </Button>
+            <Tooltip content={slicesFull ? SLICE_LIMIT_MESSAGE : ''} className="absolute! top-3 right-4 z-[1]">
+              <Button size="sm" disabled={!canAutoPlace || slicesFull} onClick={runAutoPlace} className="rounded-full!">
+                Auto place
+              </Button>
+            </Tooltip>
           </>
         )}
         <div

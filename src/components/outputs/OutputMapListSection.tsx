@@ -4,6 +4,7 @@ import { useEditTarget } from '../../hooks/useEditTarget';
 import { getMapAnalysis } from '../../hooks/useMapAnalysis';
 import { revealInList } from '../../lib/listScroll';
 import { formatCount } from '../../lib/names';
+import { MAP_LIMIT_MESSAGE, MAX_OUTPUT_MAPS } from '../../lib/outputMap/formats';
 import { useOutputs } from '../../store/useOutputs';
 import { useOutputsUi } from '../../store/useOutputsUi';
 import { usePatterns } from '../../store/usePatterns';
@@ -36,6 +37,7 @@ export default function OutputMapListSection() {
 
   const checked = maps.filter((m) => checkedIds.has(m.id));
   const allChecked = maps.length > 0 && checked.length === maps.length;
+  const full = maps.length >= MAX_OUTPUT_MAPS;
 
   // With a row of the list focused, Duplicate and Delete of the Edit menu act on its map
   useEditTarget((focus) => {
@@ -43,7 +45,7 @@ export default function OutputMapListSection() {
     const id = row?.dataset.outputMapId;
     if (id === undefined) return null;
     return {
-      duplicate: () => duplicateMap(id),
+      duplicate: full ? undefined : () => duplicateMap(id),
       delete: () => removeMap(id, checkedIds.has(id)),
       selectAll,
     };
@@ -55,7 +57,14 @@ export default function OutputMapListSection() {
       <ListSection
         title="Output maps"
         count={maps.length}
-        actions={<IconButton label="New output map" icon={<Plus size={16} aria-hidden />} onClick={addMap} />}
+        actions={
+          <IconButton
+            label={full ? MAP_LIMIT_MESSAGE : 'New output map'}
+            icon={<Plus size={16} aria-hidden />}
+            disabled={full}
+            onClick={addMap}
+          />
+        }
         selectAll={{
           checked: allChecked,
           indeterminate: !allChecked && checked.length > 0,
@@ -105,7 +114,8 @@ export default function OutputMapListSection() {
                   {
                     type: 'item',
                     id: 'duplicate',
-                    label: 'Duplicate',
+                    label: full ? `Duplicate (${MAX_OUTPUT_MAPS} maps is the limit)` : 'Duplicate',
+                    disabled: full,
                     icon: <Copy size={16} aria-hidden />,
                     onSelect: () => duplicateMap(m.id),
                   },

@@ -49,11 +49,12 @@ interface ScreenRowProps {
   target: string;
   /** Member of a group: indented under the group row with a guide line. */
   grouped: boolean;
+  addBlocked?: string;
   onAdd: () => void;
   onRemove: () => void;
 }
 
-function ScreenRow({ pattern, state, target, grouped, onAdd, onRemove }: ScreenRowProps) {
+function ScreenRow({ pattern, state, target, grouped, addBlocked, onAdd, onRemove }: ScreenRowProps) {
   const name = pattern.screenName || 'Untitled';
   const theme = THEMES[pattern.colorTheme];
   const { draggable, addable, removable, status, selected = false } = state;
@@ -86,9 +87,18 @@ function ScreenRow({ pattern, state, target, grouped, onAdd, onRemove }: ScreenR
           <IconButton label={`Remove ${name} from ${target}`} icon={<X size={16} aria-hidden />} onClick={onRemove} danger />
         )}
         {addable && (
-          <Button size="sm" variant="secondary" icon={<Plus size={14} aria-hidden />} onClick={onAdd} aria-label={`Add ${name} to ${target}`}>
-            Add
-          </Button>
+          <Tooltip content={addBlocked ?? ''} passThrough>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Plus size={14} aria-hidden />}
+              disabled={addBlocked !== undefined}
+              onClick={onAdd}
+              aria-label={`Add ${name} to ${target}`}
+            >
+              Add
+            </Button>
+          </Tooltip>
         )}
       </span>
     </li>
@@ -106,6 +116,8 @@ interface ScreenLibraryListProps {
   completeText: string;
   /** Tooltip of "Add all", which also tells that the group row can be dragged. */
   dragGroupHint: string;
+  /** Why nothing can be added just now: the Add buttons stand disabled and say it. */
+  addBlocked?: string;
   onAdd: (patternId: string) => void;
   onRemove: (patternId: string) => void;
   getScroll: () => number;
@@ -124,6 +136,7 @@ export default function ScreenLibraryList({
   canAdd = true,
   completeText,
   dragGroupHint,
+  addBlocked,
   onAdd,
   onRemove,
   getScroll,
@@ -165,6 +178,7 @@ export default function ScreenLibraryList({
                 state={getRow(row.pattern)}
                 target={target}
                 grouped={row.grouped}
+                addBlocked={addBlocked}
                 onAdd={() => onAdd(row.pattern.id)}
                 onRemove={() => onRemove(row.pattern.id)}
               />
@@ -217,11 +231,12 @@ export default function ScreenLibraryList({
                   <span className="text-caption text-fg-subtle">Empty</span>
                 ) : draggable ? (
                   // The group row has no grip, so the hint about dragging it lives here
-                  <Tooltip content={dragGroupHint} passThrough>
+                  <Tooltip content={addBlocked ?? dragGroupHint} passThrough>
                     <Button
                       size="sm"
                       variant="secondary"
                       icon={<Plus size={14} aria-hidden />}
+                      disabled={addBlocked !== undefined}
                       onClick={() => unplacedIds.forEach(onAdd)}
                       aria-label={`Add all ${formatScreenCount(unplacedIds.length)} of ${group.name || 'Group'} to ${target}`}
                     >

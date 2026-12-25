@@ -7,7 +7,9 @@ import { formatCount } from '../names';
 import {
   DEFAULT_OUTPUT_SIZE,
   DEFAULT_REFRESH_HZ,
+  MAX_MAP_SLICES,
   MAX_OUTPUTS,
+  MAX_OUTPUT_MAPS,
   MAX_OUTPUT_SIDE,
   MAX_REFRESH_HZ,
   MIN_OUTPUT_SIDE,
@@ -15,10 +17,6 @@ import {
 } from './formats';
 
 const ROTATIONS: readonly SliceRotation[] = [0, 90, 180, 270];
-
-// Far above what is made by hand: they keep a damaged file from stalling the app
-export const MAX_FILE_MAPS = 128;
-export const MAX_MAP_SLICES = 4096;
 
 export interface FileLimits {
   /** Columns or rows of a screen. */
@@ -136,9 +134,9 @@ export function sanitizeOutputMaps(
     warnings,
     sliceRoom: MAX_MAP_SLICES,
   };
-  if (value.length > MAX_FILE_MAPS) warnings.push(`Only the first ${MAX_FILE_MAPS} output maps were kept.`);
+  if (value.length > MAX_OUTPUT_MAPS) warnings.push(`Only the first ${MAX_OUTPUT_MAPS} output maps were kept.`);
   const maps: OutputMap[] = [];
-  for (const raw of value.slice(0, MAX_FILE_MAPS)) {
+  for (const raw of value.slice(0, MAX_OUTPUT_MAPS)) {
     if (!isObject(raw)) {
       warnings.push('An output map entry is not an object and was skipped.');
       continue;

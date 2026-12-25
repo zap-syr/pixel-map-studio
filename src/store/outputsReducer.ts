@@ -18,9 +18,12 @@ import {
 } from '../lib/outputMap/edit';
 import { copyOutputMap } from '../lib/outputMap/file';
 import {
+  MAX_MAP_SLICES,
+  MAX_OUTPUT_MAPS,
   addOutputs,
   clampOutputSide,
   clampRefreshHz,
+  countSlices,
   createOutputMap,
   type AddOutputsRequest,
 } from '../lib/outputMap/formats';
@@ -103,6 +106,9 @@ function edit<S extends OutputsState>(
   if (!map) return state;
   const next = change(map);
   if (next === map) return state;
+  // Nothing puts a map past the limit of a file, where the rest would be lost
+  const count = countSlices(next);
+  if (count > MAX_MAP_SLICES && count > countSlices(map)) return state;
   const changed = { ...state, outputMaps: state.outputMaps.map((m) => (m === map ? next : m)) };
   return { ...changed, selectedSliceIds: filterToMap(changed, select ?? state.selectedSliceIds) };
 }
@@ -144,6 +150,7 @@ export function outputsReducer<S extends OutputsState>(state: S, action: Outputs
   const { patterns } = state;
   switch (action.type) {
     case 'outputs/addMap': {
+      if (state.outputMaps.length >= MAX_OUTPUT_MAPS) return state;
       const map = createOutputMap(
         state.outputMaps.map((m) => m.name),
         () => action.id,
@@ -154,7 +161,7 @@ export function outputsReducer<S extends OutputsState>(state: S, action: Outputs
     case 'outputs/duplicateMap': {
       const index = state.outputMaps.findIndex((m) => m.id === action.sourceId);
       const source = state.outputMaps[index];
-      if (!source) return state;
+      if (!source || state.outputMaps.length >= MAX_OUTPUT_MAPS) return state;
       const name = nextCopyName(
         source.name,
         state.outputMaps.map((m) => m.name),

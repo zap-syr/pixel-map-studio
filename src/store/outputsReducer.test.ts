@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { describeDeletion } from '../lib/deletion';
 import { createNewProject } from '../lib/newProject';
+import { MAX_MAP_SLICES, MAX_OUTPUT_MAPS, countSlices } from '../lib/outputMap/formats';
 import { MAIN, IMAG_L, IMAG_R, SCREENS, overviewMap } from '../lib/outputMap/testFixtures';
+import { createDefaultCover } from '../lib/customPages';
 import type { OutputMap } from '../types/outputMap';
 import { projectReducer, type ProjectAction, type ProjectState } from './projectReducer';
 
@@ -43,6 +45,40 @@ describe('output maps: the list', () => {
     expect(s.activeOutputMapId).toBe(s.outputMaps[1]?.id);
     const ids = s.outputMaps.flatMap((m) => [m.id, ...m.outputs.flatMap((o) => [o.id, ...o.slices.map((x) => x.id)])]);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('holds no more maps than a file does, whether added, duplicated or added from a file', () => {
+    const many = Array.from({ length: MAX_OUTPUT_MAPS }, (_, i) => ({ ...overviewMap(), id: `m${i}` }));
+    const full = open(many);
+    expect(run(full, { type: 'outputs/addMap', id: 'x' })).toBe(full);
+    expect(run(full, { type: 'outputs/duplicateMap', sourceId: 'm0', seed: 's' })).toBe(full);
+    const appended = run(open(many.slice(1)), {
+      type: 'project/append',
+      patterns: [],
+      screenGroups: [],
+      screenOrder: [],
+      canvases: [],
+      surfaces: [],
+      outputMaps: [{ ...overviewMap(), id: 'first' }, { ...overviewMap(), id: 'over' }],
+      cover: createDefaultCover(),
+      customPages: [],
+    });
+    expect(appended.outputMaps.map((m) => m.id).slice(-2)).toEqual([`m${MAX_OUTPUT_MAPS - 1}`, 'first']);
+  });
+
+  it('refuses what would put more slices on a map than a file keeps', () => {
+    const map = overviewMap();
+    const sample = map.outputs[0]!.slices[0]!;
+    const count = MAX_MAP_SLICES - countSlices(map);
+    map.outputs[0]!.slices.push(...Array.from({ length: count }, (_, i) => ({ ...sample, id: `x${i}` })));
+    const full = open([map]);
+    const split = { type: 'outputs/split', sliceId: 'a', split: { axis: 'column', after: 1 }, seed: 's' } as const;
+    expect(run(full, split)).toBe(full);
+    // What does not add slices still works
+    expect(countSlices(run(full, { type: 'outputs/removeSlices', sliceIds: ['x0'] }).outputMaps[0]!)).toBe(
+      MAX_MAP_SLICES - 1,
+    );
+    expect(run(full, { type: 'outputs/rotate', sliceIds: ['a'] })).not.toBe(full);
   });
 
   it('removes maps, the last one too, and brings one back with the undo', () => {

@@ -25,6 +25,8 @@ import { onEditNotice } from '../store/editStore';
 import { viewStore } from '../store/viewStore';
 import { usePages } from '../store/usePages';
 import { useProject } from '../store/useProject';
+import { MAP_LIMIT_MESSAGE, MAX_OUTPUT_MAPS } from '../lib/outputMap/formats';
+import { useOutputs } from '../store/useOutputs';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
 import type { CloseAnswer, DocumentRef, OpenResult } from '../types/desktop';
 import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
@@ -126,6 +128,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const platform = getMenuPlatform();
   const entries = fileMenu(platform, projectFiles !== undefined);
   const { cover, customPages: currentPages, picturesLoading } = usePages();
+  const { maps: currentMaps } = useOutputs();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLSpanElement | null>(null);
   const pickerMode = useRef<ImportMode>('replace');
@@ -243,7 +246,10 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     else addProject(file.project);
     const { patterns, canvases, surfaces, customPages } = file.project;
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
-    const maps = file.project.outputMaps.length;
+    // "Add" takes output maps only up to the limit, as it does custom pages
+    const mapRoom = mode === 'add' ? Math.max(0, MAX_OUTPUT_MAPS - currentMaps.length) : MAX_OUTPUT_MAPS;
+    const maps = Math.min(file.project.outputMaps.length, mapRoom);
+    const mapsOver = file.project.outputMaps.length - maps;
     if (maps > 0) added.push(formatCount(maps, 'output map'));
     // An opened project always has a surface, so they are only worth a word when they are added to the others
     if (mode === 'add' && surfaces.length > 0) added.push(formatCount(surfaces.length, 'surface'));
@@ -253,7 +259,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     const over = customPages.length - pages;
     if (pages > 0) added.push(formatCount(pages, 'custom page'));
     const limitNote =
-      over > 0 ? ` ${formatCount(over, 'custom page')} did not fit. ${PAGE_LIMIT_MESSAGE}` : '';
+      (mapsOver > 0 ? ` ${formatCount(mapsOver, 'output map')} did not fit. ${MAP_LIMIT_MESSAGE}` : '') +
+      (over > 0 ? ` ${formatCount(over, 'custom page')} did not fit. ${PAGE_LIMIT_MESSAGE}` : '');
     // The reducer takes the cover of the file only into a project without cover pictures
     const coverNote =
       mode === 'add' && file.project.cover.pictures.length > 0
@@ -263,7 +270,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
         : '';
     const text = `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${file.fileName}".${coverNote}${limitNote}`;
     setMessage({
-      kind: file.warnings.length > 0 || note ? 'warning' : 'info',
+      kind: file.warnings.length > 0 || note || mapsOver > 0 ? 'warning' : 'info',
       text: note ? `${note} ${text}` : text,
       details: file.warnings,
     });

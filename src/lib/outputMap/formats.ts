@@ -24,6 +24,13 @@ export const MIN_REFRESH_HZ = 1;
 export const MAX_REFRESH_HZ = 240;
 
 export const MAX_OUTPUTS = 64;
+// Far above what is made by hand: they keep a project from stalling the app, in the editor and from a file alike
+export const MAX_OUTPUT_MAPS = 128;
+export const MAX_MAP_SLICES = 4096;
+export const MAP_LIMIT_MESSAGE = `A project holds up to ${MAX_OUTPUT_MAPS} output maps.`;
+export const SLICE_LIMIT_MESSAGE = `A map holds up to ${MAX_MAP_SLICES} slices.`;
+
+export const countSlices = (map: OutputMap): number => map.outputs.reduce((sum, o) => sum + o.slices.length, 0);
 
 export const DEFAULT_OUTPUT_COUNT = 1;
 export const DEFAULT_OUTPUT_SIZE: Size = { width: 3840, height: 2160 };

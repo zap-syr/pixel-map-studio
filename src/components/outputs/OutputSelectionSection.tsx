@@ -2,6 +2,7 @@ import { RotateCw, Scissors, X } from 'lucide-react';
 import { MAX_POSITION_PX } from '../../lib/canvasCalc';
 import { findPlacedSlices, getSliceTitle } from '../../lib/outputMap/geometry';
 import { formatCount } from '../../lib/names';
+import { MAX_MAP_SLICES, SLICE_LIMIT_MESSAGE, countSlices } from '../../lib/outputMap/formats';
 import { useOutputs } from '../../store/useOutputs';
 import { useOutputsUi } from '../../store/useOutputsUi';
 import { usePatterns } from '../../store/usePatterns';
@@ -32,6 +33,8 @@ export default function OutputSelectionSection() {
   const hint = selected.length === 0 ? 'Click a slice' : size;
   const titleClass = `min-w-0 truncate text-body font-medium ${first ? 'text-fg' : 'text-fg-muted'}`;
   const splittable = single !== undefined && (single.span.cols > 1 || single.span.rows > 1);
+  // A split adds a slice
+  const slicesFull = activeMap !== null && countSlices(activeMap) >= MAX_MAP_SLICES;
 
   const actions = (
     <>
@@ -43,9 +46,9 @@ export default function OutputSelectionSection() {
         onClick={() => rotate(ids)}
       />
       <IconButton
-        label="Split"
+        label={splittable && slicesFull ? SLICE_LIMIT_MESSAGE : 'Split'}
         icon={<Scissors size={16} aria-hidden />}
-        disabled={!splittable}
+        disabled={!splittable || slicesFull}
         onClick={() => single && openSplit({ sliceId: single.slice.id })}
       />
       <IconButton

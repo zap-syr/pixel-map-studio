@@ -39,6 +39,7 @@ import {
 } from '../lib/screenGroups';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import type { DocumentRef } from '../types/desktop';
+import { MAX_OUTPUT_MAPS } from '../lib/outputMap/formats';
 import type { OutputMap } from '../types/outputMap';
 import {
   filterToMap,
@@ -653,7 +654,10 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
           ...state,
           canvases: [...state.canvases, ...action.canvases],
           surfaces: [...state.surfaces, ...action.surfaces],
-          outputMaps: [...state.outputMaps, ...action.outputMaps],
+          outputMaps: [...state.outputMaps, ...action.outputMaps].slice(
+            0,
+            Math.max(state.outputMaps.length, MAX_OUTPUT_MAPS),
+          ),
           // A project without maps shows the first of the added ones
           activeOutputMapId: state.activeOutputMapId || (action.outputMaps[0]?.id ?? ''),
           customPages: [...state.customPages, ...action.customPages].slice(
