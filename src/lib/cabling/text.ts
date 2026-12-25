@@ -291,6 +291,14 @@ export function formatGapJumpers(count: number): string {
 
 export const formatErrorCount = (count: number) => formatCount(count, 'error');
 
+export function formatDuplicate(panels: number): string {
+  return `${formatCount(panels, 'panel')} ${panels === 1 ? 'is' : 'are'} in two chains.`;
+}
+
+export function formatRemovedPanels(panels: number): string {
+  return `${formatCount(panels, 'removed panel')} ${panels === 1 ? 'is' : 'are'} still in a chain.`;
+}
+
 /** "1.5 m", the distance between the panel centers. */
 export function formatJumperLength(lengthMm: number): string {
   return `${formatDecimal(lengthMm / 1000)} m`;

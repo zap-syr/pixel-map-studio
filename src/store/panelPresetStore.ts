@@ -1,0 +1,104 @@
+/**
+ * The user's own panel presets. They belong to the computer, not to a project: a project keeps a copy of the
+ * values it uses, so nothing here changes screens that are set up. The Settings window edits them.
+ */
+import { useSyncExternalStore } from 'react';
+import { randomId } from '../lib/id';
+import {
+  MAX_PRESETS, parsePresets, serializePresets, uniquePresetName,
+} from '../lib/cabling/panelPresets';
+import type { PanelPowerPreset } from '../types/cabling';
+
+export const PANEL_PRESETS_KEY = 'screenmap.panelPresets';
+
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
+
+export type ImportResult =
+  | { ok: true; added: number; warnings: string[] }
+  | { ok: false; error: string };
+
+export function createPanelPresetStore(storage: () => Storage, newId = randomId) {
+  const load = (): PanelPowerPreset[] => {
+    try {
+      const text = storage().getItem(PANEL_PRESETS_KEY);
+      const read = text === null ? null : parsePresets(text, newId);
+      return read?.ok ? read.presets : [];
+    } catch {
+      return [];
+    }
+  };
+  let presets: readonly PanelPowerPreset[] | null = null;
+  const listeners = new Set<() => void>();
+  // Read on first use: nothing is touched by the import of the module
+  const list = (): readonly PanelPowerPreset[] => (presets ??= load());
+
+  const set = (next: readonly PanelPowerPreset[]) => {
+    presets = next;
+    try {
+      storage().setItem(PANEL_PRESETS_KEY, serializePresets(next));
+    } catch {
+      // Storage may be unavailable (private mode, quota); the presets then last as long as the page
+    }
+    listeners.forEach((listener) => listener());
+  };
+
+  const names = (except?: string) => list().filter((p) => p.id !== except).map((p) => p.name);
+
+  return {
+    list,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    /** Returns the id of the new preset. A name that is taken gets a copy number. */
+    add(name: string, power: PanelPowerPreset['power']): string {
+      const id = newId();
+      set([...list(), { id, name: uniquePresetName(name, names()), power: { ...power } }]);
+      return id;
+    },
+    update(id: string, name: string, power: PanelPowerPreset['power']): void {
+      if (!list().some((p) => p.id === id)) return;
+      const next = { id, name: uniquePresetName(name, names(id)), power: { ...power } };
+      set(list().map((p) => (p.id === id ? next : p)));
+    },
+    /** The copy stands after its source; null when there is no such preset. */
+    duplicate(id: string): string | null {
+      const index = list().findIndex((p) => p.id === id);
+      const source = list()[index];
+      if (!source) return null;
+      const copy = { id: newId(), name: uniquePresetName(source.name, names()), power: { ...source.power } };
+      set(list().toSpliced(index + 1, 0, copy));
+      return copy.id;
+    },
+    remove(id: string): void {
+      if (list().some((p) => p.id === id)) set(list().filter((p) => p.id !== id));
+    },
+    /** All presets, or those with the given ids, as the text of a preset file. */
+    exportText(ids?: readonly string[]): string {
+      return serializePresets(ids ? list().filter((p) => ids.includes(p.id)) : list());
+    },
+    /** Adds the presets of a file. One that is there already with the same values is not added twice. */
+    importText(text: string): ImportResult {
+      const read = parsePresets(text, newId);
+      if (!read.ok) return read;
+      const next = [...list()];
+      let added = 0;
+      for (const { name, power } of read.presets) {
+        const known = next.some((p) => p.name === name && JSON.stringify(p.power) === JSON.stringify(power));
+        if (known || next.length >= MAX_PRESETS) continue;
+        next.push({ id: newId(), name: uniquePresetName(name, next.map((p) => p.name)), power });
+        added++;
+      }
+      if (added > 0) set(next);
+      return { ok: true, added, warnings: read.warnings };
+    },
+  };
+}
+
+export const panelPresetStore = createPanelPresetStore(() => localStorage);
+
+export function usePanelPresets(): readonly PanelPowerPreset[] {
+  return useSyncExternalStore(panelPresetStore.subscribe, panelPresetStore.list);
+}
