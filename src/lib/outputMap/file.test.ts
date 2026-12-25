@@ -3,7 +3,7 @@ import { createNewProject } from '../newProject';
 import { contentKey } from '../projectChanges';
 import { createAutosaveFile, createProjectFile, getTakenIds, parseProjectValue, remapForMerge } from '../projectFile';
 import { BASE_FILE_VERSION, PROJECT_FILE_VERSION, type ProjectData } from '../../types/project';
-import { copyOutputMap, remapOutputMaps, getTakenOutputIds } from './file';
+import { MAX_FILE_MAPS, MAX_MAP_SLICES, copyOutputMap, remapOutputMaps, getTakenOutputIds } from './file';
 import { MAX_OUTPUTS } from './formats';
 import { counter, mapOf, overviewMap, SCREENS, slice, uhd, MAIN } from './testFixtures';
 
@@ -94,6 +94,22 @@ describe('output maps in a project file', () => {
     });
     expect(result.project.outputMaps[0]?.outputs).toHaveLength(MAX_OUTPUTS);
     expect(result.warnings).toEqual([`Output map "Map 1": only the first ${MAX_OUTPUTS} outputs were kept.`]);
+  });
+
+  it('keeps only so many slices of a map and so many maps', () => {
+    const many = changed((map) => {
+      const [first] = map.outputs[0].slices;
+      map.outputs[0].slices = Array.from({ length: MAX_MAP_SLICES + 2 }, () => ({ ...first }));
+    });
+    const outputs = many.project.outputMaps[0]!.outputs;
+    expect(outputs.map((o) => o.slices.length)).toEqual([MAX_MAP_SLICES, 0, 0]);
+    expect(many.warnings).toEqual([`Output map "Map 1": only the first ${MAX_MAP_SLICES} slices were kept.`]);
+
+    const file = createProjectFile(project());
+    const maps = Array.from({ length: MAX_FILE_MAPS + 1 }, (_, i) => ({ ...mapOf(), id: `m${i}` }));
+    const result = read({ ...file, outputMaps: maps });
+    expect(result.project.outputMaps).toHaveLength(MAX_FILE_MAPS);
+    expect(result.warnings).toEqual([`Only the first ${MAX_FILE_MAPS} output maps were kept.`]);
   });
 
   it('gives repeated ids new ones', () => {

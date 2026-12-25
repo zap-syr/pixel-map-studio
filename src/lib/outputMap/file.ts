@@ -16,6 +16,10 @@ import {
 
 const ROTATIONS: readonly SliceRotation[] = [0, 90, 180, 270];
 
+// Far above what is made by hand: they keep a damaged file from stalling the app
+export const MAX_FILE_MAPS = 128;
+export const MAX_MAP_SLICES = 4096;
+
 export interface FileLimits {
   /** Columns or rows of a screen. */
   maxGrid: number;
@@ -35,6 +39,8 @@ interface Context {
   used: UsedIds;
   newId: IdFactory;
   warnings: string[];
+  /** Slices the map being read can still take; below zero once some were left out. */
+  sliceRoom: number;
 }
 
 function takeId(value: unknown, used: Set<string>, newId: IdFactory): string {
@@ -92,7 +98,10 @@ function sanitizeOutput(raw: Json, index: number, mapName: string, context: Cont
     slices: [],
   };
   const skipped = { invalid: 0, 'unknown-screen': 0 };
-  for (const rawSlice of Array.isArray(raw.slices) ? raw.slices : []) {
+  const rawSlices: unknown[] = Array.isArray(raw.slices) ? raw.slices : [];
+  const taken = rawSlices.slice(0, Math.max(0, context.sliceRoom));
+  context.sliceRoom -= rawSlices.length;
+  for (const rawSlice of taken) {
     const slice = sanitizeSlice(rawSlice, context);
     if (typeof slice === 'string') skipped[slice]++;
     else output.slices.push(slice);
@@ -125,9 +134,11 @@ export function sanitizeOutputMaps(
     used: { maps: new Set(), outputs: new Set(), slices: new Set() },
     newId,
     warnings,
+    sliceRoom: MAX_MAP_SLICES,
   };
+  if (value.length > MAX_FILE_MAPS) warnings.push(`Only the first ${MAX_FILE_MAPS} output maps were kept.`);
   const maps: OutputMap[] = [];
-  for (const raw of value) {
+  for (const raw of value.slice(0, MAX_FILE_MAPS)) {
     if (!isObject(raw)) {
       warnings.push('An output map entry is not an object and was skipped.');
       continue;
@@ -143,7 +154,9 @@ export function sanitizeOutputMaps(
     if (objects.length > MAX_OUTPUTS) {
       warnings.push(`Output map "${name}": only the first ${MAX_OUTPUTS} outputs were kept.`);
     }
+    context.sliceRoom = MAX_MAP_SLICES;
     const outputs = objects.slice(0, MAX_OUTPUTS).map((o, i) => sanitizeOutput(o, i, name, context));
+    if (context.sliceRoom < 0) warnings.push(`Output map "${name}": only the first ${MAX_MAP_SLICES} slices were kept.`);
     maps.push({ id, name, outputs });
   }
   return maps;
