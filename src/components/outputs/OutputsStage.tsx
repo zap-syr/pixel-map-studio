@@ -67,6 +67,8 @@ const DRAG_START_PX = 3;
 /** How long the hint about screens that found no room stays. */
 const NOTICE_MS = 6000;
 const NO_OUTPUTS: MediaOutput[] = [];
+/** Wide enough for the label of a snap guide, such as "x 15360". */
+const GUIDE_LABEL_ROOM = 48;
 
 /** Pointer gesture in progress on the stage. */
 type Gesture =
@@ -785,6 +787,8 @@ export default function OutputsStage() {
                     const frame = frames.get(drag.target);
                     if (!frame) return null;
                     const { x, y, width, height } = frame.rect;
+                    // A label beside a frame at the right edge of the stage comes in over the frame
+                    const inStage = (left: number) => Math.min(left, size.width - GUIDE_LABEL_ROOM);
                     return (
                       <>
                         {drag.vertical.map((at) => (
@@ -794,10 +798,10 @@ export default function OutputsStage() {
                           <Line key={`h${at}`} points={[x - 20, y + at * scale, x + width + 28, y + at * scale]} stroke={colors.guide} strokeWidth={1} />
                         ))}
                         {drag.vertical.map((at) => (
-                          <Text key={`vt${at}`} x={x + at * scale + 6} y={y + height + 12} text={`x ${at}`} fontSize={11} fill={colors.guide} />
+                          <Text key={`vt${at}`} x={inStage(x + at * scale + 6)} y={y + height + 12} text={`x ${at}`} fontSize={11} fill={colors.guide} />
                         ))}
                         {drag.horizontal.map((at) => (
-                          <Text key={`ht${at}`} x={x + width + 12} y={y + at * scale + 4} text={`y ${at}`} fontSize={11} fill={colors.guide} />
+                          <Text key={`ht${at}`} x={inStage(x + width + 12)} y={y + at * scale + 4} text={`y ${at}`} fontSize={11} fill={colors.guide} />
                         ))}
                       </>
                     );
