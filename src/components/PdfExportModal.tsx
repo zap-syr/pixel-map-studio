@@ -12,6 +12,7 @@ import { getContentRows, getInitialSelection, summarizeContent, type ContentSele
 import { pdfFileName, validatePdfOptions } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
 import { useCanvases } from '../store/useCanvases';
+import { getPdfNameTemplate } from '../store/exportNaming';
 import { usePages } from '../store/usePages';
 import { usePatterns } from '../store/usePatterns';
 import { setPlace, usePlace } from '../store/placeStore';
@@ -414,7 +415,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
               <p className="line-clamp-2 text-fg-muted">
                 {downloading && preview.building
                   ? 'The download starts when the preview is updated...'
-                  : pdfFileName(meta)}
+                  : pdfFileName(meta, getPdfNameTemplate())}
               </p>
             )}
           </div>

@@ -27,6 +27,7 @@ import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
+import { appSettings } from './appSettingsStore';
 import { currentStamp } from './historyStamp';
 import { getContent, projectReducer, savedKeyOf, type ProjectAction, type ProjectState } from './projectReducer';
 import { SurfacesContext, type SurfacesContextValue } from './SurfacesContext';
@@ -338,7 +339,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       screenGroups: state.screenGroups,
       screenOrder: state.screenOrder,
       activePattern,
-      addPattern: () => dispatch({ type: 'add', pattern: createDefaultPattern(), autoName: true }),
+      addPattern: () =>
+        dispatch({ type: 'add', pattern: createDefaultPattern(appSettings.getState().screen), autoName: true }),
       duplicatePattern: (id) => {
         const source = state.patterns.find((p) => p.id === id);
         if (!source) return null;

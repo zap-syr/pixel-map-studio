@@ -27,6 +27,7 @@ export interface ViewState {
   density: Density;
   fullScreen: boolean;
   aboutOpen: boolean;
+  settingsOpen: boolean;
 }
 
 export function createViewStore(initialDensity: Density) {
@@ -36,6 +37,7 @@ export function createViewStore(initialDensity: Density) {
   let density = initialDensity;
   let fullScreen = false;
   let aboutOpen = false;
+  let settingsOpen = false;
 
   const read = (): ViewState => {
     const viewport = viewports.at(-1);
@@ -48,6 +50,7 @@ export function createViewStore(initialDensity: Density) {
       density,
       fullScreen,
       aboutOpen,
+      settingsOpen,
     };
   };
   let state = read();
@@ -89,6 +92,10 @@ export function createViewStore(initialDensity: Density) {
     },
     setAboutOpen(next: boolean) {
       aboutOpen = next;
+      changed();
+    },
+    setSettingsOpen(next: boolean) {
+      settingsOpen = next;
       changed();
     },
   };

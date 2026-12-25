@@ -3,6 +3,7 @@ import { isTextEntry } from '../lib/domFocus';
 import { createLatestRunner, type LatestRunner } from '../lib/latestRunner';
 import { createPdfBuilder, type PdfBuildInput } from '../services/pdfBuilder';
 import { pdfFileName, planContentPages, validatePdfOptions } from '../services/pdfLayout';
+import { getPdfNameTemplate } from '../store/exportNaming';
 
 /** Text is rebuilt after a pause in typing; a click is rebuilt almost at once. */
 const TYPING_DELAY_MS = 300;
@@ -48,7 +49,7 @@ export function usePdfPreview({ options, patterns, canvases, surfaces, customPag
         if (hasNoContent(next)) return null;
         return {
           ...(await builder.build(next, signal)),
-          fileName: pdfFileName(next.options.metadata),
+          fileName: pdfFileName(next.options.metadata, getPdfNameTemplate()),
           problems: validatePdfOptions(next.options, next.patterns, next.canvases, next.surfaces, next.customPages),
         };
       },

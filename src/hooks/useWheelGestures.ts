@@ -4,6 +4,7 @@ import { isModalOpen } from '../lib/domFocus';
 import { listenSafariPinch } from '../lib/safariPinch';
 import type { ViewGesture } from '../lib/viewZoom';
 import { createWheelReader } from '../lib/wheelInput';
+import { appSettings } from '../store/appSettingsStore';
 
 /** Where the pointer is during a gesture. */
 export interface GesturePointer {
@@ -30,7 +31,7 @@ export function useWheelGestures(
   useEffect(() => {
     const element = area === 'parent' ? ref.current?.parentElement : ref.current;
     if (!element) return;
-    const read = createWheelReader(getWheelPlatform());
+    const read = createWheelReader(getWheelPlatform(), () => appSettings.getState().scroll);
     const pinch = listenSafariPinch(element, ({ factor, ...pointer }) => {
       if (!isModalOpen()) handler.current({ kind: 'zoom', factor, smooth: true }, pointer);
     });

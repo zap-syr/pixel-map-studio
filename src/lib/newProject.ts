@@ -1,5 +1,6 @@
 /** The project of a first start, which is also what "New project" gives (pure apart from the random ids). */
 import type { CanvasProject } from '../types/canvas';
+import type { PatternConfig } from '../types/pattern';
 import { DEFAULT_PROJECT_NAME, type ProjectData } from '../types/project';
 import { createDefaultCover } from './customPages';
 import { createDefaultPattern, createDefaultSurface } from './defaults';
@@ -10,8 +11,12 @@ export function createCanvas(index: number, id: string = randomId()): CanvasProj
   return { id, name: `Canvas ${index}`, items: [] };
 }
 
-export function createNewProject(ids: { pattern?: string; canvas?: string; surface?: string } = {}): ProjectData {
-  const pattern = createDefaultPattern(ids.pattern ? { id: ids.pattern } : {});
+/** `screen`: what the settings give the screen of a new project. */
+export function createNewProject(
+  ids: { pattern?: string; canvas?: string; surface?: string } = {},
+  screen: Partial<PatternConfig> = {},
+): ProjectData {
+  const pattern = createDefaultPattern(ids.pattern ? { ...screen, id: ids.pattern } : screen);
   const canvas = createCanvas(1, ids.canvas);
   const surface = createDefaultSurface(ids.surface ? { id: ids.surface } : {});
   return {

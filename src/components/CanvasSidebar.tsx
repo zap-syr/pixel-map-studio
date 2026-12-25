@@ -3,7 +3,9 @@ import { RENDERING, reportSaving, savingText } from '../lib/exportProgress';
 import { dismissCanvasExportError, runCanvasExport, useCanvasExportState } from '../store/canvasExportStore';
 import { useCanvases } from '../store/useCanvases';
 import { useCanvasUi } from '../store/useCanvasUi';
+import { getPngNaming } from '../store/exportNaming';
 import { usePatterns } from '../store/usePatterns';
+import { useProject } from '../store/useProject';
 import CanvasListSection from './canvas/CanvasListSection';
 import ScreenLibrary from './canvas/ScreenLibrary';
 import SelectionSection from './canvas/SelectionSection';
@@ -17,6 +19,7 @@ import Checkbox from './ui/Checkbox';
 export default function CanvasSidebar() {
   const { patterns } = usePatterns();
   const { canvases, activeCanvas } = useCanvases();
+  const { projectName } = useProject();
 
   // Checked canvases and the transparency option live above this component, so they survive a view switch
   const { checkedIds, toggleChecked, toggleAllChecked, transparent, setTransparent } = useCanvasUi();
@@ -33,7 +36,7 @@ export default function CanvasSidebar() {
         'single',
         async (setProgress) => {
           setProgress(RENDERING);
-          await downloadCanvasPng(first, patterns, { transparent });
+          await downloadCanvasPng(first, patterns, { transparent }, getPngNaming(projectName));
         },
         label,
       );
@@ -44,7 +47,13 @@ export default function CanvasSidebar() {
       (setProgress) => {
         // Shown before the first canvas is rendered
         setProgress(savingText(1, targets.length));
-        return downloadCanvasesPng(targets, patterns, { transparent }, reportSaving(setProgress));
+        return downloadCanvasesPng(
+          targets,
+          patterns,
+          { transparent },
+          reportSaving(setProgress),
+          getPngNaming(projectName),
+        );
       },
       label,
     );

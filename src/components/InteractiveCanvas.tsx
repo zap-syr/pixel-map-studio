@@ -16,6 +16,7 @@ import {
   mergeSnapTargets,
   type SnapTargets,
 } from '../lib/canvasCalc';
+import { isSnapping } from '../lib/appSettings';
 import { getUnplacedMembers, layoutGroupRow } from '../lib/canvasLibrary';
 import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { isModalOpen, isTextEntry, isTextInput, leaveField } from '../lib/domFocus';
@@ -32,6 +33,7 @@ import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { useViewportCommands } from '../hooks/useViewportCommands';
 import { useEditTarget } from '../hooks/useEditTarget';
 import { useWheelGestures } from '../hooks/useWheelGestures';
+import { appSettings } from '../store/appSettingsStore';
 import type { CanvasView } from '../store/CanvasUiContext';
 import { beginGesture, endGesture, runHeld } from '../store/historyStamp';
 import { useCanvases } from '../store/useCanvases';
@@ -344,6 +346,12 @@ export default function InteractiveCanvas() {
     return mergeSnapTargets(...parts);
   };
 
+  /** `rect` pulled to what it snaps to, or left where it is when the settings and Alt say so. */
+  const snapIfOn = (rect: CanvasRect, excludeItemIds: readonly string[], altKey: boolean) =>
+    isSnapping(appSettings.getState().snapping, altKey)
+      ? computeSnapToTargets(rect, buildSnapTargets(excludeItemIds), SNAP_SCREEN_PX / view.scale)
+      : { x: rect.x, y: rect.y, verticalGuides: [], horizontalGuides: [] };
+
   /** Mouse down on a screen: plain click selects it (unless already in the selection), Shift/Ctrl toggles it. */
   const handleItemMouseDown = (e: KonvaEventObject<MouseEvent>, itemId: string) => {
     if (e.evt.button !== 0) return; // other buttons bubble to the stage (middle button pans)
@@ -374,10 +382,7 @@ export default function InteractiveCanvas() {
       x: drag.groupStart.x + node.x() - drag.origin.x,
       y: drag.groupStart.y + node.y() - drag.origin.y,
     };
-    // Holding Alt disables snapping
-    const snap = e.evt.altKey
-      ? { x: moved.x, y: moved.y, verticalGuides: [], horizontalGuides: [] }
-      : computeSnapToTargets(moved, buildSnapTargets(drag.ids), SNAP_SCREEN_PX / view.scale);
+    const snap = snapIfOn(moved, drag.ids, e.evt.altKey);
     const dx = Math.round(snap.x - drag.groupStart.x);
     const dy = Math.round(snap.y - drag.groupStart.y);
     node.position({ x: drag.origin.x + dx, y: drag.origin.y + dy });
@@ -438,11 +443,7 @@ export default function InteractiveCanvas() {
     const worldX = (e.clientX - box.left - view.x) / view.scale;
     const worldY = (e.clientY - box.top - view.y) / view.scale;
     const snapRect = (width: number, height: number) =>
-      computeSnapToTargets(
-        { x: worldX - width / 2, y: worldY - height / 2, width, height },
-        buildSnapTargets([]),
-        SNAP_SCREEN_PX / view.scale,
-      );
+      snapIfOn({ x: Math.round(worldX - width / 2), y: Math.round(worldY - height / 2), width, height }, [], e.altKey);
 
     const groupId = e.dataTransfer.getData(GROUP_DRAG_TYPE);
     const group = groupId ? screenGroups.find((g) => g.id === groupId) : undefined;

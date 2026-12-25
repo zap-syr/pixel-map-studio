@@ -10,6 +10,7 @@
  * - On Linux `wheelDelta` = `deltaY` for both, and a notch of a mouse is 120.
  * - A pinch is a wheel event with `ctrlKey`, `deltaY` = -100 * ln(scale) and a `wheelDelta` of one notch.
  */
+import type { ScrollMode } from './appSettings';
 import { clampScale, type ViewGesture } from './viewZoom';
 
 /** Zoom of one notch of a mouse wheel; the buttons and keys step further. */
@@ -121,9 +122,13 @@ const smoothZoom = (delta: number): ViewGesture => ({
 
 /**
  * Returns the reader of one viewport: it turns each wheel event into a pan or a zoom, null for an event that moves
- * nothing. It remembers the gesture in progress.
+ * nothing. It remembers the gesture in progress. `setting` is what a scroll without Ctrl or Cmd does: by its device
+ * ('auto'), or the same for both; a pinch zooms whatever it says.
  */
-export function createWheelReader(platform: WheelPlatform): (e: WheelInput) => ViewGesture | null {
+export function createWheelReader(
+  platform: WheelPlatform,
+  setting: () => ScrollMode = () => 'auto',
+): (e: WheelInput) => ViewGesture | null {
   const mac = platform === 'mac';
   /** `sure`: an event of the gesture could only come from its device. */
   let last: { kind: Device | 'pinch'; zoom: boolean; sure: boolean; at: number } | null = null;
@@ -172,12 +177,17 @@ export function createWheelReader(platform: WheelPlatform): (e: WheelInput) => V
       gesture.at = at;
     }
 
-    if (device === 'touchpad') return zoom ? smoothZoom(y) : { kind: 'pan', dx: 0 - x, dy: 0 - y };
+    const scroll = setting();
+    if (device === 'touchpad') {
+      // A swipe straight sideways has nothing to zoom by, so it still pans
+      const zooms = zoom || (scroll === 'zoom' && y !== 0);
+      return zooms ? smoothZoom(y) : { kind: 'pan', dx: 0 - x, dy: 0 - y };
+    }
 
     // Sideways: a tilt wheel, or Shift as in every scrolling view (macOS turns the delta itself)
-    if (!command && (e.shiftKey || !y)) {
-      return { kind: 'pan', dx: 0 - main * (mode === 1 ? LINE_PX : mode === 2 ? PAGE_PX : 1), dy: 0 };
-    }
+    const unit = mode === 1 ? LINE_PX : mode === 2 ? PAGE_PX : 1;
+    if (!command && (e.shiftKey || !y)) return { kind: 'pan', dx: 0 - main * unit, dy: 0 };
+    if (!command && scroll === 'pan') return { kind: 'pan', dx: 0 - x * unit, dy: 0 - y * unit };
     let notches = getNotches(mode, main, wheel, mac);
     if (mac) {
       notches = Math.min(notches, (at - turnedAt) / MAC_STEP_MS);

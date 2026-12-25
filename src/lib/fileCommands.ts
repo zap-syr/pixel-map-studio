@@ -4,7 +4,16 @@
  */
 import { matchesModShortcut, type ShortcutKeyEvent } from './shortcuts';
 
-export type FileCommandId = 'new' | 'open' | 'addFromFile' | 'closeWindow' | 'save' | 'saveAs' | 'exportPdf' | 'exit';
+export type FileCommandId =
+  | 'new'
+  | 'open'
+  | 'addFromFile'
+  | 'closeWindow'
+  | 'save'
+  | 'saveAs'
+  | 'exportPdf'
+  | 'settings'
+  | 'exit';
 
 /** The browser, or the desktop app by its system (every system but macOS behaves like Windows). */
 export type FilePlatform = 'web' | 'windows' | 'mac';
@@ -27,6 +36,9 @@ export type MenuListEntry<Id extends string> =
 
 export type FileMenuEntry = MenuListEntry<FileCommandId>;
 
+/** In File, but in the menu of the app on macOS. */
+export const SETTINGS_ENTRY = { type: 'command', id: 'settings', label: 'Settings...', shortcut: 'Ctrl+,' } as const;
+
 /** `saveAs`: files can be written, so there is "Save as"; a browser that only downloads has none. */
 export function fileMenu(platform: FilePlatform, saveAs = platform !== 'web'): FileMenuEntry[] {
   const desktop = platform !== 'web';
@@ -48,6 +60,7 @@ export function fileMenu(platform: FilePlatform, saveAs = platform !== 'web'): F
       : []),
     { type: 'separator', id: 'before-export' },
     { type: 'command', id: 'exportPdf', label: 'Export PDF...' },
+    ...(mac ? [] : ([{ type: 'separator', id: 'before-settings' }, SETTINGS_ENTRY] as const)),
     // macOS has Quit in the menu of the app
     ...(platform === 'windows'
       ? ([
