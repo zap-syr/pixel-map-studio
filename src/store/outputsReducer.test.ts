@@ -61,6 +61,7 @@ describe('output maps: the list', () => {
       canvases: [],
       surfaces: [],
       outputMaps: [{ ...overviewMap(), id: 'first' }, { ...overviewMap(), id: 'over' }],
+      cabling: createCablingSetup(),
       cover: createDefaultCover(),
       customPages: [],
     });

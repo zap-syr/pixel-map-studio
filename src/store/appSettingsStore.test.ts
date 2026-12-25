@@ -134,6 +134,7 @@ describe('the default logo and the project', () => {
       outputMaps: [],
       activeOutputMapId: '',
       selectedSliceIds: [],
+      cabling: project.cabling,
       cover: project.cover,
       customPages: [],
       lastDeletion: null,
