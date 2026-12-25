@@ -340,14 +340,9 @@ export function createPdfPagesView(
     // Zoom the pages instead of the whole browser page
     e.preventDefault();
     if (e.ctrlKey && pinch.active()) return;
+    // The zoom of the viewports: one step for a notch of a mouse wheel, as much as the fingers moved for a pinch
     const gesture = readWheel(e);
-    const delta = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
-    // A pinch zooms as in the viewports; a mouse wheel keeps the step it has here
-    const factor =
-      gesture?.kind === 'zoom' && gesture.smooth
-        ? gesture.factor
-        : Math.exp(-Math.max(-100, Math.min(100, delta)) * 0.002);
-    zoomBy(factor, anchorOf(e));
+    if (gesture?.kind === 'zoom') zoomBy(gesture.factor, anchorOf(e));
   };
   const pinch = listenSafariPinch(scroller, (step) => zoomBy(step.factor, anchorOf(step)));
 
