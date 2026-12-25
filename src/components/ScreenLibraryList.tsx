@@ -23,9 +23,23 @@ export interface ScreenRowState {
   /** Has the cross that takes it off. */
   removable: boolean;
   /** What is said about a screen that is already there. */
-  status?: { text: string; warning?: boolean };
+  status?: RowStatus;
   /** The screen of what is selected on the stage. */
   selected?: boolean;
+}
+
+interface RowStatus {
+  text: string;
+  warning?: boolean;
+}
+
+function Status({ status }: { status: RowStatus }) {
+  return (
+    <span className={`inline-flex items-center gap-1 text-caption ${status.warning ? 'text-warning' : 'text-fg-muted'}`}>
+      {status.warning ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />}
+      {status.text}
+    </span>
+  );
 }
 
 interface ScreenRowProps {
@@ -67,12 +81,7 @@ function ScreenRow({ pattern, state, target, grouped, onAdd, onRemove }: ScreenR
       </Tooltip>
       <span className="shrink-0 text-caption text-fg-subtle tabular">{formatResolution(pattern).replace('x', ' x ')}</span>
       <span className={ACTION_SLOT}>
-        {status && (
-          <span className={`inline-flex items-center gap-1 text-caption ${status.warning ? 'text-warning' : 'text-fg-muted'}`}>
-            {status.warning ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />}
-            {status.text}
-          </span>
-        )}
+        {status && <Status status={status} />}
         {removable && (
           <IconButton label={`Remove ${name} from ${target}`} icon={<X size={16} aria-hidden />} onClick={onRemove} danger />
         )}
@@ -170,6 +179,10 @@ export default function ScreenLibraryList({
           }
           const { group, memberCount, unplacedIds } = row;
           const draggable = canAdd && unplacedIds.length > 0;
+          // A complete group says what is wrong with any of its screens, not only that they are there
+          const complete = patterns
+            .flatMap((p) => (group.screenIds.includes(p.id) ? (getRow(p).status ?? []) : []))
+            .find((s) => s.warning) ?? { text: completeText };
           return (
             <li
               key={group.id}
@@ -216,10 +229,7 @@ export default function ScreenLibraryList({
                     </Button>
                   </Tooltip>
                 ) : unplacedIds.length === 0 ? (
-                  <span className="inline-flex items-center gap-1 text-caption text-fg-muted">
-                    <Check size={12} aria-hidden />
-                    {completeText}
-                  </span>
+                  <Status status={complete} />
                 ) : null}
               </span>
             </li>
