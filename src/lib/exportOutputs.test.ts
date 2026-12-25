@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OutputMap } from '../types/outputMap';
 import { drawOutput, getOutputExportPlan, outputFileName, uniqueOutputFileNames } from './exportOutputs';
-import { MAIN, SCREENS, fhd, mapOf, rotatedMap, slice, uhd } from './outputMap/testFixtures';
+import { MAIN, SCREENS, fhd, rotatedMap, screen, slice, uhd } from './outputMap/testFixtures';
 import { recordingContext } from './testCanvas';
 
 const map = (id: string, name: string, outputs = [fhd(1), uhd(2)]): OutputMap => ({ id, name, outputs });
@@ -69,7 +69,7 @@ describe('drawOutput', () => {
     expect(draw(fhd(1), true).args('fillRect')).toEqual([]);
   });
 
-  it('draws each slice upright and moves it into place without smoothing', () => {
+  it('draws each screen upright and moves its slice into place without smoothing', () => {
     const { made, args, main } = draw(rotatedMap().outputs[0]!);
     expect(made.map((t) => [t.width, t.height])).toEqual([
       [800, 1000],
@@ -81,20 +81,33 @@ describe('drawOutput', () => {
       [0, 1, -1, 0, 1800, 0],
     ]);
     expect(args('drawImage').map((a) => a.slice(1))).toEqual([
-      [0, 0],
-      [0, 0],
+      [0, 0, 800, 1000, 0, 0, 800, 1000],
+      [0, 0, 800, 1000, 0, 0, 800, 1000],
     ]);
     expect(main.values('imageSmoothingEnabled')).toEqual([false, false]);
   });
 
-  it('asks for a canvas of the visible part only', () => {
-    // The right half of MAIN, 600 px beyond the left edge and far beyond the right one
-    const output = mapOf(fhd(1, [slice('a', MAIN, { col: 21, cols: 20, x: -600, y: 100 })])).outputs[0]!;
+  it('copies the visible part from the whole screen, drawn once for all its slices', () => {
+    // The right half of MAIN, 600 px beyond the left edge and far beyond the right one, and a second slice of it
+    const output = fhd(1, [
+      slice('a', MAIN, { col: 21, cols: 20, x: -600, y: 100 }),
+      slice('b', MAIN, { cols: 1, rows: 1, x: 0, y: 0 }),
+    ]);
     const { made, args } = draw(output);
-    expect(made.map((t) => [t.width, t.height])).toEqual([[1920, 980]]);
+    expect(made.map((t) => [t.width, t.height])).toEqual([[7680, 1920]]);
     // 20 columns of 192 px are 3840 px into the screen, plus the 600 px that are cut off
-    expect(args('drawImage')[0]!.slice(1)).toEqual([4440, 0]);
-    expect(made[0]!.rec.calls[0]).toEqual({ name: 'translate', args: [-4440, -0] });
+    expect(args('drawImage')[0]!.slice(1)).toEqual([4440, 0, 1920, 980, 4440, 0, 1920, 980]);
+  });
+
+  it('draws only the part of a screen too large for a canvas', () => {
+    const huge = screen('huge', 200, 1, 192);
+    const output = fhd(1, [slice('a', huge, { x: -1000 })]);
+    const main = recordingContext();
+    const { made, create } = tiles();
+    drawOutput(main.ctx, output, [huge], { transparent: true }, create);
+    expect(made.map((t) => [t.width, t.height])).toEqual([[1920, 192]]);
+    expect(made[0]!.rec.calls[0]).toEqual({ name: 'translate', args: [-1000, -0] });
+    expect(main.calls.find((c) => c.name === 'drawImage')!.args.slice(1, 5)).toEqual([0, 0, 1920, 192]);
   });
 
   it('leaves out a slice that is wholly outside', () => {

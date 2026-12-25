@@ -1,7 +1,8 @@
 /** PNG of the outputs of output maps: one picture per output, pixel for pixel at its size. */
+import type { Rect } from '../types/canvas';
 import type { MediaOutput, OutputMap } from '../types/outputMap';
 import type { PatternConfig } from '../types/pattern';
-import { getCanvasLimitError } from './calc';
+import { getCanvasLimitError, getTotalResolution } from './calc';
 import { drawPattern } from './drawPattern';
 import { releaseCanvas } from './drawProjection';
 import {
@@ -69,8 +70,9 @@ export function uniqueOutputFileNames(targets: readonly OutputTarget[]): string[
 }
 
 /**
- * Draws the output at its own size. Each slice is drawn upright on a canvas of its own and then moved into place
- * without smoothing, so that a turned slice holds the very pixels of the screen, shadows of texts included.
+ * Draws the output at its own size. A screen is drawn upright on a canvas of its own, as in its PNG, and its
+ * slices are copied from there without smoothing: a turned or cut slice holds the very pixels of the screen. Only
+ * a screen too large for a canvas is drawn part by part.
  */
 export function drawOutput(
   ctx: CanvasRenderingContext2D,
@@ -85,22 +87,35 @@ export function drawOutput(
     ctx.fillRect(0, 0, width, height);
   }
   const byId = new Map(patterns.map((p) => [p.id, p]));
+  const screens = new Map<string, HTMLCanvasElement>();
+  const render = (pattern: PatternConfig, area: Rect): HTMLCanvasElement => {
+    const { canvas, ctx: own } = createCanvas(area.width, area.height);
+    own.translate(-area.x, -area.y);
+    drawPattern(own, pattern);
+    return canvas;
+  };
   for (const item of items) {
     const pattern = byId.get(item.patternId);
-    // Only what lands in the output: a slice far beyond it must not ask for a canvas of its own size
     const shown = intersectRects(item.destination, { x: 0, y: 0, width, height });
     if (!pattern || !shown) continue;
     const part = getSourcePart(item, shown);
-    const tile = createCanvas(part.width, part.height);
-    tile.ctx.translate(-part.x, -part.y);
-    drawPattern(tile.ctx, pattern);
+    const size = getTotalResolution(pattern);
+    const whole = getCanvasLimitError(size.width, size.height) === null;
+    const from = whole ? { x: 0, y: 0, ...size } : part;
+    let tile = screens.get(pattern.id);
+    if (!tile) {
+      tile = render(pattern, from);
+      // Kept for the other slices of the screen
+      if (whole) screens.set(pattern.id, tile);
+    }
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.transform(...item.matrix);
-    ctx.drawImage(tile.canvas, part.x, part.y);
+    ctx.drawImage(tile, part.x - from.x, part.y - from.y, part.width, part.height, part.x, part.y, part.width, part.height);
     ctx.restore();
-    releaseCanvas(tile.canvas);
+    if (!whole) releaseCanvas(tile);
   }
+  for (const tile of screens.values()) releaseCanvas(tile);
 }
 
 async function renderOutputBlob(
