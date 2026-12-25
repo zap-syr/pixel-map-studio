@@ -87,7 +87,8 @@ function Workspace() {
             </Suspense>
           )}
         </SidebarFrame>
-        <main className={`relative min-w-0 flex-1 ${generator ? 'p-pad' : ''}`}>
+        {/* Clipped, and the same for every view: a view that is too large for a moment never gives the page scrollbars */}
+        <main className="relative min-w-0 flex-1 overflow-clip">
           {projection ? (
             <Suspense fallback={null}>
               <ProjectionStage view={projectionView} />

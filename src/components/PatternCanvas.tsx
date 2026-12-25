@@ -158,7 +158,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
       {/* The gap above the status bar belongs to this box, so the toolbar sits at the same height as on the canvas */}
-      <div className="relative flex min-h-0 flex-1 flex-col pb-2">
+      <div className="relative flex min-h-0 flex-1 flex-col px-pad pt-pad pb-2">
         <div
           ref={containerRef}
           className="relative min-h-0 flex-1 select-none overflow-hidden"
@@ -212,9 +212,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
 
         {!error && <ZoomToolbar {...toolbar} />}
       </div>
-      {/* Full width: it bleeds over the padding that App puts around the preview */}
       <ViewportStatusBar
-        className="-mx-pad -mb-pad"
         metrics={getScreenMetrics(pattern)}
         notices={error ? [] : notices}
         hint={showHover ? `Panel ${panelKey(hover.row, hover.col)}: click to ${hoverRemoved ? 'restore' : 'remove'} it` : undefined}

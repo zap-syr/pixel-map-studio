@@ -20,8 +20,6 @@ interface ViewportStatusBarProps {
   hint?: string;
   shortcutsTitle: string;
   shortcuts: ReadonlyArray<ShortcutRow>;
-  /** Extra classes for the bar (the Screens view lets it bleed over the padding of its stage). */
-  className?: string;
 }
 
 /** Shrink factors of the second and third metric: the later one gives way first. */
@@ -40,12 +38,9 @@ export default function ViewportStatusBar({
   hint,
   shortcutsTitle,
   shortcuts,
-  className = '',
 }: ViewportStatusBarProps) {
   return (
-    <div
-      className={`box-border flex h-7 shrink-0 items-center gap-3 border-t border-line bg-panel px-pad text-caption text-fg-muted tabular ${className}`}
-    >
+    <div className="box-border flex h-7 shrink-0 items-center gap-3 border-t border-line bg-panel px-pad text-caption text-fg-muted tabular">
       {/*
         The only part that shrinks when the bar is narrow, so the hint never moves anything when it appears.
         Inside it the notices give way first (down to their icons), then the metrics from the last one; the
