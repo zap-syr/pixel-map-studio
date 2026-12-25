@@ -12,7 +12,7 @@ import { CENTER, CENTER_HOLES, columns, IMAG_L, IMAG_R, MAIN, makeScreen, MX40, 
 import {
   formatControllerSummary, formatDataAssumptions, formatDataCables, formatGapJumpers, formatJumperLength,
   formatNoPorts, formatPort, formatPortChanged, formatPortOverload, formatPortsUsed, formatRouteSummary,
-  formatStartUnit, formatUnitOverload, formatUnitScreens, getUnitLetter,
+  formatStartUnit, formatUnitLetters, formatUnitOverload, formatUnitScreens, getUnitLetter,
 } from './text';
 
 const withData = (setup: CablingSetup, id: string, chains: DataChain[]): CablingSetup => ({
@@ -170,6 +170,20 @@ describe('board 8, several units', () => {
       'MAIN 1-10', 'MAIN 11-20', 'MAIN 21-30', 'MAIN 31-40', 'IMAG L, IMAG R', 'CENTER',
     ]);
     expect(result.screens[1]!.startProblem).toBeNull();
+  });
+
+  it('names every run of a screen that is on a unit with holes, and a count for many', () => {
+    const of = (...positions: number[]) => formatUnitScreens([{ name: 'CENTER', positions, total: 20 }]);
+    expect(of(1, 2, 3, 4, 6, 7, 8)).toBe('CENTER 1-4, 6-8');
+    expect(of(5)).toBe('CENTER 5');
+    expect(of(1, 3, 5, 7, 9)).toBe('CENTER 5 of 20');
+    expect(of(...Array.from({ length: 20 }, (_, i) => i + 1))).toBe('CENTER');
+  });
+
+  it('shortens a long list of unit letters', () => {
+    expect(formatUnitLetters([1, 2, 3])).toBe('A, B and C');
+    expect(formatUnitLetters(Array.from({ length: 100 }, (_, i) => i + 1))).toBe('A to CV');
+    expect(formatUnitLetters([1, 2, 3, 5, 6])).toBe('A to C and E to F');
   });
 
   // Ten whole columns of ten panels: each screen fills the ten port pairs of one unit

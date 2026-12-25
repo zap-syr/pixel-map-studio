@@ -3,7 +3,7 @@ import { ChevronDown, MoreHorizontal, Plus } from 'lucide-react';
 import { getChainColor } from '../../lib/cabling/colors';
 import { getUnitsNeeded, type DataScreenResult, type UnitResult } from '../../lib/cabling/data';
 import {
-  formatInt, formatPort, formatUnitScreens, formatUnverified, getUnitLetter,
+  formatInt, formatPort, formatUnitScreens, formatUnverified, getRuns, getUnitLetter,
 } from '../../lib/cabling/text';
 import { setPicked } from '../../lib/cabling/ui';
 import { MAX_UNITS } from '../../lib/cabling/validate';
@@ -25,13 +25,7 @@ const DRAG_TYPE = 'application/x-screenmap-chain';
 
 /** "P10 free", "P5 to P10 free"; several runs are listed. */
 function formatFree(ports: readonly number[]): string {
-  const runs: [number, number][] = [];
-  for (const port of ports) {
-    const last = runs.at(-1);
-    if (last && last[1] === port - 1) last[1] = port;
-    else runs.push([port, port]);
-  }
-  return `${runs.map(([a, b]) => (a === b ? `P${a}` : `P${a} to P${b}`)).join(', ')} free`;
+  return `${getRuns(ports).map(([a, b]) => (a === b ? `P${a}` : `P${a} to P${b}`)).join(', ')} free`;
 }
 
 interface PortsSectionProps extends CablingViewProps {

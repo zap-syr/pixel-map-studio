@@ -53,7 +53,7 @@ export default function ControllerSection({ cabling, dispatch, ui, onUiChange }:
       id="controller"
       title="Controller"
       summary={formatControllerSummary(setup)}
-      required={!setup.family}
+      required={!setup.family || (custom && setup.portPx === null)}
       ui={ui}
       onUiChange={onUiChange}
     >

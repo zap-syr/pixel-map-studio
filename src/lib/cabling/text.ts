@@ -60,14 +60,30 @@ export function formatPortsUsed(used: number, total: number, backup: boolean): s
   return `${used} of ${total} ${backup ? 'port pairs' : 'ports'}`;
 }
 
-/** "MAIN 1-10" for a part of a screen's chains, the name alone when all are there. */
+/** Ascending numbers as runs without holes: 1, 2, 3, 5 gives [1, 3] and [5, 5]. */
+export function getRuns(numbers: readonly number[]): [number, number][] {
+  const runs: [number, number][] = [];
+  for (const n of numbers) {
+    const last = runs.at(-1);
+    if (last && last[1] === n - 1) last[1] = n;
+    else runs.push([n, n]);
+  }
+  return runs;
+}
+
+/** More runs than this are not listed one by one. */
+const MAX_LISTED_RUNS = 3;
+
+/** "MAIN 1-4, 6-10" for a part of a screen's chains, the name alone when all are there. */
 export function formatUnitScreens(
-  screens: readonly { name: string; first: number; last: number; count: number; total: number }[],
+  screens: readonly { name: string; positions: readonly number[]; total: number }[],
 ): string {
   return screens
-    .map(({ name, first, last, count, total }) => {
-      if (count === total) return name;
-      return first === last ? `${name} ${first}` : `${name} ${first}-${last}`;
+    .map(({ name, positions, total }) => {
+      if (positions.length === total) return name;
+      const runs = getRuns(positions);
+      if (runs.length > MAX_LISTED_RUNS) return `${name} ${positions.length} of ${total}`;
+      return `${name} ${runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ')}`;
     })
     .join(', ');
 }
@@ -193,7 +209,7 @@ export function formatNoPorts(
   backup: boolean,
 ): string {
   const { reason, needed, available, shared, totalPx, units, panels } = finding;
-  const letters = joinList(Array.from({ length: units }, (_, i) => getUnitLetter(i + 1)));
+  const letters = formatUnitLetters(Array.from({ length: units }, (_, i) => i + 1));
   const one = units === 1;
   const who = one ? 'unit A' : `units ${letters}`;
   const needs = `${screenName} needs ${formatCount(needed, 'port')}`;
@@ -243,14 +259,26 @@ export function formatPortChanged(finding: {
   return `The plan has this chain on ${planned}. ${why} ${now}`;
 }
 
+/** "A and B"; many units by their first and last, "A to CV". */
+export function formatUnitLetters(units: readonly number[]): string {
+  const runs = getRuns(units);
+  if (units.length <= 4) return joinList(units.map(getUnitLetter));
+  return joinList(
+    runs.map(([a, b]) => (a === b ? getUnitLetter(a) : `${getUnitLetter(a)} to ${getUnitLetter(b)}`)),
+  );
+}
+
 export function formatStartUnit(
-  finding: { startUnit: number; problem: 'no-unit' | 'full'; unit: number | null; partly: boolean },
+  finding: {
+    startUnit: number; problem: 'no-unit' | 'full'; unit: number | null; partly: boolean; rest?: readonly number[];
+  },
 ): string {
   const chosen = getUnitLetter(finding.startUnit);
   if (finding.problem === 'no-unit') return `The start unit of this screen, unit ${chosen}, is not in the project.`;
   const other = finding.unit === null ? null : `unit ${getUnitLetter(finding.unit)}`;
   if (finding.partly) {
-    return `Unit ${chosen} has no room for all of this screen${other ? `, the rest is on ${other}` : ''}.`;
+    const rest = finding.rest ? `units ${formatUnitLetters(finding.rest)}` : other;
+    return `Unit ${chosen} has no room for all of this screen${rest ? `, the rest is on ${rest}` : ''}.`;
   }
   return `Unit ${chosen} has no room for this screen${other ? `, it starts on ${other}` : ''}.`;
 }

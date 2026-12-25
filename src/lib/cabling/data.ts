@@ -235,10 +235,8 @@ export interface DataScreenResult {
 export interface UnitScreen {
   id: string;
   name: string;
-  first: number; // 1-based positions of the screen's chains on this unit
-  last: number;
-  count: number;
-  total: number; // All chains of the screen
+  positions: number[]; // 1-based positions of the screen's chains on this unit, ascending; they can have holes
+  total: number;       // All chains of the screen
 }
 
 export interface UnitResult {
@@ -275,11 +273,10 @@ function getUnits(screens: readonly DataScreenResult[], capacity: PortCapacity, 
       unit.chains.push({ port: port.port, px: load?.px ?? 0 });
       let entry = unit.screens.at(-1);
       if (entry?.id !== screen.id) {
-        entry = { id: screen.id, name: screen.name, first: i + 1, last: i + 1, count: 0, total: screen.chains.length };
+        entry = { id: screen.id, name: screen.name, positions: [], total: screen.chains.length };
         unit.screens.push(entry);
       }
-      entry.last = i + 1;
-      entry.count++;
+      entry.positions.push(i + 1);
     });
   }
   const { totalPx, slots } = capacity;

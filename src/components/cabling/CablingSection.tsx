@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useCallback, useId, useLayoutEffect, type ReactNode } from 'react';
 import type { SectionId } from '../../lib/cabling/ui';
 import SidebarSectionHeader from '../SidebarSectionHeader';
 import type { CablingViewProps } from './types';
@@ -30,15 +30,23 @@ export default function CablingSection({
 }: CablingSectionProps) {
   const bodyId = useId();
   const collapsed = ui.collapsed[id] && !required;
-  const toggle = () =>
-    onUiChange((current) => ({ ...current, collapsed: { ...current.collapsed, [id]: !collapsed } }));
+  const setClosed = useCallback(
+    (closed: boolean) =>
+      onUiChange((current) => ({ ...current, collapsed: { ...current.collapsed, [id]: closed } })),
+    [id, onUiChange],
+  );
+  // Else the section would close under the hands: the first digit typed into it already ends `required`
+  const forcedOpen = required && ui.collapsed[id];
+  useLayoutEffect(() => {
+    if (forcedOpen) setClosed(false);
+  }, [forcedOpen, setClosed]);
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <SidebarSectionHeader
         title={title}
         note={note ?? (collapsed ? summary : undefined)}
         actions={actions}
-        collapse={{ collapsed, onToggle: toggle, bodyId }}
+        collapse={{ collapsed, onToggle: () => setClosed(!collapsed), bodyId }}
       />
       {!collapsed && (
         <div id={bodyId} className="flex flex-col gap-field">
