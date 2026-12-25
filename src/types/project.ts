@@ -6,7 +6,10 @@ import type { ScreenGroup, ScreenOrderEntry } from './screenGroup';
 import type { SurfaceConfig } from './surface';
 
 export const PROJECT_APP_ID = 'screenmap-studio';
-export const PROJECT_FILE_VERSION = 1;
+/** The newest file version: it is the one read, and written for what an older app would drop. */
+export const PROJECT_FILE_VERSION = 2;
+/** The version of a file without anything of that kind; 1.1.0 reads this one only. */
+export const BASE_FILE_VERSION = 1;
 /** Extension of project files (the content is JSON text). */
 export const PROJECT_FILE_EXTENSION = '.smstudio';
 /** App id and extension of files saved under the former name of the app: they are read, never written. */
@@ -45,8 +48,8 @@ export interface ProjectData {
  * Content of a `*.smstudio` file. `screenGroups` and `screenOrder` are absent in files saved before
  * screen groups existed, `surfaces` and `activeSurfaceId` in files saved before projection, `cover` and
  * `customPages` in files saved before those were part of the project, `outputMaps` and `activeOutputMapId` in
- * files saved before output maps (the format stays version 1: older files simply load without them). Pictures are
- * inline data URLs; only the autosave leaves them out.
+ * files saved before output maps (older files simply load without them). `version` is described at
+ * `getProjectFileVersion`. Pictures are inline data URLs; only the autosave leaves them out.
  */
 export interface ProjectFile {
   app: typeof PROJECT_APP_ID;

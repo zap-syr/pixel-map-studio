@@ -17,7 +17,7 @@ import { createPictureAutosave, joinPictureTabs } from '../lib/pictureAutosave';
 import { createIndexedDbPictureStorage } from '../lib/pictureStorage';
 import { createCanvas, createNewProject, isNewProject } from '../lib/newProject';
 import { contentKey } from '../lib/projectChanges';
-import { getTakenIds, createProjectFile, parseProjectFile, parseProjectValue, remapForMerge } from '../lib/projectFile';
+import { getTakenIds, createAutosaveFile, parseProjectFile, parseProjectValue, remapForMerge } from '../lib/projectFile';
 import { getProjectFiles } from '../lib/projectFiles';
 import { collectPictures, stripPictureData } from '../lib/projectPictures';
 import { nextGroupName } from '../lib/screenGroups';
@@ -267,7 +267,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           // A project without a file has no `file` field, and none in a browser: its file handle ends with the page
           () =>
             JSON.stringify({
-              ...createProjectFile(stripPictureData(data)),
+              ...createAutosaveFile(stripPictureData(data)),
               savedKey: storedKey,
               file: getDesktop() ? state.file : undefined,
               outdated: storedOutdated || undefined,

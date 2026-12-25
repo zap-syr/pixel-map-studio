@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createNewProject } from '../newProject';
 import { contentKey } from '../projectChanges';
-import { createProjectFile, getTakenIds, parseProjectValue, remapForMerge } from '../projectFile';
-import type { ProjectData } from '../../types/project';
+import { createAutosaveFile, createProjectFile, getTakenIds, parseProjectValue, remapForMerge } from '../projectFile';
+import { BASE_FILE_VERSION, PROJECT_FILE_VERSION, type ProjectData } from '../../types/project';
 import { copyOutputMap, remapOutputMaps, getTakenOutputIds } from './file';
 import { MAX_OUTPUTS } from './formats';
 import { counter, mapOf, overviewMap, SCREENS, slice, uhd, MAIN } from './testFixtures';
@@ -111,6 +111,33 @@ describe('output maps in a project file', () => {
     expect(read({ ...file, outputMaps: 'x' }).warnings).toEqual(['The list of output maps is invalid and was ignored.']);
     expect(read({ ...file, outputMaps: [4] }).warnings).toEqual(['An output map entry is not an object and was skipped.']);
     expect(changed((map) => map.outputs.push('x')).warnings).toEqual(['Output map "Map 1": 1 invalid output skipped.']);
+  });
+});
+
+describe('the version of a project file', () => {
+  const data = project({ outputMaps: [overviewMap()] });
+
+  it('is raised only by a project an older app would lose something of', () => {
+    expect(createProjectFile(project()).version).toBe(BASE_FILE_VERSION);
+    expect(createProjectFile(data).version).toBe(PROJECT_FILE_VERSION);
+    // A map without outputs is still something 1.1.0 would drop
+    expect(createProjectFile(project({ outputMaps: [mapOf()] })).version).toBe(PROJECT_FILE_VERSION);
+  });
+
+  it('stays the base one in the autosave, whose output maps are read all the same', () => {
+    const file = JSON.parse(JSON.stringify(createAutosaveFile(data)));
+    expect(file.version).toBe(BASE_FILE_VERSION);
+    const result = read(file);
+    expect(result.warnings).toEqual([]);
+    expect(result.project.outputMaps).toEqual(data.outputMaps);
+  });
+
+  it('is read up to the newest one only', () => {
+    const result = parseProjectValue({ ...createProjectFile(data), version: PROJECT_FILE_VERSION + 1 }, counter('new'));
+    expect(result).toEqual({
+      ok: false,
+      error: `The project was saved by a newer version of ScreenMap Studio (file version ${PROJECT_FILE_VERSION + 1}).`,
+    });
   });
 });
 

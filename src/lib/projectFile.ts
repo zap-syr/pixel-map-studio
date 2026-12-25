@@ -1,6 +1,7 @@
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import {
+  BASE_FILE_VERSION,
   DEFAULT_PROJECT_NAME,
   LEGACY_APP_ID,
   PROJECT_APP_ID,
@@ -47,10 +48,26 @@ export function projectFileName(name: string): string {
   return `${sanitizeFileNamePart(name, 'project')}${PROJECT_FILE_EXTENSION}`;
 }
 
+/**
+ * The version a project file is written as. An older app drops what it does not know at its next save, so a
+ * project that holds such a part gets the newest version, which that app refuses. New parts are added here.
+ */
+export function getProjectFileVersion(data: ProjectData): number {
+  return data.outputMaps.length > 0 ? PROJECT_FILE_VERSION : BASE_FILE_VERSION;
+}
+
+/**
+ * The autosave is always the base version: after a downgrade the older app still restores the project and loses
+ * only the newer parts, instead of all of it.
+ */
+export function createAutosaveFile(data: ProjectData, now = new Date()): ProjectFile {
+  return { ...createProjectFile(data, now), version: BASE_FILE_VERSION };
+}
+
 export function createProjectFile(data: ProjectData, now = new Date()): ProjectFile {
   return {
     app: PROJECT_APP_ID,
-    version: PROJECT_FILE_VERSION,
+    version: getProjectFileVersion(data),
     savedAt: now.toISOString(),
     name: data.name,
     patterns: data.patterns,
