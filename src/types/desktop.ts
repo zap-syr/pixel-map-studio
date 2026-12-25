@@ -24,6 +24,9 @@ export type EditMenuState = Record<Exclude<EditCommandId, 'cut' | 'copy' | 'past
   canvas: boolean;
   /** "Delete" takes slices out of an output. */
   output: boolean;
+  /** "Delete" takes a chain or a circuit off a screen. */
+  chain: boolean;
+  circuit: boolean;
 };
 
 export type SaveResult =

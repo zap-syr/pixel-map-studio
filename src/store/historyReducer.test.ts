@@ -1,5 +1,6 @@
 /** Undo and redo through the reducer: grouping, no-ops, limits and what a step brings back. */
 import { describe, expect, it } from 'vitest';
+import { createCablingSetup } from '../lib/cabling/defaults';
 import { createCustomPage, createPagePicture } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
 import { EMPTY_HISTORY, HISTORY_LIMIT, HISTORY_PICTURE_LIMIT, NO_STAMP, type Stamp } from '../lib/history';
@@ -20,7 +21,7 @@ const empty: ProjectState = {
   selectedItemIds: [],
   surfaces: [],
   activeSurfaceId: '',
-  outputMaps: [],
+  outputMaps: [], cabling: createCablingSetup(),
   activeOutputMapId: '',
   selectedSliceIds: [],
   cover: { enabled: false, kind: 'title', pictures: [] },

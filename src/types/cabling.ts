@@ -4,6 +4,8 @@
 /** "row,col", 1-based, counted in front view: the same numbers as the panel labels on the test pattern. */
 export type PanelKey = string;
 
+/** The two wirings of a screen: signal and mains. */
+export type CablingMode = 'data' | 'power';
 export type ControllerFamily = 'novastar-legacy' | 'novastar-mx' | 'brompton' | 'custom';
 export type BitDepth = 8 | 10 | 12;
 

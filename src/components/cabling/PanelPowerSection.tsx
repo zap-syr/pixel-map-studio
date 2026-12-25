@@ -18,7 +18,8 @@ const MANAGE = 'manage';
 export interface PanelPowerSectionProps extends CablingViewProps {
   /** The user's own presets; they are made and edited in Settings. */
   presets: readonly PanelPowerPreset[];
-  onManagePresets: () => void;
+  /** Opens Settings at the presets; without it the list has no such entry. */
+  onManagePresets?: () => void;
 }
 
 /** The power data of one panel of this screen: a copy of a preset, or entered here. */
@@ -44,7 +45,7 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
       secondary: preset.power.maxW === null ? 'no max power' : `${formatDecimal(preset.power.maxW)} W`,
       disabled: preset.power.maxW === null,
     })),
-    { value: MANAGE, label: 'Manage presets...' },
+    ...(onManagePresets ? [{ value: MANAGE, label: 'Manage presets...' }] : []),
   ];
   const connectors = [...new Set([...CONNECTORS, panel.connectorA])].sort((a, b) => a - b);
   const maxW = optional('maxW', 'Required');
@@ -67,7 +68,7 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
           options={options}
           onChange={(id) => {
             if (id === MANAGE) {
-              onManagePresets();
+              onManagePresets?.();
               return;
             }
             const preset = all.find((p) => p.id === id);

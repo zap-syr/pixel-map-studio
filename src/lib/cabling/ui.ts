@@ -1,6 +1,6 @@
 // What the Cabling view remembers that is not part of the project: its modes, the closed sections and the picked
 // chain of every screen. The app keeps one object, so that it survives a switch of the view.
-import type { CablingMode } from '../../store/cablingReducer';
+import type { CablingMode } from '../../types/cabling';
 
 export type StageSide = 'front' | 'rear';
 export type SectionId = 'controller' | 'routing' | 'ports' | 'panel' | 'supply' | 'circuits';

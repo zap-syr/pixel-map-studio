@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
+import { useEditTarget } from '../../hooks/useEditTarget';
 import { useElementSize } from '../../hooks/useElementSize';
 import { useViewportCommands } from '../../hooks/useViewportCommands';
 import { useWheelGestures } from '../../hooks/useWheelGestures';
@@ -13,15 +14,16 @@ import { getScreenMetrics } from '../../lib/screenLabels';
 import {
   BUTTON_ZOOM_STEP, applyViewGesture, clampScale, setViewScaleAround, zoomViewAround, type ViewTransform,
 } from '../../lib/viewZoom';
-import type { CablingMode } from '../../store/cablingReducer';
+import { useCablingUi } from '../../store/useCablingUi';
+import type { CablingMode } from '../../types/cabling';
 import type { Size } from '../../types/canvas';
 import SegmentedControl from '../ui/SegmentedControl';
+import { CABLING_SHORTCUTS } from '../viewport/shortcutRows';
 import ViewportStatusBar from '../viewport/ViewportStatusBar';
 import ZoomToolbar from '../viewport/ZoomToolbar';
 import CablingStage from './CablingStage';
-import { CABLING_SHORTCUTS } from './cablingShortcuts';
 import { getScreenView } from './getScreenView';
-import type { CablingViewProps } from './types';
+import { useCablingViewProps } from './useCablingViewProps';
 
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
@@ -50,8 +52,9 @@ function fitView(layout: StageLayout, size: Size, maxScale: number): ViewTransfo
 }
 
 /** The stage of the Cabling view with its controls and the status bar. */
-export default function CablingViewport(props: CablingViewProps) {
-  const { cabling, dispatch, ui, onUiChange } = props;
+export default function CablingViewport() {
+  const props = useCablingViewProps();
+  const { patterns, cabling, dispatch, ui, onUiChange } = props;
   const view = getScreenView(props);
   const { screen, chains, picked } = view;
   const isData = ui.mode === 'data';
@@ -60,13 +63,21 @@ export default function CablingViewport(props: CablingViewProps) {
   const [containerRef, size] = useElementSize<HTMLDivElement>();
   const [status, setStatus] = useState<{ drawing: boolean; note: string | null }>({ drawing: false, note: null });
 
-  // Fitted when another screen or grid comes on show; the zoom then stays with the screen
-  const fitKey = size.width > 0 ? `${screen.id}|${layout.width}x${layout.height}` : '';
-  const [zoom, setZoom] = useState<{ key: string; view: ViewTransform }>({ key: '', view: { x: 0, y: 0, scale: 1 } });
-  if (fitKey && zoom.key !== fitKey) setZoom({ key: fitKey, view: fitView(layout, size, 1) });
-  const transform = zoom.view;
+  // Fitted until the user moves it; the zoom then stays with the screen and its grid, also over a view switch
+  const { getView, setView: keepView } = useCablingUi();
+  const fitKey = `${screen.id}|${layout.width}x${layout.height}`;
+  const [zoom, setZoom] = useState(() => ({ key: fitKey, view: getView(fitKey) }));
+  if (zoom.key !== fitKey) setZoom({ key: fitKey, view: getView(fitKey) });
+  useEffect(() => keepView(zoom.key, zoom.view), [zoom, keepView]);
+  const fitted = size.width > 0 ? fitView(layout, size, 1) : { x: 0, y: 0, scale: 1 };
+  const transform = zoom.view ?? fitted;
+  const fittedRef = useRef(fitted);
+  useLayoutEffect(() => {
+    fittedRef.current = fitted;
+  });
   const setView = useCallback(
-    (update: (v: ViewTransform) => ViewTransform) => setZoom((z) => ({ ...z, view: update(z.view) })),
+    (update: (v: ViewTransform) => ViewTransform) =>
+      setZoom((z) => ({ ...z, view: update(z.view ?? fittedRef.current) })),
     [],
   );
 
@@ -77,6 +88,8 @@ export default function CablingViewport(props: CablingViewProps) {
   const canZoomIn = transform.scale < MAX_ZOOM;
   const canZoomOut = transform.scale > MIN_ZOOM;
   useWheelGestures(containerRef, (gesture, pointer) => {
+    // A chain is being drawn: the screen must not slide away under the pointer
+    if (pointer.buttons & 1) return;
     const box = containerRef.current?.getBoundingClientRect();
     if (!box) return;
     const anchor = { x: pointer.clientX - box.left, y: pointer.clientY - box.top };
@@ -91,6 +104,19 @@ export default function CablingViewport(props: CablingViewProps) {
     canZoomIn,
     canZoomOut,
   });
+
+  useEditTarget(() => ({
+    chain: picked !== null && isData,
+    circuit: picked !== null && !isData,
+    delete:
+      picked === null
+        ? null
+        : () => {
+            dispatch({ type: 'cabling/deleteChain', mode: ui.mode, id: screen.id, index: picked });
+            onUiChange((current) => setPicked(current, screen.id, null));
+          },
+    selectAll: () => onUiChange((current) => ({ ...current, checked: patterns.map((p) => p.id) })),
+  }));
 
   const empty = getEmptyStage(
     ui.mode,

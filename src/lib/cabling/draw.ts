@@ -35,6 +35,9 @@ export interface LabelBox {
 /** A panel narrower than this on screen has no label of its own. */
 const LABEL_MIN_PX = 40;
 const ARROW_MIN_PX = 16;
+/** The font of a label of a chain at full size, and the smallest it shrinks to. */
+const LABEL_FONT_PX = 12;
+const LABEL_MIN_FONT_PX = 9;
 const FONT = '"Inter Variable", "Segoe UI", system-ui, sans-serif';
 
 export function drawStage(
@@ -144,10 +147,17 @@ export function drawStage(
   const order = shapes.map((_, i) => i).sort((a, b) => Number(a === scene.picked) - Number(b === scene.picked));
   const boxes: LabelBox[] = [];
   const fade = (i: number) => (picked && i !== scene.picked ? 0.35 : 1);
-  // One label too wide for its panel stands all of them upright, so that a row of labels reads the same way
-  const upright = scene.chains.some(
-    (chain) => [chain.label, chain.endLabel].some((text) => text !== null && chainLabelSize(text).width > cellW + 2),
-  );
+  /*
+   * A label too wide for its panel makes all of them smaller, so that a row of labels reads the same way. Only
+   * when that would take a font too small to read do they stand upright.
+   */
+  const fullSize = clampScale(scale, 0.8, 1.25);
+  const widest = scene.chains
+    .flatMap((chain) => [chain.label, chain.endLabel])
+    .reduce((max, text) => (text === null ? max : Math.max(max, chainLabelSize(text, fullSize).width)), 0);
+  const shrink = widest > cellW + 2 ? (cellW + 2) / widest : 1;
+  const upright = LABEL_FONT_PX * fullSize * shrink < LABEL_MIN_FONT_PX;
+  const labelScale = upright ? fullSize : fullSize * shrink;
   if (!labelled) {
     // The edge numbers stand beyond the labels that are outside the grid on their side
     let above = 0;
@@ -216,14 +226,13 @@ export function drawStage(
   }
   return boxes;
 
-  function chainLabelSize(text: string) {
-    const k = clampScale(scale, 0.8, 1.25);
-    ctx.font = `600 ${12 * k}px ${FONT}`;
+  function chainLabelSize(text: string, k: number) {
+    ctx.font = `600 ${LABEL_FONT_PX * k}px ${FONT}`;
     return { k, width: Math.max(36 * k, ctx.measureText(text).width + 14 * k), height: 20 * k };
   }
 
   function labelMetrics(text: string) {
-    const { k, width, height } = chainLabelSize(text);
+    const { k, width, height } = chainLabelSize(text, labelScale);
     const halfWidth = (upright ? height : width) / 2;
     const halfHeight = (upright ? width : height) / 2;
     return { k, width, height, halfWidth, halfHeight };

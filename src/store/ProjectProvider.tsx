@@ -24,6 +24,7 @@ import { collectPictures, stripPictureData } from '../lib/projectPictures';
 import { nextGroupName } from '../lib/screenGroups';
 import type { DocumentRef } from '../types/desktop';
 import type { ProjectData } from '../types/project';
+import { CablingContext, type CablingContextValue } from './CablingContext';
 import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { OutputsContext, type OutputsContextValue } from './OutputsContext';
 import { PagesContext, type PagesContextValue } from './PagesContext';
@@ -101,6 +102,7 @@ function createInitialState(): InitialState {
           outputMaps: result.project.outputMaps,
           activeOutputMapId: result.project.activeOutputMapId,
           selectedSliceIds: [],
+          cabling: result.project.cabling,
           cover: result.project.cover,
           customPages: result.project.customPages,
           lastDeletion: null,
@@ -134,6 +136,7 @@ function createInitialState(): InitialState {
     outputMaps: project.outputMaps,
     activeOutputMapId: project.activeOutputMapId,
     selectedSliceIds: [],
+    cabling: project.cabling,
     cover: project.cover,
     customPages: project.customPages,
     lastDeletion: null,
@@ -255,6 +258,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         activeSurfaceId: state.activeSurfaceId,
         outputMaps: state.outputMaps,
         activeOutputMapId: state.activeOutputMapId,
+        cabling: state.cabling,
         cover: state.cover,
         customPages: state.customPages,
       };
@@ -300,6 +304,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.activeSurfaceId,
     state.outputMaps,
     state.activeOutputMapId,
+    state.cabling,
     state.cover,
     state.customPages,
     storedKey,
@@ -459,6 +464,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     [state.outputMaps, state.activeOutputMapId, state.selectedSliceIds, dispatch],
   );
 
+  const cablingValue = useMemo<CablingContextValue>(
+    () => ({ cabling: state.cabling, dispatch }),
+    [state.cabling, dispatch],
+  );
+
   const projectValue = useMemo<ProjectContextValue>(
     () => ({
       projectName: state.projectName,
@@ -489,6 +499,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         activeSurfaceId: state.activeSurfaceId,
         outputMaps: state.outputMaps,
         activeOutputMapId: state.activeOutputMapId,
+        cabling: state.cabling,
         cover: state.cover,
         customPages: state.customPages,
       }),
@@ -506,6 +517,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           canvases: merged.canvases,
           surfaces: merged.surfaces,
           outputMaps: merged.outputMaps,
+          cabling: merged.cabling,
           cover: merged.cover,
           customPages: merged.customPages,
         });
@@ -522,7 +534,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         <SurfacesContext.Provider value={surfacesValue}>
           <PagesContext.Provider value={pagesValue}>
             <OutputsContext.Provider value={outputsValue}>
-              <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+              <CablingContext.Provider value={cablingValue}>
+                <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+              </CablingContext.Provider>
             </OutputsContext.Provider>
           </PagesContext.Provider>
         </SurfacesContext.Provider>

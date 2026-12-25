@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasProject } from '../types/canvas';
 import type { ProjectData } from '../types/project';
+import { createCablingSetup } from './cabling/defaults';
 import { createDefaultCover } from './customPages';
 import { createDefaultPattern } from './defaults';
 import { createProjectFile, getTakenIds, parseProjectFile, projectFileName, remapForMerge } from './projectFile';
@@ -16,7 +17,7 @@ const NOTHING = {
   screenGroups: [],
   canvases: [],
   surfaces: [],
-  outputMaps: [],
+  outputMaps: [], cabling: createCablingSetup(),
   cover: createDefaultCover(),
   customPages: [],
 };
@@ -42,7 +43,7 @@ function sampleProject(): ProjectData {
     activeCanvasId: 'c1',
     surfaces: [],
     activeSurfaceId: '',
-    outputMaps: [],
+    outputMaps: [], cabling: createCablingSetup(),
     activeOutputMapId: '',
     cover: createDefaultCover(),
     customPages: [],

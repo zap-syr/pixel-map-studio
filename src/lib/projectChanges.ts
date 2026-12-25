@@ -4,11 +4,13 @@
  * content counts as unchanged.
  */
 import type { ProjectData } from '../types/project';
+import { createCablingSetup } from './cabling/defaults';
 
 /** What goes into a project file, without the selection (active screen, canvas and surface). */
 export type ProjectContent = Pick<
   ProjectData,
-  'name' | 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'outputMaps' | 'cover' | 'customPages'
+  | 'name' | 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'outputMaps' | 'cabling'
+  | 'cover' | 'customPages'
 >;
 
 /** A picture is told apart by its id, so its data is never read; a folded group is only view state. */
@@ -67,7 +69,22 @@ function digest(value: object): string {
   return known;
 }
 
+/** Screen by screen, so that an edit of one plan does not read the plans of all the others again. */
+function cablingDigests({ controller, supply, screens }: ProjectContent['cabling']): string[] {
+  return [
+    digest(controller),
+    digest(supply),
+    ...Object.entries(screens)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([id, screen]) => `${id}:${digest(screen)}`),
+  ];
+}
+
+let untouchedCabling: string | undefined;
+
 export function contentKey(content: ProjectContent): string {
+  const cabling = cablingDigests(content.cabling).join();
+  untouchedCabling ??= cablingDigests(createCablingSetup()).join();
   return hash(
     JSON.stringify([
       content.name,
@@ -78,8 +95,9 @@ export function contentKey(content: ProjectContent): string {
       content.surfaces.map(digest),
       digest(content.cover),
       content.customPages.map(digest),
-      // Only when there are any: the remembered key of a project saved before output maps stays the same
+      // Only when there are any: the remembered key of a project saved before output maps or cabling stays the same
       ...(content.outputMaps.length > 0 ? [content.outputMaps.map(digest)] : []),
+      ...(cabling !== untouchedCabling ? [cabling] : []),
     ]),
   );
 }

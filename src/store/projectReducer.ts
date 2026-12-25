@@ -1,5 +1,13 @@
 import { getItemRects, getNextItemPosition } from '../lib/canvasCalc';
 import { nextCopyName } from '../lib/copyName';
+import type { CablingSetup, ScreenCabling } from '../types/cabling';
+import {
+  appendCabling,
+  cablingReducer,
+  copyScreenCabling,
+  syncCabling,
+  type CablingAction,
+} from './cablingReducer';
 import {
   captureCanvasDeletion,
   captureItemsDeletion,
@@ -78,6 +86,8 @@ export interface ProjectState {
   activeOutputMapId: string;
   /** Ids of the selected slices of the active output map. */
   selectedSliceIds: string[];
+  /** Signal and power wiring; it follows every change of the screens (see syncScreens). */
+  cabling: CablingSetup;
   /** Cover of the PDF. */
   cover: ProjectCover;
   /** Own pages of the PDF, in their printed order. */
@@ -112,6 +122,7 @@ export function getContent(state: ProjectState): ProjectContent {
     canvases: state.canvases,
     surfaces: state.surfaces,
     outputMaps: state.outputMaps,
+    cabling: state.cabling,
     cover: state.cover,
     customPages: state.customPages,
   };
@@ -196,6 +207,7 @@ export type ProjectIoAction =
       canvases: CanvasProject[];
       surfaces: SurfaceConfig[];
       outputMaps: OutputMap[];
+      cabling: CablingSetup;
       cover: ProjectCover;
       customPages: CustomPage[];
     };
@@ -219,6 +231,7 @@ export type ProjectAction = (
   | SurfaceRemoveAction
   | OutputsAction
   | OutputsRemoveAction
+  | CablingAction
   | PagesAction
   | PageRemoveAction
   | HydrateAction
@@ -323,8 +336,9 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
     return redone ? { ...restore(state, redone.step.after), history: redone.history } : state;
   }
 
-  const next = applyAction(state, action);
-  if (next === state) return state;
+  const applied = applyAction(state, action);
+  if (applied === state) return state;
+  const next = syncScreens(state, applied, action);
   // The history belongs to the project that is being closed
   if (action.type === 'project/replace') return { ...next, history: EMPTY_HISTORY };
   if (action.type === 'pictures/hydrate') return { ...next, history: hydrateHistory(next.history, action.pictures) };
@@ -338,7 +352,48 @@ export function projectReducer(state: ProjectState, action: ProjectAction): Proj
   return { ...next, history, lastDeletion: newest?.deletion ?? null };
 }
 
+/**
+ * The cabling follows the screens, in the same step as their change. What is typed or painted starts from where its
+ * step began: a grid typed digit by digit passes through smaller ones, which must not cut a hand-made plan.
+ */
+function syncScreens(
+  state: ProjectState,
+  next: ProjectState,
+  action: Exclude<ProjectAction, HistoryAction>,
+): ProjectState {
+  // A project that is opened brings its own cabling
+  if (action.type === 'project/replace' || next.patterns === state.patterns) return next;
+
+  const { open, past } = state.history;
+  const group = action.stamp?.group;
+  const base = group && open?.group === group ? past[past.length - 1]!.before.content : getContent(state);
+
+  let from = base.cabling;
+  let added: Record<string, ScreenCabling> = {};
+  if (action.type === 'project/append') {
+    ({ setup: from, added } = appendCabling(from, action.cabling));
+  } else if (action.type === 'duplicate') {
+    const source = from.screens[action.sourceId];
+    if (source) added = { [action.pattern.id]: copyScreenCabling(source) };
+  }
+  const cabling = syncCabling(from, base.patterns, next.patterns, added);
+  return cabling === next.cabling ? next : { ...next, cabling };
+}
+
+const isCablingAction = (action: ProjectAction): action is CablingAction & ProjectAction =>
+  action.type.startsWith('cabling/');
+
+/** A deleted chain or routing is offered back, as every other deletion is. */
+function applyCabling(state: ProjectState, action: CablingAction): ProjectState {
+  const next = cablingReducer(state, action);
+  if (next === state || (action.type !== 'cabling/deleteChain' && action.type !== 'cabling/clear')) return next;
+  const what = action.type === 'cabling/clear' ? action.mode : action.mode === 'data' ? 'chain' : 'circuit';
+  const name = state.patterns.find((p) => p.id === action.id)?.screenName ?? '';
+  return recorded(state, next, (id) => ({ kind: 'wiring', id, what, name }));
+}
+
 function applyAction(state: ProjectState, action: Exclude<ProjectAction, HistoryAction>): ProjectState {
+  if (isCablingAction(action)) return applyCabling(state, action);
   switch (action.type) {
     case 'screens/remove': {
       const next = patternsReducer(
@@ -634,6 +689,7 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
           outputMaps: project.outputMaps,
           activeOutputMapId: project.activeOutputMapId,
           selectedSliceIds: [],
+          cabling: project.cabling,
           cover: project.cover,
           customPages: project.customPages,
           // The undo record belongs to the project that is being closed

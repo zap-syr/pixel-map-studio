@@ -11,6 +11,9 @@ export interface EditTarget {
   canvas?: boolean;
   /** "Delete" takes the selected slices out of their outputs and keeps the screens. */
   output?: boolean;
+  /** "Delete" takes the picked chain (data) or circuit (power) off its screen. */
+  chain?: boolean;
+  circuit?: boolean;
 }
 
 export interface EditFacts {

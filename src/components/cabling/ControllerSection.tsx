@@ -6,7 +6,7 @@ import type { ControllerPatch } from '../../store/cablingReducer';
 import type { BitDepth, ControllerFamily } from '../../types/cabling';
 import NumberField from '../NumberField';
 import SegmentedControl from '../ui/SegmentedControl';
-import Select from '../ui/Select';
+import Select, { type SelectOption } from '../ui/Select';
 import Switch from '../ui/Switch';
 import { labelClass } from '../ui/styles';
 import CablingSection from './CablingSection';
@@ -29,14 +29,17 @@ export default function ControllerSection({ cabling, dispatch, ui, onUiChange }:
   const change = (patch: ControllerPatch) => dispatch({ type: 'cabling/controller', patch });
 
   // The devices under their families, each with what one of its ports carries at this signal
-  const models = getDeviceGroups().flatMap(({ family, devices }) =>
+  const models = getDeviceGroups().flatMap(({ family, devices }): SelectOption[] =>
     devices.length === 0
-      ? [{ value: CUSTOM, label: family.label, secondary: 'own figures' }]
+      ? [{ value: CUSTOM, label: family.label, secondary: 'own figures', group: '' }]
       : devices.map((d) => {
           const px = getFamilyPortPx(family.id, setup);
           return {
             value: `${family.id}|${d.id}`,
-            label: `${family.vendor} ${d.name}`,
+            label: d.name,
+            // The closed field has no header over it, so it names the maker
+            triggerLabel: `${family.vendor} ${d.name}`,
+            group: family.label,
             secondary: px === null ? undefined : `${formatInt(px)} px`,
           };
         }),

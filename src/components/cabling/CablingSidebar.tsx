@@ -1,21 +1,30 @@
+import { useSidebarScroll } from '../../hooks/useSidebarScroll';
 import { formatCount } from '../../lib/names';
+import { usePanelPresets } from '../../store/panelPresetStore';
+import { useCablingUi } from '../../store/useCablingUi';
+import { usePatterns } from '../../store/usePatterns';
 import ExportFooter from '../ExportFooter';
 import SectionedSidebar from '../SectionedSidebar';
 import CablingScreenList from './CablingScreenList';
 import CircuitsSection from './CircuitsSection';
 import ControllerSection from './ControllerSection';
 import { getScreenView } from './getScreenView';
-import PanelPowerSection, { type PanelPowerSectionProps } from './PanelPowerSection';
+import PanelPowerSection from './PanelPowerSection';
 import PortsSection from './PortsSection';
 import RoutingSection from './RoutingSection';
 import SupplySection from './SupplySection';
+import { useCablingViewProps } from './useCablingViewProps';
 
-export interface CablingSidebarProps extends PanelPowerSectionProps {
-  onSelectScreen: (id: string) => void;
-}
+const NOT_BUILT = 'Export of the cabling plans is not available yet';
 
 /** The list of screens, then the sections of Data or of Power, over the export button. */
-export default function CablingSidebar(props: CablingSidebarProps) {
+export default function CablingSidebar() {
+  const view = useCablingViewProps();
+  const presets = usePanelPresets();
+  const { selectPattern: onSelectScreen } = usePatterns();
+  const { getScroll, setScroll } = useCablingUi();
+  const scroll = useSidebarScroll(getScroll, setScroll);
+  const props = { ...view, presets, onSelectScreen };
   const { ui } = props;
   const { screen } = getScreenView(props);
   const checked = ui.checked.filter((id) => props.patterns.some((p) => p.id === id)).length;
@@ -34,6 +43,7 @@ export default function CablingSidebar(props: CablingSidebarProps) {
         ];
   return (
     <SectionedSidebar
+      {...scroll}
       sections={[{ key: 'screens', node: <CablingScreenList {...props} /> }, ...sections]}
       footer={
         <ExportFooter
@@ -44,6 +54,7 @@ export default function CablingSidebar(props: CablingSidebarProps) {
           }
           // The export of the plans is a later package
           disabled
+          disabledReason={NOT_BUILT}
           loading={false}
           error={null}
           onExport={() => {}}

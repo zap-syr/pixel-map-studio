@@ -6,13 +6,15 @@
 import { editData, editPower, moveScreenToUnit, type DataSetup, type PowerSetup } from '../lib/cabling/changes';
 import { setControllerModel } from '../lib/cabling/controllers';
 import { acceptPorts, getUnitsNeeded, resolveDataCabling } from '../lib/cabling/data';
-import { createDataRouting, createPowerRouting, createScreenCabling } from '../lib/cabling/defaults';
+import {
+  createCablingSetup, createDataRouting, createPowerRouting, createScreenCabling,
+} from '../lib/cabling/defaults';
 import { deleteChain, drawChain, moveChainToPort, moveChainToUnit, reconcileRouting, type ProjectPorts } from '../lib/cabling/edit';
 import { getPresentMask, isPresent } from '../lib/cabling/grid';
 import { MAX_PORTS, MAX_UNITS } from '../lib/cabling/validate';
 import type {
-  CablingSetup, ControllerFamily, ControllerSetup, DataChain, PanelKey, PanelPower, PanelPowerPreset, PortRef,
-  PowerChain, RouteSettings, ScreenCabling, SupplySetup,
+  CablingMode, CablingSetup, ControllerFamily, ControllerSetup, DataChain, PanelKey, PanelPower, PanelPowerPreset,
+  PortRef, PowerChain, RouteSettings, ScreenCabling, SupplySetup,
 } from '../types/cabling';
 import type { PatternConfig } from '../types/pattern';
 
@@ -20,8 +22,6 @@ export interface CablingState {
   patterns: readonly PatternConfig[];
   cabling: CablingSetup;
 }
-
-export type CablingMode = 'data' | 'power';
 
 export type ControllerPatch = Partial<
   Pick<ControllerSetup, 'frameRate' | 'bitDepth' | 'lowLatency' | 'backup' | 'portPx' | 'units'>
@@ -371,6 +371,22 @@ export function copyScreenCabling({ data, power, panelPower, useMakerFigure }: S
     panelPower: { ...panelPower },
     useMakerFigure,
   };
+}
+
+/**
+ * What adding a project brings: the cabling to start from and that of the new screens (for `syncCabling`). A project
+ * that has no cabling of its own takes everything as it comes. Else its controller and supply stay, and the added
+ * plans lose their ports and phases, as those of a duplicate do: both are shared by all screens.
+ */
+export function appendCabling(
+  current: CablingSetup,
+  incoming: CablingSetup,
+): { setup: CablingSetup; added: Record<string, ScreenCabling> } {
+  if (JSON.stringify(current) === JSON.stringify(createCablingSetup())) {
+    return { setup: { ...incoming, screens: {} }, added: incoming.screens };
+  }
+  const copies = Object.entries(incoming.screens).map(([id, screen]) => [id, copyScreenCabling(screen)] as const);
+  return { setup: current, added: Object.fromEntries(copies) };
 }
 
 /** The setup with the edited plans cut to their screens; the same object when all panels are still there. */

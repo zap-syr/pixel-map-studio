@@ -181,6 +181,8 @@ export interface StageNotice {
   id: string;
   text: string;
   details: string;
+  /** A warning unless said otherwise. */
+  tone?: 'error';
 }
 
 /** The chips of the status bar: the error count, jumpers over removed panels and panels that nothing feeds. */
@@ -188,7 +190,12 @@ export function getStageNotices(findings: readonly Finding[], errors: number, me
   const notices: StageNotice[] = [];
   if (errors > 0) {
     const details = messages.filter((m) => m.tone === 'error').map((m) => m.text).join(' ');
-    notices.push({ id: 'errors', text: formatErrorCount(errors), details: details || 'See the panel on the left.' });
+    notices.push({
+      id: 'errors',
+      text: formatErrorCount(errors),
+      details: details || 'See the panel on the left.',
+      tone: 'error',
+    });
   }
   for (const finding of findings) {
     if (finding.kind === 'gap-jumpers') {

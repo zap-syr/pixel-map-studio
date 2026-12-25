@@ -42,6 +42,8 @@ type DeletedObjects =
       checked: boolean;
     }
   | { kind: 'canvasItems'; names: string[]; canvasId: string }
+  /** A chain or circuit of the screen, or its whole data or power routing; `name` is that of the screen. */
+  | { kind: 'wiring'; what: 'chain' | 'circuit' | 'data' | 'power'; name: string }
   | {
       kind: 'outputMap';
       map: OutputMap;
@@ -172,12 +174,22 @@ export function capturePictureDeletion(
   return picture ? { kind: 'picture', id, holder, picture, index } : null;
 }
 
+const WIRING_TEXT = {
+  chain: 'Deleted a chain of "',
+  circuit: 'Deleted a circuit of "',
+  data: 'Cleared the data routing of "',
+  power: 'Cleared the power routing of "',
+} as const;
+
 /** Text of the toast. The name is separate so that a long one can be truncated. */
 export function describeDeletion(deletion: Deletion): { before: string; name: string; after: string } {
   if (deletion.kind === 'picture') {
     // Cover pictures have no name
     if (!('name' in deletion.picture)) return { before: 'Removed a cover picture', name: '', after: '' };
     return { before: 'Removed picture "', name: deletion.picture.name.trim() || 'Untitled', after: '"' };
+  }
+  if (deletion.kind === 'wiring') {
+    return { before: WIRING_TEXT[deletion.what], name: deletion.name || 'Untitled', after: '"' };
   }
   if (deletion.kind === 'outputMap') return { before: 'Deleted "', name: deletion.map.name || 'Untitled', after: '"' };
   if (deletion.kind === 'output') return { before: 'Deleted "', name: deletion.name || 'Untitled', after: '"' };

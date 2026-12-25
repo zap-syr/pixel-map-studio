@@ -10,6 +10,7 @@ import TopBar from './components/TopBar';
 import UndoToast from './components/UndoToast';
 import type { DomainId } from './lib/domains';
 import { lazyWithPreload } from './lib/lazyWithPreload';
+import { CablingUiProvider } from './store/CablingUiProvider';
 import { CanvasUiProvider } from './store/CanvasUiProvider';
 import { OutputsUiProvider } from './store/OutputsUiProvider';
 import { setPlace, usePlace } from './store/placeStore';
@@ -23,6 +24,8 @@ import type { AppMode, ProjectionView } from './types/app';
 // Konva and the projection code stay out of the initial bundle
 const CanvasSidebar = lazyWithPreload(() => import('./components/CanvasSidebar'));
 const InteractiveCanvas = lazyWithPreload(() => import('./components/InteractiveCanvas'));
+const CablingSidebar = lazyWithPreload(() => import('./components/cabling/CablingSidebar'));
+const CablingViewport = lazyWithPreload(() => import('./components/cabling/CablingViewport'));
 const OutputsSidebar = lazyWithPreload(() => import('./components/outputs/OutputsSidebar'));
 const OutputsStage = lazyWithPreload(() => import('./components/outputs/OutputsStage'));
 const ProjectionSidebar = lazyWithPreload(() => import('./components/projection/ProjectionSidebar'));
@@ -30,13 +33,23 @@ const ProjectionStage = lazyWithPreload(() => import('./components/projection/Pr
 
 /** Loads the other views while the app is idle, so that their first opening does not flash a loading line. */
 function preloadViews() {
-  for (const view of [CanvasSidebar, InteractiveCanvas, OutputsSidebar, OutputsStage, ProjectionSidebar, ProjectionStage]) {
+  for (const view of [
+    CanvasSidebar,
+    InteractiveCanvas,
+    CablingSidebar,
+    CablingViewport,
+    OutputsSidebar,
+    OutputsStage,
+    ProjectionSidebar,
+    ProjectionStage,
+  ]) {
     // A failed load is reported when the view is opened
     view.preload().catch(() => {});
   }
 }
 
 const loading = <p className="p-pad text-body text-fg-muted">Loading canvas...</p>;
+const loadingCabling = <p className="p-pad text-body text-fg-muted">Loading cabling...</p>;
 const loadingOutputs = <p className="p-pad text-body text-fg-muted">Loading outputs...</p>;
 const loadingSurfaces = <p className="p-pad text-body text-fg-muted">Loading surfaces...</p>;
 
@@ -53,7 +66,7 @@ function Workspace() {
   const setProjectionView = (next: ProjectionView) => setPlace({ projectionView: next });
   const projection = domain === 'projection';
   const generator = !projection && mode === 'generator';
-  const ledView = { generator: 'Screens', canvas: 'Canvas', outputs: 'Outputs' }[mode];
+  const ledView = { generator: 'Screens', canvas: 'Canvas', cabling: 'Cabling', outputs: 'Outputs' }[mode];
 
   useEffect(() => {
     // Safari has no idle callback
@@ -88,6 +101,10 @@ function Workspace() {
             </Suspense>
           ) : generator ? (
             <Sidebar />
+          ) : mode === 'cabling' ? (
+            <Suspense fallback={loadingCabling}>
+              <CablingSidebar />
+            </Suspense>
           ) : mode === 'outputs' ? (
             <Suspense fallback={loadingOutputs}>
               <OutputsSidebar />
@@ -106,6 +123,10 @@ function Workspace() {
             </Suspense>
           ) : generator ? (
             <GeneratorPreview />
+          ) : mode === 'cabling' ? (
+            <Suspense fallback={null}>
+              <CablingViewport />
+            </Suspense>
           ) : mode === 'outputs' ? (
             <Suspense fallback={null}>
               <OutputsStage />
@@ -132,7 +153,9 @@ export default function App() {
           <SurfacesUiProvider>
             <ProjectorsUiProvider>
               <OutputsUiProvider>
-                <Workspace />
+                <CablingUiProvider>
+                  <Workspace />
+                </CablingUiProvider>
               </OutputsUiProvider>
             </ProjectorsUiProvider>
           </SurfacesUiProvider>

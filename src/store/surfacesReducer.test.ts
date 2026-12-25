@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createCablingSetup } from '../lib/cabling/defaults';
 import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import { describeDeletion } from '../lib/deletion';
@@ -21,7 +22,7 @@ function setup(...ids: string[]): ProjectState {
     selectedItemIds: [],
     surfaces: ids.map(surface),
     activeSurfaceId: ids[0] ?? '',
-    outputMaps: [],
+    outputMaps: [], cabling: createCablingSetup(),
     activeOutputMapId: '',
     selectedSliceIds: [],
     cover: createDefaultCover(),
@@ -124,7 +125,7 @@ describe('surfaces of an imported project', () => {
       activeCanvasId: 'c1',
       surfaces,
       activeSurfaceId,
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       activeOutputMapId: '',
       cover: createDefaultCover(),
       customPages: [],
@@ -147,7 +148,7 @@ describe('surfaces of an imported project', () => {
       screenOrder: [],
       canvases: [],
       surfaces: [surface('x')],
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       cover: createDefaultCover(),
       customPages: [],
     });

@@ -9,6 +9,7 @@ import type { StageChain } from '../../lib/cabling/view';
 import { isModalOpen, isTextInput } from '../../lib/domFocus';
 import { setPanCursor } from '../../lib/panCursor';
 import type { ViewTransform } from '../../lib/viewZoom';
+import { beginGesture, endGesture, runHeld } from '../../store/historyStamp';
 import type { PanelKey } from '../../types/cabling';
 import type { Size } from '../../types/canvas';
 import type { PatternConfig } from '../../types/pattern';
@@ -131,6 +132,7 @@ export default function CablingStage({
     gesture.current = null;
     if (current.kind === 'pan') setPanCursor(false);
     if (current.kind === 'draw') {
+      endGesture();
       setDrawing(null);
       onStatus({ drawing: false, note: null });
     }
@@ -151,6 +153,8 @@ export default function CablingStage({
 
   const startDrawing = (pointer: number, next: Drawing, x: number, y: number) => {
     gesture.current = { kind: 'draw', pointer, drawing: next, x, y };
+    // Nothing is undone under a chain that is being drawn
+    beginGesture();
     setDrawing(next);
     onStatus({ drawing: true, note: null });
   };
@@ -270,7 +274,8 @@ export default function CablingStage({
           if (!screen.removedPanels.includes(next)) panel = next;
         }
       }
-      if (panel) commit({ index: picked, path: extendPath(chain.panels, panel, screen, e.shiftKey) });
+      // A held arrow is one step of the history
+      if (panel) runHeld(e.repeat, () => commit({ index: picked, path: extendPath(chain.panels, panel, screen, e.shiftKey) }));
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

@@ -137,7 +137,9 @@ export function getEditMenuState(): EditMenuState {
   const target = text ? null : getEditTarget(focus);
   const canvas = target?.canvas === true;
   const output = target?.output === true;
-  return { text, typed: text && isTyped(), undo, redo, duplicate, delete: remove, selectAll, canvas, output };
+  const chain = target?.chain === true;
+  const circuit = target?.circuit === true;
+  return { text, typed: text && isTyped(), undo, redo, duplicate, delete: remove, selectAll, canvas, output, chain, circuit };
 }
 
 /**

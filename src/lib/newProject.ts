@@ -2,6 +2,7 @@
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import { DEFAULT_PROJECT_NAME, type ProjectData } from '../types/project';
+import { createCablingSetup } from './cabling/defaults';
 import { createDefaultCover } from './customPages';
 import { createDefaultPattern, createDefaultSurface } from './defaults';
 import { randomId } from './id';
@@ -31,6 +32,7 @@ export function createNewProject(
     activeSurfaceId: surface.id,
     outputMaps: [],
     activeOutputMapId: '',
+    cabling: createCablingSetup(),
     cover: createDefaultCover(),
     customPages: [],
   };

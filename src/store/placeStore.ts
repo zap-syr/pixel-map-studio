@@ -10,6 +10,7 @@ let place: AppPlace = {
   domain: DEFAULT_DOMAIN,
   mode: 'generator',
   projectionView: 'surfaces',
+  cablingMode: 'data',
   pdf: false,
   pageId: null,
 };
@@ -27,10 +28,12 @@ export function setPlace(patch: Partial<AppPlace>): void {
 
 /** Goes back to where a change was made; the view of the other domain stays as it is. */
 export function showPlace(to: AppPlace): void {
-  const { domain, mode, projectionView, pdf, pageId } = to;
+  const { domain, mode, projectionView, cablingMode, pdf, pageId } = to;
   // Inside the dialog only its page changes: nothing moves behind it
   if (pdf && place.pdf) setPlace({ pageId });
-  else setPlace({ domain, pdf, pageId, ...(domain === 'led' ? { mode } : { projectionView }) });
+  else if (domain !== 'led') setPlace({ domain, pdf, pageId, projectionView });
+  // Data or Power is only part of where a change was made when it was made in Cabling
+  else setPlace({ domain, pdf, pageId, mode, ...(mode === 'cabling' && { cablingMode }) });
 }
 
 export const usePlace = (): AppPlace =>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectData } from '../types/project';
 import { isPictureDataUrl } from './customPageFile';
+import { createCablingSetup } from './cabling/defaults';
 import { createCustomPage, createDefaultCover, createPagePicture } from './customPages';
 import { createDefaultPattern } from './defaults';
 import { createProjectFile, getTakenIds, parseProjectFile, remapForMerge } from './projectFile';
@@ -31,7 +32,7 @@ function sample(): ProjectData {
     activeCanvasId: 'c1',
     surfaces: [],
     activeSurfaceId: '',
-    outputMaps: [],
+    outputMaps: [], cabling: createCablingSetup(),
     activeOutputMapId: '',
     cover: { enabled: true, kind: 'full', pictures: [{ id: 'cov', dataUrl: PNG, width: 4, height: 3 }] },
     customPages: [{ ...createCustomPage('page'), titleKind: 'own', ownTitle: 'Mine', pictures: [picture] }],

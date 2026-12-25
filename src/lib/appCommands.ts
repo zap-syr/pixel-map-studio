@@ -34,7 +34,13 @@ export interface AppMenu {
  */
 export function editMenu(
   platform: FilePlatform,
-  { canvas = false, output = false, mac = platform === 'mac' }: { canvas?: boolean; output?: boolean; mac?: boolean } = {},
+  {
+    canvas = false,
+    output = false,
+    chain = false,
+    circuit = false,
+    mac = platform === 'mac',
+  }: { canvas?: boolean; output?: boolean; chain?: boolean; circuit?: boolean; mac?: boolean } = {},
 ): MenuListEntry<EditCommandId>[] {
   const system = platform === 'mac';
   // Title-style capitals are the macOS way, sentence case that of Windows
@@ -43,7 +49,11 @@ export function editMenu(
     ? label('Remove from canvas', 'Remove from Canvas')
     : output
       ? label('Remove from output', 'Remove from Output')
-      : 'Delete';
+      : chain
+        ? label('Delete chain', 'Delete Chain')
+        : circuit
+          ? label('Delete circuit', 'Delete Circuit')
+          : 'Delete';
   return [
     { type: 'command', id: 'undo', label: 'Undo', shortcut: 'Ctrl+Z' },
     { type: 'command', id: 'redo', label: 'Redo', shortcut: mac ? 'Shift+Ctrl+Z' : 'Ctrl+Y' },
