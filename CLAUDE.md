@@ -1,4 +1,4 @@
-# PixelMap Studio
+# ScreenMap Studio
 
 Web app that generates procedural LED-screen test patterns on an HTML5 Canvas, exports them as PNG at native resolution, and composes several screens on an interactive canvas. An Electron desktop build (Windows, macOS) is planned.
 
@@ -45,7 +45,7 @@ Before finishing a task run `npx tsc -b`, `npm run lint`, `npm test` (and `npm r
 - The generator preview draws a "virtual" geometry (`getPreviewPanelRes`) so only the cells follow the panel proportions in mm; circles and texts are never distorted.
 - Removed panels are transparent in output; the preview marks them with a hatched hole. Resolution and size stay those of the full grid.
 - Canvases (`types/canvas.ts`): items reference patterns by id, each pattern at most once per canvas. TL offset is the position relative to the top-left of the canvas bounds and is computed, never stored.
-- Project file (`types/project.ts`, `lib/projectFile.ts`): `{name}.pixelmap`, JSON text with `app`, `version`, `name`, `patterns`, `canvases`. Hand-written validation, invalid fields fall back to defaults with warnings. Autosave to `localStorage`.
+- Project file (`types/project.ts`, `lib/projectFile.ts`): `{name}.smstudio`, JSON text with `app`, `version`, `name`, `patterns`, `canvases`. Files of the former name (`.pixelmap`, app id `pixelmap-studio`) are read, never written. Hand-written validation, invalid fields fall back to defaults with warnings. Autosave to `localStorage`.
 
 ## Structure
 
