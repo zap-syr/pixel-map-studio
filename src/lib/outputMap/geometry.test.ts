@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findPlacedSlices,
+  getOutsideRects,
   getPlacedSlice,
   getPlacedSlices,
   getScreenTopSide,
   getSliceAt,
+  getSliceDetails,
   getSliceLabel,
   getSliceSpan,
   getSliceTitle,
@@ -84,6 +87,31 @@ describe('labels', () => {
   it('titles the selection with both ranges', () => {
     expect(getSliceTitle({ col: 1, row: 1, cols: 4, rows: 5 }, IMAG_R)).toBe('IMAG R, columns 1-4, rows 1-5');
     expect(getSliceTitle({ col: 1, row: 1, cols: 1, rows: 1 }, screen('', 1, 1))).toBe('Untitled, column 1, row 1');
+  });
+});
+
+describe('what the stage shows of a slice', () => {
+  const size = { width: 1920, height: 1080 };
+
+  it('gives the parts outside the output without overlaps', () => {
+    expect(getOutsideRects({ x: 0, y: 0, width: 1920, height: 1080 }, size)).toEqual([]);
+    expect(getOutsideRects({ x: -10, y: -20, width: 2000, height: 1140 }, size)).toEqual([
+      { x: -10, y: -20, width: 10, height: 1140 },
+      { x: 1920, y: -20, width: 70, height: 1140 },
+      { x: 0, y: -20, width: 1920, height: 20 },
+      { x: 0, y: 1080, width: 1920, height: 40 },
+    ]);
+    expect(getOutsideRects({ x: 3000, y: 0, width: 100, height: 100 }, size)).toEqual([
+      { x: 3000, y: 0, width: 100, height: 100 },
+    ]);
+  });
+
+  it('says the size and place, or the rotation', () => {
+    const map = rotatedMap();
+    const [left, right] = findPlacedSlices(map, SCREENS, ['r', 'l']);
+    expect(getSliceDetails(left!)).toEqual(['800 x 1000 at 0, 0', 'at 0, 0']);
+    expect(getSliceDetails(right!)).toEqual(['rotated 90 clockwise']);
+    expect(right!.output.name).toBe('OUT 3');
   });
 });
 

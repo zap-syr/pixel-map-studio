@@ -72,6 +72,20 @@ export const PROJECTORS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   ...ZOOM_ROWS,
 ];
 
+/** Gestures and keys of the Outputs stage. */
+export const OUTPUTS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
+  { keys: 'Drag', action: 'Move a slice, also into another output' },
+  { keys: 'Shift+click', action: 'Add or remove from the selection' },
+  { keys: 'Ctrl+A', action: 'Select all slices' },
+  { keys: 'Esc', action: 'Clear the selection' },
+  { keys: 'Arrows', action: 'Nudge by 1 px (Shift: 10 px)' },
+  { keys: 'R', action: 'Rotate by 90 degrees' },
+  { keys: 'Delete', action: 'Remove from the output' },
+  ...HISTORY_ROWS,
+  { keys: 'Alt+drag', action: 'Move without snapping' },
+  ...ZOOM_ROWS,
+];
+
 /** Gestures and keys of the Canvas. */
 export const CANVAS_SHORTCUTS: ReadonlyArray<ShortcutRow> = [
   { keys: 'Drag empty space', action: 'Select with a marquee' },

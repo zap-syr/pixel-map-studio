@@ -243,6 +243,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     else addProject(file.project);
     const { patterns, canvases, surfaces, customPages } = file.project;
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
+    const maps = file.project.outputMaps.length;
+    if (maps > 0) added.push(formatCount(maps, 'output map'));
     // An opened project always has a surface, so they are only worth a word when they are added to the others
     if (mode === 'add' && surfaces.length > 0) added.push(formatCount(surfaces.length, 'surface'));
     // "Add" takes pages only up to the limit
@@ -835,6 +837,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
                 <>
                   {pending.fileName} ("{pending.project.name}"): {formatScreenCount(pending.project.patterns.length)},{' '}
                   {formatCount(pending.project.canvases.length, 'canvas', 'canvases')}
+                  {pending.project.outputMaps.length > 0 &&
+                    `, ${formatCount(pending.project.outputMaps.length, 'output map')}`}
                   {/* "Replace project" drops the current surfaces, so the file says how many it brings */}
                   {pending.project.surfaces.length > 0 && `, ${formatCount(pending.project.surfaces.length, 'surface')}`}
                   {pending.project.customPages.length > 0 &&

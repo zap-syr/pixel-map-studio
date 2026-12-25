@@ -91,6 +91,12 @@
   --canvas-caption-bg: var(--bg-panel);
   --canvas-total: var(--warning);
   --canvas-guide: #f472b6;
+  --canvas-raster: #000000;
+  --canvas-frame: var(--border-control);
+  --canvas-error: var(--danger);
+  --canvas-label-bg: rgb(13 13 15 / 0.86);
+  --canvas-hatch: rgb(248 113 113 / 0.85);
+  --canvas-hatch-bg: rgb(127 29 29 / 0.55);
 
   /* Radius */
   --r-1: 4px;

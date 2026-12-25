@@ -11,6 +11,7 @@ const SEGMENTS: Record<DomainId, ReadonlyArray<Segment<View>>> = {
   led: [
     { value: 'generator', label: 'Screens', controls: WORKSPACE_PANEL_ID },
     { value: 'canvas', label: 'Canvas', controls: WORKSPACE_PANEL_ID },
+    { value: 'outputs', label: 'Outputs', controls: WORKSPACE_PANEL_ID },
   ],
   projection: [
     { value: 'surfaces', label: 'Surfaces', controls: WORKSPACE_PANEL_ID },
@@ -41,6 +42,8 @@ export default function SidebarFrame({ domain, view, onViewChange, children }: S
           options={SEGMENTS[domain]}
           onChange={onViewChange}
           aria-label="Workspace view"
+          // Little side padding, so that four labels fit in both densities
+          className="[&_button]:px-1"
         />
       </div>
       {/* Each view owns its scroll area, so only one scrollbar gutter is ever reserved */}

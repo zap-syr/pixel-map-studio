@@ -59,6 +59,8 @@ describe('menus', () => {
     const label = (platform: FilePlatform) =>
       editMenu(platform, { canvas: true }).flatMap((e) => (e.type === 'command' && e.id === 'delete' ? [e.label] : []));
     expect([label('windows'), label('mac')]).toEqual([['Remove from canvas'], ['Remove from Canvas']]);
+    const slice = editMenu('windows', { output: true }).find((e) => e.type === 'command' && e.id === 'delete');
+    expect(slice).toMatchObject({ label: 'Remove from output', shortcut: 'Del' });
   });
 
   it('show the keys of the view in the desktop app on Windows', () => {

@@ -23,6 +23,17 @@ export interface CanvasColors {
   total: string;
   /** Snap guide lines. */
   guide: string;
+  /** Picture of an output: black, as the wall without a signal. */
+  raster: string;
+  /** Border of an output. */
+  frame: string;
+  /** Border and hatch outline of what is wrong. */
+  error: string;
+  /** Backing of a label that lies on a pattern. */
+  labelBackground: string;
+  /** The two stripes of the hatch over what is outside an output. */
+  hatch: string;
+  hatchBackground: string;
 }
 
 const PROPERTY: Record<keyof CanvasColors, string> = {
@@ -37,6 +48,12 @@ const PROPERTY: Record<keyof CanvasColors, string> = {
   captionBackground: '--canvas-caption-bg',
   total: '--canvas-total',
   guide: '--canvas-guide',
+  raster: '--canvas-raster',
+  frame: '--canvas-frame',
+  error: '--canvas-error',
+  labelBackground: '--canvas-label-bg',
+  hatch: '--canvas-hatch',
+  hatchBackground: '--canvas-hatch-bg',
 };
 
 /** Mirror of the dark palette in index.css. */
@@ -52,6 +69,12 @@ export const FALLBACK_CANVAS_COLORS: CanvasColors = {
   captionBackground: '#17171a',
   total: '#fbbf24',
   guide: '#f472b6',
+  raster: '#000000',
+  frame: '#6b6b78',
+  error: '#f87171',
+  labelBackground: 'rgba(13, 13, 15, 0.86)',
+  hatch: 'rgba(248, 113, 113, 0.85)',
+  hatchBackground: 'rgba(127, 29, 29, 0.55)',
 };
 
 /** Reads every canvas color through `read` (a custom property name to its value); blank values fall back. */

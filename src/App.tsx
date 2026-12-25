@@ -11,6 +11,7 @@ import UndoToast from './components/UndoToast';
 import type { DomainId } from './lib/domains';
 import { lazyWithPreload } from './lib/lazyWithPreload';
 import { CanvasUiProvider } from './store/CanvasUiProvider';
+import { OutputsUiProvider } from './store/OutputsUiProvider';
 import { setPlace, usePlace } from './store/placeStore';
 import { ProjectProvider } from './store/ProjectProvider';
 import { ProjectorsUiProvider } from './store/ProjectorsUiProvider';
@@ -22,18 +23,21 @@ import type { AppMode, ProjectionView } from './types/app';
 // Konva and the projection code stay out of the initial bundle
 const CanvasSidebar = lazyWithPreload(() => import('./components/CanvasSidebar'));
 const InteractiveCanvas = lazyWithPreload(() => import('./components/InteractiveCanvas'));
+const OutputsSidebar = lazyWithPreload(() => import('./components/outputs/OutputsSidebar'));
+const OutputsStage = lazyWithPreload(() => import('./components/outputs/OutputsStage'));
 const ProjectionSidebar = lazyWithPreload(() => import('./components/projection/ProjectionSidebar'));
 const ProjectionStage = lazyWithPreload(() => import('./components/projection/ProjectionStage'));
 
 /** Loads the other views while the app is idle, so that their first opening does not flash a loading line. */
 function preloadViews() {
-  for (const view of [CanvasSidebar, InteractiveCanvas, ProjectionSidebar, ProjectionStage]) {
+  for (const view of [CanvasSidebar, InteractiveCanvas, OutputsSidebar, OutputsStage, ProjectionSidebar, ProjectionStage]) {
     // A failed load is reported when the view is opened
     view.preload().catch(() => {});
   }
 }
 
 const loading = <p className="p-pad text-body text-fg-muted">Loading canvas...</p>;
+const loadingOutputs = <p className="p-pad text-body text-fg-muted">Loading outputs...</p>;
 const loadingSurfaces = <p className="p-pad text-body text-fg-muted">Loading surfaces...</p>;
 
 function GeneratorPreview() {
@@ -49,6 +53,7 @@ function Workspace() {
   const setProjectionView = (next: ProjectionView) => setPlace({ projectionView: next });
   const projection = domain === 'projection';
   const generator = !projection && mode === 'generator';
+  const ledView = { generator: 'Screens', canvas: 'Canvas', outputs: 'Outputs' }[mode];
 
   useEffect(() => {
     // Safari has no idle callback
@@ -66,17 +71,15 @@ function Workspace() {
       <div
         id={WORKSPACE_PANEL_ID}
         role="tabpanel"
-        aria-label={
-          projection ? (projectionView === 'surfaces' ? 'Surfaces' : 'Projectors') : generator ? 'Screens' : 'Canvas'
-        }
+        aria-label={projection ? (projectionView === 'surfaces' ? 'Surfaces' : 'Projectors') : ledView}
         className="flex min-h-0 flex-1"
       >
         <SidebarFrame
           domain={domain}
           view={projection ? projectionView : mode}
           onViewChange={(view) => {
-            if (view === 'generator' || view === 'canvas') setMode(view);
-            else setProjectionView(view);
+            if (view === 'surfaces' || view === 'projectors') setProjectionView(view);
+            else setMode(view);
           }}
         >
           {projection ? (
@@ -85,6 +88,10 @@ function Workspace() {
             </Suspense>
           ) : generator ? (
             <Sidebar />
+          ) : mode === 'outputs' ? (
+            <Suspense fallback={loadingOutputs}>
+              <OutputsSidebar />
+            </Suspense>
           ) : (
             <Suspense fallback={loading}>
               <CanvasSidebar />
@@ -99,6 +106,10 @@ function Workspace() {
             </Suspense>
           ) : generator ? (
             <GeneratorPreview />
+          ) : mode === 'outputs' ? (
+            <Suspense fallback={null}>
+              <OutputsStage />
+            </Suspense>
           ) : (
             <Suspense fallback={null}>
               <InteractiveCanvas />
@@ -120,7 +131,9 @@ export default function App() {
         <CanvasUiProvider>
           <SurfacesUiProvider>
             <ProjectorsUiProvider>
-              <Workspace />
+              <OutputsUiProvider>
+                <Workspace />
+              </OutputsUiProvider>
             </ProjectorsUiProvider>
           </SurfacesUiProvider>
         </CanvasUiProvider>

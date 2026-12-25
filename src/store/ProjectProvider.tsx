@@ -25,7 +25,6 @@ import type { DocumentRef } from '../types/desktop';
 import type { ProjectData } from '../types/project';
 import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
 import { OutputsContext, type OutputsContextValue } from './OutputsContext';
-import { getActiveOutputMap } from './outputsReducer';
 import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
@@ -428,7 +427,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const outputsValue = useMemo<OutputsContextValue>(
     () => ({
       maps: state.outputMaps,
-      activeMap: getActiveOutputMap(state) ?? null,
+      activeMap: state.outputMaps.find((m) => m.id === state.activeOutputMapId) ?? null,
       selectedSliceIds: state.selectedSliceIds,
       // The name is given by the reducer; new ids come from a seed
       addMap: () => dispatch({ type: 'outputs/addMap', id: randomId() }),

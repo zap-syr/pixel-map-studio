@@ -1,6 +1,6 @@
 // Geometry of slices: source and destination rectangles, rotation and labels (pure).
 import type { Rect, Size } from '../../types/canvas';
-import type { MediaOutput, OutputSlice, PanelSpan, SliceRotation } from '../../types/outputMap';
+import type { MediaOutput, OutputMap, OutputSlice, PanelSpan, SliceRotation } from '../../types/outputMap';
 import type { PatternConfig } from '../../types/pattern';
 import { joinList } from '../names';
 
@@ -86,6 +86,20 @@ export function getPlacedSlices(output: MediaOutput, patterns: readonly PatternC
   return result;
 }
 
+/** The slices with these ids, in the order of the map, each with its output. */
+export function findPlacedSlices(
+  map: OutputMap,
+  patterns: readonly PatternConfig[],
+  ids: readonly string[],
+): Array<PlacedSlice & { output: MediaOutput }> {
+  const wanted = new Set(ids);
+  return map.outputs.flatMap((output) =>
+    getPlacedSlices(output, patterns)
+      .filter((p) => wanted.has(p.slice.id))
+      .map((p) => ({ ...p, output })),
+  );
+}
+
 export function isGridChanged(slice: OutputSlice, pattern: PatternConfig): boolean {
   return slice.grid.cols !== pattern.cols || slice.grid.rows !== pattern.rows;
 }
@@ -124,6 +138,28 @@ export function getSliceLabel(span: PanelSpan, pattern: PatternConfig): string {
 /** Title of the selected slice, always with both ranges: "IMAG R, columns 1-4, rows 1-5". */
 export function getSliceTitle(span: PanelSpan, pattern: PatternConfig): string {
   return `${getScreenLabel(pattern)}, ${formatSpan(span)}`;
+}
+
+/** The parts of a rectangle that are outside an output of `size`, without overlapping each other. */
+export function getOutsideRects(rect: Rect, size: Size): Rect[] {
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  const inLeft = Math.max(rect.x, 0);
+  const inRight = Math.min(right, size.width);
+  const parts = [
+    { x: rect.x, y: rect.y, width: Math.min(right, 0) - rect.x, height: rect.height },
+    { x: Math.max(rect.x, size.width), y: rect.y, width: right - Math.max(rect.x, size.width), height: rect.height },
+    { x: inLeft, y: rect.y, width: inRight - inLeft, height: Math.min(bottom, 0) - rect.y },
+    { x: inLeft, y: Math.max(rect.y, size.height), width: inRight - inLeft, height: bottom - Math.max(rect.y, size.height) },
+  ];
+  return parts.filter((p) => p.width > 0 && p.height > 0);
+}
+
+/** What the second line of a slice label says, the longest first; a narrow slice takes a shorter one. */
+export function getSliceDetails({ slice, rect }: PlacedSlice): string[] {
+  if (slice.rotation !== 0) return [`rotated ${slice.rotation} clockwise`];
+  const at = `at ${rect.x}, ${rect.y}`;
+  return [`${rect.width} x ${rect.height} ${at}`, at];
 }
 
 /** The topmost slice under a point given in output pixels. */

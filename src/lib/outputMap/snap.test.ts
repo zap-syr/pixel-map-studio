@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { snapSlicePosition } from './snap';
+import { getDropPosition, snapSlicePosition } from './snap';
 
 const output = { width: 1920, height: 1080 };
 const imagL = { x: 0, y: 0, width: 800, height: 1000 };
 const at = (x: number, y: number) => ({ x, y, width: 1000, height: 800 });
+
+describe('getDropPosition', () => {
+  const size = { width: 800, height: 1000 };
+
+  it('centers on the pointer inside the output', () => {
+    expect(getDropPosition({ x: 960, y: 540 }, size, output)).toEqual({ x: 560, y: 40 });
+    expect(getDropPosition({ x: 10, y: 1070 }, size, output)).toEqual({ x: 0, y: 80 });
+  });
+
+  it('starts at 0 where the screen is larger than the output', () => {
+    expect(getDropPosition({ x: 960, y: 540 }, { width: 7680, height: 1000 }, output)).toEqual({ x: 0, y: 40 });
+  });
+});
 
 describe('snapSlicePosition', () => {
   it('snaps to the neighbor as on board 3', () => {

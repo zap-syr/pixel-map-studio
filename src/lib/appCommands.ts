@@ -29,16 +29,21 @@ export interface AppMenu {
 }
 
 /**
- * `canvas`: "Delete" takes screens off a canvas. `mac`: the keys of macOS, also for the menu bar of a browser
- * there.
+ * `canvas`: "Delete" takes screens off a canvas; `output`: it takes slices out of an output. `mac`: the keys of
+ * macOS, also for the menu bar of a browser there.
  */
 export function editMenu(
   platform: FilePlatform,
-  { canvas = false, mac = platform === 'mac' }: { canvas?: boolean; mac?: boolean } = {},
+  { canvas = false, output = false, mac = platform === 'mac' }: { canvas?: boolean; output?: boolean; mac?: boolean } = {},
 ): MenuListEntry<EditCommandId>[] {
   const system = platform === 'mac';
   // Title-style capitals are the macOS way, sentence case that of Windows
   const label = (windows: string, macos: string) => (system ? macos : windows);
+  const remove = canvas
+    ? label('Remove from canvas', 'Remove from Canvas')
+    : output
+      ? label('Remove from output', 'Remove from Output')
+      : 'Delete';
   return [
     { type: 'command', id: 'undo', label: 'Undo', shortcut: 'Ctrl+Z' },
     { type: 'command', id: 'redo', label: 'Redo', shortcut: mac ? 'Shift+Ctrl+Z' : 'Ctrl+Y' },
@@ -50,7 +55,7 @@ export function editMenu(
     {
       type: 'command',
       id: 'delete',
-      label: canvas ? label('Remove from canvas', 'Remove from Canvas') : 'Delete',
+      label: remove,
       // The Delete key of macOS is not written beside its item
       ...(!system && { shortcut: 'Del' }),
     },
