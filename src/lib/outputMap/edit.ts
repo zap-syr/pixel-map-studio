@@ -200,28 +200,27 @@ export function splitSlice(
   const pattern = found && patterns.find((p) => p.id === found.slice.patternId);
   const placed = found && pattern && getPlacedSlice(found.slice, pattern);
   if (!placed) return null;
-  const { slice, span, source } = placed;
+  const { slice, span } = placed;
   const range = getSplitRange(span, split.axis);
   if (!range || !Number.isInteger(split.after) || split.after < range.min || split.after > range.max) return null;
 
+  // The stored slice is cut, not what is left of it: growing the grid again brings the hidden panels back
   const spans: [PanelSpan, PanelSpan] =
     split.axis === 'column'
       ? [
-          { ...span, cols: split.after - span.col + 1 },
-          { ...span, col: split.after + 1, cols: span.col + span.cols - 1 - split.after },
+          { col: slice.col, row: slice.row, rows: slice.rows, cols: split.after - slice.col + 1 },
+          { col: split.after + 1, row: slice.row, rows: slice.rows, cols: slice.col + slice.cols - 1 - split.after },
         ]
       : [
-          { ...span, rows: split.after - span.row + 1 },
-          { ...span, row: split.after + 1, rows: span.row + span.rows - 1 - split.after },
+          { col: slice.col, row: slice.row, cols: slice.cols, rows: split.after - slice.row + 1 },
+          { col: slice.col, row: split.after + 1, cols: slice.cols, rows: slice.row + slice.rows - 1 - split.after },
         ];
+  const stored = getSpanRect(slice, placed.pattern);
   const ids: [string, string] = [slice.id, newId()];
   const parts = spans.map((part, index): OutputSlice => {
     const rect = getSpanRect(part, placed.pattern);
-    const local = { ...rect, x: rect.x - source.x, y: rect.y - source.y };
-    const at = rotateSubRect(local, source, slice.rotation);
-    const x = clampPosition(placed.rect.x + at.x);
-    const y = clampPosition(placed.rect.y + at.y);
-    return { ...slice, ...part, id: ids[index]!, x, y };
+    const at = rotateSubRect({ ...rect, x: rect.x - stored.x, y: rect.y - stored.y }, stored, slice.rotation);
+    return { ...slice, ...part, id: ids[index]!, x: clampPosition(slice.x + at.x), y: clampPosition(slice.y + at.y) };
   });
   return { map: changeSlices(map, (s) => (s.id === sliceId ? parts : s)), sliceIds: ids };
 }

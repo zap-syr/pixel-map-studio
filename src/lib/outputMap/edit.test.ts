@@ -210,6 +210,22 @@ describe('a slice clipped by a shrunk grid', () => {
     }
   });
 
+  it('keeps the hidden panels through a split: growing the grid brings them back where they were', () => {
+    const ten = screen('S', 10, 1, 100);
+    for (const rotation of [0, 90, 180, 270] as const) {
+      const map = stale(rotation);
+      const split = splitSlice(map, 's', { axis: 'column', after: 3 }, [eight], counter())!;
+      expect(split.map.outputs[0]!.slices.map((s) => [s.col, s.cols, s.grid])).toEqual([
+        [1, 3, { cols: 10, rows: 1 }],
+        [4, 7, { cols: 10, rows: 1 }],
+      ]);
+      const matrix = getOutputDrawPlan(map.outputs[0]!, [ten]).items[0]!.matrix;
+      const items = getOutputDrawPlan(split.map.outputs[0]!, [ten]).items;
+      expect(items.map((i) => i.matrix)).toEqual([matrix, matrix]);
+      expect(items.map((i) => i.source.width)).toEqual([300, 700]);
+    }
+  });
+
   it('is moved and turned by the corner that can be seen', () => {
     const map = stale(180);
     expect(rectOf(setSlicePosition(map, 's', 7, 9, [eight]))).toMatchObject({ x: 7, y: 9 });
