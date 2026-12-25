@@ -15,9 +15,13 @@ const NAME_FONT = 12;
 const DETAILS_FONT = 11;
 const nameMeter = new Konva.Text({ fontSize: NAME_FONT, fontStyle: 'bold' });
 const detailsMeter = new Konva.Text({ fontSize: DETAILS_FONT });
+const topMeter = new Konva.Text({ fontSize: TOP_FONT });
 
-/** The bar on the side where the screen's top is now, with its name where there is room. */
-function ScreenTop({ rotation, width, height, color }: { rotation: PlacedSlice['slice']['rotation']; width: number; height: number; color: string }) {
+/**
+ * The bar on the side where the screen's top is now, with its name where there is room. The dark edge and plate
+ * keep both readable on a white or yellow screen.
+ */
+function ScreenTop({ rotation, width, height, colors }: { rotation: PlacedSlice['slice']['rotation']; width: number; height: number; colors: CanvasColors }) {
   const side = getScreenTopSide(rotation);
   const flat = side === 'top' || side === 'bottom';
   const length = flat ? width : height;
@@ -35,11 +39,16 @@ function ScreenTop({ rotation, width, height, color }: { rotation: PlacedSlice['
     left: { x: inset, y: height, rotation: -90 },
     right: { x: width - inset, y: 0, rotation: 90 },
   }[side];
+  const plate = Math.ceil(topMeter.measureSize('screen top').width) + 9;
   return (
     <>
-      <KonvaRect {...bar} fill={color} />
+      <KonvaRect {...bar} fill={colors.outline} stroke={colors.labelBackground} strokeWidth={1} />
       {length >= 72 && (flat ? height : width) >= 72 && (
-        <Text {...text} width={length} align="center" text="screen top" fontSize={TOP_FONT} fill={color} perfectDrawEnabled={false} />
+        // Turned as a whole, so the plate stays behind its text on every side
+        <Group {...text}>
+          <KonvaRect x={(length - plate) / 2} y={-2} width={plate} height={TOP_FONT + 4} fill={colors.labelBackground} cornerRadius={4} />
+          <Text width={length} align="center" text="screen top" fontSize={TOP_FONT} fill={colors.outline} perfectDrawEnabled={false} />
+        </Group>
       )}
     </>
   );
@@ -117,7 +126,7 @@ export function SliceShape({ placed, texture, rect, outside, showTop, opacity = 
           colors={colors}
         />
       ))}
-      {showTop && <ScreenTop rotation={slice.rotation} width={rect.width} height={rect.height} color={colors.outline} />}
+      {showTop && <ScreenTop rotation={slice.rotation} width={rect.width} height={rect.height} colors={colors} />}
     </Group>
   );
 }
