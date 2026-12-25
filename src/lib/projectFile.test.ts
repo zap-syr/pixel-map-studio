@@ -11,7 +11,15 @@ function counter(): () => string {
 }
 
 /** A project that holds no id yet. */
-const NOTHING = { patterns: [], screenGroups: [], canvases: [], surfaces: [], cover: createDefaultCover(), customPages: [] };
+const NOTHING = {
+  patterns: [],
+  screenGroups: [],
+  canvases: [],
+  surfaces: [],
+  outputMaps: [],
+  cover: createDefaultCover(),
+  customPages: [],
+};
 
 function sampleProject(): ProjectData {
   const a = createDefaultPattern({ id: 'p1', screenName: 'A', cols: 4, rows: 2, removedPanels: ['1,2'] });
@@ -34,6 +42,8 @@ function sampleProject(): ProjectData {
     activeCanvasId: 'c1',
     surfaces: [],
     activeSurfaceId: '',
+    outputMaps: [],
+    activeOutputMapId: '',
     cover: createDefaultCover(),
     customPages: [],
   };

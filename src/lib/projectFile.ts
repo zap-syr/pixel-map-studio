@@ -26,6 +26,7 @@ import {
 } from './fileFields';
 import { randomId } from './id';
 import { formatCount } from './names';
+import { getTakenOutputIds, remapOutputMaps, sanitizeOutputMaps, type TakenOutputIds } from './outputMap/file';
 import { pruneRemovedPanels } from './panels';
 import { collectPictures } from './projectPictures';
 import { normalizeLayout, sortByLayout } from './screenGroups';
@@ -60,6 +61,8 @@ export function createProjectFile(data: ProjectData, now = new Date()): ProjectF
     activeCanvasId: data.activeCanvasId,
     surfaces: data.surfaces,
     activeSurfaceId: data.activeSurfaceId,
+    outputMaps: data.outputMaps,
+    activeOutputMapId: data.activeOutputMapId,
     cover: data.cover,
     customPages: data.customPages,
   };
@@ -286,6 +289,10 @@ export function parseProjectValue(
   const surfaces = sanitizeSurfaces(file.surfaces, newId, warnings);
   const activeSurface = surfaces.find((s) => s.id === file.activeSurfaceId) ?? surfaces[0];
 
+  const limits = { maxGrid: MAX_GRID, maxCoordinate: MAX_COORD };
+  const outputMaps = sanitizeOutputMaps(file.outputMaps, orderedPatterns, limits, newId, warnings);
+  const activeOutputMap = outputMaps.find((m) => m.id === file.activeOutputMapId) ?? outputMaps[0];
+
   const { cover, customPages } = sanitizeCustomContent(file, newId, warnings, withoutData);
 
   return {
@@ -300,6 +307,8 @@ export function parseProjectValue(
       activeCanvasId: activeCanvas?.id ?? '',
       surfaces,
       activeSurfaceId: activeSurface?.id ?? '',
+      outputMaps,
+      activeOutputMapId: activeOutputMap?.id ?? '',
       cover,
       customPages,
     },
@@ -317,11 +326,12 @@ export interface TakenIds {
   pageIds: ReadonlySet<string>;
   /** Data by picture id. */
   pictures: ReadonlyMap<string, string>;
+  outputs: TakenOutputIds;
 }
 
 type MergeFields = Pick<
   ProjectData,
-  'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'cover' | 'customPages'
+  'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'outputMaps' | 'cover' | 'customPages'
 >;
 
 export function getTakenIds(data: Omit<MergeFields, 'screenOrder'>): TakenIds {
@@ -333,6 +343,7 @@ export function getTakenIds(data: Omit<MergeFields, 'screenOrder'>): TakenIds {
     groupIds: new Set(data.screenGroups.map((g) => g.id)),
     canvasIds: new Set(data.canvases.map((c) => c.id)),
     itemIds: new Set(data.canvases.flatMap((c) => c.items.map((i) => i.id))),
+    outputs: getTakenOutputIds(data.outputMaps),
   };
 }
 
@@ -411,5 +422,7 @@ export function remapForMerge(
     pictures: page.pictures.map((p) => ({ ...p, id: pictureId(p), basedOn: basedOn(p.basedOn) })),
   }));
 
-  return { patterns, screenGroups, screenOrder, canvases, surfaces, cover, customPages };
+  const outputMaps = remapOutputMaps(incoming.outputMaps, taken.outputs, patternIdMap, newId);
+
+  return { patterns, screenGroups, screenOrder, canvases, surfaces, outputMaps, cover, customPages };
 }

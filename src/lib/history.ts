@@ -20,6 +20,8 @@ export interface Snapshot {
   activeCanvasId: string;
   selectedItemIds: string[];
   activeSurfaceId: string;
+  activeOutputMapId: string;
+  selectedSliceIds: string[];
 }
 
 export interface Step {

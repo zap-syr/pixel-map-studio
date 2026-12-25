@@ -4,6 +4,7 @@
  */
 import type { CanvasProject } from '../types/canvas';
 import type { CustomPage, PagePicture, ProjectCover } from '../types/customPage';
+import type { OutputMap } from '../types/outputMap';
 import type { PatternConfig } from '../types/pattern';
 import type { CoverPicture } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
@@ -16,6 +17,7 @@ export interface DeletableState {
   activeId: string;
   activeSurfaceId: string;
   surfaces: SurfaceConfig[];
+  outputMaps: OutputMap[];
   customPages: CustomPage[];
   cover: ProjectCover;
 }
@@ -40,6 +42,15 @@ type DeletedObjects =
       checked: boolean;
     }
   | { kind: 'canvasItems'; names: string[]; canvasId: string }
+  | {
+      kind: 'outputMap';
+      map: OutputMap;
+      /** The map was ticked for export (UI state). */
+      checked: boolean;
+    }
+  | { kind: 'output'; name: string; mapId: string }
+  /** `names`: the screen of every removed slice. */
+  | { kind: 'slices'; names: string[]; mapId: string }
   | { kind: 'pages'; pages: CustomPage[] }
   | {
       kind: 'picture';
@@ -94,6 +105,34 @@ export function captureItemsDeletion(id: number, before: DeletableState, after: 
   return null;
 }
 
+export function captureOutputMapDeletion(
+  id: number,
+  before: DeletableState,
+  after: DeletableState,
+  checked = false,
+): Deletion | null {
+  const kept = new Set(after.outputMaps.map((m) => m.id));
+  const map = before.outputMaps.find((m) => !kept.has(m.id));
+  return map ? { kind: 'outputMap', id, map, checked } : null;
+}
+
+/** A removed output (with what stood in it), else removed slices. */
+export function captureOutputDeletion(id: number, before: DeletableState, after: DeletableState): Deletion | null {
+  for (const map of before.outputMaps) {
+    const now = after.outputMaps.find((m) => m.id === map.id);
+    if (!now) continue;
+    const outputs = new Set(now.outputs.map((o) => o.id));
+    const output = map.outputs.find((o) => !outputs.has(o.id));
+    if (output) return { kind: 'output', id, name: output.name, mapId: map.id };
+    const slices = new Set(now.outputs.flatMap((o) => o.slices.map((s) => s.id)));
+    const removed = map.outputs.flatMap((o) => o.slices).filter((s) => !slices.has(s.id));
+    if (removed.length === 0) continue;
+    const names = removed.map((s) => before.patterns.find((p) => p.id === s.patternId)?.screenName ?? '');
+    return { kind: 'slices', id, names, mapId: map.id };
+  }
+  return null;
+}
+
 export function captureSurfacesDeletion(
   id: number,
   before: DeletableState,
@@ -139,6 +178,13 @@ export function describeDeletion(deletion: Deletion): { before: string; name: st
     // Cover pictures have no name
     if (!('name' in deletion.picture)) return { before: 'Removed a cover picture', name: '', after: '' };
     return { before: 'Removed picture "', name: deletion.picture.name.trim() || 'Untitled', after: '"' };
+  }
+  if (deletion.kind === 'outputMap') return { before: 'Deleted "', name: deletion.map.name || 'Untitled', after: '"' };
+  if (deletion.kind === 'output') return { before: 'Deleted "', name: deletion.name || 'Untitled', after: '"' };
+  if (deletion.kind === 'slices') {
+    const [first, ...rest] = deletion.names;
+    if (rest.length > 0) return { before: `Removed ${deletion.names.length} slices from the outputs`, name: '', after: '' };
+    return { before: 'Removed "', name: first || 'Untitled', after: '" from the output' };
   }
   const names =
     deletion.kind === 'screens'

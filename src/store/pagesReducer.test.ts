@@ -21,6 +21,9 @@ function setup(): ProjectState {
     selectedItemIds: [],
     surfaces: [],
     activeSurfaceId: '',
+    outputMaps: [],
+    activeOutputMapId: '',
+    selectedSliceIds: [],
     cover: createDefaultCover(),
     customPages: [],
     lastDeletion: null,
@@ -117,6 +120,7 @@ describe('custom page actions', () => {
       screenOrder: [],
       canvases: [],
       surfaces: [],
+      outputMaps: [],
       cover: createDefaultCover(),
       customPages: ['m', 'n'].map(createCustomPage),
     });
@@ -145,6 +149,7 @@ describe('custom page actions', () => {
         screenOrder: [],
         canvases: [],
         surfaces: [],
+        outputMaps: [],
         cover: { enabled: true, kind: 'title', pictures: [coverPicture(id)] },
         customPages: [createCustomPage(id)],
       });

@@ -29,6 +29,8 @@ export function createNewProject(
     activeCanvasId: canvas.id,
     surfaces: [surface],
     activeSurfaceId: surface.id,
+    outputMaps: [],
+    activeOutputMapId: '',
     cover: createDefaultCover(),
     customPages: [],
   };

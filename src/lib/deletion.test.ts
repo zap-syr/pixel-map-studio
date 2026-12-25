@@ -23,6 +23,7 @@ function make(ids: string[], extra: Partial<DeletableState> = {}): DeletableStat
     canvases: [canvas('c1')],
     surfaces: [],
     activeSurfaceId: '',
+    outputMaps: [],
     customPages: [],
     cover: createDefaultCover(),
     ...extra,

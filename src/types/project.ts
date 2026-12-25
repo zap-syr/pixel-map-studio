@@ -1,5 +1,6 @@
 import type { CanvasProject } from './canvas';
 import type { CustomPage, ProjectCover } from './customPage';
+import type { OutputMap } from './outputMap';
 import type { PatternConfig } from './pattern';
 import type { ScreenGroup, ScreenOrderEntry } from './screenGroup';
 import type { SurfaceConfig } from './surface';
@@ -31,6 +32,9 @@ export interface ProjectData {
   /** Projection surfaces; empty for a file without them. */
   surfaces: SurfaceConfig[];
   activeSurfaceId: string;
+  /** Output maps; empty until one is made. */
+  outputMaps: OutputMap[];
+  activeOutputMapId: string;
   /** Cover of the PDF. */
   cover: ProjectCover;
   /** Own pages of the PDF. */
@@ -40,8 +44,9 @@ export interface ProjectData {
 /**
  * Content of a `*.smstudio` file. `screenGroups` and `screenOrder` are absent in files saved before
  * screen groups existed, `surfaces` and `activeSurfaceId` in files saved before projection, `cover` and
- * `customPages` in files saved before those were part of the project (the format stays version 1: older files
- * simply load without them). Pictures are inline data URLs; only the autosave leaves them out.
+ * `customPages` in files saved before those were part of the project, `outputMaps` and `activeOutputMapId` in
+ * files saved before output maps (the format stays version 1: older files simply load without them). Pictures are
+ * inline data URLs; only the autosave leaves them out.
  */
 export interface ProjectFile {
   app: typeof PROJECT_APP_ID;
@@ -56,6 +61,8 @@ export interface ProjectFile {
   activeCanvasId?: string;
   surfaces?: SurfaceConfig[];
   activeSurfaceId?: string;
+  outputMaps?: OutputMap[];
+  activeOutputMapId?: string;
   cover?: ProjectCover;
   customPages?: CustomPage[];
 }

@@ -24,6 +24,8 @@ import { nextGroupName } from '../lib/screenGroups';
 import type { DocumentRef } from '../types/desktop';
 import type { ProjectData } from '../types/project';
 import { CanvasesContext, type CanvasesContextValue } from './CanvasesContext';
+import { OutputsContext, type OutputsContextValue } from './OutputsContext';
+import { getActiveOutputMap } from './outputsReducer';
 import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
@@ -96,6 +98,9 @@ function createInitialState(): InitialState {
           activeCanvasId: result.project.activeCanvasId,
           selectedItemIds: [],
           ...ensureSurfaces(result.project.surfaces, result.project.activeSurfaceId),
+          outputMaps: result.project.outputMaps,
+          activeOutputMapId: result.project.activeOutputMapId,
+          selectedSliceIds: [],
           cover: result.project.cover,
           customPages: result.project.customPages,
           lastDeletion: null,
@@ -126,6 +131,9 @@ function createInitialState(): InitialState {
     selectedItemIds: [],
     surfaces: project.surfaces,
     activeSurfaceId: project.activeSurfaceId,
+    outputMaps: project.outputMaps,
+    activeOutputMapId: project.activeOutputMapId,
+    selectedSliceIds: [],
     cover: project.cover,
     customPages: project.customPages,
     lastDeletion: null,
@@ -245,6 +253,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         activeCanvasId: state.activeCanvasId,
         surfaces: state.surfaces,
         activeSurfaceId: state.activeSurfaceId,
+        outputMaps: state.outputMaps,
+        activeOutputMapId: state.activeOutputMapId,
         cover: state.cover,
         customPages: state.customPages,
       };
@@ -288,6 +298,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     state.activeCanvasId,
     state.surfaces,
     state.activeSurfaceId,
+    state.outputMaps,
+    state.activeOutputMapId,
     state.cover,
     state.customPages,
     storedKey,
@@ -413,6 +425,40 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     };
   }, [state.canvases, state.activeCanvasId, state.selectedItemIds, dispatch]);
 
+  const outputsValue = useMemo<OutputsContextValue>(
+    () => ({
+      maps: state.outputMaps,
+      activeMap: getActiveOutputMap(state) ?? null,
+      selectedSliceIds: state.selectedSliceIds,
+      // The name is given by the reducer; new ids come from a seed
+      addMap: () => dispatch({ type: 'outputs/addMap', id: randomId() }),
+      duplicateMap: (sourceId) => dispatch({ type: 'outputs/duplicateMap', sourceId, seed: randomId() }),
+      removeMap: (id, checked) => dispatch({ type: 'outputs/removeMap', id, checked }),
+      renameMap: (id, name) => dispatch({ type: 'outputs/renameMap', id, name }),
+      selectMap: (id) => dispatch({ type: 'outputs/selectMap', id }),
+      addOutputs: (request) => dispatch({ type: 'outputs/addOutputs', request, seed: randomId() }),
+      updateOutput: (outputId, patch) => dispatch({ type: 'outputs/updateOutput', outputId, patch }),
+      moveOutput: (outputId, step) => dispatch({ type: 'outputs/moveOutput', outputId, step }),
+      removeOutput: (outputId) => dispatch({ type: 'outputs/removeOutput', outputId }),
+      addScreen: (patternId) => dispatch({ type: 'outputs/addScreen', patternId, seed: randomId() }),
+      placeScreens: (outputId, entries) =>
+        dispatch({ type: 'outputs/placeScreens', outputId, entries, seed: randomId() }),
+      removeScreen: (patternId) => dispatch({ type: 'outputs/removeScreen', patternId }),
+      autoPlace: () => dispatch({ type: 'outputs/autoPlace', seed: randomId() }),
+      moveSlice: (sliceId, outputId, x, y) => dispatch({ type: 'outputs/moveSlice', sliceId, outputId, x, y }),
+      moveSlices: (sliceIds, dx, dy) => dispatch({ type: 'outputs/moveSlices', sliceIds, dx, dy }),
+      setPosition: (sliceId, position) => dispatch({ type: 'outputs/setPosition', sliceId, ...position }),
+      rotate: (sliceIds) => dispatch({ type: 'outputs/rotate', sliceIds }),
+      removeSlices: (sliceIds) => dispatch({ type: 'outputs/removeSlices', sliceIds }),
+      split: (sliceId, split) => dispatch({ type: 'outputs/split', sliceId, split, seed: randomId() }),
+      acceptGrid: (patternId) => dispatch({ type: 'outputs/acceptGrid', patternId }),
+      select: (sliceIds) => dispatch({ type: 'outputs/select', sliceIds }),
+      toggle: (sliceId) => dispatch({ type: 'outputs/toggle', sliceId }),
+      selectAll: () => dispatch({ type: 'outputs/selectAll' }),
+    }),
+    [state.outputMaps, state.activeOutputMapId, state.selectedSliceIds, dispatch],
+  );
+
   const projectValue = useMemo<ProjectContextValue>(
     () => ({
       projectName: state.projectName,
@@ -441,6 +487,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         activeCanvasId: state.activeCanvasId,
         surfaces: state.surfaces,
         activeSurfaceId: state.activeSurfaceId,
+        outputMaps: state.outputMaps,
+        activeOutputMapId: state.activeOutputMapId,
         cover: state.cover,
         customPages: state.customPages,
       }),
@@ -457,6 +505,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           screenOrder: merged.screenOrder,
           canvases: merged.canvases,
           surfaces: merged.surfaces,
+          outputMaps: merged.outputMaps,
           cover: merged.cover,
           customPages: merged.customPages,
         });
@@ -472,7 +521,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       <CanvasesContext.Provider value={canvasesValue}>
         <SurfacesContext.Provider value={surfacesValue}>
           <PagesContext.Provider value={pagesValue}>
-            <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+            <OutputsContext.Provider value={outputsValue}>
+              <ProjectContext.Provider value={projectValue}>{children}</ProjectContext.Provider>
+            </OutputsContext.Provider>
           </PagesContext.Provider>
         </SurfacesContext.Provider>
       </CanvasesContext.Provider>
