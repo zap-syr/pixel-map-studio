@@ -134,8 +134,10 @@ export function getEditMenuState(): EditMenuState {
   const { undo, redo, duplicate, delete: remove, selectAll } = getEditState(focus);
   const text = isTextFocus(focus);
   // In a text field "Delete" takes text, not screens
-  const canvas = !text && getEditTarget(focus)?.canvas === true;
-  return { text, typed: text && isTyped(), undo, redo, duplicate, delete: remove, selectAll, canvas };
+  const target = text ? null : getEditTarget(focus);
+  const canvas = target?.canvas === true;
+  const output = target?.output === true;
+  return { text, typed: text && isTyped(), undo, redo, duplicate, delete: remove, selectAll, canvas, output };
 }
 
 /**

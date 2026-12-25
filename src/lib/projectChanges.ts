@@ -8,7 +8,7 @@ import type { ProjectData } from '../types/project';
 /** What goes into a project file, without the selection (active screen, canvas and surface). */
 export type ProjectContent = Pick<
   ProjectData,
-  'name' | 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'cover' | 'customPages'
+  'name' | 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'outputMaps' | 'cover' | 'customPages'
 >;
 
 /** A picture is told apart by its id, so its data is never read; a folded group is only view state. */
@@ -78,6 +78,8 @@ export function contentKey(content: ProjectContent): string {
       content.surfaces.map(digest),
       digest(content.cover),
       content.customPages.map(digest),
+      // Only when there are any: the remembered key of a project saved before output maps stays the same
+      ...(content.outputMaps.length > 0 ? [content.outputMaps.map(digest)] : []),
     ]),
   );
 }

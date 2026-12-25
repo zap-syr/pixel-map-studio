@@ -11,6 +11,8 @@ interface ExportFooterProps {
   /** Shows the spinner on the button. */
   loading: boolean;
   disabled?: boolean;
+  /** Why there is nothing to export; the tooltip of the disabled button. */
+  disabledReason?: string;
   /** Progress text of a running export. */
   progress?: string | null;
   /** Error of the last export; replaces the progress and stays until it is dismissed. */
@@ -30,6 +32,7 @@ export default function ExportFooter({
   onExport,
   loading,
   disabled,
+  disabledReason,
   progress,
   error,
   onDismissError,
@@ -50,7 +53,7 @@ export default function ExportFooter({
         </div>
       )}
       {children}
-      <Tooltip content={label} onlyWhenTruncated className="w-full min-w-0">
+      <Tooltip content={disabledReason ?? label} onlyWhenTruncated={!disabledReason} className="w-full min-w-0">
         {/*
           The icon (or the spinner) is pinned at the left, so it does not move with the length of the label; the
           label is centered in the whole button, its symmetric padding keeps it off the icon.
@@ -62,9 +65,11 @@ export default function ExportFooter({
           loading={loading}
           disabled={disabled}
           onClick={onExport}
-          className="w-full min-w-0 [&>span]:min-w-0 [&>svg]:absolute [&>svg]:left-4"
+          // A disabled button gets no pointer events: with a reason the tooltip around it takes them
+          className={`w-full min-w-0 [&>span]:min-w-0 [&>svg]:absolute [&>svg]:left-4 ${disabledReason ? 'pointer-events-none' : ''}`}
         >
           <span className="block truncate px-6">{label}</span>
+          {disabledReason && <span className="sr-only">{disabledReason}</span>}
         </Button>
       </Tooltip>
     </footer>

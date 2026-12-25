@@ -14,23 +14,23 @@ import { fieldClass, labelClass } from '../ui/styles';
 
 interface PositionFieldProps {
   label: string;
-  /** Current position in px (never negative). */
+  /** Current position in px (not below `min`). */
   value: number;
   /** Where the selection really is on this axis (canvas coordinate), for Escape to go back to. */
   position: number;
   disabled?: boolean;
-  /** Moves to a typed position, a whole number from 0 to `MAX_POSITION_PX` that differs from `value`. */
+  /** Lowest position: 0 on a canvas; an output takes negative ones. */
+  min?: number;
+  /** Moves to a typed position, a whole number from `min` to `MAX_POSITION_PX` that differs from `value`. */
   onCommit: (value: number) => void;
   /** Moves the selection by `delta` px on this axis. */
   onNudge: (delta: number) => void;
-  /** Called when a negative number was typed (it is clamped to 0). */
-  onClamped: () => void;
+  /** Called when a number below `min` was typed (it is clamped to it). */
+  onClamped?: () => void;
 }
 
 /** How long the "max N" notice stays in the field after a commit that was clamped. */
 const NOTICE_MS = 2000;
-
-const STEP_RULES = { min: 0, max: MAX_POSITION_PX, integer: true };
 
 type Message = { kind: 'error' | 'notice'; text: string };
 
@@ -46,10 +46,12 @@ export default function PositionField({
   value,
   position,
   disabled = false,
+  min = 0,
   onCommit,
   onNudge,
   onClamped,
 }: PositionFieldProps) {
+  const stepRules = { min, max: MAX_POSITION_PX, integer: true };
   const id = useId();
   const messageId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -75,7 +77,7 @@ export default function PositionField({
   let live: Message | null = null;
   if (check.kind === 'error') live = { kind: 'error', text: check.message };
   else if (check.kind === 'clamped') live = { kind: 'notice', text: clampNotice(MAX_POSITION_PX) };
-  else if (check.value < 0) live = { kind: 'notice', text: 'min 0' };
+  else if (check.value < min) live = { kind: 'notice', text: `min ${min}` };
   // A text equal to the committed value is never flagged
   const message: Message | null = focused && text !== String(value) ? live : notice ? { kind: 'notice', text: notice } : null;
   const isError = message?.kind === 'error';
@@ -88,19 +90,19 @@ export default function PositionField({
    */
   const commit = () => {
     if (draft === null || check.kind === 'error') return;
-    const next = Math.max(0, check.value);
+    const next = Math.max(min, check.value);
     if (check.kind === 'clamped') {
       setNotice(clampNotice(MAX_POSITION_PX));
       setNoticeTick((n) => n + 1);
-    } else if (check.value < 0) {
-      onClamped();
+    } else if (check.value < min) {
+      onClamped?.();
     }
     setDraft(null);
     onCommit(next);
   };
 
   // A valid text that is not committed yet: a step then goes to that position plus or minus the step
-  const pending = draft !== null ? validateNumberInput(draft, STEP_RULES) : null;
+  const pending = draft !== null ? validateNumberInput(draft, stepRules) : null;
   const typed = pending?.kind === 'ok' ? pending.value : null;
 
   const step = (delta: number) => {
@@ -109,7 +111,7 @@ export default function PositionField({
     setDraft(null);
     setNotice(null);
     if (typed !== null) {
-      onCommit(stepNumber(typed, delta, STEP_RULES));
+      onCommit(stepNumber(typed, delta, stepRules));
     } else {
       const nudge = limitNudge(value, delta);
       if (nudge !== 0) onNudge(nudge);
@@ -146,7 +148,7 @@ export default function PositionField({
         <input
           ref={inputRef}
           id={id}
-          {...numberInputProps(value, STEP_RULES)}
+          {...numberInputProps(value, stepRules)}
           disabled={disabled}
           value={text}
           // Not onChange: React drops it when the typed text equals the shown one ("0" over a selected "0")
@@ -181,8 +183,8 @@ export default function PositionField({
           label={label}
           onStep={step}
           // A nudge back is allowed at 0: the outermost screen moves and the bounds grow
-          canDecrease={!disabled && typed !== STEP_RULES.min}
-          canIncrease={!disabled && (typed ?? value) < STEP_RULES.max}
+          canDecrease={!disabled && typed !== min}
+          canIncrease={!disabled && (typed ?? value) < MAX_POSITION_PX}
           covered={message !== null && !beside}
           inputRef={inputRef}
         />

@@ -21,6 +21,9 @@ function setup(...ids: string[]): ProjectState {
     selectedItemIds: [],
     surfaces: ids.map(surface),
     activeSurfaceId: ids[0] ?? '',
+    outputMaps: [],
+    activeOutputMapId: '',
+    selectedSliceIds: [],
     cover: createDefaultCover(),
     customPages: [],
     lastDeletion: null,
@@ -121,6 +124,8 @@ describe('surfaces of an imported project', () => {
       activeCanvasId: 'c1',
       surfaces,
       activeSurfaceId,
+      outputMaps: [],
+      activeOutputMapId: '',
       cover: createDefaultCover(),
       customPages: [],
     };
@@ -142,6 +147,7 @@ describe('surfaces of an imported project', () => {
       screenOrder: [],
       canvases: [],
       surfaces: [surface('x')],
+      outputMaps: [],
       cover: createDefaultCover(),
       customPages: [],
     });

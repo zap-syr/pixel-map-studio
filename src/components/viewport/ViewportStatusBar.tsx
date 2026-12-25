@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react';
+import { Info, TriangleAlert } from 'lucide-react';
 import Tooltip from '../ui/Tooltip';
 import ShortcutsPopover, { type ShortcutRow } from './ShortcutsPopover';
 
@@ -9,7 +9,15 @@ export interface StatusNotice {
   text: string;
   /** Longer explanation, shown in the tooltip. */
   details: string;
+  /** Warning unless said otherwise. */
+  tone?: 'warning' | 'error' | 'note';
+  /** Makes the chip a button. */
+  onClick?: () => void;
+  /** A short chip, such as a count, that is never cut. */
+  keep?: boolean;
 }
+
+const TONE_CLASS = { warning: 'text-warning', error: 'text-danger', note: 'text-fg-muted' } as const;
 
 interface ViewportStatusBarProps {
   /** Facts about the content, shown on the left and separated by "|" (for example `3072 x 1536 px`). */
@@ -43,8 +51,8 @@ export default function ViewportStatusBar({
     <div className="box-border flex h-7 shrink-0 items-center gap-3 border-t border-line bg-panel px-pad text-caption text-fg-muted tabular">
       {/*
         The only part that shrinks when the bar is narrow, so the hint never moves anything when it appears.
-        Inside it the notices give way first (down to their icons), then the metrics from the last one; the
-        first metric is never cut. The shrink factors are so far apart that a later part keeps every fraction of a
+        Inside it the notices give way first (down to their icons, a note before the others, a kept one not at
+        all), then the metrics from the last one; the first metric is never cut. The shrink factors are so far apart that a later part keeps every fraction of a
         pixel (which would already show an ellipsis) until the one before it has nothing left to give.
       */}
       <div className="flex min-w-0 shrink items-center">
@@ -68,14 +76,34 @@ export default function ViewportStatusBar({
 
         {notices.length > 0 && (
           <div className="-my-0.5 ml-2.5 -mr-0.5 flex min-w-0 shrink-[10000000000] gap-3 overflow-hidden p-0.5">
-            {notices.map((notice) => (
-              <Tooltip key={notice.id} content={`${notice.text}. ${notice.details}`} className="min-w-3.5">
-                <span tabIndex={0} className="flex w-full min-w-0 items-center gap-1.5 rounded-chip text-warning">
-                  <TriangleAlert size={14} aria-hidden className="shrink-0" />
+            {notices.map((notice) => {
+              const tone = notice.tone ?? 'warning';
+              const Icon = tone === 'note' ? Info : TriangleAlert;
+              const chipClass = `flex w-full min-w-0 items-center gap-1.5 rounded-chip ${TONE_CLASS[tone]}`;
+              const content = (
+                <>
+                  <Icon size={14} aria-hidden className="shrink-0" />
                   <span className="truncate">{notice.text}</span>
-                </span>
-              </Tooltip>
-            ))}
+                </>
+              );
+              return (
+                <Tooltip
+                  key={notice.id}
+                  content={`${notice.text}. ${notice.details}`}
+                  className={notice.keep ? 'shrink-0' : `min-w-3.5 ${tone === 'note' ? 'shrink-[100000]' : ''}`}
+                >
+                  {notice.onClick ? (
+                    <button type="button" onClick={notice.onClick} className={`${chipClass} cursor-pointer hover:underline`}>
+                      {content}
+                    </button>
+                  ) : (
+                    <span tabIndex={0} className={chipClass}>
+                      {content}
+                    </span>
+                  )}
+                </Tooltip>
+              );
+            })}
           </div>
         )}
       </div>

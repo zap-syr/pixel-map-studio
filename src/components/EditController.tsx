@@ -12,6 +12,7 @@ import { claimEditKey, deletionUndone, runEditFrom, setEditHistory } from '../st
 import { isTyped } from '../store/historyStamp';
 import { showPlace } from '../store/placeStore';
 import { useCanvasUi } from '../store/useCanvasUi';
+import { useOutputsUi } from '../store/useOutputsUi';
 import { useProject } from '../store/useProject';
 import { useScreensUi } from '../store/useScreensUi';
 import { useSurfacesUi } from '../store/useSurfacesUi';
@@ -21,6 +22,7 @@ export default function EditController() {
   const { undoStep, redoStep, undo, redo } = useProject();
   const { setSelection } = useScreensUi();
   const { check } = useCanvasUi();
+  const { check: checkOutputMap } = useOutputsUi();
   const { setSelection: setSurfaceSelection } = useSurfacesUi();
   const listState = useListState();
 
@@ -46,6 +48,7 @@ export default function EditController() {
           if (selected.includes(before.activeSurfaceId)) setSurfaceSelection(selected, anchorId, before.activeSurfaceId);
         }
         if (deletion.kind === 'canvas' && deletion.checked) check(deletion.canvas.id);
+        if (deletion.kind === 'outputMap' && deletion.checked) checkOutputMap(deletion.map.id);
 
         /*
          * The restored row is scrolled into view. It takes the focus when the focus is in a list, so that the list
@@ -69,7 +72,7 @@ export default function EditController() {
         redo();
       },
     });
-  }, [undoStep, redoStep, undo, redo, setSelection, setSurfaceSelection, check, listState]);
+  }, [undoStep, redoStep, undo, redo, setSelection, setSurfaceSelection, check, checkOutputMap, listState]);
   useEffect(() => () => setEditHistory(null), []);
 
   useEffect(() => {

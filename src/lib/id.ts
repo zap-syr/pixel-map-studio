@@ -1,4 +1,13 @@
 /**
+ * Ids "{seed}-1", "{seed}-2", ... for a reducer that needs an unknown number of new ids: with a random seed in the
+ * action they are unique, and the reducer gives the same result when it runs twice.
+ */
+export function sequentialIds(seed: string): () => string {
+  let n = 0;
+  return () => `${seed}-${++n}`;
+}
+
+/**
  * A random id in the form of a UUID (version 4). Not `crypto.randomUUID`: that exists in a secure context only, so
  * the app would not start over plain http from another computer.
  */

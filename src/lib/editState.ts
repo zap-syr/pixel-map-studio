@@ -9,6 +9,8 @@ export interface EditTarget {
   selectAll?: (() => void) | null;
   /** "Delete" takes screens off a canvas and keeps them in the project. */
   canvas?: boolean;
+  /** "Delete" takes the selected slices out of their outputs and keeps the screens. */
+  output?: boolean;
 }
 
 export interface EditFacts {

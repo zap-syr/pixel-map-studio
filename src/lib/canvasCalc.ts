@@ -98,7 +98,7 @@ export function getNextItemPosition(rects: readonly Rect[]): { x: number; y: num
 }
 
 /**
- * Finds the best single-axis snap: compares the moving edges (start/center/end)
+ * Finds the best single-axis snap: compares the moving edges (start/center/end, or only the edges)
  * with the target edges and returns the shift of the closest pair within the threshold.
  */
 function snapAxis(
@@ -106,8 +106,9 @@ function snapAxis(
   size: number,
   targets: readonly number[],
   threshold: number,
+  edgesOnly: boolean,
 ): { delta: number; guide: number } | null {
-  const moving = [start, start + size / 2, start + size];
+  const moving = edgesOnly ? [start, start + size] : [start, start + size / 2, start + size];
   let best: { delta: number; guide: number } | null = null;
   for (const m of moving) {
     for (const t of targets) {
@@ -214,11 +215,17 @@ export function limitNudge(position: number, delta: number): number {
 
 /**
  * Snaps a dragged rect (its start/center/end on each axis) to the given target lines.
- * Returns the corrected top-left position and the guide lines to display.
+ * Returns the corrected top-left position and the guide lines to display. With `edgesOnly` the center of the
+ * dragged rect does not snap.
  */
-export function computeSnapToTargets(dragged: Rect, targets: SnapTargets, threshold: number): SnapResult {
-  const snapX = snapAxis(dragged.x, dragged.width, targets.x, threshold);
-  const snapY = snapAxis(dragged.y, dragged.height, targets.y, threshold);
+export function computeSnapToTargets(
+  dragged: Rect,
+  targets: SnapTargets,
+  threshold: number,
+  edgesOnly = false,
+): SnapResult {
+  const snapX = snapAxis(dragged.x, dragged.width, targets.x, threshold, edgesOnly);
+  const snapY = snapAxis(dragged.y, dragged.height, targets.y, threshold, edgesOnly);
 
   return {
     x: dragged.x + (snapX?.delta ?? 0),

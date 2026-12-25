@@ -5,6 +5,8 @@ import {
   captureItemsDeletion,
   capturePagesDeletion,
   capturePictureDeletion,
+  captureOutputDeletion,
+  captureOutputMapDeletion,
   captureScreensDeletion,
   captureSurfacesDeletion,
   type Deletion,
@@ -37,6 +39,15 @@ import {
 } from '../lib/screenGroups';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import type { DocumentRef } from '../types/desktop';
+import { MAX_OUTPUT_MAPS } from '../lib/outputMap/formats';
+import type { OutputMap } from '../types/outputMap';
+import {
+  filterToMap,
+  outputsReducer,
+  removeScreensFromMaps,
+  type OutputsAction,
+  type OutputsRemoveAction,
+} from './outputsReducer';
 import { pagesReducer, type PagesAction } from './pagesReducer';
 import { patternsReducer, type PatternsAction } from './patternsReducer';
 import { MAX_CUSTOM_PAGES, type CustomPage, type ProjectCover } from '../types/customPage';
@@ -62,6 +73,11 @@ export interface ProjectState {
   /** Projection surfaces, never empty. */
   surfaces: SurfaceConfig[];
   activeSurfaceId: string;
+  outputMaps: OutputMap[];
+  /** '' while there is no output map. */
+  activeOutputMapId: string;
+  /** Ids of the selected slices of the active output map. */
+  selectedSliceIds: string[];
   /** Cover of the PDF. */
   cover: ProjectCover;
   /** Own pages of the PDF, in their printed order. */
@@ -95,6 +111,7 @@ export function getContent(state: ProjectState): ProjectContent {
     screenOrder: state.screenOrder,
     canvases: state.canvases,
     surfaces: state.surfaces,
+    outputMaps: state.outputMaps,
     cover: state.cover,
     customPages: state.customPages,
   };
@@ -178,6 +195,7 @@ export type ProjectIoAction =
       screenOrder: ScreenOrderEntry[];
       canvases: CanvasProject[];
       surfaces: SurfaceConfig[];
+      outputMaps: OutputMap[];
       cover: ProjectCover;
       customPages: CustomPage[];
     };
@@ -199,6 +217,8 @@ export type ProjectAction = (
   | ProjectIoAction
   | SurfacesAction
   | SurfaceRemoveAction
+  | OutputsAction
+  | OutputsRemoveAction
   | PagesAction
   | PageRemoveAction
   | HydrateAction
@@ -269,6 +289,8 @@ const snapshotOf = (state: ProjectState): Snapshot => ({
   activeCanvasId: state.activeCanvasId,
   selectedItemIds: state.selectedItemIds,
   activeSurfaceId: state.activeSurfaceId,
+  activeOutputMapId: state.activeOutputMapId,
+  selectedSliceIds: state.selectedSliceIds,
 });
 
 /** The state with the content of a step. Folding is view state: a group stays folded or open as it is now. */
@@ -326,12 +348,18 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
       // Remove their instances from all canvases and prune the selection
       const canvases = pruneItems(state.canvases, next.patterns);
       const active = canvases.find((c) => c.id === state.activeCanvasId);
+      const outputMaps = removeScreensFromMaps(state.outputMaps, next.patterns);
       const removed: ProjectState = applyNormalizedLayout(
         {
           ...state,
           activeId: next.activeId,
           canvases,
           selectedItemIds: filterToCanvas(active, state.selectedItemIds),
+          outputMaps,
+          selectedSliceIds: filterToMap(
+            { outputMaps, activeOutputMapId: state.activeOutputMapId },
+            state.selectedSliceIds,
+          ),
         },
         getLayout(state),
         next.patterns,
@@ -351,6 +379,39 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
     case 'surfaces/remove': {
       const removed = removeSurfaces(state, action.ids);
       return recorded(state, removed, (id) => captureSurfacesDeletion(id, state, removed, action.listSelection));
+    }
+
+    case 'outputs/addMap':
+    case 'outputs/duplicateMap':
+    case 'outputs/renameMap':
+    case 'outputs/selectMap':
+    case 'outputs/addOutputs':
+    case 'outputs/updateOutput':
+    case 'outputs/moveOutput':
+    case 'outputs/addScreen':
+    case 'outputs/placeScreens':
+    case 'outputs/autoPlace':
+    case 'outputs/moveSlice':
+    case 'outputs/moveSlices':
+    case 'outputs/setPosition':
+    case 'outputs/rotate':
+    case 'outputs/split':
+    case 'outputs/acceptGrid':
+    case 'outputs/select':
+    case 'outputs/toggle':
+    case 'outputs/selectAll':
+      return outputsReducer(state, action);
+
+    case 'outputs/removeMap': {
+      const removed = outputsReducer(state, action);
+      return recorded(state, removed, (id) => captureOutputMapDeletion(id, state, removed, action.checked));
+    }
+
+    case 'outputs/removeOutput':
+    case 'outputs/removeSlices':
+    case 'outputs/removeScreen': {
+      const removed = outputsReducer(state, action);
+      return recorded(state, removed, (id) => captureOutputDeletion(id, state, removed));
     }
 
     case 'cover/update':
@@ -570,6 +631,9 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
           activeCanvasId: project.activeCanvasId,
           selectedItemIds: [],
           ...ensureSurfaces(project.surfaces, project.activeSurfaceId),
+          outputMaps: project.outputMaps,
+          activeOutputMapId: project.activeOutputMapId,
+          selectedSliceIds: [],
           cover: project.cover,
           customPages: project.customPages,
           // The undo record belongs to the project that is being closed
@@ -590,6 +654,12 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
           ...state,
           canvases: [...state.canvases, ...action.canvases],
           surfaces: [...state.surfaces, ...action.surfaces],
+          outputMaps: [...state.outputMaps, ...action.outputMaps].slice(
+            0,
+            Math.max(state.outputMaps.length, MAX_OUTPUT_MAPS),
+          ),
+          // A project without maps shows the first of the added ones
+          activeOutputMapId: state.activeOutputMapId || (action.outputMaps[0]?.id ?? ''),
           customPages: [...state.customPages, ...action.customPages].slice(
             0,
             Math.max(state.customPages.length, MAX_CUSTOM_PAGES),

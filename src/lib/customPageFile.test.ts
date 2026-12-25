@@ -31,6 +31,8 @@ function sample(): ProjectData {
     activeCanvasId: 'c1',
     surfaces: [],
     activeSurfaceId: '',
+    outputMaps: [],
+    activeOutputMapId: '',
     cover: { enabled: true, kind: 'full', pictures: [{ id: 'cov', dataUrl: PNG, width: 4, height: 3 }] },
     customPages: [{ ...createCustomPage('page'), titleKind: 'own', ownTitle: 'Mine', pictures: [picture] }],
   };

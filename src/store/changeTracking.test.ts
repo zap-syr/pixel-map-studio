@@ -21,6 +21,9 @@ const empty: ProjectState = {
   selectedItemIds: [],
   surfaces: [],
   activeSurfaceId: '',
+  outputMaps: [],
+  activeOutputMapId: '',
+  selectedSliceIds: [],
   cover: createNewProject().cover,
   customPages: [],
   lastDeletion: null,
@@ -121,6 +124,7 @@ describe('unsaved changes', () => {
       screenOrder: other.screenOrder,
       canvases: other.canvases,
       surfaces: [],
+      outputMaps: [],
       cover: other.cover,
       customPages: [],
     });
@@ -154,6 +158,7 @@ describe('unsaved changes', () => {
         activePatternId: state.activeId,
         activeCanvasId: state.activeCanvasId,
         activeSurfaceId: state.activeSurfaceId,
+        activeOutputMapId: state.activeOutputMapId,
       };
       const text = JSON.stringify({ ...createProjectFile(stripPictureData(data)), savedKey: state.savedKey });
       const result = parseProjectFile(text, undefined, true);

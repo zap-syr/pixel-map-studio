@@ -3,12 +3,13 @@ import type { ScreenLayout } from '../types/screenGroup';
 import type { Deletion } from './deletion';
 import { findScreenRow, revealInList } from './listScroll';
 
-type ListKind = 'screens' | 'canvases' | 'surfaces' | 'projectors';
+type ListKind = 'screens' | 'canvases' | 'outputMaps' | 'surfaces' | 'projectors';
 
 /** The sidebar lists; only one is on screen at a time. */
 const LIST_SELECTORS: Record<ListKind, string> = {
   screens: '[aria-label="Screens list"]',
   canvases: '[aria-label="Canvases list"]',
+  outputMaps: '[aria-label="Output maps list"]',
   surfaces: '[aria-label="Surfaces list"]',
   projectors: '[aria-label="Projectors list"]',
 };
@@ -35,6 +36,13 @@ function findRestoredRow(list: HTMLElement, kind: ListKind, deletion: Deletion, 
     // The active screen when it is among the restored ones, else the first of them in list order
     const screen = deletion.screens.find((p) => p.id === activeId) ?? deletion.screens[0];
     return screen ? findScreenRow(list, layout, screen.id) : null;
+  }
+  if (kind === 'outputMaps') {
+    let mapId: string;
+    if (deletion.kind === 'outputMap') mapId = deletion.map.id;
+    else if (deletion.kind === 'output' || deletion.kind === 'slices') mapId = deletion.mapId;
+    else return null;
+    return list.querySelector<HTMLElement>(`[data-output-map-id="${mapId}"] [data-row-main]`);
   }
   if (deletion.kind !== 'canvas' && deletion.kind !== 'canvasItems') return null;
   const canvasId = deletion.kind === 'canvas' ? deletion.canvas.id : deletion.canvasId;

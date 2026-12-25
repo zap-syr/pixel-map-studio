@@ -1,6 +1,6 @@
 import type { DomainId } from '../lib/domains';
 
-export type AppMode = 'generator' | 'canvas';
+export type AppMode = 'generator' | 'canvas' | 'outputs';
 
 /** How tall the controls are (lib/density.ts). */
 export type Density = 'comfortable' | 'compact';

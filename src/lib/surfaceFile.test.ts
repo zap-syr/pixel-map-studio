@@ -22,6 +22,8 @@ function sample(surfaces: SurfaceConfig[]): ProjectData {
     activeCanvasId: 'c1',
     surfaces,
     activeSurfaceId: surfaces[surfaces.length - 1]?.id ?? '',
+    outputMaps: [],
+    activeOutputMapId: '',
     cover: createDefaultCover(),
     customPages: [],
   };

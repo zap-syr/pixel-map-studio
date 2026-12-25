@@ -5,9 +5,46 @@ import { getPatternLogoKey } from './logoImage';
 
 /** Long side of a preview texture; larger screens are downscaled for performance. */
 const MAX_TEXTURE_SIDE = 2048;
+/** How many textures beyond the current ones are kept, for an undo or a copy of a screen. */
 const CACHE_LIMIT = 48;
 
-const cache = new Map<string, HTMLCanvasElement>();
+/**
+ * Keeps the texture every screen has now, however many screens are drawn: a cache of a fixed size would draw all
+ * of them again at every change once they outnumber it. Textures of earlier states are kept up to `limit`.
+ */
+export function createTextureCache<T>(draw: (p: PatternConfig) => T | null, limit: number) {
+  const current = new Map<string, { key: string; texture: T }>();
+  /** By key, the least recently used first. */
+  const recent = new Map<string, T>();
+  const remember = (key: string, texture: T) => {
+    recent.delete(key);
+    recent.set(key, texture);
+    while (recent.size > limit) recent.delete(recent.keys().next().value!);
+  };
+
+  return {
+    get(p: PatternConfig): T | null {
+      const key = textureKey(p);
+      const own = current.get(p.id);
+      if (own?.key === key) return own.texture;
+      const texture = recent.get(key) ?? draw(p);
+      if (texture === null) return null;
+      if (own) remember(own.key, own.texture);
+      remember(key, texture);
+      current.set(p.id, { key, texture });
+      return texture;
+    },
+    /** Lets go of the screens that are not among `patterns`, so that nothing grows with removed screens. */
+    keep(patterns: readonly PatternConfig[]): void {
+      const ids = new Set(patterns.map((p) => p.id));
+      for (const [id, { key, texture }] of current) {
+        if (ids.has(id)) continue;
+        current.delete(id);
+        remember(key, texture);
+      }
+    },
+  };
+}
 
 /**
  * Cache key: only fields that affect the drawing. The physical size matters too (it sizes the corner
@@ -34,22 +71,10 @@ export function textureKey(p: PatternConfig): string {
   ]);
 }
 
-/**
- * Returns a (possibly downscaled) rendering of the pattern for on-screen use.
- * Results are cached; null if the pattern cannot be rendered (invalid size).
- */
-export function getPatternTexture(p: PatternConfig): HTMLCanvasElement | null {
+/** A (possibly downscaled) rendering of the pattern; null if it cannot be rendered (invalid size). */
+function drawTexture(p: PatternConfig): HTMLCanvasElement | null {
   const { width, height } = getTotalResolution(p);
   if (getCanvasLimitError(width, height)) return null;
-
-  const key = textureKey(p);
-  const cached = cache.get(key);
-  if (cached) {
-    // Refresh the entry so the least recently used one is evicted first
-    cache.delete(key);
-    cache.set(key, cached);
-    return cached;
-  }
 
   const scale = Math.min(1, MAX_TEXTURE_SIDE / Math.max(width, height));
   const canvas = document.createElement('canvas');
@@ -59,12 +84,11 @@ export function getPatternTexture(p: PatternConfig): HTMLCanvasElement | null {
   if (!ctx) return null;
   ctx.scale(canvas.width / width, canvas.height / height);
   drawPattern(ctx, p);
-
-  cache.set(key, canvas);
-  while (cache.size > CACHE_LIMIT) {
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) break;
-    cache.delete(oldest);
-  }
   return canvas;
 }
+
+const textures = createTextureCache(drawTexture, CACHE_LIMIT);
+/** The rendering of a screen for on-screen use, cached. */
+export const getPatternTexture = textures.get;
+/** To call with the screens of the project when they change. */
+export const keepPatternTextures = textures.keep;

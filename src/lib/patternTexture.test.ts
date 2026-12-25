@@ -1,7 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultPattern } from './defaults';
 import { preloadPatternLogos } from './logoImage';
-import { textureKey } from './patternTexture';
+import { createTextureCache, textureKey } from './patternTexture';
+
+describe('texture cache', () => {
+  const screens = Array.from({ length: 100 }, (_, i) => createDefaultPattern({ id: `s${i}`, screenName: `S${i}` }));
+  /** A cache that keeps 4 earlier textures and counts what it draws. */
+  const counting = () => {
+    const drawn: string[] = [];
+    const cache = createTextureCache((p) => (drawn.push(p.screenName), { name: p.screenName }), 4);
+    return { cache, drawn };
+  };
+
+  it('draws every screen once, however many there are', () => {
+    const { cache, drawn } = counting();
+    const first = screens.map(cache.get);
+    expect(screens.map(cache.get)).toEqual(first);
+    expect(drawn).toHaveLength(100);
+  });
+
+  it('draws only the screen that changed, and nothing when the change is undone', () => {
+    const { cache, drawn } = counting();
+    screens.forEach(cache.get);
+    drawn.length = 0;
+    const edited = screens.map((p, i) => (i === 0 ? { ...p, screenName: 'Edited' } : p));
+    edited.forEach(cache.get);
+    screens.forEach(cache.get);
+    edited.forEach(cache.get);
+    expect(drawn).toEqual(['Edited']);
+  });
+
+  it('lets go of removed screens, except for the latest few', () => {
+    const { cache, drawn } = counting();
+    screens.forEach(cache.get);
+    drawn.length = 0;
+    cache.keep([]);
+    screens.slice(-4).forEach(cache.get);
+    expect(drawn).toEqual([]);
+    screens.slice(0, 10).forEach(cache.get);
+    expect(drawn).toHaveLength(10);
+  });
+});
 
 describe('texture cache key', () => {
   const base = createDefaultPattern({ id: 'a' });

@@ -22,7 +22,7 @@ import { GROUP_DRAG_TYPE, PATTERN_DRAG_TYPE } from '../lib/dnd';
 import { isModalOpen, isTextEntry, isTextInput, leaveField } from '../lib/domFocus';
 import { getCornerLabelMetrics } from '../lib/drawPattern';
 import { setPanCursor } from '../lib/panCursor';
-import { getPatternTexture } from '../lib/patternTexture';
+import { getPatternTexture, keepPatternTextures } from '../lib/patternTexture';
 import { getCanvasMetrics } from '../lib/screenLabels';
 import { matchesModShortcut } from '../lib/shortcuts';
 import { BUTTON_ZOOM_STEP, applyViewGesture, clampScale, setViewScaleAround, zoomViewAround } from '../lib/viewZoom';
@@ -197,6 +197,7 @@ export default function InteractiveCanvas() {
   }));
   // A view switch in the middle of a drag
   useEffect(() => endGesture, []);
+  useEffect(() => keepPatternTextures(patterns), [patterns]);
 
   // Keyboard: Ctrl+A selects all, Esc clears, Delete removes, arrows nudge the selection (Shift = 10 px)
   useEffect(() => {

@@ -16,6 +16,8 @@ import Tooltip from './Tooltip';
 export interface SelectOption<T extends string = string> {
   value: T;
   label: string;
+  /** Shown in the closed field instead of the label. */
+  triggerLabel?: string;
   /** Optional element before the label (for example a color swatch). */
   leading?: ReactNode;
   /** Secondary text, right aligned (for example "192 x 192 px"). */
@@ -65,6 +67,7 @@ export default function Select<T extends string>({
 
   const selectedIndex = options.findIndex((o) => o.value === value);
   const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined;
+  const shown = selected?.triggerLabel ?? selected?.label ?? '';
   const disabledFlags = useMemo(() => options.map((o) => o.disabled === true), [options]);
   const texts = useMemo(() => options.map((o) => o.typeaheadText ?? o.label), [options]);
   const optionId = (i: number) => `${listId}-opt-${i}`;
@@ -191,7 +194,7 @@ export default function Select<T extends string>({
 
   return (
     <>
-      <Tooltip content={open ? '' : (selected?.label ?? '')} onlyWhenTruncated className="w-full min-w-0">
+      <Tooltip content={open ? '' : shown} onlyWhenTruncated className="w-full min-w-0">
         <button
           ref={triggerRef}
           id={id}
@@ -217,7 +220,7 @@ export default function Select<T extends string>({
           } ${className}`}
         >
           {selected?.leading}
-          <span className={`min-w-0 flex-1 truncate ${selected ? '' : 'text-fg-subtle'}`}>{selected?.label ?? placeholder}</span>
+          <span className={`min-w-0 flex-1 truncate ${selected ? '' : 'text-fg-subtle'}`}>{shown || placeholder}</span>
           <ChevronDown size={16} aria-hidden className={`shrink-0 text-fg-muted transition-transform duration-(--dur-2) ${open ? 'rotate-180' : ''}`} />
         </button>
       </Tooltip>
