@@ -1,33 +1,52 @@
-import { useId, useRef, useState } from 'react';
-import { MAX_TEMPLATE_LENGTH, insertField, templateError } from '../../lib/nameTemplate';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { leaveField } from '../../lib/domFocus';
+import { MAX_TEMPLATE_LENGTH, insertField, templateError, usableTemplate } from '../../lib/nameTemplate';
 import { fieldClass, labelClass } from '../ui/styles';
 
 interface TemplateFieldProps {
   label: string;
-  /** The name in use: the last one that could be used. */
+  /** The template in use. */
   value: string;
   fields: readonly string[];
   onChange: (template: string) => void;
-  /** The file name the template gives now. */
-  example: string;
+  /** The file name a template gives now. */
+  example: (template: string) => string;
 }
 
 /**
- * The template of a file name with the fields that can be put into it. A text that cannot be used says why in the
- * line of those fields, so nothing moves; the name in use comes back when the field is left.
+ * The template of a file name with the fields that can be put into it. What is typed is applied on Enter or on
+ * leaving the field, the example follows the typing. A text that cannot be used says why in the line of those
+ * fields, so nothing moves; leaving it brings back the template that was in use. Escape does that for any text.
  */
 export default function TemplateField({ label, value, fields, onChange, example }: TemplateFieldProps) {
   const id = useId();
   const messageId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
+  // The focus leaves in the same event as Escape, before the next render: what to apply is read from here
+  const typed = useRef<string | null>(null);
+  const shown = draft ?? value;
   const error = draft === null ? null : templateError(draft, fields);
-  // A text that can be used is the value itself, which may have changed since (a reset)
-  const shown = draft !== null && error !== null ? draft : value;
 
-  const type = (text: string) => {
+  const edit = (text: string | null) => {
+    typed.current = text;
     setDraft(text);
-    if (templateError(text, fields) === null) onChange(text);
+  };
+
+  const apply = () => {
+    const next = usableTemplate(typed.current, value, fields);
+    edit(null);
+    if (next !== value) onChange(next);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // An unusable text stays on screen with its reason, so it can be corrected (see lib/fieldKeys.ts)
+    if (e.key === 'Enter' && error !== null) e.preventDefault();
+    // Claimed only when there is something to revert, else the window closes on Escape
+    if (e.key !== 'Escape' || shown === value) return;
+    e.preventDefault();
+    edit(null);
+    leaveField(e.currentTarget);
   };
 
   const insert = (field: string) => {
@@ -35,7 +54,7 @@ export default function TemplateField({ label, value, fields, onChange, example 
     if (!input) return;
     const next = insertField(shown, field, input.selectionStart ?? shown.length, input.selectionEnd ?? shown.length);
     if (next.text.length > MAX_TEMPLATE_LENGTH) return;
-    type(next.text);
+    edit(next.text);
     requestAnimationFrame(() => {
       input.focus();
       input.setSelectionRange(next.cursor, next.cursor);
@@ -54,8 +73,9 @@ export default function TemplateField({ label, value, fields, onChange, example 
         value={shown}
         maxLength={MAX_TEMPLATE_LENGTH}
         spellCheck={false}
-        onChange={(e) => type(e.target.value)}
-        onBlur={() => setDraft(null)}
+        onChange={(e) => edit(e.target.value)}
+        onBlur={apply}
+        onKeyDown={onKeyDown}
         aria-invalid={error !== null}
         aria-describedby={messageId}
         className={`mt-0.5 h-control ${fieldClass} ${error ? 'border-danger! focus:border-danger!' : ''}`}
@@ -76,7 +96,7 @@ export default function TemplateField({ label, value, fields, onChange, example 
             </button>
           ))}
         <p role="status" id={messageId} className={`min-w-0 truncate text-caption ${error ? 'text-danger' : 'ml-auto text-fg-subtle'}`}>
-          {error ?? `Example: ${example}`}
+          {error ?? `Example: ${example(usableTemplate(draft, value, fields))}`}
         </p>
       </div>
     </div>

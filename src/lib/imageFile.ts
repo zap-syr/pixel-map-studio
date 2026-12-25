@@ -49,6 +49,34 @@ export async function readImageAsDataUrl(file: File, maxBytes = MAX_IMAGE_BYTES)
   return blobToDataUrl(image);
 }
 
+/** The longest side of the default logo: every new screen keeps a copy of it, and the autosave holds them all. */
+export const DEFAULT_LOGO_SIDE = 512;
+const JPEG_QUALITY = 0.92;
+
+/**
+ * A PNG or JPEG data URL with no side longer than `side`, or the one given where that is not the smaller of the
+ * two. A PNG stays a PNG, with its transparency.
+ */
+export async function scaleDownImage(dataUrl: string, side: number): Promise<string> {
+  const image = new Image();
+  image.src = dataUrl;
+  await image.decode();
+  const scale = side / Math.max(image.naturalWidth, image.naturalHeight);
+  if (!(scale < 1)) return dataUrl;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return dataUrl;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const type = dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png';
+  const scaled = canvas.toDataURL(type, JPEG_QUALITY);
+  canvas.width = canvas.height = 0;
+  return scaled.length < dataUrl.length ? scaled : dataUrl;
+}
+
 export function blobToDataUrl(image: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

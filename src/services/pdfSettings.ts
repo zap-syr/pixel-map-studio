@@ -110,6 +110,18 @@ export function loadPdfSettings(projectName = ''): PdfSettings {
   return createDefaultPdfSettings(projectName);
 }
 
+/** Calls `listener` when another tab or window has written the settings or cleared the storage. */
+export function watchPdfSettings(
+  listener: () => void,
+  target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window,
+): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY || e.key === null) listener();
+  };
+  target.addEventListener('storage', onStorage);
+  return () => target.removeEventListener('storage', onStorage);
+}
+
 /** False when it could not be stored. */
 export function savePdfSettings(settings: PdfSettings): boolean {
   try {

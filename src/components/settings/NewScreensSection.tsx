@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { factoryScreenDefaults, sameScreenValues, takenFrom, withoutLogo, type ScreenDefaults } from '../../lib/appSettings';
+import { DEFAULT_LOGO_SIDE, scaleDownImage } from '../../lib/imageFile';
 import { ELEMENT_LABELS } from '../../lib/patternElements';
 import { appSettings, useAppSettings } from '../../store/appSettingsStore';
 import { usePatterns } from '../../store/usePatterns';
@@ -14,6 +15,8 @@ import SectionFrame from './SectionFrame';
 
 const change = (screen: Partial<ScreenDefaults>) => appSettings.update({ screen });
 
+const shrinkLogo = (dataUrl: string) => scaleDownImage(dataUrl, DEFAULT_LOGO_SIDE);
+
 export default function NewScreensSection() {
   const { screen, logoUnsaved } = useAppSettings();
   const { activePattern } = usePatterns();
@@ -22,6 +25,21 @@ export default function NewScreensSection() {
   const replace = (next: Partial<ScreenDefaults>) => {
     change(next);
     setVersion((v) => v + 1);
+  };
+
+  // The logo of the screen stays as it is, the default one made from it is scaled down like an upload
+  const takeFromScreen = () => {
+    const taken = takenFrom(activePattern);
+    replace(taken);
+    const logo = taken.customLogoUrl;
+    if (!logo) return;
+    void shrinkLogo(logo).then(
+      (small) => {
+        if (small !== logo && appSettings.getState().screen.customLogoUrl === logo) change({ customLogoUrl: small });
+      },
+      // A picture that cannot be decoded here is kept as the screen has it
+      () => {},
+    );
   };
 
   const reset = () => {
@@ -42,7 +60,7 @@ export default function NewScreensSection() {
         <p className="min-w-0 truncate text-caption text-fg-muted">
           For Add screen and New project. Screens you already have do not change.
         </p>
-        <Button size="sm" className="w-35" onClick={() => replace(takenFrom(activePattern))}>
+        <Button size="sm" className="w-35" onClick={takeFromScreen}>
           <span className="block max-w-30 truncate">Take from {activePattern.screenName || 'screen'}</span>
         </Button>
       </div>
@@ -65,6 +83,7 @@ export default function NewScreensSection() {
             <LogoControl
               targets={[screen]}
               onChange={change}
+              prepare={shrinkLogo}
               note={logoUnsaved ? 'Too large to be remembered: it lasts until the app closes.' : undefined}
             />
           </div>

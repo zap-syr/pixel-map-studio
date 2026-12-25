@@ -58,7 +58,8 @@ export function createFolderSettings(initial: Folders, io: FolderIo) {
       }
       if (action === 'clear' && isKind(kind)) return set({ ...folders, [kind]: null });
       if (action === 'reset') {
-        forgotten = folders;
+        // A second reset, sent before the first was answered, takes nothing and must not forget what that one took
+        if (folders.project !== null || folders.export !== null) forgotten = folders;
         return set({ project: null, export: null });
       }
       if (action === 'restore' && forgotten) {

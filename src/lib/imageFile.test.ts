@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { detectImageType, readImageAsDataUrl } from './imageFile';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { detectImageType, readImageAsDataUrl, scaleDownImage } from './imageFile';
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JPEG = [0xff, 0xd8, 0xff, 0xe0];
@@ -13,6 +13,51 @@ describe('detectImageType', () => {
     expect(detectImageType(new Uint8Array(WEBP))).toBeNull();
     expect(detectImageType(new Uint8Array(PNG.slice(0, 4)))).toBeNull();
     expect(detectImageType(new Uint8Array())).toBeNull();
+  });
+});
+
+describe('scaleDownImage', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A picture of this size that the canvas writes with `bytes` characters of data. */
+  function stub(width: number, height: number, bytes: number) {
+    const toDataURL = vi.fn((type: string) => `data:${type};base64,${'s'.repeat(bytes)}`);
+    const drawImage = vi.fn();
+    const canvas = { width: 0, height: 0, toDataURL, getContext: () => ({ drawImage }) };
+    const createElement = vi.fn(() => canvas);
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+        naturalWidth = width;
+        naturalHeight = height;
+        decode = () => Promise.resolve();
+      },
+    );
+    vi.stubGlobal('document', { createElement });
+    return { toDataURL, drawImage, createElement };
+  }
+
+  const original = (type: string) => `data:${type};base64,${'o'.repeat(100)}`;
+
+  it('leaves a small picture as it is', async () => {
+    const { createElement } = stub(512, 100, 1);
+    expect(await scaleDownImage(original('image/png'), 512)).toBe(original('image/png'));
+    expect(createElement).not.toHaveBeenCalled();
+  });
+
+  it('brings the longest side down and keeps the type', async () => {
+    for (const type of ['image/png', 'image/jpeg']) {
+      const { drawImage, toDataURL } = stub(1000, 2048, 10);
+      expect(await scaleDownImage(original(type), 512)).toContain(`data:${type};base64,sss`);
+      expect(drawImage.mock.calls[0]?.slice(1)).toEqual([0, 0, 250, 512]);
+      expect(toDataURL.mock.calls[0]?.[0]).toBe(type);
+    }
+  });
+
+  it('keeps the original where the scaled one is not smaller', async () => {
+    stub(2048, 2048, 500);
+    expect(await scaleDownImage(original('image/png'), 512)).toBe(original('image/png'));
   });
 });
 

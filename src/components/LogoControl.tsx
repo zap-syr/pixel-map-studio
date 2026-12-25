@@ -14,6 +14,8 @@ interface LogoControlProps {
   onChange: (patch: LogoFields) => void;
   /** What else there is to say about the logo, in the line of an upload error. */
   note?: string;
+  /** What an uploaded picture becomes before it is applied. */
+  prepare?: (dataUrl: string) => Promise<string>;
 }
 
 /**
@@ -21,7 +23,7 @@ interface LogoControlProps {
  * Reset (only offered when a custom logo is set). An upload error shows below the row, in the space the
  * section's bottom padding already provides, so nothing moves.
  */
-export default function LogoControl({ targets, onChange, note }: LogoControlProps) {
+export default function LogoControl({ targets, onChange, note, prepare }: LogoControlProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   // Decoding a large image takes a moment: a later upload or Reset must win over it
   const lastAction = useRef(0);
@@ -35,7 +37,8 @@ export default function LogoControl({ targets, onChange, note }: LogoControlProp
     if (!file) return;
     const action = ++lastAction.current;
     try {
-      const url = await readImageAsDataUrl(file);
+      const read = await readImageAsDataUrl(file);
+      const url = prepare ? await prepare(read) : read;
       if (action !== lastAction.current) return;
       setError(null);
       runDetached(() => onChange(logoUploadPatch(url, file.name)));

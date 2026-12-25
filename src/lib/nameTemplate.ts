@@ -41,6 +41,10 @@ export function templateError(template: string, fields: readonly string[]): stri
   return null;
 }
 
+/** What an edit of a template comes to: the text typed where it can be used, else the one that was in use. */
+export const usableTemplate = (draft: string | null, inUse: string, fields: readonly string[]): string =>
+  draft !== null && templateError(draft, fields) === null ? draft : inUse;
+
 /** The file name without its extension. A field the values do not have stays as it is. */
 export function fillTemplate<F extends string>(template: string, values: Readonly<Record<F, string>>): string {
   // Of the template only: a value keeps what the app has always kept of it

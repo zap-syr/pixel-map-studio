@@ -63,6 +63,13 @@ describe('the folders of the settings', () => {
     expect(await ask({ action: 'restore' })).toEqual({ project: null, export: GRIDS });
   });
 
+  it('come back after two resets sent one right after the other', async () => {
+    const before = { project: SHOWS, export: GRIDS };
+    const { ask } = folders(before);
+    await Promise.all([ask({ action: 'reset' }), ask({ action: 'reset' })]);
+    expect(await ask({ action: 'restore' })).toEqual(before);
+  });
+
   it('change nothing for a request that is none', async () => {
     const before = { project: SHOWS, export: null };
     const { ask, save } = folders(before);

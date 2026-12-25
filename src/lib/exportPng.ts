@@ -54,16 +54,17 @@ export function patternFileName(p: PatternConfig, naming = DEFAULT_PNG_NAMING): 
 }
 
 /**
- * PNG file names for a batch of base names; duplicates get a numeric suffix (-2, -3, ...). Names that differ only
- * in letter case are duplicates too: Windows and macOS treat them as the same file.
+ * PNG file names for a batch of base names; duplicates get a numeric suffix (-2, -3, ...), one that no other name
+ * of the batch has taken. Names that differ only in letter case are duplicates too: Windows and macOS treat them
+ * as the same file.
  */
 export function uniquePngNames(baseNames: readonly string[]): string[] {
-  const used = new Map<string, number>();
+  const used = new Set<string>();
   return baseNames.map((base) => {
-    const key = base.toLowerCase();
-    const count = (used.get(key) ?? 0) + 1;
-    used.set(key, count);
-    return count === 1 ? `${base}.png` : `${base}-${count}.png`;
+    let name = base;
+    for (let count = 2; used.has(name.toLowerCase()); count++) name = `${base}-${count}`;
+    used.add(name.toLowerCase());
+    return `${name}.png`;
   });
 }
 

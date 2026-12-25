@@ -77,21 +77,24 @@ export default function FilesSection({ desktop }: { desktop: DesktopBridge }) {
 
   const reset = async () => {
     const before = { pngName, pdfName };
+    // A reset of the names alone must not bring back folders that an earlier one forgot
+    const hadFolders = folders.project !== null || folders.export !== null;
     await ask({ action: 'reset' });
     appSettings.update({ pngName: DEFAULT_PNG_NAME, pdfName: DEFAULT_PDF_NAME });
     return () => {
-      void ask({ action: 'restore' });
+      if (hadFolders) void ask({ action: 'restore' });
       appSettings.update(before);
     };
   };
 
-  const pngExample = `${pngBaseName(activePattern.screenName, 'pattern', formatResolution(activePattern), {
-    template: pngName,
-    project: projectName,
-    // Today: what is stored of the date is never read back
-    date: metadata.date,
-  })}.png`;
-  const pdfExample = pdfFileName({ ...metadata, projectName }, pdfName);
+  const pngExample = (template: string) =>
+    `${pngBaseName(activePattern.screenName, 'pattern', formatResolution(activePattern), {
+      template,
+      project: projectName,
+      // Today: what is stored of the date is never read back
+      date: metadata.date,
+    })}.png`;
+  const pdfExample = (template: string) => pdfFileName({ ...metadata, projectName }, template);
 
   return (
     <SectionFrame

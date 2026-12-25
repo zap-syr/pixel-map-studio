@@ -8,7 +8,16 @@ import {
   fillTemplate,
   insertField,
   templateError,
+  usableTemplate,
 } from './nameTemplate';
+
+describe('usableTemplate', () => {
+  it('is the typed text only where it can be used, else the one in use', () => {
+    const come = (draft: string | null) => usableTemplate(draft, 'Grid-{name}', PNG_FIELDS);
+    expect(come('{name}-{date}')).toBe('{name}-{date}');
+    for (const draft of [null, '', 'Grid-{', '{projekt}', 'a/b']) expect(come(draft)).toBe('Grid-{name}');
+  });
+});
 
 describe('templateError', () => {
   it('accepts the default templates', () => {
