@@ -20,9 +20,9 @@ const NOTCH = 120;
 const MAC_WHEEL_UNIT = 4.000244140625;
 /**
  * A mouse on macOS zooms one step in this time at most: a high resolution wheel reports many times per notch, and
- * nothing in its events says so.
+ * nothing in its events says so. Short enough to keep the notches of a ratchet wheel up to about 30 per second.
  */
-const MAC_STEP_MS = 50;
+const MAC_STEP_MS = 30;
 /** A pause this long ends a gesture. A touchpad reports every frame, its inertia included. */
 const GESTURE_GAP_MS = 250;
 /** One event of a pinch moves less than this; a notch of a mouse wheel with Ctrl moves more. */

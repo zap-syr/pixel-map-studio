@@ -218,14 +218,14 @@ describe('a mouse on macOS', () => {
 describe('a high resolution wheel on macOS', () => {
   const report = () => macWheel(1, 1);
 
-  it('zooms 20 steps a second at most, however often it reports', () => {
+  it('zooms about 33 steps a second at most, however often it reports', () => {
     const events = Array.from({ length: 40 }, report);
-    expect(zoom(run(events, { mac: true, gap: 8 }))).toBeCloseTo(1.1 ** -(1 + (39 * 8) / 50));
+    expect(zoom(run(events, { mac: true, gap: 8 }))).toBeCloseTo(1.1 ** -(1 + (39 * 8) / 30));
   });
 
-  it('keeps every step of notches that come further apart', () => {
-    const events = Array.from({ length: 5 }, report);
-    expect(zoom(run(events, { mac: true, gap: 60 }))).toBeCloseTo(1.1 ** -5);
+  it('keeps every step of notches 30 ms or more apart', () => {
+    const events = Array.from({ length: 10 }, report);
+    expect(zoom(run(events, { mac: true, gap: 30 }))).toBeCloseTo(1.1 ** -10);
   });
 
   it('gives the first notch after a stop its whole step', () => {
