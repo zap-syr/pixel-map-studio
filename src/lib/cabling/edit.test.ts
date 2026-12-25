@@ -91,10 +91,16 @@ describe('other changes', () => {
   });
 
   it('moves a chain only onto a free port that is there', () => {
-    const ports = { slots: getPortSlots(20, 'half', true), units: 2 };
+    const ports = { slots: getPortSlots(20, 'half', true), units: 2, held: [{ unit: 1, port: 5 }] };
     const refused = (unit: number, port: number) => moveChainToPort(chains, 0, { unit, port }, ports).problem;
     expect([refused(1, 2), refused(1, 11), refused(1, 25), refused(3, 1), refused(1, 4)])
       .toEqual(['taken', 'backup', 'out-of-range', 'no-unit', null]);
+    // Port 5 is in the hand-made plan of another screen
+    expect(refused(1, 5)).toBe('taken');
+    expect(moveChainToUnit(chains, 0, 1, [5, 6], { ...ports, held: [{ unit: 2, port: 5 }] }).chains![0]!.port)
+      .toEqual({ unit: 1, port: 1 });
+    expect(moveChainToUnit(chains, 0, 2, [5, 6], { ...ports, held: [{ unit: 2, port: 5 }] }).chains![0]!.port)
+      .toEqual({ unit: 2, port: 6 });
     expect(formatPortProblem({ unit: 1, port: 11 }, 'backup', 2)).toBe('A-B11 is a backup port.');
     expect(moveChainToUnit(chains, 0, 2, [3, 4], ports).chains![0]!.port).toEqual({ unit: 2, port: 3 });
     expect(moveChainToUnit(chains, 0, 2, [], ports)).toEqual({ chains: null, problem: 'taken' });

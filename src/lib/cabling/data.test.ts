@@ -190,7 +190,7 @@ describe('board 8, several units', () => {
     setup.screens.A!.data!.startUnit = 1;
     setup.screens.B!.data!.startUnit = 1;
     const taken = checkData(b, resolveDataCabling([a, b], setup)).find((f) => f.kind === 'start-unit')!;
-    expect(taken).toEqual({ kind: 'start-unit', startUnit: 1, problem: 'full', unit: 2 });
+    expect(taken).toEqual({ kind: 'start-unit', startUnit: 1, problem: 'full', unit: 2, partly: false });
     expect(formatStartUnit(taken)).toBe('Unit A has no room for this screen, it starts on unit B.');
 
     setup.screens.B!.data!.startUnit = 7;

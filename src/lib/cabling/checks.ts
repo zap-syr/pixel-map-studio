@@ -41,7 +41,8 @@ export type Finding =
     }
   /** The plan says `stored`, the chain can only go to `port`: replug, or change the plan. */
   | { kind: 'port-changed'; chain: number; stored: PortRef; port: PortRef | null; problem: PortProblem; units: number }
-  | { kind: 'start-unit'; startUnit: number; problem: 'no-unit' | 'full'; unit: number | null }
+  /** `unit` holds the first chain that was to start there; `partly` when other chains are on the start unit. */
+  | { kind: 'start-unit'; startUnit: number; problem: 'no-unit' | 'full'; unit: number | null; partly: boolean }
   | { kind: 'unconnected'; panels: PanelKey[] }
   | { kind: 'duplicate'; panels: PanelKey[] }
   | { kind: 'removed-panel'; panels: PanelKey[] }
@@ -131,11 +132,14 @@ export function checkData(screen: PatternConfig, cabling: DataCabling): Finding[
   });
 
   if (result.startUnit !== null && result.startProblem) {
+    // The chain the problem was found on: a stored port decides for its chain, not the start unit
+    const placed = result.chains.find((chain) => !chain.stored) ?? result.chains[0];
     findings.push({
       kind: 'start-unit',
       startUnit: result.startUnit,
       problem: result.startProblem,
-      unit: result.chains.find((chain) => chain.port)?.port?.unit ?? null,
+      unit: placed?.port?.unit ?? null,
+      partly: result.chains.some((chain) => chain.port?.unit === result.startUnit),
     });
   }
 

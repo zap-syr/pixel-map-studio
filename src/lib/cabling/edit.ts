@@ -1,6 +1,6 @@
 // Changes of chains by hand, and what is left of them after the screen changes. Every function returns new
 // values and leaves its input alone. Pure; works on data and power chains alike.
-import type { DataChain, DataRouting, PanelKey, PortRef, PowerRouting } from '../../types/cabling';
+import type { CablingSetup, DataChain, DataRouting, PanelKey, PortRef, PowerRouting } from '../../types/cabling';
 import { panelKey } from '../panels';
 import { getPortProblem, type PortProblem, type PortSlot } from './controllers';
 import { areAdjacent, getPanelIndex, getPresentMask, isPresent, toCell, type ScreenGrid } from './grid';
@@ -100,25 +100,41 @@ export function shortenChain<C extends Chain>(chains: readonly C[], index: numbe
   return chains.map((chain, i) => (i === index ? { ...chain, panels: chain.panels.slice(0, length) } : chain));
 }
 
-/** The ports there are: `capacity.slots` of a `DataCabling` and the number of its units. */
+/** The ports there are: `capacity.slots` of a `DataCabling`, the number of its units and what is held. */
 export interface ProjectPorts {
   slots: readonly PortSlot[];
   units: number;
+  held: readonly PortRef[]; // By the hand-made plans of the other screens, `getStoredPorts`
+}
+
+/** The ports in the hand-made plans of the screens, without those of `exceptId`. */
+export function getStoredPorts(
+  screens: readonly { id: string }[],
+  cabling: Pick<CablingSetup, 'screens'>,
+  exceptId: string,
+): PortRef[] {
+  return screens.flatMap(({ id }) => {
+    const data = id === exceptId ? null : cabling.screens[id]?.data;
+    return data?.edited ? data.chains.flatMap((chain) => (chain.port ? [chain.port] : [])) : [];
+  });
 }
 
 export type MoveResult =
   | { chains: DataChain[]; problem: null }
   | { chains: null; problem: PortProblem };
 
+const isSamePort = (a: PortRef | null, b: PortRef) => a?.unit === b.unit && a.port === b.port;
+
 /** Plugs a chain into another port; refused for a port that is held, a backup port or one that is not there. */
 export function moveChainToPort(
   chains: readonly DataChain[],
   index: number,
   port: PortRef,
-  { slots, units }: ProjectPorts,
+  { slots, units, held }: ProjectPorts,
 ): MoveResult {
-  const held = chains.some((c, i) => i !== index && c.port?.unit === port.unit && c.port.port === port.port);
-  const problem = getPortProblem(port, slots, units, held);
+  const taken =
+    chains.some((c, i) => i !== index && isSamePort(c.port, port)) || held.some((other) => isSamePort(other, port));
+  const problem = getPortProblem(port, slots, units, taken);
   if (problem) return { chains: null, problem };
   return { chains: chains.map((chain, i) => (i === index ? { ...chain, port: { ...port } } : chain)), problem: null };
 }
@@ -138,7 +154,7 @@ export function moveChainToUnit(
   if (current?.unit === unit && !getPortProblem(current, ports.slots, ports.units, false)) {
     return { chains: [...chains], problem: null };
   }
-  const port = freePorts[0];
+  const port = freePorts.find((free) => !ports.held.some((other) => isSamePort(other, { unit, port: free })));
   return port === undefined
     ? { chains: null, problem: 'taken' }
     : moveChainToPort(chains, index, { unit, port }, ports);

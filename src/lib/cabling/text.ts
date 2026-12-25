@@ -243,11 +243,27 @@ export function formatPortChanged(finding: {
   return `The plan has this chain on ${planned}. ${why} ${now}`;
 }
 
-export function formatStartUnit(finding: { startUnit: number; problem: 'no-unit' | 'full'; unit: number | null }): string {
+export function formatStartUnit(
+  finding: { startUnit: number; problem: 'no-unit' | 'full'; unit: number | null; partly: boolean },
+): string {
   const chosen = getUnitLetter(finding.startUnit);
   if (finding.problem === 'no-unit') return `The start unit of this screen, unit ${chosen}, is not in the project.`;
-  const instead = finding.unit === null ? '' : `, it starts on unit ${getUnitLetter(finding.unit)}`;
-  return `Unit ${chosen} has no room for this screen${instead}.`;
+  const other = finding.unit === null ? null : `unit ${getUnitLetter(finding.unit)}`;
+  if (finding.partly) {
+    return `Unit ${chosen} has no room for all of this screen${other ? `, the rest is on ${other}` : ''}.`;
+  }
+  return `Unit ${chosen} has no room for this screen${other ? `, it starts on ${other}` : ''}.`;
+}
+
+/** Why `moveScreenToUnit` moved nothing. */
+export function formatScreenMove(
+  move: { problem: 'no-unit' | 'ports' | 'pixels'; needed: number; free: number },
+  unit: number,
+): string {
+  const name = `unit ${getUnitLetter(unit)}`;
+  if (move.problem === 'no-unit') return `There is no ${name}.`;
+  if (move.problem === 'pixels') return `Unit ${getUnitLetter(unit)} has not the pixels left for this screen.`;
+  return `This screen needs ${formatCount(move.needed, 'port')} on ${name}, ${move.free} ${move.free === 1 ? 'is' : 'are'} free.`;
 }
 
 /** "12,533,760 px of 9,000,000 px. Move 6 chains to another unit. Unit A then carries 8,773,632 px (97%, amber)." */

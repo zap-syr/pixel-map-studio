@@ -75,6 +75,7 @@ export interface DataPlan {
   routed: boolean;
   edited: boolean;
   startUnit: number | null;
+  counted: boolean; // Planned with a capacity
   problem: 'panel-too-large' | null;
   chains: { panels: PanelKey[]; stored: PortRef | null; load: ChainLoad | null }[];
 }
@@ -103,6 +104,7 @@ export function planScreenData(
     routed: !!routing,
     edited: routing?.edited ?? false,
     startUnit: routing?.startUnit ?? null,
+    counted: capacity !== null,
     problem: tooLarge ? 'panel-too-large' : null,
     chains: chains.map(({ panels, port }) => ({
       panels,
@@ -158,14 +160,15 @@ function assignPorts(
       const taken = units[stored.unit - 1]?.used.has(stored.port) ?? false;
       const problem = getPortProblem(stored, slots, units.length, taken);
       problems[s]![i] = problem;
-      return problem ? null : take(stored.unit - 1, stored.port, load!.px);
+      // No load in a stale plan; the stored port is still held
+      return problem ? null : take(stored.unit - 1, stored.port, load?.px ?? 0);
     });
   });
 
   type Pending = { i: number; px: number }[];
   // The chains of each screen without a port yet
   const open: Pending[] = plans.map((plan, s) =>
-    plan.chains.flatMap((chain, i) => (ports[s]![i] ? [] : [{ i, px: chain.load!.px }])),
+    plan.chains.flatMap((chain, i) => (ports[s]![i] ? [] : [{ i, px: chain.load?.px ?? 0 }])),
   );
   /** From unit `at` on; returns the chains that found no room. */
   const forward = (result: (PortRef | null)[], pending: Pending, at: number): Pending => {
@@ -219,7 +222,8 @@ export interface DataScreenResult {
   name: string;
   routed: boolean;
   edited: boolean;
-  problem: 'panel-too-large' | null;
+  /** `stale-plan`: planned without the capacity it is assigned with, so without loads. Plan the screen again. */
+  problem: 'panel-too-large' | 'stale-plan' | null;
   chains: ResolvedDataChain[];
   /** Present panels that reach no port; empty for a screen that is not routed or without a result. */
   unconnected: PanelKey[];
@@ -337,9 +341,11 @@ export function assignData(
         load,
       };
     });
+    const stale = !!capacity && plan.routed && !plan.counted;
+    const screenProblem = stale ? 'stale-plan' : plan.problem;
     let unconnected: PanelKey[] = [];
     // Automatic chains hold every present panel, so there is nothing to look for while each has a port
-    const complete = !plan.edited && !plan.problem && chains.every((chain) => chain.port);
+    const complete = !plan.edited && !screenProblem && chains.every((chain) => chain.port);
     if (plan.routed && capacity && !complete) {
       unconnected = getUnfedPanels(plan.grid, chains.filter((chain) => chain.port));
     }
@@ -352,7 +358,7 @@ export function assignData(
       else if (first && first.port?.unit !== plan.startUnit) startProblem = 'full';
     }
     const { id, name, routed, edited, startUnit } = plan;
-    return { id, name, routed, edited, problem: plan.problem, chains, unconnected, startUnit, startProblem };
+    return { id, name, routed, edited, problem: screenProblem, chains, unconnected, startUnit, startProblem };
   });
 
   const unverified: Unverified[] = [...(capacity?.unverified ?? [])];
@@ -388,11 +394,12 @@ export function getUnitsNeeded(screens: readonly DataScreen[], cabling: Pick<Cab
 }
 
 /**
- * The routing of a screen as an edited plan with fixed port numbers, the start of every change by hand. Call it
- * before each change. Stored numbers are kept, also ones that cannot be used now; chains without one get the
- * port they have.
+ * The routing of a screen as an edited plan with fixed port numbers. Stored numbers are kept, also ones that
+ * cannot be used now; chains without one get the port they have. An automatic screen without chains (no result
+ * yet) stays automatic. Changes go through `editData`, which calls this.
  */
 export function toEditedData(routing: DataRouting, result: DataScreenResult): DataRouting {
+  if (!routing.edited && result.chains.length === 0) return routing;
   const chains = routing.edited
     ? routing.chains.map((chain, i) => (chain.port ? chain : { ...chain, port: result.chains[i]?.port ?? null }))
     : result.chains.map(({ panels, port }) => ({ panels: [...panels], port }));

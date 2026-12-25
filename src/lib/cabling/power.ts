@@ -285,6 +285,8 @@ export function resolvePower(screen: PowerScreen, cabling: ScreenCabling, supply
 export interface ProjectPower {
   screens: PowerResult[];    // With their phases, in the order given
   phases: PhaseLoads | null; // Of all circuits of the project together
+  /** Screens with panels that the loads do not include: not routed, no power data or no circuit. */
+  missing: { id: string; name: string }[];
 }
 
 /** Balances the phases over the whole project, screen by screen in list order. */
@@ -300,7 +302,10 @@ export function balanceProject(results: readonly PowerResult[], supply: SupplySe
     const chains = result.chains.map((chain) => (chain.load ? { ...chain, phase: all[next++]!.phase } : chain));
     return { ...result, chains, phases: result.limit ? getPhaseLoads(all.slice(from, next), supply) : null };
   });
-  return { screens, phases: all.length > 0 ? getPhaseLoads(all, supply) : null };
+  const missing = results
+    .filter((result) => result.totals?.panels !== 0 && !result.chains.some((chain) => chain.load))
+    .map(({ id, name }) => ({ id, name }));
+  return { screens, phases: all.length > 0 ? getPhaseLoads(all, supply) : null, missing };
 }
 
 export function resolveProjectPower(
@@ -314,10 +319,12 @@ export function resolveProjectPower(
 }
 
 /**
- * The circuits of a screen as an edited plan with fixed numbers and phases, the start of every change by hand.
- * Call it before each change, with the screen's result out of `balanceProject`.
+ * The circuits of a screen as an edited plan with fixed numbers and phases, out of the screen's result of
+ * `balanceProject`. An automatic screen without circuits (no result yet) stays automatic. Changes go through
+ * `editPower`, which calls this.
  */
 export function toEditedPower(routing: PowerRouting, result: PowerResult): PowerRouting {
+  if (!routing.edited && result.chains.length === 0) return routing;
   const chains = routing.edited
     ? routing.chains.map((chain, i) => ({
         ...chain,
