@@ -29,7 +29,7 @@ export const NOTICE_MAX_LINES = 5;
 const NOTICE_SIZE = 6.5;
 const NOTICE_LINE = 7.8;
 
-/** The logo of the app, sized to leave the cell the air of an uploaded one (about 94 of its 112 pt). */
+/** The logo of the app takes about 101 of the 112 pt of its cell. */
 const APP_MARK_H = 17;
 const APP_NAME_SIZE = 10;
 const APP_LOGO_GAP = 3.6;

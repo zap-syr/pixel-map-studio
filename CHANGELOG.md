@@ -27,8 +27,9 @@ not lost without a question.
 - PixelMap Studio is now called ScreenMap Studio
 - Project files are saved as `.smstudio`. Files with the former extension
   `.pixelmap` still open
-- The desktop versions install as a new program: save open work of 1.0.0 to a
-  project file, then remove PixelMap Studio
+- The desktop versions install as a new program. Before you remove PixelMap
+  Studio 1.0.0, save open work to a project file and note your PDF export
+  settings: they are not carried over
 - The density setting moved from the gear button to the View menu
 - Enter confirms the value of a field and leaves it
 - The LED Wall / Projection switch stays in the center of the window at any
