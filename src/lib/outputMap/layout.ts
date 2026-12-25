@@ -102,10 +102,13 @@ export function zoomLayout(
 }
 
 const MIN_FIT_SCALE = 0.005;
+/** Share of the scale Fit gives up for a fuller first row. */
+const FIRST_ROW_SCALE_LOSS = 0.05;
 
 /**
  * Scale of "Fit": the fewest rows whose frames are still wide enough for their headers, at the largest
- * scale of that many rows. A map too big for that gets the largest scale that fits at all.
+ * scale of that many rows, or a little below it when that puts more frames into the first row (a wall of eight
+ * reads as 4, 4, not as 3, 3, 2). A map too big for that gets the largest scale that fits at all.
  */
 export function getFitScale(
   outputs: readonly FrameSource[],
@@ -131,7 +134,16 @@ export function getFitScale(
         else high = middle;
       }
     }
-    if (low * reference >= MIN_FRAME_WIDTH) return low;
+    if (low * reference >= MIN_FRAME_WIDTH) {
+      const inFirstRow = layoutFrames(outputs, low, viewport.width, spacing).rows[0]!.length;
+      for (let count = outputs.length; count > inFirstRow; count--) {
+        const widths = outputs.slice(0, count).reduce((sum, o) => sum + o.width, 0);
+        const scale = Math.min(low, (viewport.width - (count - 1) * spacing.gap) / widths);
+        const readable = scale * reference >= MIN_FRAME_WIDTH;
+        if (scale >= low * (1 - FIRST_ROW_SCALE_LOSS) && readable && fits(scale, maxRows)) return scale;
+      }
+      return low;
+    }
     best = Math.max(best, low);
   }
   return best;

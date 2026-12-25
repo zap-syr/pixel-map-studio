@@ -19,7 +19,10 @@ export interface OutputSlice extends PanelSpan {
   id: string;
   /** Reference to PatternConfig; one screen may have several slices. */
   patternId: string;
-  /** Top-left corner in output pixels, after rotation. Integers, may lie outside the output. */
+  /**
+   * Top-left corner in output pixels, after rotation, of the slice as stored; a slice clipped by a shrunk grid
+   * shows a part of that box. Integers, may lie outside the output.
+   */
   x: number;
   y: number;
   rotation: SliceRotation;

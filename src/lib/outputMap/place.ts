@@ -2,6 +2,7 @@
 import type { Rect, Size } from '../../types/canvas';
 import type { MediaOutput, OutputMap, OutputSlice, PanelSpan } from '../../types/outputMap';
 import type { PatternConfig } from '../../types/pattern';
+import { getTotalResolution } from '../calc';
 import type { IdFactory } from '../fileFields';
 import { randomId } from '../id';
 import { countPanels, getCoverage, getMaskBounds, getScreenSlices, selectPanels, type Coverage } from './coverage';
@@ -204,8 +205,8 @@ export function placeScreenAt(
 }
 
 /**
- * The ways to cut a block that fits no output into equal pieces of whole panels, one per output size, fewest
- * pieces first. Pieces that are only holes are left out.
+ * The ways to cut a block into pieces of whole panels, each as large as one output size holds (the last column
+ * and row of pieces take the rest), fewest pieces first. Pieces that are only holes are left out.
  */
 function getCuts(
   pattern: PatternConfig,
@@ -253,20 +254,98 @@ interface Attempt {
   missedPanels: number;
 }
 
-/** Places the pieces on a copy of the rooms. */
+/**
+ * Places the pieces on a copy of the rooms. Pieces of a cut screen go into the smallest outputs that hold them,
+ * so the larger ones stay for screens that cannot be cut.
+ */
 function tryPieces(
   rooms: readonly Room[],
   pattern: PatternConfig,
   pieces: readonly PanelSpan[],
   needed: Uint8Array,
+  smallestFirst: boolean,
 ): Attempt {
   const attempt: Attempt = { rooms: copyRooms(rooms), placed: [], missedPanels: 0 };
+  // Stable: outputs of one size keep the order of the list
+  const order = smallestFirst
+    ? attempt.rooms.toSorted((a, b) => a.output.width * a.output.height - b.output.width * b.output.height)
+    : attempt.rooms;
   for (const span of pieces) {
-    const place = takePlace(attempt.rooms, getSpanRect(span, pattern));
+    const place = takePlace(order, getSpanRect(span, pattern));
     if (place) attempt.placed.push({ span, ...place });
     else attempt.missedPanels += countNeeded(needed, pattern.cols, span);
   }
   return attempt;
+}
+
+const holds = (output: Size, { width, height }: Size) => width <= output.width && height <= output.height;
+
+/** A screen that no output holds whole: only such a screen is ever cut, and so is every rest of it. */
+function mustCut(pattern: PatternConfig, outputs: readonly MediaOutput[]): boolean {
+  return !outputs.some((o) => holds(o, getTotalResolution(pattern)));
+}
+
+/**
+ * One round over what is not placed: every block takes the cut that places the most of it. Screens go largest
+ * first, with `wholeFirst` those that are not cut before the others.
+ */
+function placeRound(
+  map: OutputMap,
+  patterns: readonly PatternConfig[],
+  wholeFirst: boolean,
+  newId: IdFactory,
+): AddResult {
+  const jobs = patterns
+    .map((pattern) => {
+      const coverage = getCoverage(pattern, getScreenSlices(map, pattern.id));
+      const needed = selectPanels(coverage, (count) => count === 0);
+      const area = countPanels(needed) * pattern.panelResX * pattern.panelResY;
+      return { pattern, needed, area, cut: mustCut(pattern, map.outputs), spans: getUnplacedSpans(coverage) };
+    })
+    .filter((job) => job.area > 0)
+    // Stable, so screens of one size keep the order of the list
+    .sort((a, b) => (wholeFirst ? Number(a.cut) - Number(b.cut) : 0) || b.area - a.area);
+
+  let rooms = getRooms(map, patterns);
+  const added = new Map<string, OutputSlice[]>();
+  const sliceIds: string[] = [];
+
+  for (const { pattern, needed, cut, spans } of jobs) {
+    for (const span of spans) {
+      const cuts = cut ? getCuts(pattern, span, map.outputs, needed) : [[span]];
+      let best: Attempt | null = null;
+      for (const pieces of cuts) {
+        const attempt = tryPieces(rooms, pattern, pieces, needed, cut);
+        if (!best || attempt.missedPanels < best.missedPanels) best = attempt;
+        if (best.missedPanels === 0) break;
+      }
+      if (!best) continue;
+      rooms = best.rooms;
+      for (const { span: piece, outputId, x, y } of best.placed) {
+        const slice = createSlice(pattern, piece, { x, y }, newId);
+        addTo(added, outputId, slice);
+        sliceIds.push(slice.id);
+      }
+    }
+  }
+  return { map: appendSlices(map, added), sliceIds };
+}
+
+/** Rounds until one adds nothing, so that running again changes nothing: what is left is cut anew each time. */
+function placeAll(
+  map: OutputMap,
+  patterns: readonly PatternConfig[],
+  wholeFirst: boolean,
+  newId: IdFactory,
+): AddResult {
+  let current = map;
+  const sliceIds: string[] = [];
+  for (;;) {
+    const round = placeRound(current, patterns, wholeFirst, newId);
+    if (round.sliceIds.length === 0) return { map: current, sliceIds };
+    current = round.map;
+    sliceIds.push(...round.sliceIds);
+  }
 }
 
 export type UnplacedReason = 'no-outputs' | 'no-room' | 'panel-too-large';
@@ -282,9 +361,24 @@ export interface AutoPlaceResult extends AddResult {
   unplaced: UnplacedScreen[];
 }
 
+/** The screens with panels in no slice, in the order of the list, and why. */
+function getUnplaced(map: OutputMap, patterns: readonly PatternConfig[]): UnplacedScreen[] {
+  return patterns.flatMap((pattern) => {
+    const coverage = getCoverage(pattern, getScreenSlices(map, pattern.id));
+    const panels = countPanels(selectPanels(coverage, (count) => count === 0));
+    if (panels === 0) return [];
+    const panel = { width: pattern.panelResX, height: pattern.panelResY };
+    let reason: UnplacedReason = 'no-room';
+    if (map.outputs.length === 0) reason = 'no-outputs';
+    else if (!map.outputs.some((o) => holds(o, panel))) reason = 'panel-too-large';
+    return [{ patternId: pattern.id, panels, reason }];
+  });
+}
+
 /**
- * Places what is not placed yet, largest first, without rotation. A block that fits no output is cut into the
- * fewest equal slices of whole columns or rows that all find room (else as much as possible is placed).
+ * Places what is not placed yet, without rotation, largest first. A screen that fits no output is cut into
+ * slices of whole columns or rows: the fewest that all find room, else as much as possible. When something is
+ * left over, the screens that stay whole are tried first; that order is taken if it places everything.
  * Existing slices are never moved or removed.
  */
 export function autoPlace(
@@ -292,52 +386,11 @@ export function autoPlace(
   patterns: readonly PatternConfig[],
   newId: IdFactory = randomId,
 ): AutoPlaceResult {
-  const jobs = patterns
-    .map((pattern) => {
-      const coverage = getCoverage(pattern, getScreenSlices(map, pattern.id));
-      const needed = selectPanels(coverage, (count) => count === 0);
-      const panels = countPanels(needed);
-      const area = panels * pattern.panelResX * pattern.panelResY;
-      return { pattern, needed, panels, area, spans: getUnplacedSpans(coverage) };
-    })
-    .filter((job) => job.panels > 0)
-    // Stable, so screens of one size keep the order of the list
-    .sort((a, b) => b.area - a.area);
-
-  let rooms = getRooms(map, patterns);
-  const added = new Map<string, OutputSlice[]>();
-  const sliceIds: string[] = [];
-  const unplaced: UnplacedScreen[] = [];
-
-  for (const { pattern, needed, spans } of jobs) {
-    let missed = 0;
-    let reason: UnplacedReason = map.outputs.length === 0 ? 'no-outputs' : 'no-room';
-    for (const span of spans) {
-      const size = getSpanRect(span, pattern);
-      const fitsSomeOutput = map.outputs.some((o) => size.width <= o.width && size.height <= o.height);
-      const cuts = fitsSomeOutput ? [[span]] : getCuts(pattern, span, map.outputs, needed);
-      let best: Attempt | null = null;
-      for (const pieces of cuts) {
-        const attempt = tryPieces(rooms, pattern, pieces, needed);
-        if (!best || attempt.missedPanels < best.missedPanels) best = attempt;
-        if (best.missedPanels === 0) break;
-      }
-      if (!best) {
-        missed += countNeeded(needed, pattern.cols, span);
-        const panelFits = map.outputs.some((o) => pattern.panelResX <= o.width && pattern.panelResY <= o.height);
-        if (map.outputs.length > 0 && !panelFits) reason = 'panel-too-large';
-        continue;
-      }
-      missed += best.missedPanels;
-      rooms = best.rooms;
-      for (const { span: piece, outputId, x, y } of best.placed) {
-        const slice = createSlice(pattern, piece, { x, y }, newId);
-        addTo(added, outputId, slice);
-        sliceIds.push(slice.id);
-      }
-    }
-    if (missed > 0) unplaced.push({ patternId: pattern.id, panels: missed, reason });
+  const result = placeAll(map, patterns, false, newId);
+  const unplaced = getUnplaced(result.map, patterns);
+  if (unplaced.length > 0 && patterns.some((p) => mustCut(p, map.outputs))) {
+    const other = placeAll(map, patterns, true, newId);
+    if (getUnplaced(other.map, patterns).length === 0) return { ...other, unplaced: [] };
   }
-
-  return { map: appendSlices(map, added), sliceIds, unplaced };
+  return { ...result, unplaced };
 }

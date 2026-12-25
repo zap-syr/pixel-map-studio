@@ -192,6 +192,48 @@ describe('autoPlace', () => {
     expectClean(result.map, [holed]);
   });
 
+  it('puts cut pieces into the smaller outputs, so a screen that stays whole keeps the large one', () => {
+    const uhdFirst = mapOf(uhd(1), ...Array.from({ length: 8 }, (_, i) => fhd(i + 2)));
+    const result = autoPlace(uhdFirst, SCREENS, counter());
+    expect(result.unplaced).toEqual([]);
+    expect(summary(result.map, SCREENS)[0]).toEqual(['CENTER @ 0,0', 'IMAG L @ 0,1152', 'IMAG R @ 800,1152']);
+    expectClean(result.map, SCREENS);
+  });
+
+  it('places the whole screens first when the cut ones would leave them no room', () => {
+    const map = mapOf(uhd(1), uhd(2), ...Array.from({ length: 8 }, (_, i) => fhd(i + 3)));
+    const result = autoPlace(map, SCREENS, counter());
+    expect(result.unplaced).toEqual([]);
+    expectClean(result.map, SCREENS);
+  });
+
+  it('cuts the rest of a cut screen again in the same run', () => {
+    // 3200 x 2400: the UHD takes 5 rows, the last row is halved into the Full HD output
+    const big = screen('B', 8, 6, 400);
+    const result = autoPlace(mapOf(fhd(1), uhd(2)), [big], counter());
+    expect(result.unplaced).toEqual([]);
+    expectClean(result.map, [big]);
+    expect(autoPlace(result.map, [big]).map).toBe(result.map);
+  });
+
+  it('has nothing left to do on a second run', () => {
+    let seed = 7;
+    const random = (limit: number) => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % limit;
+    };
+    for (let run = 0; run < 1500; run++) {
+      const screens = Array.from({ length: 1 + random(3) }, (_, i) =>
+        screen(`S${i}`, 1 + random(24), 1 + random(12), 100 * (1 + random(4))),
+      );
+      const outputs = Array.from({ length: 1 + random(5) }, (_, i) => (random(2) ? fhd(i + 1) : uhd(i + 1)));
+      const result = autoPlace(mapOf(...outputs), screens, counter());
+      const again = autoPlace(result.map, screens, counter('again'));
+      expect(again.sliceIds).toEqual([]);
+      expect(again.unplaced).toEqual(result.unplaced);
+    }
+  });
+
   it('completes a partly placed screen, also with single panel screens', () => {
     const one = screen('1', 1, 1, 1);
     const map = mapOf(uhd(1, [slice('a', MAIN, { col: 1, cols: 7, rows: 3 })]), ...[2, 3, 4, 5].map((n) => uhd(n)));

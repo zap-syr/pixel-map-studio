@@ -39,22 +39,56 @@ function changeSlices(map: OutputMap, change: (slice: OutputSlice) => OutputSlic
   return changed ? { ...map, outputs } : map;
 }
 
-export function setSlicePosition(map: OutputMap, sliceId: string, x: number, y: number): OutputMap {
-  const next = { x: clampPosition(x), y: clampPosition(y) };
-  return changeSlices(map, (s) => (s.id !== sliceId || (s.x === next.x && s.y === next.y) ? s : { ...s, ...next }));
+/** From the stored corner of a slice to the corner of what it shows: 0 unless a shrunk grid clips it. */
+function getClipOffset(slice: OutputSlice, patterns: readonly PatternConfig[]): { x: number; y: number } {
+  const pattern = patterns.find((p) => p.id === slice.patternId);
+  const placed = pattern && getPlacedSlice(slice, pattern);
+  return placed ? { x: placed.rect.x - slice.x, y: placed.rect.y - slice.y } : { x: 0, y: 0 };
+}
+
+/** The stored corner that puts what the slice shows at x, y. */
+function getStoredPosition(slice: OutputSlice, x: number, y: number, patterns: readonly PatternConfig[]) {
+  const offset = getClipOffset(slice, patterns);
+  return { x: clampPosition(x) - offset.x, y: clampPosition(y) - offset.y };
+}
+
+function setStoredPosition(map: OutputMap, sliceId: string, x: number, y: number): OutputMap {
+  return changeSlices(map, (s) => (s.id !== sliceId || (s.x === x && s.y === y) ? s : { ...s, x, y }));
+}
+
+/** `x`, `y` are where the visible top-left corner of the slice goes. */
+export function setSlicePosition(
+  map: OutputMap,
+  sliceId: string,
+  x: number,
+  y: number,
+  patterns: readonly PatternConfig[],
+): OutputMap {
+  const found = findSlice(map, sliceId);
+  if (!found) return map;
+  const next = getStoredPosition(found.slice, x, y, patterns);
+  return setStoredPosition(map, sliceId, next.x, next.y);
 }
 
 export function nudgeSlice(map: OutputMap, sliceId: string, dx: number, dy: number): OutputMap {
   const found = findSlice(map, sliceId);
-  return found ? setSlicePosition(map, sliceId, found.slice.x + dx, found.slice.y + dy) : map;
+  if (!found) return map;
+  return setStoredPosition(map, sliceId, clampPosition(found.slice.x + dx), clampPosition(found.slice.y + dy));
 }
 
-/** Places a slice at a position of an output; coming from another output it lands on top. */
-export function moveSlice(map: OutputMap, sliceId: string, outputId: string, x: number, y: number): OutputMap {
+/** Places a slice at a position of an output (as setSlicePosition); from another output it lands on top. */
+export function moveSlice(
+  map: OutputMap,
+  sliceId: string,
+  outputId: string,
+  x: number,
+  y: number,
+  patterns: readonly PatternConfig[],
+): OutputMap {
   const found = findSlice(map, sliceId);
   if (!found || !map.outputs.some((o) => o.id === outputId)) return map;
-  if (found.output.id === outputId) return setSlicePosition(map, sliceId, x, y);
-  const moved = { ...found.slice, x: clampPosition(x), y: clampPosition(y) };
+  if (found.output.id === outputId) return setSlicePosition(map, sliceId, x, y, patterns);
+  const moved = { ...found.slice, ...getStoredPosition(found.slice, x, y, patterns) };
   const outputs = map.outputs.map((output) => {
     if (output.id === found.output.id) return { ...output, slices: output.slices.filter((s) => s.id !== sliceId) };
     if (output.id === outputId) return { ...output, slices: [...output.slices, moved] };
@@ -63,9 +97,15 @@ export function moveSlice(map: OutputMap, sliceId: string, outputId: string, x: 
   return { ...map, outputs };
 }
 
-/** Turns a slice by 90 degrees clockwise; its top-left corner stays. */
-export function rotateSlice(map: OutputMap, sliceId: string): OutputMap {
-  return changeSlices(map, (s) => (s.id === sliceId ? { ...s, rotation: rotateClockwise(s.rotation) } : s));
+/** Turns a slice by 90 degrees clockwise; its visible top-left corner stays. */
+export function rotateSlice(map: OutputMap, sliceId: string, patterns: readonly PatternConfig[]): OutputMap {
+  return changeSlices(map, (s) => {
+    if (s.id !== sliceId) return s;
+    const turned = { ...s, rotation: rotateClockwise(s.rotation) };
+    const before = getClipOffset(s, patterns);
+    const after = getClipOffset(turned, patterns);
+    return { ...turned, x: s.x + before.x - after.x, y: s.y + before.y - after.y };
+  });
 }
 
 export function removeSlice(map: OutputMap, sliceId: string): OutputMap {
@@ -88,7 +128,7 @@ export function acceptGrid(map: OutputMap, pattern: PatternConfig): OutputMap {
       return slice;
     }
     const placed = getPlacedSlice(slice, pattern);
-    return placed ? { ...slice, ...placed.span, grid } : [];
+    return placed ? { ...slice, ...placed.span, x: placed.rect.x, y: placed.rect.y, grid } : [];
   });
 }
 
@@ -108,14 +148,14 @@ export function getSplitRange(span: PanelSpan, axis: SplitAxis): { min: number; 
 }
 
 /**
- * The split offered at first: along the side that leaves the output (else the one that can be cut), after the
- * last panel that still fits from where the slice stands. Falls back to halves.
+ * The split offered at first: along the side that leaves the output (else the one that can be cut), where the
+ * part that fits ends, or where the part sticking out at the left or top does. Falls back to halves.
  */
 export function getDefaultSplit(output: MediaOutput, placed: PlacedSlice, axis?: SplitAxis): Split | null {
   const { pattern, span, slice, rect } = placed;
   const turned = slice.rotation === 90 || slice.rotation === 270;
-  const overflowsX = rect.x + rect.width > output.width;
-  const overflowsY = rect.y + rect.height > output.height;
+  const overflowsX = rect.x < 0 || rect.x + rect.width > output.width;
+  const overflowsY = rect.y < 0 || rect.y + rect.height > output.height;
   const overflowsColumns = turned ? overflowsY : overflowsX;
   const overflowsRows = turned ? overflowsX : overflowsY;
 
@@ -125,15 +165,24 @@ export function getDefaultSplit(output: MediaOutput, placed: PlacedSlice, axis?:
   if (!range) return null;
 
   const alongX = (chosen === 'column') !== turned;
+  // At these turns it is the higher columns or rows that stand at the left or top of the output
+  const reversed =
+    chosen === 'column'
+      ? slice.rotation === 180 || slice.rotation === 270
+      : slice.rotation === 90 || slice.rotation === 180;
   const side = alongX ? output.width : output.height;
-  const position = alongX ? slice.x : slice.y;
+  const position = alongX ? rect.x : rect.y;
   const panel = chosen === 'column' ? pattern.panelResX : pattern.panelResY;
   const count = chosen === 'column' ? span.cols : span.rows;
 
-  let fit = Math.floor((side - Math.max(0, position)) / panel);
-  if (fit < 1 || fit >= count) fit = Math.floor(side / panel);
-  if (fit < 1 || fit >= count) fit = Math.ceil(count / 2);
-  return { axis: chosen, after: range.min + fit - 1 };
+  // Panels of the part nearer to the left or top
+  let near =
+    position < 0 && position + count * panel <= side
+      ? Math.ceil(-position / panel)
+      : Math.floor((side - Math.max(0, position)) / panel);
+  if (near < 1 || near >= count) near = Math.floor(side / panel);
+  if (near < 1 || near >= count) near = Math.ceil(count / 2);
+  return { axis: chosen, after: reversed ? range.max + 1 - near : range.min + near - 1 };
 }
 
 /**
@@ -170,7 +219,9 @@ export function splitSlice(
     const rect = getSpanRect(part, placed.pattern);
     const local = { ...rect, x: rect.x - source.x, y: rect.y - source.y };
     const at = rotateSubRect(local, source, slice.rotation);
-    return { ...slice, ...part, id: ids[index]!, x: clampPosition(slice.x + at.x), y: clampPosition(slice.y + at.y) };
+    const x = clampPosition(placed.rect.x + at.x);
+    const y = clampPosition(placed.rect.y + at.y);
+    return { ...slice, ...part, id: ids[index]!, x, y };
   });
   return { map: changeSlices(map, (s) => (s.id === sliceId ? parts : s)), sliceIds: ids };
 }

@@ -26,6 +26,7 @@ import {
   counter,
   fhd,
   mapOf,
+  output,
   overviewMap,
   screen,
   slice,
@@ -39,20 +40,21 @@ describe('moving', () => {
     map = nudgeSlice(map, 'a', NUDGE_PX, 0);
     map = nudgeSlice(map, 'a', 0, -NUDGE_BIG_PX);
     expect(findSlice(map, 'a')!.slice).toMatchObject({ x: 1, y: -10 });
-    expect(findSlice(setSlicePosition(map, 'a', 2.6, 1e9), 'a')!.slice).toMatchObject({ x: 3, y: MAX_POSITION_PX });
+    const far = setSlicePosition(map, 'a', 2.6, 1e9, SCREENS);
+    expect(findSlice(far, 'a')!.slice).toMatchObject({ x: 3, y: MAX_POSITION_PX });
   });
 
   it('returns the same map when nothing changes', () => {
     const map = overviewMap();
-    expect(setSlicePosition(map, 'a', 0, 0)).toBe(map);
+    expect(setSlicePosition(map, 'a', 0, 0, SCREENS)).toBe(map);
     expect(nudgeSlice(map, 'nothing', 1, 1)).toBe(map);
-    expect(moveSlice(map, 'a', 'no output', 0, 0)).toBe(map);
+    expect(moveSlice(map, 'a', 'no output', 0, 0, SCREENS)).toBe(map);
     expect(removeSlice(map, 'nothing')).toBe(map);
     expect(splitSlice(map, 'nothing', { axis: 'column', after: 1 }, SCREENS)).toBeNull();
   });
 
   it('moves a slice on top of another output', () => {
-    const map = moveSlice(overviewMap(), 'a', 'out-2', 10, 20);
+    const map = moveSlice(overviewMap(), 'a', 'out-2', 10, 20, SCREENS);
     expect(map.outputs.map((o) => o.slices.map((s) => s.id))).toEqual([[], ['b', 'a'], ['l', 'r']]);
     expect(findSlice(map, 'a')!.slice).toMatchObject({ x: 10, y: 20 });
   });
@@ -61,7 +63,7 @@ describe('moving', () => {
     let map = overviewMap();
     const turns: SliceRotation[] = [];
     for (let i = 0; i < 4; i++) {
-      map = rotateSlice(map, 'r');
+      map = rotateSlice(map, 'r', SCREENS);
       turns.push(findSlice(map, 'r')!.slice.rotation);
     }
     expect(turns).toEqual([90, 180, 270, 0]);
@@ -132,10 +134,88 @@ describe('splitting', () => {
     expect(getDefaultSplit(turned, getPlacedSlices(turned, [tall])[0]!)).toEqual({ axis: 'row', after: 10 });
   });
 
+  it('offers the part that fits at every rotation, whichever columns or rows those are', () => {
+    const wide = screen('MAIN', 30, 10);
+    const tall = screen('T', 4, 15);
+    const cases = [
+      // At 180 and 270 the higher columns stand at the left or top, at 90 and 180 the higher rows
+      { pattern: wide, rotation: 0, split: { axis: 'column', after: 20 } },
+      { pattern: wide, rotation: 90, split: { axis: 'column', after: 20 } },
+      { pattern: wide, rotation: 180, split: { axis: 'column', after: 10 } },
+      { pattern: wide, rotation: 270, split: { axis: 'column', after: 10 } },
+      { pattern: tall, rotation: 0, split: { axis: 'row', after: 11 } },
+      { pattern: tall, rotation: 90, split: { axis: 'row', after: 4 } },
+      { pattern: tall, rotation: 180, split: { axis: 'row', after: 4 } },
+      { pattern: tall, rotation: 270, split: { axis: 'row', after: 11 } },
+    ] as const;
+    for (const { pattern, rotation, split } of cases) {
+      const turned = rotation % 180 !== 0;
+      // The long side of the screen leaves the output: UHD, stood on end for a turned slice
+      const slices = [slice('a', pattern, { rotation })];
+      const out = turned ? output(1, 2160, 3840, slices) : uhd(1, slices);
+      const offered = getDefaultSplit(out, getPlacedSlices(out, [pattern])[0]!);
+      expect(offered).toEqual(split);
+      const result = splitSlice(mapOf(out), 'a', offered!, [pattern], counter())!;
+      const parts = getPlacedSlices(result.map.outputs[0]!, [pattern]);
+      // One of the two parts is inside the output, starting at its corner
+      expect(
+        parts.filter(
+          ({ rect }) =>
+            rect.x === 0 && rect.y === 0 && rect.width <= out.width && rect.height <= out.height,
+        ),
+      ).toHaveLength(1);
+    }
+  });
+
+  it('cuts off what sticks out at the left', () => {
+    const wide = screen('M', 30, 10);
+    const out = uhd(1, [slice('a', wide, { x: -1920 })]);
+    expect(getDefaultSplit(out, getPlacedSlices(out, [wide])[0]!)).toEqual({ axis: 'column', after: 10 });
+  });
+
   it('halves a slice that no position would explain', () => {
     const huge = screen('huge', 4, 1, 4000);
     const out = fhd(1, [slice('a', huge)]);
     expect(getDefaultSplit(out, getPlacedSlices(out, [huge])[0]!)).toEqual({ axis: 'column', after: 2 });
+  });
+});
+
+describe('a slice clipped by a shrunk grid', () => {
+  // Placed with 10 columns of 100 px, 8 are left
+  const eight = screen('S', 8, 1, 100);
+  const stale = (rotation: SliceRotation) =>
+    mapOf(uhd(1, [slice('s', eight, { cols: 10, grid: { cols: 10, rows: 1 }, x: 40, y: 60, rotation })]));
+  const rectOf = (map: ReturnType<typeof stale>) => getPlacedSlices(map.outputs[0]!, [eight])[0]!.rect;
+
+  it('keeps what is left where it was, at every rotation', () => {
+    expect([0, 90, 180, 270].map((r) => rectOf(stale(r as SliceRotation)))).toEqual([
+      { x: 40, y: 60, width: 800, height: 100 },
+      { x: 40, y: 60, width: 100, height: 800 },
+      { x: 240, y: 60, width: 800, height: 100 },
+      { x: 40, y: 260, width: 100, height: 800 },
+    ]);
+  });
+
+  it('keeps it there when the new grid is accepted and when it is split', () => {
+    for (const rotation of [0, 90, 180, 270] as const) {
+      const map = stale(rotation);
+      const before = rectOf(map);
+      const accepted = acceptGrid(map, eight);
+      expect(rectOf(accepted)).toEqual(before);
+      expect(findSlice(accepted, 's')!.slice).toMatchObject({ cols: 8, x: before.x, y: before.y });
+      const matrix = getOutputDrawPlan(map.outputs[0]!, [eight]).items[0]!.matrix;
+      const split = splitSlice(map, 's', { axis: 'column', after: 3 }, [eight], counter())!;
+      const items = getOutputDrawPlan(split.map.outputs[0]!, [eight]).items;
+      expect(items.map((i) => i.matrix)).toEqual([matrix, matrix]);
+    }
+  });
+
+  it('is moved and turned by the corner that can be seen', () => {
+    const map = stale(180);
+    expect(rectOf(setSlicePosition(map, 's', 7, 9, [eight]))).toMatchObject({ x: 7, y: 9 });
+    expect(rectOf(nudgeSlice(map, 's', 1, 0))).toMatchObject({ x: 241, y: 60 });
+    expect(rectOf(moveSlice(map, 's', 'out-1', 240, 60, [eight]))).toEqual(rectOf(map));
+    expect(rectOf(rotateSlice(map, 's', [eight]))).toEqual({ x: 240, y: 60, width: 100, height: 800 });
   });
 });
 

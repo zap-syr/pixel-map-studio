@@ -62,12 +62,23 @@ describe('layoutFrames', () => {
 });
 
 describe('getFitScale', () => {
-  it('keeps board 1 in one row and gives board 7 three rows at about 9%', () => {
-    const one = getFitScale(overviewMap().outputs, { width: 1064, height: 900 });
-    expect(one).toBeCloseTo(0.105, 3);
+  it('keeps board 1 in one row', () => {
+    const scale = getFitScale(overviewMap().outputs, { width: 1064, height: 900 });
+    expect(scale).toBeCloseTo(0.105, 3);
+    expect(layoutFrames(overviewMap().outputs, scale, 1064).rows).toHaveLength(1);
+  });
+
+  it('wraps board 7 as drawn, 4, 4 and 1, rather than a little larger in 3, 3 and 3', () => {
     const scale = getFitScale(nine, { width: 720, height: 560 }, COMPACT_FRAME_SPACING);
-    expect(Math.round(scale * 100)).toBe(9);
-    expect(layoutFrames(nine, scale, 720, COMPACT_FRAME_SPACING).rows).toHaveLength(3);
+    expect(scale).toBeCloseTo(171 / 1920, 5);
+    expect(layoutFrames(nine, scale, 720, COMPACT_FRAME_SPACING).rows.map((r) => r.length)).toEqual([4, 4, 1]);
+  });
+
+  it('gives up no more than 5% of the scale for a fuller first row', () => {
+    // 4 frames of 1920 fit at 0.089, 3 at 0.1: more than 5% apart
+    const six = nine.slice(0, 6);
+    const scale = getFitScale(six, { width: 612, height: 900 }, COMPACT_FRAME_SPACING);
+    expect(layoutFrames(six, scale, 612, COMPACT_FRAME_SPACING).rows.map((r) => r.length)).toEqual([3, 3]);
   });
 
   it('always fits, never passes the maximum', () => {

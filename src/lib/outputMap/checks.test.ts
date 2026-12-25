@@ -126,6 +126,18 @@ describe('edge cases', () => {
     expect(texts(map, [IMAG_L])).toEqual(['IMAG L: columns 1-4 are in several slices (20 panels)']);
   });
 
+  it('does not count slices over a hole', () => {
+    const holed = screen('H', 3, 1, 100, { removedPanels: ['1,1'] });
+    const map = mapOf(
+      uhd(1, [
+        slice('a', holed, { cols: 2 }),
+        slice('b', holed, { cols: 2, x: 300 }),
+        slice('c', holed, { cols: 1, x: 600 }),
+      ]),
+    );
+    expect(texts(map, [holed])).toContain('H: column 2 is in two slices (1 panel)');
+  });
+
   it('keeps a screen removable when its grid shrank below all its slices', () => {
     const shrunk = { ...MAIN, cols: 20 };
     const map = mapOf(uhd(1, [slice('b', MAIN, { col: 21, cols: 20 })]));

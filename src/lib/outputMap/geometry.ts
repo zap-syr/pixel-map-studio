@@ -15,10 +15,6 @@ export function rotateClockwise(rotation: SliceRotation): SliceRotation {
   return ((rotation + 90) % 360) as SliceRotation;
 }
 
-export function getRotatedSize({ width, height }: Size, rotation: SliceRotation): Size {
-  return rotation === 90 || rotation === 270 ? { width: height, height: width } : { width, height };
-}
-
 /** Where a sub-rectangle of a `size` picture lies after the whole picture is rotated (top-left stays 0, 0). */
 export function rotateSubRect(sub: Rect, size: Size, rotation: SliceRotation): Rect {
   const right = size.width - sub.x - sub.width;
@@ -72,8 +68,10 @@ export function getPlacedSlice(slice: OutputSlice, pattern: PatternConfig): Plac
   const span = getSliceSpan(slice, pattern);
   if (!span) return null;
   const source = getSpanRect(span, pattern);
-  const size = getRotatedSize(source, slice.rotation);
-  return { slice, pattern, span, source, rect: { x: slice.x, y: slice.y, ...size } };
+  // Turned as part of the stored slice: what is left after the grid shrank stays where it was, at every rotation
+  const stored = getSpanRect(slice, pattern);
+  const at = rotateSubRect({ ...source, x: source.x - stored.x, y: source.y - stored.y }, stored, slice.rotation);
+  return { slice, pattern, span, source, rect: { ...at, x: slice.x + at.x, y: slice.y + at.y } };
 }
 
 /** The slices of an output that show something; those of unknown screens are left out. */

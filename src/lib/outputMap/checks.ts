@@ -182,7 +182,8 @@ export function analyzeOutputMap(map: OutputMap, patterns: readonly PatternConfi
 
     const twice = selectPanels(coverage, (count) => count > 1);
     if (twice.includes(1)) {
-      const most = coverage.counts.reduce((a, b) => Math.max(a, b), 0);
+      // Removed panels do not count, however many slices lie over their holes
+      const most = coverage.counts.reduce((max, count, i) => (coverage.existing[i] ? Math.max(max, count) : max), 0);
       const where = `in ${most > 2 ? 'several' : 'two'} slices`;
       notes.push(common('duplicate', 'note', panelText(name, twice, coverage, where)));
     }
