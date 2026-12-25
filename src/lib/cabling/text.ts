@@ -13,6 +13,8 @@ export const PLANNING_NOTICE =
   'Planning aid only. Results use the values entered in this project and are not checked against your ' +
   'installation. A qualified electrician must verify the supply, protection, earthing and cabling under local rules.';
 
+export const PLANNING_SHORT = 'Planning aid only: a qualified electrician must verify';
+
 /** On every printed power page. */
 export const PRINT_NOTICE =
   'Planning aid only. Results use the panel and supply values entered in this project and are not checked ' +
@@ -330,23 +332,54 @@ export const formatUnconnected = (panels: number) => `${panels} not connected`;
 
 export const formatGapJumpers = (count: number) => formatCount(count, 'jumper');
 
-// The captions under the stage
-export const DATA_PILLS_TEXT = 'Filled pill: main port, start of the chain.';
-export const BACKUP_PILLS_TEXT =
-  'Filled pill: main port, start of the chain. Outlined box: backup port, end of the chain.';
-export const POWER_PILLS_TEXT =
-  'Filled pill: mains lead into the first panel, circuit and phase. Square: last panel of the circuit.';
-export const ZOOM_FOR_PORTS_TEXT = 'Zoom in to read port labels.';
-export const ZOOM_FOR_CIRCUITS_TEXT = 'Zoom in to read circuit labels.';
-export const GAPS_TEXT =
-  'Dashed: the jumper crosses removed panels. The figure is the distance between panel centers, ' +
-  'the cable must be longer.';
-export const GAPS_ZOOM_TEXT = 'Dashed: the jumper crosses removed panels. Zoom in to read the jumper lengths.';
-export const EDGE_NUMBERS_TEXT =
-  'Cells under 40 px show column and row numbers on the edges instead of panel labels.';
-export const UNIT_LINES_TEXT = 'Dashed lines: from one unit to the next.';
-export const REAR_NUMBERS_TEXT =
-  'Panel numbers stay the same as on the test pattern: 1,1 is now at the top right.';
+// The captions under the stage; `short` is for the one line of a low stage
+export interface Caption {
+  full: string;
+  short: string;
+}
+
+export const DATA_PILLS_CAPTION: Caption = {
+  full: 'Filled pill: main port, start of the chain.',
+  short: 'Pill: start',
+};
+export const BACKUP_PILLS_CAPTION: Caption = {
+  full: 'Filled pill: main port, start of the chain. Outlined box: backup port, end of the chain.',
+  short: 'Pill: start, box: backup end',
+};
+export const POWER_PILLS_CAPTION: Caption = {
+  full: 'Filled pill: mains lead into the first panel, circuit and phase. Square: last panel of the circuit.',
+  short: 'Pill: mains lead in, square: last panel',
+};
+export const ZOOM_FOR_PORTS_CAPTION: Caption = {
+  full: 'Zoom in to read port labels.',
+  short: 'Zoom in for port labels',
+};
+export const ZOOM_FOR_CIRCUITS_CAPTION: Caption = {
+  full: 'Zoom in to read circuit labels.',
+  short: 'Zoom in for circuit labels',
+};
+export const GAPS_CAPTION: Caption = {
+  full:
+    'Dashed: the jumper crosses removed panels. The figure is the distance between panel centers, ' +
+    'the cable must be longer.',
+  short: 'Dashed: over a gap',
+};
+export const GAPS_ZOOM_CAPTION: Caption = {
+  full: 'Dashed: the jumper crosses removed panels. Zoom in to read the jumper lengths.',
+  short: 'Dashed: over a gap, zoom in for lengths',
+};
+export const EDGE_NUMBERS_CAPTION: Caption = {
+  full: 'Cells under 40 px show column and row numbers on the edges instead of panel labels.',
+  short: 'Edges: column and row numbers',
+};
+export const UNIT_LINES_CAPTION: Caption = {
+  full: 'Dashed lines: from one unit to the next.',
+  short: 'Dashed lines: next unit',
+};
+export const REAR_NUMBERS_CAPTION: Caption = {
+  full: 'Panel numbers stay the same as on the test pattern: 1,1 is now at the top right.',
+  short: 'Rear: 1,1 is top right',
+};
 
 export const formatErrorCount = (count: number) => formatCount(count, 'error');
 

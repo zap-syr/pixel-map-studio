@@ -22,18 +22,25 @@ const INSIDE = 0.32;
  */
 export const STAGE_ROOM = { side: 116, top: 144, labels: 36, toolbar: 56 } as const;
 
+/** A stage lower than this says its captions in one line, so that the screen keeps its size. */
+export const SHORT_STAGE = 640;
+/** There: the height of that line, and the room of the labels below the screen, which have no spare block to use. */
+export const SHORT_ROOM = { captions: 24, labels: 56 } as const;
+export const isShortStage = ({ height }: Size) => height < SHORT_STAGE;
+
 /**
- * The whole screen in the free part of a stage, above a block of captions of the given height. Nothing that is drawn
- * or said goes in: a fit that followed it could chase itself.
+ * The whole screen in the free part of a stage, above a block of captions: of the given height, or of one line on a
+ * short stage. Nothing that is drawn or said goes in: a fit that followed it could chase itself.
  */
 export function fitStage(
   grid: { width: number; height: number },
   size: Size,
-  captions: number,
+  block: number,
   limits: { min: number; max: number },
 ): ViewTransform {
+  const { labels, captions } = isShortStage(size) ? SHORT_ROOM : { labels: STAGE_ROOM.labels, captions: block };
   const width = Math.max(1, size.width - STAGE_ROOM.side * 2);
-  const height = Math.max(1, size.height - STAGE_ROOM.top - STAGE_ROOM.labels - captions - STAGE_ROOM.toolbar);
+  const height = Math.max(1, size.height - STAGE_ROOM.top - labels - captions - STAGE_ROOM.toolbar);
   const scale = clampScale(Math.min(width / grid.width, height / grid.height), limits.min, limits.max);
   return {
     scale,

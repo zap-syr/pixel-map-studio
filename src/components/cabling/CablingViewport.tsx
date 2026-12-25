@@ -4,10 +4,12 @@ import { useElementSize } from '../../hooks/useElementSize';
 import { useViewportCommands } from '../../hooks/useViewportCommands';
 import { useWheelGestures } from '../../hooks/useWheelGestures';
 import { hasPanelLabels } from '../../lib/cabling/draw';
-import { STAGE_ROOM, fitStage, getStageLayout, getUnitGroups } from '../../lib/cabling/layout';
 import {
-  BACKUP_PILLS_TEXT, DATA_PILLS_TEXT, EDGE_NUMBERS_TEXT, GAPS_TEXT, GAPS_ZOOM_TEXT, POWER_PILLS_TEXT,
-  REAR_NUMBERS_TEXT, UNIT_LINES_TEXT, ZOOM_FOR_CIRCUITS_TEXT, ZOOM_FOR_PORTS_TEXT,
+  SHORT_ROOM, STAGE_ROOM, fitStage, getStageLayout, getUnitGroups, isShortStage,
+} from '../../lib/cabling/layout';
+import {
+  BACKUP_PILLS_CAPTION, DATA_PILLS_CAPTION, EDGE_NUMBERS_CAPTION, GAPS_CAPTION, GAPS_ZOOM_CAPTION,
+  POWER_PILLS_CAPTION, REAR_NUMBERS_CAPTION, UNIT_LINES_CAPTION, ZOOM_FOR_CIRCUITS_CAPTION, ZOOM_FOR_PORTS_CAPTION,
 } from '../../lib/cabling/text';
 import { setPicked, type StageSide } from '../../lib/cabling/ui';
 import {
@@ -78,7 +80,7 @@ export default function CablingViewport() {
   const [zoom, setZoom] = useState(() => ({ key: fitKey, view: getView(fitKey) }));
   if (zoom.key !== fitKey) setZoom({ key: fitKey, view: getView(fitKey) });
   useEffect(() => keepView(zoom.key, zoom.view), [zoom, keepView]);
-  // The block of captions keeps one height per width of the stage, whatever it says
+  // The block of captions of a high stage keeps one height per width of the stage, whatever it says
   const [captionsRef, captionsSize] = useElementSize<HTMLDivElement>();
   const fitTo = (max: number) => fitStage(layout, size, captionsSize.height, { min: MIN_ZOOM, max });
   const fitted = size.width > 0 ? fitTo(1) : { x: 0, y: 0, scale: 1 };
@@ -131,14 +133,11 @@ export default function CablingViewport() {
   }));
 
   const empty = getEmptyStage(ui.mode, view.data.result, view.powerResult, chains.length);
-  // Under the screen; a screen that was moved or zoomed down leaves it at the top of the block of captions
-  const emptyTop = Math.max(
-    BELOW_TITLE,
-    Math.min(
-      transform.y + layout.height * transform.scale + EMPTY_GAP,
-      size.height - STAGE_ROOM.toolbar - captionsSize.height,
-    ),
-  );
+  // Under the screen. Without room there it stays above the block of captions, or on a short stage, where the block
+  // is one line, lies over the screen
+  const short = isShortStage(size);
+  const belowScreen = transform.y + layout.height * transform.scale + EMPTY_GAP;
+  const emptyTop = short ? belowScreen : Math.min(belowScreen, size.height - STAGE_ROOM.toolbar - captionsSize.height);
   const chip =
     picked === null
       ? ''
@@ -147,15 +146,25 @@ export default function CablingViewport() {
         : getPowerChip(view.powerResult, picked);
   const gaps = view.findings.some((f) => f.kind === 'gap-jumpers');
   const [hidden, setHidden] = useState({ labels: false, lengths: false });
-  const pills = !isData ? POWER_PILLS_TEXT : chains.some((c) => c.endLabel) ? BACKUP_PILLS_TEXT : DATA_PILLS_TEXT;
-  const zoomForLabels = isData ? ZOOM_FOR_PORTS_TEXT : ZOOM_FOR_CIRCUITS_TEXT;
+  const pills = !isData
+    ? POWER_PILLS_CAPTION
+    : chains.some((c) => c.endLabel)
+      ? BACKUP_PILLS_CAPTION
+      : DATA_PILLS_CAPTION;
+  const zoomForLabels = isData ? ZOOM_FOR_PORTS_CAPTION : ZOOM_FOR_CIRCUITS_CAPTION;
   const captions = [
-    chains.length === 0 ? '' : hidden.labels ? `${pills} ${zoomForLabels}` : pills,
-    gaps ? (hidden.lengths ? GAPS_ZOOM_TEXT : GAPS_TEXT) : '',
-    hasPanelLabels(layout, transform.scale) ? '' : EDGE_NUMBERS_TEXT,
-    getUnitGroups(layout, chains) ? UNIT_LINES_TEXT : '',
-    rear ? REAR_NUMBERS_TEXT : '',
-  ].filter(Boolean);
+    chains.length === 0
+      ? null
+      : hidden.labels
+        ? { full: `${pills.full} ${zoomForLabels.full}`, short: `${pills.short}, ${zoomForLabels.short}` }
+        : pills,
+    gaps ? (hidden.lengths ? GAPS_ZOOM_CAPTION : GAPS_CAPTION) : null,
+    hasPanelLabels(layout, transform.scale) ? null : EDGE_NUMBERS_CAPTION,
+    getUnitGroups(layout, chains) ? UNIT_LINES_CAPTION : null,
+    rear ? REAR_NUMBERS_CAPTION : null,
+  ].filter((caption) => caption !== null);
+  // The one line of a short stage is cut at its end: what matters for the wiring goes first
+  if (short && rear) captions.unshift(...captions.splice(-1));
   const metrics = [
     ...getScreenMetrics(screen),
     ...(isData
@@ -234,10 +243,17 @@ export default function CablingViewport() {
           </div>
         </div>
 
-        <StageCaptions ref={captionsRef} lines={captions} notice={!isData} />
+        <StageCaptions ref={captionsRef} lines={captions} notice={!isData} short={short} />
         {empty && (
-          <div className="pointer-events-none absolute inset-x-6 flex justify-center" style={{ top: emptyTop }}>
-            <EmptyMessage {...empty} />
+          // A spacer that gives way keeps the message inside the stage, whatever its height
+          <div
+            className="pointer-events-none absolute inset-x-6 flex flex-col items-center"
+            style={{ top: BELOW_TITLE, bottom: STAGE_ROOM.toolbar + (short ? SHORT_ROOM.captions : 0) }}
+          >
+            <div className="min-h-0 shrink" style={{ flexBasis: Math.max(0, emptyTop - BELOW_TITLE) }} />
+            <div className="shrink-0">
+              <EmptyMessage {...empty} framed={short} />
+            </div>
           </div>
         )}
 

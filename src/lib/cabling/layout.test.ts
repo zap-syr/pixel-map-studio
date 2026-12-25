@@ -3,7 +3,8 @@ import { FALLBACK_CABLING_COLORS, readCablingColors } from './colors';
 import { resolveDataCabling } from './data';
 import { drawStage } from './draw';
 import {
-  STAGE_ROOM, fitStage, getCellCenter, getChainShape, getPanelAt, getStageLayout, getUnitGroups,
+  SHORT_ROOM, SHORT_STAGE, STAGE_ROOM, fitStage, getCellCenter, getChainShape, getPanelAt, getStageLayout,
+  getUnitGroups, isShortStage,
 } from './layout';
 import { CENTER, CENTER_HOLES, MX40, columns, makeScreen, routed } from './testScreens';
 import { getDataChains } from './view';
@@ -32,10 +33,27 @@ describe('the fit of the stage', () => {
       if (view.scale === limits.min) continue;
       expect(view.x).toBeGreaterThanOrEqual(STAGE_ROOM.side - 0.001);
       expect(view.y).toBeGreaterThanOrEqual(STAGE_ROOM.top - 0.001);
-      expect(view.y + grid.height * view.scale).toBeLessThanOrEqual(
-        size.height - captions - STAGE_ROOM.labels - STAGE_ROOM.toolbar + 0.001,
-      );
+      const below = isShortStage(size) ? SHORT_ROOM.labels + SHORT_ROOM.captions : STAGE_ROOM.labels + captions;
+      expect(view.y + grid.height * view.scale).toBeLessThanOrEqual(size.height - below - STAGE_ROOM.toolbar + 0.001);
     }
+  });
+
+  it('takes the height of the block of captions only on a stage that is high enough to show all of it', () => {
+    const short = { width: 900, height: SHORT_STAGE - 1 };
+    const high = { width: 900, height: SHORT_STAGE };
+    for (const { screen } of cases) {
+      const grid = getStageLayout(screen, false);
+      // The switch follows the stage height alone: what the block measures cannot turn it back
+      expect(fitStage(grid, short, 300, limits)).toEqual(fitStage(grid, short, SHORT_ROOM.captions, limits));
+      expect(fitStage(grid, high, 300, limits).scale).toBeLessThanOrEqual(fitStage(grid, high, 60, limits).scale);
+      expect(fitStage(grid, short, 300, limits).scale).toBeGreaterThanOrEqual(fitStage(grid, high, 170, limits).scale);
+    }
+  });
+
+  // A stage of a 1024 x 640 window
+  it('keeps a tall screen readable on a short stage', () => {
+    const tall = getStageLayout(makeScreen('SIX', 6, 10), false);
+    expect(fitStage(tall, { width: 680, height: 568 }, 170, limits).scale).toBeGreaterThan(0.42);
   });
 
   // It takes nothing that follows from the view, so a fit cannot change the next one

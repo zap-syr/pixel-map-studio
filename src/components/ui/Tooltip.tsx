@@ -31,6 +31,8 @@ interface TooltipProps {
    * tight groups, where it covers controls that must stay clickable. Implied by onlyWhenTruncated.
    */
   passThrough?: boolean;
+  /** Wider than the default for a text of several sentences. */
+  maxWidth?: number;
   /** The trigger: one focusable element (it receives aria-describedby while the tooltip is open). */
   children: ReactElement<{ 'aria-describedby'?: string }>;
 }
@@ -47,6 +49,7 @@ export default function Tooltip({
   className = '',
   onlyWhenTruncated = false,
   passThrough = false,
+  maxWidth = 240,
   children,
 }: TooltipProps) {
   const ignoresPointer = passThrough || onlyWhenTruncated;
@@ -139,7 +142,7 @@ export default function Tooltip({
           side={side}
           align="center"
           offset={6}
-          maxWidth={240}
+          maxWidth={maxWidth}
           id={id}
           role="tooltip"
           onPointerEnter={() => window.clearTimeout(leaveTimer.current)}
