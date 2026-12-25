@@ -32,7 +32,10 @@ export default function StagePopover({ anchorRef, label, onClose, side = 'bottom
     const layer = layerRef.current;
     // Once the layer is placed: a hidden element takes no focus
     const frame = requestAnimationFrame(() => {
-      const first = layer?.querySelector<HTMLElement>('[data-autofocus] input, input, button');
+      // One by one: a selector list would take whichever comes first in the form
+      const first =
+        layer?.querySelector<HTMLElement>('[data-autofocus] input') ??
+        layer?.querySelector<HTMLElement>('input, button');
       (first ?? layer)?.focus({ preventScroll: true });
       if (first instanceof HTMLInputElement) first.select();
     });
