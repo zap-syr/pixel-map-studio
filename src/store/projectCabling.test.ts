@@ -1,6 +1,7 @@
 /** The cabling inside the project: it follows the screens in their step of the history, and goes into the file. */
 import { describe, expect, it } from 'vitest';
-import { createCablingSetup } from '../lib/cabling/defaults';
+import { createCablingSetup, createSupplySetup } from '../lib/cabling/defaults';
+import { createNewCabling } from '../lib/cabling/newProject';
 import { CENTER, IMAG_L, MX40, columns, routed } from '../lib/cabling/testScreens';
 import { createDefaultPattern } from '../lib/defaults';
 import { describeDeletion } from '../lib/deletion';
@@ -136,6 +137,33 @@ describe('cabling of added projects', () => {
     const id = after.patterns[2]!.id;
     expect(chains(after, id).every((chain) => chain.port === null)).toBe(true);
     expect(chains(after)).toEqual(chains(into));
+  });
+
+  describe('into a new project with defaults of its own', () => {
+    const start = createNewCabling({
+      family: 'brompton',
+      device: null,
+      backup: true,
+      supply: createSupplySetup({ voltage: 120 }),
+    });
+    const fresh = () => open(projectData([createDefaultPattern({ id: 'first' })], start));
+    const add = (data: ProjectData, newCabling?: CablingSetup) => {
+      const into = fresh();
+      const merged = remapForMerge(data, getTakenIds(getContent(into)));
+      return run(into, { type: 'project/append', ...merged, newCabling });
+    };
+
+    it('takes all of a file that has cabling, as nothing of its own stands in the way', () => {
+      expect(add(projectData(), start).cabling.controller).toEqual(MX40);
+      // Without the start they are values like any others, and stay
+      expect(add(projectData()).cabling.controller).toEqual(start.controller);
+    });
+
+    it('keeps the defaults when the file has no cabling', () => {
+      const added = add(projectData(SCREENS, createCablingSetup()), start).cabling;
+      expect(added.controller).toEqual(start.controller);
+      expect(added.supply).toEqual(start.supply);
+    });
   });
 });
 

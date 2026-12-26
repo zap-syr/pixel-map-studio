@@ -1,15 +1,16 @@
-import { getDevice, getDeviceGroups, getFamilyPortPx } from '../../lib/cabling/controllers';
+import { getDevice, getFamilyPortPx } from '../../lib/cabling/controllers';
 import { formatControllerSummary, formatInt } from '../../lib/cabling/text';
 import { MAX_PORTS, MAX_UNITS } from '../../lib/cabling/validate';
 import { formatDecimal } from '../../lib/projectionLayout';
 import type { ControllerPatch } from '../../store/cablingReducer';
-import type { BitDepth, ControllerFamily } from '../../types/cabling';
+import type { BitDepth } from '../../types/cabling';
 import NumberField from '../NumberField';
 import SegmentedControl from '../ui/SegmentedControl';
-import Select, { type SelectOption } from '../ui/Select';
+import Select from '../ui/Select';
 import Switch from '../ui/Switch';
 import { labelClass } from '../ui/styles';
 import CablingSection from './CablingSection';
+import { modelOptions, modelValue, readModelValue } from './choices';
 import type { CablingViewProps } from './types';
 
 const FRAME_RATES = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 100, 120, 144];
@@ -18,7 +19,6 @@ const COUNTS = [
   { value: 'rectangle', label: 'Rectangle around it' },
   { value: 'panels', label: 'Panels only' },
 ];
-const CUSTOM = 'custom|';
 
 /** The controller of the project: its model and the signal it sends. */
 export default function ControllerSection({ cabling, dispatch, ui, onUiChange }: CablingViewProps) {
@@ -28,23 +28,12 @@ export default function ControllerSection({ cabling, dispatch, ui, onUiChange }:
   const preset = setup.family && !custom ? getFamilyPortPx(setup.family, setup) : null;
   const change = (patch: ControllerPatch) => dispatch({ type: 'cabling/controller', patch });
 
-  // The devices under their families, each with what one of its ports carries at this signal
-  const models = getDeviceGroups().flatMap(({ family, devices }): SelectOption[] =>
-    devices.length === 0
-      ? [{ value: CUSTOM, label: family.label, secondary: 'own figures', group: '' }]
-      : devices.map((d) => {
-          const px = getFamilyPortPx(family.id, setup);
-          return {
-            value: `${family.id}|${d.id}`,
-            label: d.name,
-            // The closed field has no header over it, so it names the maker
-            triggerLabel: `${family.vendor} ${d.name}`,
-            group: family.label,
-            secondary: px === null ? undefined : `${formatInt(px)} px`,
-          };
-        }),
-  );
-  const model = custom ? CUSTOM : setup.family ? `${setup.family}|${device?.id ?? ''}` : '';
+  // Each device with what one of its ports carries at this signal
+  const models = modelOptions((_, family) => {
+    const px = getFamilyPortPx(family.id, setup);
+    return px === null ? undefined : `${formatInt(px)} px`;
+  });
+  const model = modelValue(setup.family, device?.id);
   const rates = [...new Set([...FRAME_RATES, setup.frameRate])].sort((a, b) => a - b);
   const signal = `${formatDecimal(setup.frameRate)} Hz, ${setup.bitDepth} bit`;
 
@@ -64,10 +53,7 @@ export default function ControllerSection({ cabling, dispatch, ui, onUiChange }:
           placeholder="Choose a controller"
           value={model}
           options={models}
-          onChange={(value) => {
-            const [family, id] = value.split('|') as [ControllerFamily, string];
-            dispatch({ type: 'cabling/model', family, device: id || null });
-          }}
+          onChange={(value) => dispatch({ type: 'cabling/model', ...readModelValue(value) })}
         />
         <p className="text-caption text-fg-subtle">
           {preset === null ? `Pixels per port at ${signal}.` : `${formatInt(preset)} px per port at ${signal}.`}

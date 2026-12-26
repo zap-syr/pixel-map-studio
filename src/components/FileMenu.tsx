@@ -20,7 +20,7 @@ import { isWritable, OPENABLE_EXTENSIONS } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
 import { withHint } from '../lib/notices';
 import { within } from '../lib/within';
-import { appSettings } from '../store/appSettingsStore';
+import { appSettings, newProjectCabling } from '../store/appSettingsStore';
 import { onEditNotice } from '../store/editStore';
 import { viewStore } from '../store/viewStore';
 import { usePages } from '../store/usePages';
@@ -55,8 +55,8 @@ const confirming = createOneAtATime();
 /** Read in event handlers only; a function of its own, as the purity rule of the linter cannot tell. */
 const clock = () => performance.now();
 
-/** A new project, with what the settings give its screen. */
-const freshProject = () => createNewProject({}, appSettings.getState().screen);
+/** A new project, with what the settings give its screen and its cabling. */
+const freshProject = () => createNewProject({}, appSettings.getState().screen, newProjectCabling());
 
 const ICONS: Record<FileCommandId, ReactNode> = {
   new: <FilePlus size={16} aria-hidden />,
@@ -415,7 +415,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     const fileName = projectFileName(data.name);
     const toText = () => {
       try {
-        return JSON.stringify(createProjectFile(data), null, 2);
+        return JSON.stringify(createProjectFile(data, new Date(), newProjectCabling()), null, 2);
       } catch {
         // Longer than a string can be: only the pictures can take that much
         throw new ProjectTooLarge();

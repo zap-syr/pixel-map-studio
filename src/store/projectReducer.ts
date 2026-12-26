@@ -208,6 +208,8 @@ export type ProjectIoAction =
       surfaces: SurfaceConfig[];
       outputMaps: OutputMap[];
       cabling: CablingSetup;
+      /** What a new project gets from the settings now, which counts as no cabling of its own. */
+      newCabling?: CablingSetup;
       cover: ProjectCover;
       customPages: CustomPage[];
     };
@@ -377,7 +379,7 @@ function syncScreens(
   let from = base.cabling;
   let added: Record<string, ScreenCabling> = {};
   if (action.type === 'project/append') {
-    ({ setup: from, added } = appendCabling(from, action.cabling));
+    ({ setup: from, added } = appendCabling(from, action.cabling, action.newCabling));
   } else if (action.type === 'duplicate') {
     const source = from.screens[action.sourceId];
     if (source) added = { [action.pattern.id]: copyScreenCabling(source) };

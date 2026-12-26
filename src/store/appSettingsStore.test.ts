@@ -35,6 +35,17 @@ describe('the settings store', () => {
     expect(createSettingsStore(() => storage).getState().screen.cols).toBe(4);
   });
 
+  it('changes one value of the cabling defaults and keeps the others', () => {
+    const storage = memory();
+    const store = createSettingsStore(() => storage);
+    store.update({ cabling: { backup: true, supply: { voltage: 120 } } });
+    store.update({ cabling: { supply: { breakerA: 20 } } });
+    expect(createSettingsStore(() => storage).getState().cabling).toMatchObject({
+      backup: true,
+      supply: { voltage: 120, breakerA: 20, cableA: 20 },
+    });
+  });
+
   it('tells its listeners and gives the same object until something changes', () => {
     const storage = memory();
     const store = createSettingsStore(() => storage);

@@ -1,8 +1,8 @@
 // The `cabling` part of a project file: what is written, and the validation of what is read. A field that is
 // missing gets its default silently (older files), a wrong one gets it with a warning. Pure.
 import type {
-  CablingSetup, ControllerSetup, DataChain, DataRouting, PanelKey, PowerChain, PowerRouting, RouteSettings,
-  ScreenCabling, SupplySetup,
+  CablingDefaults, CablingSetup, ControllerSetup, DataChain, DataRouting, PanelKey, PowerChain, PowerRouting,
+  RouteSettings, ScreenCabling, SupplySetup,
 } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import { isObject, type Json } from '../fileFields';
@@ -218,6 +218,13 @@ function readScreen(raw: unknown, screen: PatternConfig, warnings: string[]): Sc
     );
   }
   return result;
+}
+
+/** The stored defaults of the settings, read field by field as a project file is; what does not fit is left out. */
+export function parseCablingDefaults(raw: unknown): CablingDefaults {
+  const stored = isObject(raw) ? raw : {};
+  const { family, device, backup } = readController(stored, []);
+  return { family, device, backup, supply: readSupply(readObject(stored, 'supply', []), []) };
 }
 
 /** `screens` are the screens of the file, already validated: the cabling of any other id is dropped. */

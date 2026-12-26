@@ -1,3 +1,4 @@
+import type { CablingSetup } from '../types/cabling';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import {
@@ -12,8 +13,8 @@ import {
 } from '../types/project';
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 import type { BasedOn } from '../types/customPage';
-import { createCablingSetup, createScreenCabling } from './cabling/defaults';
 import { parseCabling, remapCabling, serializeCabling } from './cabling/file';
+import { holdsNoCabling } from './cabling/newProject';
 import { sanitizeCustomContent } from './customPageFile';
 import { createDefaultPattern } from './defaults';
 import { sanitizeFileNamePart } from './exportPng';
@@ -31,7 +32,6 @@ import { randomId } from './id';
 import { formatCount } from './names';
 import { getTakenOutputIds, remapOutputMaps, sanitizeOutputMaps, type TakenOutputIds } from './outputMap/file';
 import { pruneRemovedPanels } from './panels';
-import { stableJson } from './projectChanges';
 import { collectPictures } from './projectPictures';
 import { normalizeLayout, sortByLayout } from './screenGroups';
 import { sanitizeSurfaces } from './surfaceFile';
@@ -54,17 +54,15 @@ export function projectFileName(name: string): string {
 /**
  * The version a project file is written as. An older app drops what it does not know at its next save, so a
  * project that holds such a part gets the newest version, which that app refuses. New parts are added here.
+ * `newCabling` is what a new project gets from the settings now: the file of one is nothing such an app could harm.
  */
-export function getProjectFileVersion(data: ProjectData): number {
-  return data.outputMaps.length > 0 || holdsCabling(data) ? PROJECT_FILE_VERSION : BASE_FILE_VERSION;
+export function getProjectFileVersion(data: ProjectData, newCabling?: CablingSetup): number {
+  return data.outputMaps.length > 0 || holdsCabling(data, newCabling) ? PROJECT_FILE_VERSION : BASE_FILE_VERSION;
 }
 
 /** Defaults, also in the entry a screen keeps after all was taken back, are nothing that could be lost. */
-function holdsCabling({ cabling, patterns }: ProjectData): boolean {
-  const { screens, ...shared } = serializeCabling(cabling, patterns);
-  const { screens: _screens, ...defaults } = createCablingSetup();
-  const untouched = stableJson(createScreenCabling());
-  return stableJson(shared) !== stableJson(defaults) || Object.values(screens).some((s) => stableJson(s) !== untouched);
+function holdsCabling({ cabling, patterns }: ProjectData, newCabling?: CablingSetup): boolean {
+  return !holdsNoCabling(serializeCabling(cabling, patterns), newCabling);
 }
 
 /**
@@ -75,10 +73,10 @@ export function createAutosaveFile(data: ProjectData, now = new Date()): Project
   return { ...createProjectFile(data, now), version: BASE_FILE_VERSION };
 }
 
-export function createProjectFile(data: ProjectData, now = new Date()): ProjectFile {
+export function createProjectFile(data: ProjectData, now = new Date(), newCabling?: CablingSetup): ProjectFile {
   return {
     app: PROJECT_APP_ID,
-    version: getProjectFileVersion(data),
+    version: getProjectFileVersion(data, newCabling),
     savedAt: now.toISOString(),
     name: data.name,
     patterns: data.patterns,

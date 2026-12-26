@@ -30,7 +30,7 @@ import { OutputsContext, type OutputsContextValue } from './OutputsContext';
 import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
-import { appSettings } from './appSettingsStore';
+import { appSettings, newProjectCabling } from './appSettingsStore';
 import { currentStamp } from './historyStamp';
 import { getContent, projectReducer, savedKeyOf, type ProjectAction, type ProjectState } from './projectReducer';
 import { SurfacesContext, type SurfacesContextValue } from './SurfacesContext';
@@ -121,7 +121,7 @@ function createInitialState(): InitialState {
     // Storage can be unavailable (private window, blocked site data): start with an empty project
   }
 
-  const project = createNewProject();
+  const project = createNewProject({}, {}, newProjectCabling());
   const state: ProjectState = {
     projectName: project.name,
     patterns: project.patterns,
@@ -274,7 +274,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
             JSON.stringify({
               ...createAutosaveFile(stripPictureData(data)),
               savedKey: storedKey,
-              ...bindAutosaveFile(data, getDesktop() ? state.file : undefined),
+              ...bindAutosaveFile(data, getDesktop() ? state.file : undefined, newProjectCabling()),
               outdated: storedOutdated || undefined,
             }),
         );
@@ -518,6 +518,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           surfaces: merged.surfaces,
           outputMaps: merged.outputMaps,
           cabling: merged.cabling,
+          newCabling: newProjectCabling(),
           cover: merged.cover,
           customPages: merged.customPages,
         });

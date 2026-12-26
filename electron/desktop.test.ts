@@ -33,6 +33,8 @@ describe('resolveAppFile', () => {
 describe('cleanFileName', () => {
   it('keeps a good name', () => {
     expect(cleanFileName('Grid-Main-3840x1920.png')).toBe('Grid-Main-3840x1920.png');
+    // The export of the panel presets
+    expect(cleanFileName('panel-presets.json')).toBe('panel-presets.json');
   });
 
   it('never returns a path or a name Windows cannot write', () => {

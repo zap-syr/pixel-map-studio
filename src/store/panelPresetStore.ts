@@ -14,7 +14,8 @@ export const PANEL_PRESETS_KEY = 'screenmap.panelPresets';
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 
 export type ImportResult =
-  | { ok: true; added: number; warnings: string[] }
+  // `full`: presets of the file that found no room in the list
+  | { ok: true; added: number; full: number; warnings: string[] }
   | { ok: false; error: string };
 
 export function createPanelPresetStore(storage: () => Storage, newId = randomId) {
@@ -52,6 +53,11 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
         listeners.delete(listener);
       };
     },
+    /** Another tab or window has written: what is stored is newer. */
+    reload(): void {
+      presets = load();
+      listeners.forEach((listener) => listener());
+    },
     /** Returns the id of the new preset. A name that is taken gets a copy number. */
     add(name: string, power: PanelPowerPreset['power']): string {
       const id = newId();
@@ -75,6 +81,11 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
     remove(id: string): void {
       if (list().some((p) => p.id === id)) set(list().filter((p) => p.id !== id));
     },
+    /** Puts a removed preset back where it was, to take the removal back. */
+    restore(preset: PanelPowerPreset, index: number): void {
+      if (list().some((p) => p.id === preset.id)) return;
+      set(list().toSpliced(index, 0, { ...preset, name: uniquePresetName(preset.name, names()) }));
+    },
     /** All presets, or those with the given ids, as the text of a preset file. */
     exportText(ids?: readonly string[]): string {
       return serializePresets(ids ? list().filter((p) => ids.includes(p.id)) : list());
@@ -85,19 +96,30 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
       if (!read.ok) return read;
       const next = [...list()];
       let added = 0;
+      let full = 0;
       for (const { name, power } of read.presets) {
         const known = next.some((p) => p.name === name && JSON.stringify(p.power) === JSON.stringify(power));
-        if (known || next.length >= MAX_PRESETS) continue;
+        if (known) continue;
+        if (next.length >= MAX_PRESETS) {
+          full++;
+          continue;
+        }
         next.push({ id: newId(), name: uniquePresetName(name, next.map((p) => p.name)), power });
         added++;
       }
       if (added > 0) set(next);
-      return { ok: true, added, warnings: read.warnings };
+      return { ok: true, added, full, warnings: read.warnings };
     },
   };
 }
 
 export const panelPresetStore = createPanelPresetStore(() => localStorage);
+
+if (typeof window !== 'undefined') {
+  window.addEventListener?.('storage', (e) => {
+    if (e.key === PANEL_PRESETS_KEY) panelPresetStore.reload();
+  });
+}
 
 export function usePanelPresets(): readonly PanelPowerPreset[] {
   return useSyncExternalStore(panelPresetStore.subscribe, panelPresetStore.list);

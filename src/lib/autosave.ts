@@ -1,3 +1,4 @@
+import type { CablingSetup } from '../types/cabling';
 import type { DocumentRef } from '../types/desktop';
 import { BASE_FILE_VERSION, type ProjectData } from '../types/project';
 import { getProjectFileVersion } from './projectFile';
@@ -15,8 +16,9 @@ export type AutosaveResult = { ok: true } | { ok: false; reason: string };
 export function bindAutosaveFile(
   data: ProjectData,
   file: DocumentRef | undefined,
+  newCabling?: CablingSetup,
 ): { file: DocumentRef | undefined } | { newerFile: DocumentRef | undefined } {
-  return getProjectFileVersion(data) > BASE_FILE_VERSION ? { newerFile: file } : { file };
+  return getProjectFileVersion(data, newCabling) > BASE_FILE_VERSION ? { newerFile: file } : { file };
 }
 
 /**

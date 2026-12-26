@@ -12,6 +12,7 @@ export const SAVE_TYPES: Readonly<Record<string, string>> = {
   png: 'PNG image',
   pdf: 'PDF document',
   smstudio: 'ScreenMap Studio project',
+  json: 'Panel presets',
 };
 
 export function extensionOf(fileName: string): string {

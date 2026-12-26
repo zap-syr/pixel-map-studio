@@ -101,6 +101,14 @@ export interface ScreenCabling {
   useMakerFigure: boolean;    // Take the maker's panels per chain although the calculation allows fewer
 }
 
+/** What the settings of the app give the cabling of a new project. */
+export interface CablingDefaults {
+  family: ControllerFamily | null;
+  device: string | null;
+  backup: boolean;
+  supply: SupplySetup;
+}
+
 export interface CablingSetup {
   controller: ControllerSetup;
   supply: SupplySetup;

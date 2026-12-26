@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { X } from 'lucide-react';
 import { trapTabKey } from '../../lib/domFocus';
 import { getDesktop } from '../../lib/platform';
+import { viewStore } from '../../store/viewStore';
 import IconButton from '../ui/IconButton';
+import CablingSettingsSection from './CablingSettingsSection';
 import FilesSection from './FilesSection';
 import GeneralSection from './GeneralSection';
 import NewScreensSection from './NewScreensSection';
@@ -21,6 +23,7 @@ function getSections(): Section[] {
     { id: 'general', label: 'General', body: () => <GeneralSection /> },
     { id: 'new-screens', label: 'New screens', body: () => <NewScreensSection /> },
     { id: 'pdf', label: 'PDF', body: () => <PdfSettingsSection /> },
+    { id: 'cabling', label: 'Cabling', body: () => <CablingSettingsSection /> },
     // Last, so that leaving it out in a browser moves nothing
     ...(desktop ? [{ id: 'files', label: 'Files', body: () => <FilesSection desktop={desktop} /> }] : []),
   ];
@@ -34,7 +37,11 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [sections] = useState(getSections);
-  const [index, setIndex] = useState(0);
+  // The section asked for, else the first
+  const [index, setIndex] = useState(() => {
+    const asked = viewStore.getState().settingsSection;
+    return Math.max(0, sections.findIndex((entry) => entry.id === asked));
+  });
   const section = sections[index]!;
   const close = useRef(onClose);
   useEffect(() => {

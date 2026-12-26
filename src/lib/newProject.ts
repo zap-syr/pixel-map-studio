@@ -1,4 +1,5 @@
 /** The project of a first start, which is also what "New project" gives (pure apart from the random ids). */
+import type { CablingSetup } from '../types/cabling';
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import { DEFAULT_PROJECT_NAME, type ProjectData } from '../types/project';
@@ -12,10 +13,11 @@ export function createCanvas(index: number, id: string = randomId()): CanvasProj
   return { id, name: `Canvas ${index}`, items: [] };
 }
 
-/** `screen`: what the settings give the screen of a new project. */
+/** `screen` and `cabling`: what the settings give the screen and the cabling of a new project. */
 export function createNewProject(
   ids: { pattern?: string; canvas?: string; surface?: string } = {},
   screen: Partial<PatternConfig> = {},
+  cabling: CablingSetup = createCablingSetup(),
 ): ProjectData {
   const pattern = createDefaultPattern(ids.pattern ? { ...screen, id: ids.pattern } : screen);
   const canvas = createCanvas(1, ids.canvas);
@@ -32,7 +34,7 @@ export function createNewProject(
     activeSurfaceId: surface.id,
     outputMaps: [],
     activeOutputMapId: '',
-    cabling: createCablingSetup(),
+    cabling,
     cover: createDefaultCover(),
     customPages: [],
   };
