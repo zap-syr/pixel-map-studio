@@ -29,11 +29,10 @@ function surfaceBaseName(s: SurfaceConfig): string {
 /** Projection-{surface}-{projector}-{its resolution}, without extension. */
 function projectorBaseName({ surface, index }: ProjectorTarget): string {
   const crop = getSurfaceMetrics(surface).crops[index];
-  const projector = getProjectorName(surface, index).replace(/\s+/g, '');
   return [
     'Projection',
     sanitizeFileNamePart(surface.name, 'surface'),
-    sanitizeFileNamePart(projector, `PJ${index + 1}`),
+    sanitizeFileNamePart(getProjectorName(surface, index), `PJ${index + 1}`),
     `${crop?.width ?? 0}x${crop?.height ?? 0}`,
   ].join('-');
 }

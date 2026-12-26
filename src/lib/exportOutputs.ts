@@ -64,7 +64,7 @@ function outputBaseName({ map, output }: OutputTarget): string {
   return [
     'Output',
     cutToBytes(sanitizeFileNamePart(map.name, 'map'), MAP_NAME_BYTES),
-    cutToBytes(sanitizeFileNamePart(output.name.replace(/\s+/g, ''), 'OUT'), OUTPUT_NAME_BYTES),
+    cutToBytes(sanitizeFileNamePart(output.name, 'OUT'), OUTPUT_NAME_BYTES),
     `${output.width}x${output.height}`,
   ].join('-');
 }

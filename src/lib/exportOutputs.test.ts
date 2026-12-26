@@ -30,7 +30,12 @@ describe('getOutputExportPlan', () => {
 
 describe('output file names', () => {
   it('are Output-{map}-{output}-{WxH}.png', () => {
-    expect(outputFileName({ map: map('a', 'Map 1'), output: uhd(2) })).toBe('Output-Map_1-OUT2-3840x2160.png');
+    expect(outputFileName({ map: map('a', 'Map 1'), output: uhd(2) })).toBe('Output-Map_1-OUT_2-3840x2160.png');
+    // Spaces as in the names of screens
+    const spaced = { ...fhd(1), name: ' Left  side LED ' };
+    expect(outputFileName({ map: map('a', 'Main stage'), output: spaced })).toBe(
+      'Output-Main_stage-Left_side_LED-1920x1080.png',
+    );
     const blank = { ...fhd(1), name: ' / ' };
     expect(outputFileName({ map: map('a', ''), output: blank })).toBe('Output-map-_-1920x1080.png');
   });
@@ -48,8 +53,8 @@ describe('output file names', () => {
   it('get a suffix when two maps and outputs are named alike', () => {
     const targets = [map('a', 'Wall'), map('b', 'WALL')].map((m) => ({ map: m, output: fhd(1) }));
     expect(uniqueOutputFileNames(targets)).toEqual([
-      'Output-Wall-OUT1-1920x1080.png',
-      'Output-WALL-OUT1-1920x1080-2.png',
+      'Output-Wall-OUT_1-1920x1080.png',
+      'Output-WALL-OUT_1-1920x1080-2.png',
     ]);
   });
 });
