@@ -127,6 +127,50 @@ describe('data cabling pages', () => {
     for (const sheet of result.sheets) expect(inside(sheet.items)).toBe(true);
   });
 
+  /** The words of each section, in the order of the pages. */
+  const sectionWords = (sheets: readonly Sheet[]) => {
+    const sections = new Map<string, string>();
+    for (const sheet of sheets) {
+      const title = textsOf(sheet).find((t) => / - Data cabling/.test(t))!;
+      sections.set(title, `${sections.get(title) ?? ''} ${words([sheet])}`);
+    }
+    return [...sections.values()];
+  };
+
+  it('says on the sheets of a later unit that a message of the whole screen stands with the first one', () => {
+    const big = makeScreen('WALL', 40, 20);
+    const setup = routed([big], createControllerSetup({ family: 'novastar-mx', units: 8 }));
+    const own = setup.screens[big.id]!;
+    setup.screens[big.id] = { ...own, data: { ...own.data!, startUnit: 9 } };
+    const [first, second] = sectionWords(sheetsOf(big, setup, 'data').sheets);
+    const hint = '1 more message for the whole screen, see the first page of this screen.';
+    expect(first).toContain('is not in the project');
+    expect(first).not.toContain(hint);
+    expect(second).toContain(hint);
+    expect(second).not.toContain('is not in the project');
+    expect(second).not.toContain('1 ERROR');
+  });
+
+  it('keeps what is not connected and the lack of ports with the chains that have no port', () => {
+    // 50 columns by hand on two units of 20 ports
+    const wide = makeScreen('WALL', 50, 4);
+    const chains = Array.from({ length: 50 }, (_, col) => ({
+      panels: Array.from({ length: 4 }, (_, row) => `${row + 1},${col + 1}` as const),
+      port: null,
+    }));
+    const setup = routed(
+      [wide], createControllerSetup({ family: 'novastar-mx', units: 2 }), undefined,
+      createDataRouting({ edited: true, chains }),
+    );
+    const sections = sectionWords(sheetsOf(wide, setup, 'data').sheets);
+    expect(sections).toHaveLength(3);
+    for (const unit of sections.slice(0, 2)) expect(unit).not.toContain('Not connected:');
+    expect(sections[2]).toContain('WALL - Data cabling, no port');
+    expect(sections[2]).toContain('Not connected:');
+    expect(sections[2]).toContain('1 ERROR');
+    expect(sections[0]).not.toContain('1 ERROR');
+  });
+
   it('carries a long list on to further pages under a caption', () => {
     const tall = makeScreen('A SCREEN WITH A VERY LONG NAME THAT DOES NOT FIT THE TITLE OF A PAGE', 100, 60);
     const setup = routed([tall], createControllerSetup({ family: 'novastar-mx' }));

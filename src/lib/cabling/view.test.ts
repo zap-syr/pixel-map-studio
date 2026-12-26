@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { PanelKey, PortRef } from '../../types/cabling';
 import { checkData, checkPower } from './checks';
 import { resolveDataCabling } from './data';
-import { createPowerRouting, createScreenCabling, createSupplySetup } from './defaults';
+import {
+  createControllerSetup, createDataRouting, createPowerRouting, createScreenCabling, createSupplySetup,
+} from './defaults';
 import { balanceProject, LINE_NAMES, resolvePower } from './power';
-import { CENTER, MAIN, MX40, routed, RUBY } from './testScreens';
+import { CENTER, columns, MAIN, makeScreen, MX40, routed, RUBY } from './testScreens';
 import { formatNearLimit, formatPortsChanged } from './text';
 import {
   getDataMessages, getEmptyStage, getPowerChains, getPowerChip, getPowerMessages, getStageNotices,
@@ -94,6 +97,43 @@ describe('the names of circuits and lines', () => {
     expect(formatNearLimit(Array.from({ length: 11 }, (_, i) => `P${i + 1}`))).toBe(
       'P1, P2, P3, P4, P5, P6, P7, P8 and 3 more are above 95% of the limit.',
     );
+  });
+});
+
+describe('the units a message concerns', () => {
+  const screen = makeScreen('WALL', 8, 4, { removedPanels: ['1,8'] });
+  const said = (chains: { panels: PanelKey[]; port: PortRef | null }[]) => {
+    const setup = routed([screen], createControllerSetup({ family: 'novastar-mx', units: 3 }), undefined,
+      createDataRouting({ edited: true, chains }));
+    const cabling = resolveDataCabling([screen], setup);
+    return getDataMessages(screen, cabling, checkData(screen, cabling), false);
+  };
+  const unitsOf = (messages: ReturnType<typeof said>, text: string) =>
+    messages.find((m) => m.text.includes(text))!.units;
+
+  it('are those whose chains or ports it names', () => {
+    const messages = said([
+      // A panel of this chain is run over by the one of unit C as well
+      { panels: columns(4, [1]), port: { unit: 1, port: 1 } },
+      { panels: ['1,8', '2,8'], port: { unit: 2, port: 1 } },
+      { panels: [...columns(4, [2]), '1,1'], port: { unit: 3, port: 1 } },
+      // There is no unit F: the chain gets a port of another one
+      { panels: columns(4, [3]), port: { unit: 6, port: 1 } },
+    ]);
+    expect(unitsOf(messages, 'in two chains')).toEqual([1, 3]);
+    expect(unitsOf(messages, 'removed panel')).toEqual([2]);
+    expect(unitsOf(messages, 'no unit F')).toContain(6);
+    expect(unitsOf(messages, 'no unit F')).toHaveLength(2);
+  });
+
+  it('are none for one about the whole screen, and none are kept with a single unit', () => {
+    const one = routed([CENTER], MX40);
+    const own = one.screens[CENTER.id]!;
+    one.screens[CENTER.id] = { ...own, data: { ...own.data!, startUnit: 2 } };
+    const cabling = resolveDataCabling([CENTER], one);
+    const messages = getDataMessages(CENTER, cabling, checkData(CENTER, cabling), true);
+    expect(messages.length).toBeGreaterThan(0);
+    for (const message of messages) expect(message.units).toBeUndefined();
   });
 });
 

@@ -57,6 +57,10 @@ export function formatMoreAlerts(
   return `${some ? 'and ' : ''}${joinList(parts)}, see the next page.`;
 }
 
+/** On the pages of a later unit: what is said about the screen as a whole stands with the first one. */
+export const formatScreenMessages = (count: number): string =>
+  `${formatCount(count, 'more message')} for the whole screen, see the first page of this screen.`;
+
 /** "C1, C4 to C9" from the names of chains, "A-P1, A-P2" keeping their prefixes. */
 export function formatNameRanges(names: readonly string[]): string {
   const numbers = new Map<string, number[]>();

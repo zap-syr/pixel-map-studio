@@ -15,7 +15,7 @@ import { getScreenCablingState, type ScreenCablingState } from '../../lib/cablin
 import {
   ALL_NAMES_NEXT, formatCalculatedNote, formatCircuit, formatControllerName, formatDataAssumptions, formatDataCables,
   formatDrawingLegend, formatImbalance, formatInt, formatJumperLength, formatLimitAssumption, formatMoreAlerts,
-  formatNamesCut, formatNotCounted, formatSpan,
+  formatNamesCut, formatNotCounted, formatScreenMessages, formatSpan,
   formatPanelAssumptions, formatPartOf, formatPowerCables, formatSupplyAssumptions, formatUnitCables,
   formatUnitLetters, formatUnverified, formatViewNote, getUnitLetter, NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT,
   NO_POWER_TEXT, PRINT_NOTICE, VOLTAGE_TEXT,
@@ -100,10 +100,10 @@ export function planCablingPage(
   // A page of its own keeps room for its notes, so that the drawing is not squeezed by them. No text can be measured
   // here, so the lines of the alerts are estimated by their length.
   const linesOf = (unit: number | undefined) =>
-    groupMessages(state.messages.filter((m) => m.unit === unit))
+    groupMessages(state.messages.filter((m) => (unit === undefined ? !m.units : m.units?.includes(unit))))
       .reduce((sum, m) => sum + Math.ceil(m.text.length / CHARS_PER_LINE), 0);
-  // A section says the errors of its own unit, one of them also those of the whole screen
-  const homes = [...new Set(state.messages.map((m) => m.unit))].filter((unit) => unit !== undefined);
+  // A section says the errors that name its unit, one of them also those of the whole screen
+  const homes = [...new Set(state.messages.flatMap((m) => m.units ?? []))];
   const long = linesOf(undefined) + Math.max(0, ...homes.map(linesOf));
   const alerts = Math.min(FIRST_ALERTS, long + (state.unconnected.length > 0 ? 1 : 0));
   const notice = mode === 'power' ? NOTICE_LINES * NOTICE_LINE + 10 + GAP : 0;
@@ -471,6 +471,12 @@ function cutNames(measure: Measure, alert: Alert): Alert {
   }
 }
 
+/** How many errors and warnings alerts stand for, and whether loose panels are among them. */
+function sumAlerts(alerts: readonly Alert[]) {
+  const sum = (kind: Alert['kind']) => alerts.reduce((n, a) => n + (a.kind === kind ? a.count : 0), 0);
+  return { errors: sum('errors'), warnings: sum('warnings'), loose: sum('loose') > 0 };
+}
+
 /** The lines of the alerts that a first page has room for, and all of them where that is not all. */
 function fitAlerts(measure: Measure, alerts: readonly Alert[], room: number): { first: Note[]; all: Note[] } {
   const all = wrapNotes(measure, alerts);
@@ -491,9 +497,7 @@ function fitAlerts(measure: Measure, alerts: readonly Alert[], room: number): { 
     shown++;
   }
   const hidden = alerts.slice(shown);
-  const sum = (kind: Alert['kind']) => hidden.reduce((n, a) => n + (a.kind === kind ? a.count : 0), 0);
-  const rest = { errors: sum('errors'), warnings: sum('warnings'), loose: sum('loose') > 0 };
-  first.push({ text: hidden.length > 0 ? formatMoreAlerts(rest, shown > 0) : ALL_NAMES_NEXT, bold: true });
+  first.push({ text: hidden.length > 0 ? formatMoreAlerts(sumAlerts(hidden), shown > 0) : ALL_NAMES_NEXT, bold: true });
   return { first, all };
 }
 
@@ -523,6 +527,8 @@ interface ListInput {
   picture: Picture | null;
   /** Under the drawing, before the list. */
   alerts: readonly Alert[];
+  /** What follows them and is never left out. */
+  tail: readonly Note[];
   table: TableData;
   notes: Note[];
   foot: Foot;
@@ -541,7 +547,9 @@ function listPages(measure: Measure, input: ListInput): { pages: PageItem[][]; r
   const lines = wrapNotes(measure, input.notes);
   const tableH = table.rows.length > 0 ? (Math.ceil(table.rows.length / 2) + 1) * ROW_H : 0;
   const least = picture ? leastHeight(picture.image) : 0;
-  const { first: alerts, all: rest } = fitAlerts(measure, input.alerts, floor - TOP - 2 * GAP - least);
+  const fitted = fitAlerts(measure, input.alerts, floor - TOP - 2 * GAP - least - input.tail.length * LINE);
+  const alerts = [...fitted.first, ...input.tail];
+  const rest = fitted.all;
   const alertsH = alerts.length > 0 ? alerts.length * LINE + GAP : 0;
 
   // A list on pages of its own gives up the figures, which the drawings show, rather than be split or leave a page empty
@@ -562,8 +570,8 @@ function listPages(measure: Measure, input: ListInput): { pages: PageItem[][]; r
     // A list that moves to the next page leaves this one to the drawing; a split one starts under it
     const moves = tableH <= floor - CONTINUED_TOP;
     const height = withAll >= least ? withAll : withList >= least ? withList : moves ? room : PICTURE_SPLIT;
-    // The alerts stay under it on the first page
-    const drawn = pictureItems([picture], y, Math.min(height, room), floor - y);
+    // The alerts stay under it on the first page, and one line of them whatever the drawing takes
+    const drawn = pictureItems([picture], y, Math.min(height, room), floor - y - (alerts.length > 0 ? LINE : 0));
     page().push(...drawn.items);
     y += drawn.height + GAP;
   }
@@ -654,8 +662,15 @@ export function cablingSheets(
   const foot = mode === 'power' ? noticeBox(measure) : { items: [], height: 0 };
 
   const units = plan.sections.map(({ section }) => section.unit);
-  // Each unit says its own errors; those of the whole screen are said once, by the first section
-  const home = (unit: number | undefined) => Math.max(0, unit === undefined ? 0 : units.indexOf(unit));
+  // A message stands in the section of every unit it names, so that the sheets of one unit hold all about it. One
+  // that names none of them is about the whole screen: the first section says it, the others that there is one
+  const places = state.messages.map((message) => {
+    const named = (message.units ?? []).flatMap((unit) => (units.includes(unit) ? [units.indexOf(unit)] : []));
+    return { message, at: named.length > 0 ? named : [0], whole: named.length === 0 };
+  });
+  const screenWide = places.filter((p) => p.whole).length;
+  // Panels that nothing feeds go with the chains without a port
+  const looseAt = Math.max(0, units.indexOf(0));
 
   return plan.sections.flatMap(({ section, drawings }, at) => {
     const part =
@@ -663,10 +678,11 @@ export function cablingSheets(
     const said = mode === 'data' ? dataNotes(plan, section) : powerNotes(plan, section);
     const notes = said.filter((note) => note.lead !== 'Warning:');
     const alerts = alertNotes(
-      state.messages.filter((m) => home(m.unit) === at),
-      at === 0 ? state.unconnected : [],
+      places.filter((p) => p.at.includes(at)).map((p) => p.message),
+      at === looseAt ? state.unconnected : [],
       said.filter((note) => note.lead === 'Warning:'),
     );
+    const tail: Note[] = at > 0 && screenWide > 0 ? [{ text: formatScreenMessages(screenWide), bold: true }] : [];
 
     // The mark counts what the app counts, however few lines the pages say it in
     const count = (lead: string) => alerts.reduce((sum, a) => sum + (a.lead === lead ? a.count : 0), 0);
@@ -700,13 +716,21 @@ export function cablingSheets(
       const captioned = group.length > 1;
       const from = captioned ? TOP + LINE : TOP;
       const least = Math.max(0, ...pictures.map((p) => leastHeight(p.image)));
+      const opening = own.length === 0;
       let first: Note[] = [];
-      if (own.length === 0) {
-        ({ first, all: rest } = fitAlerts(measure, alerts, floor - from - GAP - least - about.length * LINE));
+      if (opening) {
+        const room = floor - from - GAP - least - (about.length + tail.length) * LINE;
+        const fitted = fitAlerts(measure, alerts, room);
+        first = [...fitted.first, ...tail];
+        rest = fitted.all;
       }
       // A drawing is never too small to read: what then has no room under it goes on the next page
       const fits = (lines: readonly Note[]) => least + GAP + lines.length * LINE <= floor - from;
-      const lines = [[...first, ...about], first].find(fits) ?? [];
+      const full = [[...first, ...about], first].find(fits);
+      // Never a mark without a line: where not even these have room, one line says how many there are, and the
+      // drawing gives up a hair for it
+      const short = alerts.length > 0 ? [{ text: formatMoreAlerts(sumAlerts(alerts), false), bold: true }] : tail;
+      const lines = full ?? (opening ? short : []);
       const top = floor - lines.length * LINE;
       const drawn = pictureItems(pictures, from, top - from - (lines.length > 0 ? GAP : 0), top - from);
       own.push([
@@ -719,10 +743,12 @@ export function cablingSheets(
         ...noteItems(measure, top, lines, LINE),
         ...foot.items,
       ]);
-      if (lines.length < first.length + about.length) {
-        const moved = lines.length > 0 ? about : [...wrapNotes(measure, own.length === 1 ? alerts : []), ...about];
-        if (lines.length === 0) rest = [];
-        own.push(...alertPages(measure, moved, continued, continued, foot));
+      // All alerts go on where only their number stands here
+      const counted = !full && opening && first.length > 0;
+      if (counted || lines.length < first.length + about.length) {
+        const after = counted && alerts.length > 0 ? [...wrapNotes(measure, alerts), ...tail] : [];
+        if (counted) rest = [];
+        own.push(...alertPages(measure, [...after, ...about], continued, continued, foot));
       }
     }
 
@@ -731,6 +757,7 @@ export function cablingSheets(
       continued,
       picture,
       alerts: section.inline ? alerts : [],
+      tail: section.inline ? tail : [],
       table: mode === 'data' ? dataTable(plan, section) : powerTable(plan, section),
       notes: section.inline ? [...notes, drawingNote(plan, section, drawings), ...hiddenNotes(found)] : notes,
       foot,

@@ -90,8 +90,11 @@ export interface ViewMessage {
   addUnits?: number;
   /** An error of one chain, so that paper can say it once for all chains that share it. */
   group?: { name: string; body: string };
-  /** The unit it is about, 0 for chains without a port; none for one about the whole screen. */
-  unit?: number;
+  /**
+   * The units whose chains or ports it names, 0 for chains without a port, so that paper can print it with each of
+   * them. Only once the project has two units; none for one about the whole screen.
+   */
+  units?: number[];
 }
 
 const message = (finding: Finding, id: string, text: string, actions: MessageAction[] = []): ViewMessage => ({
@@ -126,6 +129,40 @@ function unique(messages: (ViewMessage | null)[]): ViewMessage[] {
 
 const plain = (id: string, text: string): ViewMessage => ({ id, tone: 'error', text, actions: [] });
 
+/** The units whose chains or ports the message of a finding names, 0 for chains without a port. */
+function getNamedUnits(finding: Finding, findings: readonly Finding[], chains: DataScreenResult['chains']): number[] {
+  const unitOf = (chain: number) => chains[chain]!.port?.unit ?? 0;
+  switch (finding.kind) {
+    case 'overload':
+      // The warning about chains near their limit names them all
+      return finding.level === 'over'
+        ? [unitOf(finding.chain)]
+        : findings.flatMap((o) => (o.kind === 'overload' && o.level !== 'over' ? [unitOf(o.chain)] : []));
+    case 'unit-overload':
+      return finding.chainsToMove > 0
+        ? [finding.unit]
+        : findings.flatMap((o) => (o.kind === 'unit-overload' && o.chainsToMove === 0 ? [o.unit] : []));
+    case 'no-ports':
+      return [0];
+    case 'port-changed':
+      // One message for all moved chains: the unit of the plan and the one each is on now
+      return findings.flatMap((o) => (o.kind === 'port-changed' ? [o.stored.unit, o.port?.unit ?? 0] : []));
+    case 'start-unit':
+      // A unit that the project does not have is a matter of the screen: the text names no other one
+      return finding.problem === 'no-unit'
+        ? []
+        : [finding.startUnit, ...(finding.rest ?? (finding.unit === null ? [] : [finding.unit]))];
+    case 'duplicate':
+    case 'removed-panel': {
+      // It counts the panels only: the units are those of the chains that run over them
+      const named = new Set(finding.panels);
+      return chains.flatMap((chain, i) => (chain.panels.some((key) => named.has(key)) ? [unitOf(i)] : []));
+    }
+    default:
+      return [];
+  }
+}
+
 /** What the sidebar says about the data of a screen. Gaps and loose panels are chips of the status bar. */
 export function getDataMessages(
   screen: PatternConfig,
@@ -136,11 +173,11 @@ export function getDataMessages(
   const result = cabling.screens.find((s) => s.id === screen.id);
   if (!result) return [];
   const chains = getDataChains(result, cabling.units.length);
-  const messages = findings.map((finding, i): ViewMessage | null => {
+  const say = (finding: Finding, i: number): ViewMessage | null => {
     const id = `${finding.kind}-${i}`;
     switch (finding.kind) {
       case 'overload': {
-        const { label, unit } = chains[finding.chain]!;
+        const { label } = chains[finding.chain]!;
         if (finding.level !== 'over') return nearLimit(findings, finding, id, chains);
         const { excess, narrow, maxPanels } = finding;
         const portPx = cabling.capacity?.portPx ?? 0;
@@ -151,13 +188,10 @@ export function getDataMessages(
         const body = byPanels
           ? formatGroupedPortOverload({ maxPanels }, excess)
           : formatGroupedPortOverload({ portPx }, excess, narrow);
-        const home = cabling.units.length > 1 ? { unit: unit ?? 0 } : {};
-        return { ...message(finding, id, text), group: { name: label, body }, ...home };
+        return { ...message(finding, id, text), group: { name: label, body } };
       }
       case 'unit-overload': {
-        if (finding.chainsToMove > 0) {
-          return { ...message(finding, id, formatUnitOverload(finding)), unit: finding.unit };
-        }
+        if (finding.chainsToMove > 0) return message(finding, id, formatUnitOverload(finding));
         // Units that are only close to their limit: one warning, where the first one stood
         const near = findings.flatMap((o) => (o.kind === 'unit-overload' && o.chainsToMove === 0 ? [o] : []));
         return near[0] === finding ? message(finding, id, formatUnitsNearLimit(near.map((o) => o.unit))) : null;
@@ -183,6 +217,12 @@ export function getDataMessages(
       default:
         return null;
     }
+  };
+  const messages = findings.map((finding, i): ViewMessage | null => {
+    const said = say(finding, i);
+    if (!said || cabling.units.length < 2) return said;
+    const units = [...new Set(getNamedUnits(finding, findings, result.chains))];
+    return units.length > 0 ? { ...said, units } : said;
   });
   if (result.problem === 'panel-too-large') messages.unshift(plain('problem', PANEL_OVER_PORT_TEXT));
   return unique(messages);

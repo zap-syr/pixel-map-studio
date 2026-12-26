@@ -127,20 +127,27 @@ function pageFaults(screens: PatternConfig[], cabling: CablingSetup, screen: Pat
   }
   const sheets = cablingSheets(measure, plan, images);
   for (const sheet of sheets) faults.push(...sheetFaults(sheet));
-  const errors = plan.state.messages.filter((m) => m.tone === 'error').length;
-  const said = (sheet: Sheet | undefined) => sheet?.items.flatMap((i) => (i.kind === 'text' ? [i.text] : [])) ?? [];
-  // Units say their own errors; a screen with one section says all of them at once
-  const first = plan.sections.length === 1 ? sheets[0] : sheets.find((sheet) => said(sheet).includes('Error:'));
-  if (errors > 0 && plan.sections.length > 0) {
-    if (!said(first).includes('Error:')) faults.push('no error on the first sheet');
-    // The marks of the sections, by their titles, add up to the errors of the app: each is said once
-    const marks = new Map(sheets.map((sheet) => [
-      said(sheet).find((t) => / - (Data|Power) cabling/.test(t)),
-      Number(said(sheet).map((t) => /(\d+) ERRORS?/.exec(t)).find(Boolean)?.[1] ?? 0),
-    ]));
-    const marked = [...marks.values()].reduce((sum, n) => sum + n, 0);
-    if (marked !== errors) faults.push(`marks say ${marked} errors, the app ${errors}`);
+  const said = (sheet: Sheet) => sheet.items.flatMap((i) => (i.kind === 'text' ? [i.text] : []));
+  // The first sheet of every section, by its title
+  const firsts = new Map<string, Sheet>();
+  for (const sheet of sheets) {
+    const title = said(sheet).find((t) => / - (Data|Power) cabling/.test(t))!;
+    if (!firsts.has(title)) firsts.set(title, sheet);
   }
+  // A section marks every error that names its unit; the first one also those that name no unit of these pages
+  const units = plan.sections.map(({ section }) => section.unit);
+  const errors = plan.state.messages.filter((m) => m.tone === 'error');
+  [...firsts].forEach(([title, sheet], at) => {
+    const own = errors.filter(
+      (m) => m.units?.includes(units[at]!) || (at === 0 && !m.units?.some((u) => units.includes(u))),
+    ).length;
+    const marked = Number(said(sheet).map((t) => /(\d+) ERRORS?/.exec(t)).find(Boolean)?.[1] ?? 0);
+    if (marked !== own) faults.push(`${title}: marks ${marked} errors of ${own}`);
+    const mark = said(sheet).some((t) => /\d+ (ERROR|WARNING)S?/.test(t));
+    if (mark && !said(sheet).some((t) => /^(Error|Warning):$|see the next page/.test(t))) {
+      faults.push(`${title}: a mark without a line`);
+    }
+  });
   // A drawing is on every first page and is never too small to read
   if (plan.sections.length > 0 && !sheets[0]!.items.some((i) => i.kind === 'image')) faults.push('no drawing first');
   for (const item of sheets.flatMap((s) => s.items)) {
@@ -288,6 +295,65 @@ function overloaded(errors: number, units: number, mode: CablingMode): { screen:
 const MODES = ['data', 'power'] as const;
 
 describe('the print of any screen', () => {
+  // Found by chance: two lines of alerts missed the room under the drawing by a hair and the first sheet had the
+  // mark alone
+  it('says how many alerts there are where the drawing leaves them no room', () => {
+    const screen = makeScreen('SCR1', 11, 10, {
+      physicalWidthMm: 600, physicalHeightMm: 337.5, panelResX: 256, panelResY: 256,
+    });
+    // The circuits as they were wired by hand, each a run of one column: [column, first row, last row]
+    const runs = [
+      [7, 10, 10], [11, 5, 10], [10, 1, 5], [10, 10, 10], [9, 1, 10], [8, 9, 1], [8, 10, 10], [7, 9, 1], [11, 4, 1],
+      [6, 1, 8], [6, 9, 9], [6, 10, 10], [5, 1, 1], [5, 2, 9], [5, 10, 10], [4, 1, 5], [4, 6, 9], [4, 10, 10],
+      [3, 1, 9], [2, 10, 1], [1, 1, 9], [1, 10, 10],
+    ] as const;
+    const chains = runs.map(([col, from, to]) => ({
+      panels: Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => panelKey(from + (to < from ? -i : i), col)),
+      circuit: null,
+      phase: null,
+    }));
+    const settings: RouteSettings = { direction: 'columns', pattern: 'same', corner: 'top-right', keepWhole: true };
+    const cabling: CablingSetup = {
+      controller: createControllerSetup({ family: 'novastar-mx' }),
+      supply: createSupplySetup({ voltage: 208, loadPercent: 100 }),
+      screens: {
+        [screen.id]: createScreenCabling({
+          panelPower: { ...RUBY, maxW: 320.5 },
+          power: createPowerRouting({ settings, edited: true, chains }),
+        }),
+      },
+    };
+    const { faults, sheets } = pageFaults([screen], cabling, screen, 'power');
+    expect([...new Set(faults)]).toEqual([]);
+    expect(sheets[0]!.items.some((i) => i.kind === 'text' && /^2 errors.*, see the next page\.$/.test(i.text))).toBe(true);
+  });
+
+  // The sheets of one unit are handed to one person: all that concerns the unit has to be on them
+  it('prints a finding with every unit it names and says what stands with the first one', () => {
+    const screen = makeScreen('WALL', 12, 8);
+    // Six columns on the ports of unit A and six on unit B
+    const chains = Array.from({ length: 12 }, (_, i) => ({
+      panels: columns(8, [i + 1]),
+      port: { unit: i < 6 ? 1 : 2, port: (i % 6) + 1 },
+    }));
+    // A panel of unit B is run over by unit A as well
+    chains[0]!.panels.push(panelKey(1, 12));
+    const cabling: CablingSetup = {
+      controller: createControllerSetup({ family: 'novastar-mx', units: 2 }),
+      supply: createSupplySetup(),
+      screens: {
+        [screen.id]: createScreenCabling({ panelPower: RUBY, data: createDataRouting({ edited: true, chains }) }),
+      },
+    };
+    const { faults, sheets } = pageFaults([screen], cabling, screen, 'data');
+    expect([...new Set(faults)]).toEqual([]);
+    for (const unit of ['A', 'B']) {
+      const said = sheets
+        .map((s) => s.items.flatMap((i) => (i.kind === 'text' ? [i.text] : [])).join(' '))
+        .filter((text) => text.includes(`unit ${unit}`));
+      expect(said.join(' ')).toContain('in two chains');
+    }
+  });
   it('names every chain, keeps every part to its own chains and every page under its title', () => {
     const failed: string[] = [];
     let drawn = 0;
