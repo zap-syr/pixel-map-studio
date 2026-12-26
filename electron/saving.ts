@@ -135,6 +135,37 @@ export async function writeSafely(path: string, data: Uint8Array): Promise<void>
   }
 }
 
+/** A small file of the app in the folder of its data, written as safely as those of the user. */
+export function createStoredFile(name: string) {
+  const path = () => join(app.getPath('userData'), name);
+  /** What the file holds. A write that fails leaves it, so the next write of the same text tries again. */
+  let held: string | undefined;
+  let writing: Promise<void> = Promise.resolve();
+  return {
+    /** Undefined where there is no file or it cannot be read. */
+    read(): string | undefined {
+      try {
+        held = readFileSync(path(), 'utf8');
+      } catch {
+        held = undefined;
+      }
+      return held;
+    },
+    /** One write after the other. A failure costs what was to be remembered, never a file of the user. */
+    write(text: string): void {
+      writing = writing
+        .then(async () => {
+          if (text === held) return;
+          await writeSafely(path(), Buffer.from(text));
+          held = text;
+        })
+        .catch(() => {});
+    },
+    /** Resolves once everything so far is written. */
+    written: (): Promise<void> => writing,
+  };
+}
+
 async function write(path: string, data: unknown): Promise<SaveResult> {
   if (!(data instanceof Uint8Array)) return { status: 'error', message: 'There is nothing to write' };
   try {

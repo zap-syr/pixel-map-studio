@@ -49,17 +49,25 @@ export const usableTemplate = (draft: string | null, inUse: string, fields: read
 const BRACKETED = /[([](?:[-_ .,+]*\{[^{}]*\})+[-_ .,+]*[)\]]/g;
 /** What a template is made of: a field, a run of separators, a bracket, or a word of its own text. */
 const TOKEN = /\{([^{}]*)\}|([-_ .,+]+)|([()[\]])|([^-_ .,+()[\]{}]+|[{}])/g;
+/** The "v" written as a word before the version, with whatever parts the two. */
+const VERSION_LABEL = /(?<=^|[-_ .,+()[\]}])v[-_ .,+]*(?=\{version\})/gi;
 
 /**
  * `template` with its values in place. An empty one leaves nothing behind: of the separators around it one stays
  * between what is left, none at an end, and brackets that held only empty fields go. So does the "v" written
- * before an empty version.
+ * before an empty version. Only the template is read for all this, never a value.
  */
 function substitute(template: string, values: ReadonlyMap<string, string>): string {
-  const isEmpty = (key: string) => values.get(key) === '';
-  const bare = template.replace(BRACKETED, (group) =>
-    [...group.matchAll(FIELD)].every((field) => isEmpty(field[1]!)) ? '{}' : group,
-  );
+  // "{}" stands for what has gone already
+  const isEmpty = (key: string) => key === '' || values.get(key) === '';
+  let bare = isEmpty('version') ? template.replace(VERSION_LABEL, '') : template;
+  // Again, as brackets can sit in brackets
+  for (let before = ''; before !== bare; ) {
+    before = bare;
+    bare = bare.replace(BRACKETED, (group) =>
+      [...group.matchAll(FIELD)].every((field) => isEmpty(field[1]!)) ? '{}' : group,
+    );
+  }
   const done: string[] = [];
   let separator = '';
   /** A field vanished since the last text. */
@@ -68,12 +76,7 @@ function substitute(template: string, values: ReadonlyMap<string, string>): stri
     if (separators !== undefined) {
       if (!gap) separator += separators;
       else separator ||= separators;
-    } else if (key !== undefined && (key === '' || isEmpty(key))) {
-      if (key === 'version' && !separator && !gap && done.at(-1)?.toLowerCase() === 'v') {
-        done.pop();
-        // What stood before the "v" now stands before the gap
-        separator = done.at(-1)?.match(/^[-_ .,+]+$/) ? done.pop()! : '';
-      }
+    } else if (key !== undefined && isEmpty(key)) {
       gap = true;
     } else {
       // Where something vanished, no separator stays at an end or against a bracket

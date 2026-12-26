@@ -56,6 +56,18 @@ export function readSavedState(raw: unknown, bound?: { id: string | null } | nul
   return { savedKey, file: ref, unchecked: ref, ...(outdated && { outdated: ref }) };
 }
 
+/**
+ * Whether this start is the first to find the autosave older than the file the app was on, as after a killed
+ * process: that is worth a word. Later autosaves carry the mark already.
+ */
+export function isNewlyLeftBehind(raw: unknown, bound: { id: string | null } | null | undefined): boolean {
+  const { file } = readSavedState(raw);
+  return file !== undefined && !file.repaired && isLeftBehind(file.id, bound);
+}
+
+export const RESTORED_NOTICE =
+  'The app did not close properly. An earlier state of the project was restored, so Save will ask for a file.';
+
 /** Hint shown with every autosave warning. */
 export const AUTOSAVE_HINT = 'Changes are not stored in this browser. Save the project file to keep your work.';
 

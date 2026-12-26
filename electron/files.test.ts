@@ -179,6 +179,23 @@ describe('an autosave that is older than the file the app was on', () => {
     expect(electron.asked).toEqual([`save as ${at('Tour.smstudio')}`]);
   });
 
+  it('writes the note with the next save where it could not be written, saving as ever', async () => {
+    const tour = await saveAs('Retried.smstudio', 'one');
+    await documentsStored();
+    // A folder in its place cannot be written over
+    rmSync(at('current-document.json'));
+    mkdirSync(at('current-document.json'));
+    const other = await saveAs('Other.smstudio', 'two');
+    expect(read('Other.smstudio')).toBe('two');
+    await documentsStored();
+    rmSync(at('current-document.json'), { recursive: true });
+    // The same id again, as Ctrl+S says it
+    bind(other.id);
+    await restart();
+    expect(boundDocument()).toEqual({ id: other.id });
+    expect(tour.id).not.toBe(other.id);
+  });
+
   it('notes only an id, and nothing for another page', async () => {
     bind(null);
     bind('C:/Windows/system.ini');

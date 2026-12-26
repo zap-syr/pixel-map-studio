@@ -92,6 +92,25 @@ describe('fillTemplate', () => {
     expect(fill('-{a}--{b}')).toBe('-A--B_b');
   });
 
+  it('drops the label of an empty version with its brackets, but never a value', () => {
+    const fill = (template: string, name = 'Alpha', version = '') =>
+      fillTemplate(template, { name, version, no: '' });
+    for (const template of [
+      '{name} (v{version})', '{name}[v{version}]', '{name} ({no} v{version})', '{name} v {version}',
+      '{name}_v.{version}', '{name} [({no}) v{version}]', '(v{version}) {name}',
+    ]) {
+      expect(fill(template)).toBe('Alpha');
+    }
+    expect(fill('{name} (v{version})', 'Alpha', '2')).toBe('Alpha (v2)');
+    expect(fill('{name} v {version}', 'Alpha', '2')).toBe('Alpha v 2');
+    // A "v" or a separator that is a value stays
+    expect(fill('{name}-{version}', 'v')).toBe('v');
+    expect(fill('{name} {version}', '_')).toBe('_');
+    expect(fill('{name}v{version}', 'Alpha')).toBe('Alpha');
+    // A word that ends in "v" is not the label
+    expect(fill('TV {version}')).toBe('TV');
+  });
+
   it('is "file" where nothing is left', () => {
     expect(fillTemplate('{a} - {b}', { a: '', b: '' })).toBe('file');
   });

@@ -4,6 +4,7 @@ import {
   AUTOSAVE_KEY,
   PICTURE_WARNING,
   bindAutosaveFile,
+  isNewlyLeftBehind,
   nextAutosaveWarning,
   tryAutosave,
 } from '../lib/autosave';
@@ -81,14 +82,20 @@ interface InitialState {
   state: ProjectState;
   /** The state is the autosaved project (only then are unused pictures deleted). */
   restored: boolean;
+  /** It was found just now to be older than the file the app was on: said once. */
+  leftBehind?: boolean;
 }
 
 function createInitialState(): InitialState {
   // Restore the autosaved project when there is a valid one
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
-    const state = saved ? restoreState(JSON.parse(saved), getDesktop()?.boundDocument()) : null;
-    if (state) return { state, restored: true };
+    if (saved) {
+      const raw: unknown = JSON.parse(saved);
+      const bound = getDesktop()?.boundDocument();
+      const state = restoreState(raw, bound);
+      if (state) return { state, restored: true, leftBehind: isNewlyLeftBehind(raw, bound) };
+    }
   } catch {
     // Storage can be unavailable (private window, blocked site data): start with an empty project
   }
@@ -455,6 +462,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       unsaved,
       file: state.file,
       unchecked: state.unchecked !== undefined && state.unchecked === state.file,
+      restoredEarlier: initial.leftBehind === true,
       markSaved: (saved, file) => {
         if (file) getDesktop()?.bindDocument(file.id);
         dispatch({ type: 'project/saved', key: contentKey(saved), file });
@@ -509,7 +517,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         return judgeAdded(state.cabling, merged.cabling, isAsCreated(state));
       },
     }),
-    [state, unsaved, autosaveWarning, projectEpoch, checkFile, dispatch],
+    [state, initial, unsaved, autosaveWarning, projectEpoch, checkFile, dispatch],
   );
 
   if (picturesLoading && !waited) return <StartupNotice />;

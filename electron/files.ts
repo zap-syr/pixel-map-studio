@@ -3,10 +3,9 @@
  * name, the paths stay here and are kept in documents.json over restarts.
  */
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { DesktopSaveResult, FileQuestion, OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
 import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION } from '../src/types/project.ts';
 import { CHANNELS } from './channels.ts';
@@ -26,7 +25,7 @@ import {
   type DocumentEntry,
 } from './documents.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
-import { codeOf, handleTrusted, rememberFolder, startFolder, writeSafely } from './saving.ts';
+import { codeOf, createStoredFile, handleTrusted, rememberFolder, startFolder, writeSafely } from './saving.ts';
 
 /** The extension as the dialogs of Electron take it, without the dot. */
 const EXTENSION = PROJECT_FILE_EXTENSION.slice(1);
@@ -34,17 +33,14 @@ const PROJECT_TYPE = SAVE_TYPES[EXTENSION] ?? EXTENSION;
 const NOT_WRITTEN: SaveProjectResult = { status: 'error', message: 'There is nothing to write' };
 
 let registry = createRegistry();
-/** One write of documents.json after the other. */
-let stored: Promise<void> = Promise.resolve();
 let external: string | null = null;
 
-const documentsFile = () => join(app.getPath('userData'), 'documents.json');
+/** A list that cannot be stored costs the binding after a restart, never a file. */
+const documentsFile = createStoredFile('documents.json');
 
 function remember(entry: DocumentEntry): void {
   registry.put(entry);
-  const text = JSON.stringify(registry.list());
-  // A list that cannot be stored costs the binding after a restart, never a file
-  stored = stored.then(() => writeSafely(documentsFile(), Buffer.from(text))).catch(() => {});
+  documentsFile.write(JSON.stringify(registry.list()));
 }
 
 /**
@@ -52,19 +48,19 @@ function remember(entry: DocumentEntry): void {
  * killed app the autosave can still belong to the file before. This is written and flushed at once.
  */
 let bound: { id: string | null } | undefined;
+const boundFile = createStoredFile('current-document.json');
 
-const boundFile = () => join(app.getPath('userData'), 'current-document.json');
-
+/** Also for the id it has: every save says it, so a note that could not be written is written then. */
 function bind(id: unknown): void {
   if (id !== null && !isDocumentId(id)) return;
-  if (bound?.id === id) return;
   bound = { id };
-  const text = JSON.stringify(bound);
-  stored = stored.then(() => writeSafely(boundFile(), Buffer.from(text))).catch(() => {});
+  boundFile.write(JSON.stringify(bound));
 }
 
-/** Lets the app quit only after the list of files is written. */
-export const documentsStored = (): Promise<void> => stored;
+/** Lets the app quit only after these files are written. */
+export const documentsStored = async (): Promise<void> => {
+  await Promise.all([documentsFile.written(), boundFile.written()]);
+};
 
 async function readProjectFile(path: string, id: string = randomUUID()): Promise<OpenResult> {
   const name = basename(path);
@@ -234,16 +230,8 @@ export function registerFiles(isTrusted: (event: Pick<IpcMainInvokeEvent, 'sende
       if (window && isTrusted(event)) showDocumentState(window, unsaved, id);
     });
   }
-  try {
-    registry = createRegistry(parseDocuments(readFileSync(documentsFile(), 'utf8')));
-  } catch {
-    // No list yet
-  }
-  try {
-    bound = parseBound(readFileSync(boundFile(), 'utf8'));
-  } catch {
-    bound = undefined;
-  }
+  registry = createRegistry(parseDocuments(documentsFile.read() ?? ''));
+  bound = parseBound(boundFile.read() ?? '');
   // Asked in one blocking call, before the page makes its first state of the autosave
   ipcMain.on(CHANNELS.boundDocument, (event) => {
     event.returnValue = (isTrusted(event) && bound) || null;

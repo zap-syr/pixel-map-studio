@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { FileDown, FileInput, FilePlus, FolderOpen, Save, Settings, X } from 'lucide-react';
-import { AUTOSAVE_KEY } from '../lib/autosave';
+import { AUTOSAVE_KEY, RESTORED_NOTICE } from '../lib/autosave';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
@@ -123,7 +123,7 @@ function hasFiles(e: DragEvent): boolean {
  */
 export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const { projectName, setProjectName, getProjectData, savedKey, file, unchecked, markSaved, ...project } = useProject();
-  const { replaceProject, addProject, checkFile } = project;
+  const { replaceProject, addProject, checkFile, restoredEarlier } = project;
   /** Undefined in a browser that only reads files and downloads them. */
   const projectFiles = getProjectFiles();
   const platform = getMenuPlatform();
@@ -173,7 +173,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [savingForQuestion, setSavingForQuestion] = useState(false);
-  const [message, setMessage] = useState<Message | null>(null);
+  const [message, setMessage] = useState<Message | null>(() =>
+    restoredEarlier ? { kind: 'warning', text: RESTORED_NOTICE } : null,
+  );
   const [dragging, setDragging] = useState(false);
 
   // The focus goes back to File: a dialog can also come from a dropped file or a shortcut, with no opener. Where
