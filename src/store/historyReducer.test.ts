@@ -1,6 +1,7 @@
 /** Undo and redo through the reducer: grouping, no-ops, limits and what a step brings back. */
 import { describe, expect, it } from 'vitest';
 import { createCablingSetup, createPanelPower } from '../lib/cabling/defaults';
+import { dropPresetSource } from '../lib/cabling/panelPresets';
 import { createCustomPage, createPagePicture } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
 import { EMPTY_HISTORY, HISTORY_LIMIT, HISTORY_PICTURE_LIMIT, NO_STAMP, type Stamp } from '../lib/history';
@@ -136,6 +137,21 @@ describe('Escape in a field of the panel data', () => {
     });
     expect(reverted.cabling.screens[id]!.panelPower).toEqual(panelPower);
     expect(steps(reverted)).toEqual(steps(chosen));
+  });
+});
+
+describe('a changed value of a preset', () => {
+  it('takes the source with it in one step', () => {
+    const start = open();
+    const id = start.activeId;
+    const { preset: _, ...power } = createPanelPower({ maxW: 200, source: 'Brochure' });
+    const preset = { id: 'x', name: 'Panel', power };
+    const chosen = run(start, { type: 'cabling/panelPreset', id, preset });
+    const before = chosen.cabling.screens[id]!.panelPower;
+    const patch = dropPresetSource(before, { maxW: 300 }, [preset]);
+    const changed = run(chosen, { type: 'cabling/panelPower', id, patch });
+    expect(changed.cabling.screens[id]!.panelPower).toMatchObject({ preset: '', maxW: 300, source: '' });
+    expect(undo(changed).cabling.screens[id]!.panelPower).toEqual(before);
   });
 });
 

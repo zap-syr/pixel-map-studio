@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  BUILT_IN_PANEL_PRESETS, MAX_PRESETS, describeImport, formatPresetPower, formatPresetRow, matchPanelPreset,
-  parsePresets, serializePresets,
+  BUILT_IN_PANEL_PRESETS, MAX_PRESETS, describeImport, dropPresetSource, formatPresetPower, formatPresetRow,
+  matchPanelPreset, parsePresets, serializePresets,
 } from '../lib/cabling/panelPresets';
 import { RUBY } from '../lib/cabling/testScreens';
 import { hasSaveFailure } from '../lib/saveFailures';
@@ -68,6 +68,27 @@ describe('built-in presets', () => {
     expect(matchPanelPreset({ ...ruby.power, preset: ruby.name }, BUILT_IN_PANEL_PRESETS)).toBe(ruby);
     expect(matchPanelPreset({ ...ruby.power, preset: ruby.name, maxW: 1 }, BUILT_IN_PANEL_PRESETS)).toBeNull();
     expect(matchPanelPreset({ ...ruby.power, preset: '' }, BUILT_IN_PANEL_PRESETS)).toBeNull();
+  });
+});
+
+describe('the source of a preset', () => {
+  const drop = (patch: Parameters<typeof dropPresetSource>[1], panel = RUBY) =>
+    dropPresetSource(panel, patch, BUILT_IN_PANEL_PRESETS);
+
+  it('goes with the change of a figure it speaks of', () => {
+    for (const patch of [{ maxW: 200 }, { avgW: null }, { weightKg: 7 }, { makerChain230: 12 }, { makerChain120: 6 }]) {
+      expect(drop(patch), JSON.stringify(patch)).toEqual({ ...patch, source: '' });
+    }
+    // Also when the name of the preset is gone already
+    expect(drop({ maxW: 200 }, { ...RUBY, preset: '', connectorA: 20 })).toEqual({ maxW: 200, source: '' });
+  });
+
+  it('stays for other changes and when it was typed by the user', () => {
+    for (const patch of [{ maxW: 210 }, { connectorA: 20 }, { powerFactor: 0.9 }, { source: 'Measured' }]) {
+      expect(drop(patch), JSON.stringify(patch)).toBe(patch);
+    }
+    const patch = { maxW: 200 };
+    expect(drop(patch, { ...RUBY, source: 'Measured on site' })).toBe(patch);
   });
 });
 

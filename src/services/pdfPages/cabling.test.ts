@@ -229,6 +229,17 @@ describe('power cabling pages', () => {
     for (const text of [power, data]) expect(text).not.toMatch(/\d (kg|m)\b/);
   });
 
+  it('says that values of their own name no manufacturer source', () => {
+    const note = 'No manufacturer source is named for the panel figures.';
+    expect(words(sheets)).not.toContain(note);
+    const own = Object.fromEntries(
+      Object.entries(cabling.screens).map(([id, s]) => [id, { ...s, panelPower: { ...s.panelPower, preset: '', source: '' } }]),
+    );
+    const printed = words(sheetsOf(MAIN, { ...cabling, screens: own }, 'power', PROJECT).sheets);
+    expect(printed).toContain('Not confirmed:');
+    expect(printed.replace(/\s+/g, ' ')).toContain(note);
+  });
+
   it('boxes the planning notice on every page and states what the figures assume', () => {
     expect(plan.sections).toHaveLength(1);
     const notice = PRINT_NOTICE.slice(0, 40);

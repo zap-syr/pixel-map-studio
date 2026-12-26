@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { plainCodec, type NumberCodec } from '../lib/fieldCodecs';
-import { fitsBesideStepper, getKeyStep } from '../lib/numberInput';
+import { fitsBesideStepper, getDueWrite, getKeyStep } from '../lib/numberInput';
 import { leaveField } from '../lib/domFocus';
 import { forgetTyping, markRevert, startFieldPart } from '../store/historyStamp';
 import NumberStepper from './ui/NumberStepper';
@@ -41,8 +41,8 @@ interface NumberFieldProps {
   onFocus?: () => void;
   onBlur?: () => void;
   /**
-   * For a field whose change touches more than the number it shows: Escape then calls this instead of writing
-   * the old number back.
+   * For a field whose change touches more than the number it shows: Escape, and typing the old number again, then
+   * call this instead of writing the old number back.
    */
   onRevert?: () => void;
   /**
@@ -94,8 +94,14 @@ export default function NumberField({
   const shown = empty ? '' : show(value);
   const [text, setText] = useState(shown);
   const [focused, setFocused] = useState(false);
-  // `write`: the text of the clamped value, where what was typed still stands. A new object restarts the timer
-  const [notice, setNotice] = useState<{ text: string; write: string | null } | null>(null);
+  // A new object restarts the timer, also for the same words
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  // The text of the clamped value while what was typed still stands (getDueWrite)
+  const pendingWrite = useRef<string | null>(null);
+  const shownNow = useRef(shown);
+  useLayoutEffect(() => {
+    shownNow.current = shown;
+  });
   const selectWritten = useRef(false);
   useEffect(() => {
     if (notice === null) return;
@@ -104,9 +110,11 @@ export default function NumberField({
       // No key for as long as the notice stands: the typing is over, and the field must not go on showing a number
       // it does not hold
       const input = inputRef.current;
-      if (notice.write === null || !input || input !== document.activeElement || input.value === notice.write) return;
+      if (!input || input !== document.activeElement) return;
+      const write = getDueWrite(pendingWrite.current, shownNow.current, input.value);
+      if (write === null) return;
       selectWritten.current = true;
-      setText(notice.write);
+      setText(write);
       forgetTyping();
     }, NOTICE_MS);
     return () => window.clearTimeout(timer);
@@ -134,8 +142,11 @@ export default function NumberField({
   };
   const commit = (next: number) => {
     const before = focusValue.current;
-    // What reads as before is no change: the exact value stays, not its rounded form
-    if (focused && codec.keepsOriginal && before !== null && codec.same(next, before)) {
+    // What reads as before is no change: the exact value stays, not its rounded form, and so does whatever else
+    // `onRevert` puts back
+    if (focused && (codec.keepsOriginal || onRevert) && before !== null && codec.same(next, before)) {
+      // Nothing of this edit stays to undo
+      markRevert();
       restore();
       dirty.current = false;
       return;
@@ -166,7 +177,8 @@ export default function NumberField({
         forgetTyping();
       }
       commit(check.value);
-      setNotice({ text: codec.notice(check.value), write: replaced === null ? show(check.value) : null });
+      pendingWrite.current = replaced === null ? show(check.value) : null;
+      setNotice({ text: codec.notice(check.value) });
     }
   };
 
@@ -188,7 +200,7 @@ export default function NumberField({
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Any key, Shift for a mark too, says the typing goes on
-    if (notice?.write != null) setNotice({ ...notice });
+    if (notice !== null && pendingWrite.current !== null) setNotice({ ...notice });
     const delta = getKeyStep(e);
     if (delta !== null) {
       // The caret must not jump to an end of the text
@@ -250,6 +262,7 @@ export default function NumberField({
           onChange={(e) => handleChange(e.target.value)}
           onFocus={(e) => {
             setText(shown);
+            pendingWrite.current = null;
             dirty.current = false;
             setFocused(true);
             focusValue.current = current;
@@ -260,6 +273,7 @@ export default function NumberField({
           onBlur={() => {
             // "1,000" must not leave behind the 1 that was committed on the way to it
             if (dirty.current && !(optional && text.trim() === '') && codec.rejects(text, rules)) revert();
+            pendingWrite.current = null;
             setFocused(false);
             onBlur?.();
           }}

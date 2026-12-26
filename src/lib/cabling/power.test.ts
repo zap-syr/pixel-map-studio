@@ -34,6 +34,11 @@ describe('limit of a circuit', () => {
     expect(formatLimitAssumption(limit)).toBe('13 panels per circuit, set by the breaker.');
   });
 
+  it('flags panel figures that name no source', () => {
+    expect(getCircuitLimit(RUBY, supply, false)!.unverified).not.toContain('panel-source');
+    expect(getCircuitLimit({ ...RUBY, source: ' ' }, supply, false)!.unverified).toContain('panel-source');
+  });
+
   it('names the connector or cable rated below the breaker', () => {
     const big = createSupplySetup({ breakerA: 32 });
     const limit = getCircuitLimit(RUBY, big, false)!;

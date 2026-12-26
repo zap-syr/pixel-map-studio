@@ -71,34 +71,34 @@ export default function ViewportStatusBar({
             // left to give and the chips would otherwise lie on the help button
             const level = i < keptMetrics ? 0 : i - keptMetrics + (keptMetrics > 1 ? 1 : 0);
             const size = i === 0 ? 'shrink-0 whitespace-nowrap' : `min-w-0 ${METRIC_SHRINK[level] ?? 'shrink'}`;
-            const content = (
-              <>
-                {i > 0 && (
-                  <span aria-hidden className="px-1.5 text-fg-disabled">
-                    |
-                  </span>
-                )}
-                {text}
-              </>
+            const separator = i > 0 && (
+              <span aria-hidden className="px-1.5 text-fg-disabled">
+                |
+              </span>
             );
             return tooltip === undefined ? (
               <span key={text} className={`${size} truncate ${i === 0 ? 'text-fg' : ''}`}>
-                {content}
+                {separator}
+                {text}
               </span>
             ) : (
-              <Tooltip key={text} content={tooltip} className={size}>
-                <span tabIndex={0} className="min-w-0 truncate rounded-chip">
-                  {content}
-                </span>
-              </Tooltip>
+              // The separator stays outside what takes the focus, so the ring does not reach the fact before
+              <span key={text} className={`flex ${size}`}>
+                <span className="min-w-0 overflow-hidden">{separator}</span>
+                <Tooltip content={tooltip} className="min-w-0 shrink-[100000]">
+                  <span tabIndex={0} className="min-w-0 truncate rounded-chip">
+                    {text}
+                  </span>
+                </Tooltip>
+              </span>
             );
           })}
         </div>
 
         {notices.length > 0 && (
           <div
-            className={`-my-0.5 ml-2.5 -mr-0.5 flex min-w-0 gap-3 overflow-hidden p-0.5 ${
-              noticesFirst ? 'shrink-0' : 'shrink-[10000000000]'
+            className={`-my-0.5 ml-2.5 -mr-0.5 flex min-w-0 overflow-hidden p-0.5 ${
+              noticesFirst ? 'shrink-0 gap-2' : 'shrink-[10000000000] gap-3'
             }`}
           >
             {notices.map((notice) => {
@@ -133,8 +133,9 @@ export default function ViewportStatusBar({
         )}
       </div>
       {/* Always rendered with a minimum width: the space for the hint is reserved, so showing it moves nothing */}
-      <Tooltip content={hint ?? ''} onlyWhenTruncated className={`flex-1 ${noticesFirst ? 'min-w-0' : 'min-w-24'}`}>
-        <span className="w-full min-w-0 truncate text-fg-subtle">{hint}</span>
+      {/* Where the chips come first, the gap before the hint is part of it: a hint with no room costs one gap, not two */}
+      <Tooltip content={hint ?? ''} onlyWhenTruncated className={`flex-1 ${noticesFirst ? '-ml-3 min-w-0' : 'min-w-24'}`}>
+        <span className={`w-full min-w-0 truncate text-fg-subtle ${noticesFirst ? 'pl-3' : ''}`}>{hint}</span>
       </Tooltip>
 
       <ShortcutsPopover title={shortcutsTitle} rows={shortcuts} />

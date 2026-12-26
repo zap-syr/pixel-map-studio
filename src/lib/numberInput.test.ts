@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { clampNotice, getKeyStep, getStepBase, isGroupedText, stepNumber, validateNumberInput } from './numberInput';
+import {
+  clampNotice, getDueWrite, getKeyStep, getStepBase, isGroupedText, stepNumber, validateNumberInput,
+} from './numberInput';
 
 const whole = { min: 1, max: 1000, integer: true };
 const decimal = { min: 0, max: 100, integer: false };
@@ -28,6 +30,20 @@ describe('getStepBase', () => {
     for (const text of [null, '', 'abc', '0', '2.5', '5000']) {
       expect(getStepBase(text, 20, whole)).toBe(20);
     }
+  });
+});
+
+describe('getDueWrite', () => {
+  it('writes the clamped value over what was typed', () => {
+    expect(getDueWrite('500', '500', '2000')).toBe('500');
+    expect(getDueWrite('500', '500', '500')).toBeNull();
+  });
+
+  it('writes nothing once the field was left or the value or its unit changed', () => {
+    expect(getDueWrite(null, '500', '2000')).toBeNull();
+    // Undone elsewhere, or switched to feet
+    expect(getDueWrite('500', '10.123', '600')).toBeNull();
+    expect(getDueWrite('500', '1640\' 5"', '600')).toBeNull();
   });
 });
 
