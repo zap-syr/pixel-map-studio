@@ -1,9 +1,6 @@
-import { cablingSelectors } from '../../lib/cabling/selectors';
+import { getScreenCablingState } from '../../lib/cabling/screenState';
 import { getPicked } from '../../lib/cabling/ui';
-import {
-  getDataChains, getDataMessages, getPowerChains, getPowerMessages, getStageNotices,
-} from '../../lib/cabling/view';
-import { getScreenCabling } from '../../store/cablingReducer';
+import { getStageNotices } from '../../lib/cabling/view';
 import type { CablingViewProps } from './types';
 
 /**
@@ -12,34 +9,10 @@ import type { CablingViewProps } from './types';
  */
 export function getScreenView({ patterns, activeId, cabling, ui }: Omit<CablingViewProps, 'dispatch' | 'onUiChange'>) {
   const screen = patterns.find((p) => p.id === activeId) ?? patterns[0]!;
-  const index = patterns.indexOf(screen);
-  const data = cablingSelectors.data(patterns, cabling);
-  const power = cablingSelectors.power(patterns, cabling);
-  const own = getScreenCabling(cabling, screen.id);
-  const dataResult = data.result.screens[index]!;
-  const powerResult = power.project.screens[index]!;
-  const isData = ui.mode === 'data';
-  const chains = isData
-    ? getDataChains(dataResult, data.result.units.length)
-    : getPowerChains(powerResult, cabling.supply);
-  const found = (isData ? data : power).screens[index]!;
-  const messages = isData
-    ? getDataMessages(screen, data.result, found.findings, cabling.controller.backup)
-    : getPowerMessages(powerResult, found.findings, cabling.supply, own.panelPower.preset);
+  const state = getScreenCablingState(patterns, cabling, screen, ui.mode);
   return {
-    screen,
-    data,
-    power,
-    own,
-    dataResult,
-    powerResult,
-    chains,
-    findings: found.findings,
-    messages,
-    notices: getStageNotices(found.findings, messages),
-    picked: getPicked(ui, screen.id, chains.length),
-    routed: isData ? dataResult.routed : powerResult.routed,
-    edited: isData ? dataResult.edited : powerResult.edited,
-    unconnected: isData ? dataResult.unconnected : powerResult.unconnected,
+    ...state,
+    notices: getStageNotices(state.findings, state.messages),
+    picked: getPicked(ui, screen.id, state.chains.length),
   };
 }

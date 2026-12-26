@@ -75,6 +75,38 @@ export function getStageLayout(screen: ScreenGrid & PanelPitch, rear: boolean): 
 /** The column a panel is drawn in. */
 const viewColumn = (layout: StageLayout, col: number) => (layout.rear ? mirrorColumn(col, layout.cols) : col);
 
+/** A part of a screen as it is drawn: columns from the left as seen in the view, rows from the top, inclusive. */
+export interface PanelWindow {
+  fromCol: number;
+  toCol: number;
+  fromRow: number;
+  toRow: number;
+}
+
+export const getFullWindow = ({ cols, rows }: Pick<StageLayout, 'cols' | 'rows'>): PanelWindow =>
+  ({ fromCol: 1, toCol: cols, fromRow: 1, toRow: rows });
+
+export function isInWindow(layout: StageLayout, window: PanelWindow, key: PanelKey): boolean {
+  const { row, col } = toCell(key);
+  const column = viewColumn(layout, col);
+  return column >= window.fromCol && column <= window.toCol && row >= window.fromRow && row <= window.toRow;
+}
+
+/** The smallest window that holds all these panels; the whole screen for none. */
+export function getViewExtent(layout: StageLayout, keys: readonly PanelKey[]): PanelWindow {
+  if (keys.length === 0) return getFullWindow(layout);
+  const window = { fromCol: Infinity, toCol: 0, fromRow: Infinity, toRow: 0 };
+  for (const key of keys) {
+    const { row, col } = toCell(key);
+    const column = viewColumn(layout, col);
+    window.fromCol = Math.min(window.fromCol, column);
+    window.toCol = Math.max(window.toCol, column);
+    window.fromRow = Math.min(window.fromRow, row);
+    window.toRow = Math.max(window.toRow, row);
+  }
+  return window;
+}
+
 /** Top left corner of a panel. */
 export function getCellOrigin(layout: StageLayout, key: PanelKey): Point {
   const { row, col } = toCell(key);

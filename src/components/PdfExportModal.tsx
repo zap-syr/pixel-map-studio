@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { Download, Loader2, Plus, X } from 'lucide-react';
 import { usePdfPreview } from '../hooks/usePdfPreview';
 import { createCustomPage } from '../lib/customPages';
+import { getCablingEntries } from '../lib/cabling/print';
 import { trapTabKey } from '../lib/domFocus';
 import type { DomainId } from '../lib/domains';
 import { saveBlob } from '../lib/exportPng';
@@ -11,6 +12,7 @@ import { randomId } from '../lib/id';
 import { getContentRows, getInitialSelection, summarizeContent, type ContentSelection } from '../lib/pdfContent';
 import { pdfFileName, validatePdfOptions } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
+import { useCabling } from '../store/useCabling';
 import { useCanvases } from '../store/useCanvases';
 import { getPdfNameTemplate } from '../store/exportNaming';
 import { countOutputPages } from '../services/pdfPages/outputs';
@@ -70,6 +72,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   const { canvases } = useCanvases();
   const { surfaces } = useSurfaces();
   const { maps } = useOutputs();
+  const { cabling } = useCabling();
   const { cover, customPages, picturesLoading, dispatch } = usePages();
   const { projectName, autosaveWarning } = useProject();
 
@@ -83,9 +86,10 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
       maps.map((m) => ({ id: m.id, name: m.name, outputs: m.outputs.length, pages: countOutputPages(m, patterns) })),
     [maps, patterns],
   );
+  const cablingEntries = useMemo(() => getCablingEntries(patterns, cabling), [patterns, cabling]);
   const contentRows = useMemo(
-    () => getContentRows(patterns, canvases, surfaces, customPages, picturesLoading, mapEntries),
-    [patterns, canvases, surfaces, customPages, picturesLoading, mapEntries],
+    () => getContentRows(patterns, canvases, surfaces, customPages, picturesLoading, mapEntries, cablingEntries),
+    [patterns, canvases, surfaces, customPages, picturesLoading, mapEntries, cablingEntries],
   );
   // A limit that was just hit, told in the footer
   const [notice, setNotice] = useState<{ text: string } | null>(null);
@@ -108,6 +112,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
       screensPerPage: settings.screensPerPage,
       selectedScreenIds: selection.screens,
       selectedCanvasIds: selection.canvases,
+      selectedCablingIds: selection.cabling,
       selectedOutputMapIds: selection.outputs,
       selectedSurfaceIds: selection.surfaces,
       selectedPageIds: selection.pages,
@@ -124,7 +129,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
     }),
     [settings, selection, cover, picturesLoading],
   );
-  const problems = validatePdfOptions(options, patterns, canvases, surfaces, customPages, maps);
+  const problems = validatePdfOptions(options, patterns, canvases, surfaces, customPages, maps, cabling);
 
   // Remember the settings between exports (debounced, the logo can be large); closing saves at once
   const settingsRef = useRef(settings);
@@ -137,7 +142,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   useEffect(() => saveNow, [saveNow]);
   useEffect(() => onFlush(saveNow), [saveNow]);
 
-  const preview = usePdfPreview({ options, patterns, canvases, surfaces, customPages, outputMaps: maps });
+  const preview = usePdfPreview({ options, patterns, canvases, surfaces, customPages, outputMaps: maps, cabling });
   const buildFailed = preview.error !== null && !preview.building;
 
   const update = (patch: Partial<PdfSettings>) => setSettings((s) => ({ ...s, ...patch }));

@@ -6,7 +6,7 @@ import { formatDecimal } from '../projectionLayout';
 import { isError, type Finding } from './checks';
 import type { DataCabling, DataScreenResult } from './data';
 import type { LoadLevel } from './load';
-import { getPhaseNames, type PowerResult } from './power';
+import { getPhaseNames, type CircuitLoad, type PowerResult } from './power';
 import {
   NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT, NO_POWER_TEXT, PANEL_OVER_CIRCUIT_TEXT, PANEL_OVER_PORT_TEXT, VOLTAGE_TEXT,
   formatBreakerAbove, formatChainChip, formatCircuit, formatCircuitFill, formatCircuitOverload, formatDuplicate,
@@ -256,10 +256,16 @@ export function getPortsMetric({ capacity, units }: DataCabling, backup: boolean
   return `${units.length > 1 ? 'Project' : 'Controller'}: ${formatPortsUsed(used, total, backup)}`;
 }
 
+export const formatKilowatts = (watts: number): string => `${formatDecimal(Math.round(watts / 100) / 10)} kW`;
+
+/** The load column of a circuit: "90%", or "14/13" over a maker's figure, where the percent says nothing. */
+export const formatLoadCell = (load: Pick<CircuitLoad, 'reason' | 'panels' | 'maxPanels' | 'percent'> | null): string =>
+  !load ? '-' : load.reason === 'maker' ? `${load.panels}/${load.maxPanels}` : `${load.percent}%`;
+
 /** "22.7 kW max, 11.3 kW average" and "875 kg" of one screen. */
 export function getPowerMetrics({ totals }: Pick<PowerResult, 'totals'>): string[] {
   if (!totals) return [];
-  const kw = (watts: number) => `${formatDecimal(Math.round(watts / 100) / 10)} kW`;
+  const kw = formatKilowatts;
   const load = [`${kw(totals.maxW)} max`, ...(totals.avgW === null ? [] : [`${kw(totals.avgW)} average`])].join(', ');
   return totals.weightKg === null ? [load] : [load, `${formatInt(totals.weightKg)} kg`];
 }

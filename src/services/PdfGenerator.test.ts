@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { routed } from '../lib/cabling/testScreens';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
 import type { PdfExportOptions } from '../types/pdf';
 import { createDefaultDeliverySpec } from './deliverySpec';
@@ -21,6 +22,7 @@ function setup(patch: Partial<PdfExportOptions> = {}) {
     layoutMode: 'single_per_page',
     selectedScreenIds: ['a', 'b'],
     selectedCanvasIds: [],
+    selectedCablingIds: [],
     selectedOutputMapIds: [],
     selectedSurfaceIds: [],
     selectedPageIds: [],
@@ -89,6 +91,14 @@ describe('buildDocumentDefinition', () => {
     const { options, patterns, images, plan } = setup(patch);
     return buildDocumentDefinition(options, plan, patterns, images, font);
   };
+
+  it('is the same with a cabled project while no cabling plan is selected', () => {
+    const { options, patterns, images, plan } = setup();
+    const cabled = routed(patterns);
+    const written = buildDocumentDefinition(options, plan, patterns, images, font, undefined, cabled);
+    expect(JSON.stringify(written)).toBe(JSON.stringify(definition()));
+    expect(planPdfPages(options, patterns, [], [], [], [], cabled)).toEqual(planPdfPages(options, patterns, [], []));
+  });
 
   it('creates a landscape A4 document that breaks before every following page', () => {
     const doc = definition();

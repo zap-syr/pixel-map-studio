@@ -4,6 +4,7 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import vfs from 'pdfmake/build/vfs_fonts';
 import type { RenderedImage } from '../lib/renderImages';
+import type { CablingSetup } from '../types/cabling';
 import type { CanvasProject } from '../types/canvas';
 import type { CustomPage } from '../types/customPage';
 import type { OutputMap } from '../types/outputMap';
@@ -13,6 +14,7 @@ import type { SurfaceConfig } from '../types/surface';
 import { printedWidth, type EmbeddedFont } from './pdfFontWidth';
 import { buildDocumentDefinition, type PdfFont } from './PdfGenerator';
 import { planPdfPages } from './pdfLayout';
+import type { Sheet } from './pdfPages/sheet';
 
 export interface PdfWorkerRequest {
   options: PdfExportOptions;
@@ -22,6 +24,7 @@ export interface PdfWorkerRequest {
   /** Without picture data: the pictures are among the images. */
   customPages: readonly CustomPage[];
   outputMaps: readonly OutputMap[];
+  cabling?: CablingSetup;
   images: Map<string, RenderedImage>;
 }
 
@@ -62,19 +65,20 @@ async function loadFont(): Promise<PdfFont> {
 let font: Promise<PdfFont> | null = null;
 
 self.onmessage = async (event: MessageEvent<PdfWorkerRequest>) => {
-  const { options, patterns, canvases, surfaces, customPages, outputMaps, images } = event.data;
+  const { options, patterns, canvases, surfaces, customPages, outputMaps, cabling, images } = event.data;
   let response: PdfWorkerResponse;
   try {
     font ??= loadFont();
-    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages, outputMaps);
+    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages, outputMaps, cabling);
     const pageStarts: Record<string, number> = {};
     const hiddenBlocks: Record<string, number> = {};
-    const definition = buildDocumentDefinition(options, plan, patterns, images, await font, (sheets) => {
+    const onSheets = (sheets: readonly Sheet[]) => {
       sheets.forEach((sheet, i) => {
         if (sheet.pageId !== undefined) pageStarts[sheet.pageId] ??= i;
         Object.assign(hiddenBlocks, sheet.hiddenBlocks);
       });
-    });
+    };
+    const definition = buildDocumentDefinition(options, plan, patterns, images, await font, onSheets, cabling);
     response = { blob: await pdfMake.createPdf(definition).getBlob(), pageStarts, hiddenBlocks };
   } catch (err) {
     response = { error: err instanceof Error ? err.message : String(err) };

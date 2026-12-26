@@ -1,5 +1,5 @@
 // Labels, summaries, reasons and warnings of the Cabling section, worded as on the approved boards. Pure.
-import type { ControllerSetup, PanelPower, PortRef, RouteSettings, SupplySetup } from '../../types/cabling';
+import type { CablingMode, ControllerSetup, PanelPower, PortRef, RouteSettings, SupplySetup } from '../../types/cabling';
 import { formatCount, joinList } from '../names';
 import { formatDecimal } from '../projectionLayout';
 import { isImbalanced, type Finding } from './checks';
@@ -400,6 +400,9 @@ export function formatRemovedPanels(panels: number): string {
   return `${formatCount(panels, 'removed panel')} ${panels === 1 ? 'is' : 'are'} still in a chain.`;
 }
 
+/** Screens whose panels the loads of the project do not all include. */
+export const formatNotCounted = (names: readonly string[]): string => `Not all panels of ${joinList(names)} are counted.`;
+
 /** "1.5 m", the distance between the panel centers. */
 export function formatJumperLength(lengthMm: number): string {
   return `${formatDecimal(lengthMm / 1000)} m`;
@@ -421,6 +424,37 @@ export function formatTaken(port: string, takes: readonly { count: number; from:
 }
 
 // ---------- Printed pages ----------
+
+/** What the marks of a printed drawing mean, in words that need no colors. */
+export function formatDrawingLegend(shown: {
+  mode: CablingMode;
+  /** Data chains with a backup port at their end. */
+  backup: boolean;
+  gaps: boolean;
+  unconnected: boolean;
+  otherUnits: boolean;
+}): string {
+  const marks =
+    shown.mode === 'power'
+      ? 'Dot: first panel of a circuit, where the mains lead goes in (filled label). Square: its last panel. ' +
+        'Solid line: odd circuit, dashed: even.'
+      : `Dot: first panel of a chain, fed by the main port (filled label). Square: its last panel${
+          shown.backup ? ', to the backup port (outlined label)' : ''
+        }. Solid line: odd port, dashed: even.`;
+  return [
+    marks,
+    'Arrows show the direction.',
+    ...(shown.gaps ? ['Dotted: over removed panels.'] : []),
+    ...(shown.unconnected ? ['Gray dashed panels: not connected.'] : []),
+    ...(shown.otherUnits ? ['Gray panels: fed by another unit.'] : []),
+  ].join(' ');
+}
+
+/** From which side a printed drawing is seen and where its numbering starts there. */
+export function formatViewNote(rear: boolean): string {
+  const [side, corner] = rear ? ['from behind the screen', 'right'] : ['from the front, as the audience does', 'left'];
+  return `Seen ${side}. Panel numbers are those of the test pattern, so row 1, column 1 is at the top ${corner}.`;
+}
 
 function formatDataRuns(jumpers: string, chains: number, backup: boolean): string {
   const main = `${chains} ${chains === 1 ? 'run to a main port' : 'runs to main ports'}`;

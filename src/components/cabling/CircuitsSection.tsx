@@ -5,10 +5,10 @@ import {
   LINE_NAMES, MAX_CIRCUIT_VOLTAGE, getMakerFigure, getPhaseNames, type PhaseLoads,
 } from '../../lib/cabling/power';
 import {
-  formatCalculatedNote, formatImbalance, formatInt, formatLimit, formatUnverified, formatUseMaker,
+  formatCalculatedNote, formatImbalance, formatInt, formatLimit, formatNotCounted, formatUnverified, formatUseMaker,
 } from '../../lib/cabling/text';
 import { setPicked } from '../../lib/cabling/ui';
-import { joinList } from '../../lib/names';
+import { formatLoadCell } from '../../lib/cabling/view';
 import Menu, { type MenuEntry } from '../ui/Menu';
 import Switch from '../ui/Switch';
 import AutoRouteButton from './AutoRouteButton';
@@ -162,9 +162,7 @@ export default function CircuitsSection(props: CablingViewProps) {
                 <span className="text-right">{panels.length}</span>
                 <span className="text-right">{load ? formatInt(load.watts) : '-'}</span>
                 <span className="text-right">{load ? load.amps.toFixed(1) : '-'}</span>
-                <span className={`text-right ${LEVEL_TEXT[level]}`}>
-                  {!load ? '-' : load.reason === 'maker' ? `${load.panels}/${load.maxPanels}` : `${load.percent}%`}
-                </span>
+                <span className={`text-right ${LEVEL_TEXT[level]}`}>{formatLoadCell(load)}</span>
                 {three && <span className="text-right">{phase === null ? '-' : names[phase]}</span>}
                 <span className="flex justify-end" onClick={(e) => e.stopPropagation()}>
                   <Menu
@@ -218,9 +216,7 @@ export default function CircuitsSection(props: CablingViewProps) {
         </div>
       )}
       {missing.length > 0 && project.phases && (
-        <p className="text-caption text-warning">
-          Not all panels of {joinList(missing)} are counted.
-        </p>
+        <p className="text-caption text-warning">{formatNotCounted(missing)}</p>
       )}
       {limit &&
         formatUnverified(limit.unverified).map((text) => (

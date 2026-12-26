@@ -1,3 +1,4 @@
+import { cablingDrawingKey } from '../lib/cabling/printImage';
 import { getItemRects } from '../lib/canvasCalc';
 import { getCanvasExportSize } from '../lib/exportCanvas';
 import { createAbortError } from '../lib/latestRunner';
@@ -5,12 +6,14 @@ import { preloadPatternLogos } from '../lib/logoImage';
 import { canvasImageKey, createSizedCache, pictureImageKey, screenImageKey, surfaceImageKey } from '../lib/pdfImages';
 import {
   loadOpaqueImage,
+  renderCablingImage,
   renderCanvasImage,
   renderPagePicture,
   renderPatternImage,
   renderSurfaceImage,
   type RenderedImage,
 } from '../lib/renderImages';
+import type { CablingSetup } from '../types/cabling';
 import type { CanvasProject } from '../types/canvas';
 import type { CustomPage } from '../types/customPage';
 import type { OutputMap } from '../types/outputMap';
@@ -18,6 +21,7 @@ import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
 import { getImageId, getPrintImageSide, LOGO_IMAGE_ID, planPdfPages } from './pdfLayout';
+import { planCablingPage } from './pdfPages/cabling';
 import { CANVAS_LABEL_PT, planCanvasPage } from './pdfPages/canvas';
 import type { PdfOutput, PdfWorkerRequest, PdfWorkerResponse } from './pdfWorker';
 
@@ -28,6 +32,7 @@ export interface PdfBuildInput {
   surfaces: readonly SurfaceConfig[];
   customPages: readonly CustomPage[];
   outputMaps: readonly OutputMap[];
+  cabling?: CablingSetup;
 }
 
 export interface PdfBuilder {
@@ -65,11 +70,11 @@ export function createPdfBuilder(): PdfBuilder {
   }
 
   async function prepare(input: PdfBuildInput, signal: AbortSignal): Promise<PdfWorkerRequest> {
-    const { options, patterns, canvases, surfaces, customPages, outputMaps } = input;
+    const { options, patterns, canvases, surfaces, customPages, outputMaps, cabling } = input;
     const checkAborted = () => {
       if (signal.aborted) throw createAbortError();
     };
-    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages, outputMaps);
+    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages, outputMaps, cabling);
     if (plan.length === 0) throw new Error('Nothing is selected for the export');
 
     const maxSide = getPrintImageSide(options.paperSize);
@@ -105,6 +110,13 @@ export function createPdfBuilder(): PdfBuilder {
         await add(getImageId('surface', surface.id), surfaceImageKey(surface, maxSide), () =>
           renderSurfaceImage(surface, maxSide),
         );
+      } else if (page.kind === 'cabling' && cabling) {
+        const { sections } = planCablingPage(patterns, cabling, page.screen, page.mode);
+        for (const { id, scene, layout, scale } of sections.flatMap((s) => s.drawings)) {
+          await add(id, cablingDrawingKey(scene, layout, scale, maxSide), () =>
+            renderCablingImage(scene, layout, scale, maxSide),
+          );
+        }
       } else if (page.kind === 'custom') {
         for (const { id, dataUrl, width, height } of page.page.pictures) {
           // A missing picture has no image: the page says so
@@ -128,6 +140,7 @@ export function createPdfBuilder(): PdfBuilder {
       surfaces,
       customPages: customPages.map((page) => ({ ...page, pictures: page.pictures.map((p) => ({ ...p, dataUrl: '' })) })),
       outputMaps,
+      cabling,
       images,
     };
   }

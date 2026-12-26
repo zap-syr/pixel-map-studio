@@ -2,6 +2,7 @@
  * The parts of a drawing page (pure): title, boxed mark at its right, row of figures and note lines. Made for the
  * output maps and meant for the cabling pages too; their tables are those of `table.ts`.
  */
+import { formatCount } from '../../lib/names';
 import { AREA, COLORS, fitText, singleLine, textItem, type Measure, type PageItem } from './sheet';
 
 const TITLE_SIZE = 22;
@@ -16,14 +17,29 @@ const NOTE_SIZE = 9.5;
 export const markWidth = (measure: Measure, text: string): number =>
   Math.max(MARK_MIN_W, measure(text, MARK_SIZE, true) + 24);
 
-/** A boxed word at the top right: what kind of view the page is, or that something is wrong with it. */
-export function markItems(measure: Measure, text: string, color: string = COLORS.text): PageItem[] {
+/**
+ * A boxed word at the top right: what kind of view the page is, or that something is wrong with it. `right` is
+ * where the box ends, for a second one beside the first.
+ */
+export function markItems(
+  measure: Measure,
+  text: string,
+  color: string = COLORS.text,
+  right = AREA.x + AREA.w,
+): PageItem[] {
   const w = markWidth(measure, text);
-  const box = { x: AREA.x + AREA.w - w, y: AREA.y, w, h: MARK_H };
+  const box = { x: right - w, y: AREA.y, w, h: MARK_H };
   return [
     { kind: 'rect', box, stroke: color, lineWidth: 1.5 },
     ...textItem(measure, box.x + w / 2, box.y + 16, text, MARK_SIZE, { bold: true, color, align: 'center' }),
   ];
+}
+
+/** The words and color of the mark that says a page has errors or warnings; null without any. */
+export function checkMark(errors: number, warnings: number): { text: string; color: string } | null {
+  const parts = [errors > 0 ? formatCount(errors, 'error') : '', warnings > 0 ? formatCount(warnings, 'warning') : ''];
+  const text = parts.filter(Boolean).join(', ').toUpperCase();
+  return text ? { text, color: errors > 0 ? COLORS.error : COLORS.text } : null;
 }
 
 /**
