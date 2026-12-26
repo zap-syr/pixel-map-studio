@@ -3,6 +3,7 @@ import type { PanelKey, SupplySetup } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import { formatCount } from '../names';
 import { formatDecimal } from '../projectionLayout';
+import { formatTotalWeight, type Units } from '../units';
 import { isError, type Finding } from './checks';
 import type { DataCabling, DataScreenResult } from './data';
 import type { LoadLevel } from './load';
@@ -12,7 +13,7 @@ import {
   formatBreakerAbove, formatChainChip, formatCircuit, formatCircuitFill, formatCircuitOverload, formatDuplicate,
   formatErrorCount, formatGapJumpers, formatMakerChosen, formatNearLimit, formatNoPorts, formatPanelCountOverload,
   formatPort, formatPortChanged, formatPortOverload, formatPortsChanged, formatRemovedPanels, formatStartUnit,
-  formatUnconnected, formatUnitOverload, formatInt, formatPortsUsed, formatGroupedCircuitOverload,
+  formatUnconnected, formatUnitOverload, formatPortsUsed, formatGroupedCircuitOverload,
   formatGroupedPortOverload, formatUnitsNearLimit,
 } from './text';
 
@@ -325,11 +326,11 @@ export const formatLoadCell = (load: Pick<CircuitLoad, 'reason' | 'panels' | 'ma
   !load ? '-' : load.reason === 'maker' ? `${load.panels}/${load.maxPanels}` : `${load.percent}%`;
 
 /** "22.7 kW max, 11.3 kW average" and "875 kg" of one screen. */
-export function getPowerMetrics({ totals }: Pick<PowerResult, 'totals'>): string[] {
+export function getPowerMetrics({ totals }: Pick<PowerResult, 'totals'>, units: Units): string[] {
   if (!totals) return [];
   const kw = formatKilowatts;
   const load = [`${kw(totals.maxW)} max`, ...(totals.avgW === null ? [] : [`${kw(totals.avgW)} average`])].join(', ');
-  return totals.weightKg === null ? [load] : [load, `${formatInt(totals.weightKg)} kg`];
+  return totals.weightKg === null ? [load] : [load, formatTotalWeight(totals.weightKg, units)];
 }
 
 export interface EmptyStage {

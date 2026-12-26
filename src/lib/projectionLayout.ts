@@ -14,6 +14,7 @@ import {
 } from './projection';
 import { formatDecimal } from './names';
 import { fitFontSize, fitImageBox, type Box } from './patternGeometry';
+import { formatFeet, formatSize, type Units } from './units';
 
 /** Width of `text` in the bold pattern font of `size` px. */
 export type Measure = (text: string, size: number) => number;
@@ -124,12 +125,17 @@ export interface ScaleLayout {
   /** Width of the band that ticks and numbers take on the left and right (x), top and bottom (y). */
   band: { x: number; y: number };
   ticks: Line[];
-  /** Numbers of meters; `width` is the measured text width. */
+  /** Lengths from the origin, in meters as bare numbers or in feet and inches; `width` is the measured text width. */
   labels: Array<{ text: string; x: number; y: number; width: number }>;
 }
 
-/** Ticks and meter numbers along the edges of the surface. */
-export function getScaleLayout(s: SurfaceConfig, metrics: SurfaceMetrics, measure: Measure): ScaleLayout {
+/** Ticks and numbers along the edges of the surface. */
+export function getScaleLayout(
+  s: SurfaceConfig,
+  metrics: SurfaceMetrics,
+  measure: Measure,
+  units: Units,
+): ScaleLayout {
   const { surface } = metrics;
   const axes = getGridAxes(s.origin, surface);
   const cell = getCellPx(s, metrics);
@@ -142,7 +148,7 @@ export function getScaleLayout(s: SurfaceConfig, metrics: SurfaceMetrics, measur
   const right = surface.x + surface.width;
   const bottom = surface.y + surface.height;
 
-  const text = (at: number) => formatDecimal(at * unit);
+  const text = (at: number) => (units === 'metric' ? formatDecimal(at * unit) : formatFeet(at * unit));
   const [x0, x1] = stepRange(axes.x, surface.x, right, cell);
   const [y0, y1] = stepRange(axes.y, surface.y, bottom, cell);
   // The longest numbers are at the ends
@@ -244,13 +250,14 @@ export function getCrossLines(surface: Rect, line: number, textGap: [number, num
 
 /**
  * The middle of the surface: name and size above it, color bars below, so the middle point itself stays free.
- * Without the cross and the bars the text sits in the middle. `band` is the room taken by the meter scale.
+ * Without the cross and the bars the text sits in the middle. `band` is the room taken by the edge scale.
  */
 export function getCenterLayout(
   s: SurfaceConfig,
   metrics: SurfaceMetrics,
   band: { x: number; y: number },
   measure: Measure,
+  units: Units,
 ): CenterLayout {
   const { surface } = metrics;
   const output = outputSize(metrics);
@@ -269,7 +276,7 @@ export function getCenterLayout(
   const name = s.showSurfaceName ? s.name.trim() : '';
   const nameSize = name ? fitText(measure, name, hh * 0.125, Math.min(ww * 0.94, Math.max(barW, surface.width * 0.4))) : 0;
   const info = s.showSizeInfo
-    ? [`${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)} m`, `${metrics.width} x ${metrics.height} px`]
+    ? [formatSize(s.widthM, s.heightM, units), `${metrics.width} x ${metrics.height} px`]
     : [];
   const infoSize = info.length ? Math.min(...info.map((t) => fitText(measure, t, hh * 0.046, ww * 0.94))) : 0;
 
@@ -305,7 +312,7 @@ export function getTextBox({ text, x, y, size }: PlacedText, measure: Measure, e
   return { x: x - w / 2, y: y - h / 2, w, h };
 }
 
-/** What a projector name must not cover: the center block and the meter numbers. */
+/** What a projector name must not cover: the center block and the numbers of the edge scale. */
 export function getLabelObstacles(
   metrics: SurfaceMetrics,
   center: CenterLayout,

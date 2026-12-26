@@ -34,6 +34,13 @@ describe('parseSettings', () => {
     expect(parsed.pdfName).toBe(base.pdfName);
   });
 
+  it('keeps the units, and meters for settings stored before there was a choice', () => {
+    expect(createDefaultSettings().units).toBe('metric');
+    expect(parseSettings({ scroll: 'pan' }).units).toBe('metric');
+    expect(parseSettings({ units: 'imperial' }).units).toBe('imperial');
+    expect(parseSettings({ units: 'yards' }).units).toBe('metric');
+  });
+
   it('takes a logo only as a small PNG or JPEG', () => {
     const logo = { customLogoUrl: LOGO, customLogoName: 'crew.png' };
     expect(parseSettings({ screen: logo }).screen).toMatchObject(logo);

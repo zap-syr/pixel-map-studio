@@ -1,3 +1,5 @@
+import type { Units } from '../lib/units';
+
 /** Longest notice that is stored and printed. */
 export const NOTICE_MAX_LENGTH = 300;
 
@@ -70,4 +72,5 @@ export interface PdfExportOptions {
   linkText: string;              // Text of the test pictures download link on the specification page
   linkUrl: string;               // Its address; only an http(s) address is printed
   metadata: PdfProjectMetadata;  // Metadata for the title block
+  units: Units;                  // Lengths and weights as printed: the setting of this computer
 }

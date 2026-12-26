@@ -15,6 +15,7 @@ import {
   getBlockRuns, getCellOrigin, getChainPoint, getChainShape, getFullWindow, getUnitGroups, isInWindow,
   type ChainAnchor, type ChainShape, type PanelWindow, type Point, type Side, type StageLayout, type UnitGroups,
 } from './layout';
+import type { Units } from '../units';
 import { formatJumperLength, getUnitLetter } from './text';
 import type { StageChain } from './view';
 
@@ -26,6 +27,8 @@ export interface StageScene {
   picked: number | null;
   /** While a chain is drawn: the panels it took so far. */
   drawing: readonly PanelKey[] | null;
+  /** How the lengths of jumpers read. */
+  unitSystem: Units;
   // The following are for printed pages; the stage of the app uses none of them
   palette?: readonly string[];
   /**
@@ -521,7 +524,7 @@ export function drawStage(
         for (const jumper of findJumpers(chain.panels, scene.screen, mask)) {
           if (!jumper.crossesGap || !inWindow(jumper.to)) continue;
           const step = chain.panels.indexOf(jumper.to) - 1;
-          lengths.push({ chain: i, step, text: formatJumperLength(jumper.lengthMm) });
+          lengths.push({ chain: i, step, text: formatJumperLength(jumper.lengthMm, scene.unitSystem) });
         }
       }
     }

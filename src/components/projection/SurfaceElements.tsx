@@ -1,4 +1,6 @@
 import { getElementState } from '../../lib/patternElements';
+import type { Units } from '../../lib/units';
+import { useUnits } from '../../store/appSettingsStore';
 import { useSurfaces } from '../../store/useSurfaces';
 import { useSurfacesUi } from '../../store/useSurfacesUi';
 import LogoControl from '../LogoControl';
@@ -6,9 +8,13 @@ import SidebarSectionHeader from '../SidebarSectionHeader';
 import SurfaceSwitches, { type SurfaceSwitch } from './SurfaceSwitches';
 import { useSurfaceTargets } from './useSurfaceTargets';
 
-const ELEMENT_SWITCHES: ReadonlyArray<SurfaceSwitch> = [
+const getElementSwitches = (units: Units): ReadonlyArray<SurfaceSwitch> => [
   { key: 'showSurfaceName', label: 'Surface name' },
-  { key: 'showSizeInfo', label: 'Size info', hint: 'Size in meters and resolution in pixels, written into the image.' },
+  {
+    key: 'showSizeInfo',
+    label: 'Size info',
+    hint: `Size in ${units === 'metric' ? 'meters' : 'feet'} and resolution in pixels, written into the image.`,
+  },
   { key: 'showCenterCircle', label: 'Center circle' },
   { key: 'showDiagonals', label: 'Diagonal lines' },
   { key: 'showColorBars', label: 'Color bars' },
@@ -33,7 +39,8 @@ export default function SurfaceElements() {
   const { targets, batch, updateTargets } = useSurfaceTargets();
   // Which switches are shown follows the active surface, like the other settings
   const split = s.mode === 'projectors';
-  const all = split ? [...ELEMENT_SWITCHES, ...SPLIT_SWITCHES] : ELEMENT_SWITCHES;
+  const elementSwitches = getElementSwitches(useUnits());
+  const all = split ? [...elementSwitches, ...SPLIT_SWITCHES] : elementSwitches;
   const note = batch
     ? `${targets.length} selected`
     : collapsed.elements
@@ -49,7 +56,7 @@ export default function SurfaceElements() {
       />
       {!collapsed.elements && (
         <div id={BODY_ID} className="flex flex-col gap-field">
-          <SurfaceSwitches targets={targets} switches={ELEMENT_SWITCHES} update={updateTargets} />
+          <SurfaceSwitches targets={targets} switches={elementSwitches} update={updateTargets} />
           {getElementState(targets, 'showLogo') !== 'off' && (
             // With switches below, the margin keeps the line of an upload error clear of them
             <div className={split ? 'mb-2' : undefined}>

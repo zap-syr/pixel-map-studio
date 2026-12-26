@@ -67,5 +67,6 @@ export function cablingDrawingKey(scene: StageScene, layout: StageLayout, scale:
     scene.chains,
     scene.unconnected,
     scene.elsewhere,
+    scene.unitSystem,
   ]);
 }

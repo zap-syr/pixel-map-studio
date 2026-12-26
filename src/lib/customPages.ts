@@ -13,6 +13,7 @@ import type { SurfaceConfig } from '../types/surface';
 import { getPhysicalSizeM, getTotalResolution } from './calc';
 import { getCanvasExportSize } from './exportCanvas';
 import { getSurfaceMetrics } from './projection';
+import { formatSize, type Units } from './units';
 
 export const SHEET_TITLES: Record<Exclude<SheetTitleKind, 'own'>, string> = {
   pattern: 'Screen Pattern',
@@ -102,6 +103,8 @@ export interface SourceData {
 }
 
 const round = (value: number) => +value.toFixed(3);
+/** Meters as a page holds them: to the millimeter. */
+export { round as roundToMm };
 
 /** The value every screen of the list shares, else an empty pair. */
 function shared(pairs: ReadonlyArray<{ w: number; h: number }>): NumberPair {
@@ -243,12 +246,14 @@ export const isNameless = (field: { name: string; value: string }): boolean =>
   field.value.trim() !== '' && field.name.trim() === '';
 
 /** The resolution, the filled built-in fields and the own fields with a name and a value, in print order. */
-export function getPageBlocks(picture: PagePicture): PageBlock[] {
+export function getPageBlocks(picture: PagePicture, units: Units): PageBlock[] {
   const blocks: PageBlock[] = [['Resolution', formatPx(picture.width, picture.height)]];
   const pair = (label: string, { w, h }: NumberPair, unit: string) => {
     if (w !== null && h !== null) blocks.push([label, `${w} x ${h} ${unit}`]);
   };
-  pair('Size', picture.size, 'm');
+  const { w, h } = picture.size;
+  // The pair holds meters; in feet the marks are the unit
+  if (w !== null && h !== null) blocks.push(['Size', formatSize(w, h, units, String)]);
   const count = getPanelCount(picture);
   if ('panels' in count) blocks.push(['Panels (W x H)', count.panels]);
   pair('Panel size', picture.panelSize, 'mm');

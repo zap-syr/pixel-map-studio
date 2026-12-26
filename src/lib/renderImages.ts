@@ -16,6 +16,7 @@ import { blobToDataUrl } from './imageFile';
 import { isSlowPng } from './pdfImages';
 import { getSurfaceMetrics } from './projection';
 import { encodeRgbPng } from './rgbPng';
+import type { Units } from './units';
 
 /** An image for the PDF: a data URL plus the native resolution of the content. */
 export interface RenderedImage {
@@ -125,13 +126,13 @@ export async function renderPatternImage(p: PatternConfig, maxSide: number): Pro
 /**
  * Renders the whole surface, as in its PNG (no blend ramps), at print size. The logo must be decoded before.
  */
-export async function renderSurfaceImage(s: SurfaceConfig, maxSide: number): Promise<RenderedImage> {
+export async function renderSurfaceImage(s: SurfaceConfig, maxSide: number, units: Units): Promise<RenderedImage> {
   const metrics = getSurfaceMetrics(s);
   const { width, height } = metrics;
   const scale = Math.min(1, maxSide / Math.max(width, height));
   // Rounded down: a canvas larger than the drawing would end in a half transparent row
   const { canvas, ctx } = createCanvas(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
-  drawSurfacePicture(ctx, s, metrics, { scale });
+  drawSurfacePicture(ctx, s, metrics, { units, scale });
   return finish(canvas, width, height);
 }
 

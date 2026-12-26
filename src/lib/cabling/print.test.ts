@@ -37,7 +37,7 @@ describe('how large screens go on paper', () => {
 
   it('keeps a small screen on the page of its list', () => {
     const layout = getStageLayout(CENTER, true);
-    expect(getPrintSections(layout, wired(CENTER, [chain(allKeys(18, 6))]), 1)).toMatchObject([
+    expect(getPrintSections(layout, wired(CENTER, [chain(allKeys(18, 6))]), 1, 'metric')).toMatchObject([
       { unit: null, inline: true, windows: [{ fromCol: 1, toCol: 18, fromRow: 1, toRow: 6 }] },
     ]);
   });
@@ -50,23 +50,24 @@ describe('how large screens go on paper', () => {
     expect(parts.length).toBeGreaterThan(1);
     // Every panel is on exactly one part
     for (const key of allKeys(100, 60)) expect(parts.filter((p) => isInWindow(layout, p, key))).toHaveLength(1);
-    const [section] = getPrintSections(layout, wired(HUGE, [chain(allKeys(100, 60))]), 1);
+    const [section] = getPrintSections(layout, wired(HUGE, [chain(allKeys(100, 60))]), 1, 'metric');
     expect(section).toMatchObject({ inline: false, windows: parts });
   });
 
   it('has no page for a part that holds nothing', () => {
     const layout = getStageLayout(HUGE, false);
-    const [section] = getPrintSections(layout, wired(HUGE, [chain([panelKey(1, 1), panelKey(60, 100)])]), 1);
+    const ends = [chain([panelKey(1, 1), panelKey(60, 100)])];
+    const [section] = getPrintSections(layout, wired(HUGE, ends), 1, 'metric');
     expect(section!.windows).toHaveLength(2);
   });
 
   it('gives every unit its own section and grays the others', () => {
     const layout = getStageLayout(CENTER, true);
     const chains = [1, 2, undefined].map((unit, i) => chain([panelKey(1, i + 1)], unit));
-    const sections = getPrintSections(layout, wired(CENTER, chains), 2);
+    const sections = getPrintSections(layout, wired(CENTER, chains), 2, 'metric');
     expect(sections.map((s) => [s.unit, s.chains])).toEqual([[1, [0]], [2, [1]], [0, [2]]]);
     const scene = getPrintScene(
-      { screen: CENTER, chains, unconnected: [] }, layout, sections[0]!, sections[0]!.windows[0]!,
+      { screen: CENTER, chains, unconnected: [] }, layout, sections[0]!, sections[0]!.windows[0]!, 'metric',
     );
     expect(scene.chains.map((c) => c.label)).toEqual(['P1-1']);
     expect(scene.elsewhere!.map((e) => e.label)).toEqual(['Unit B', 'No port']);
@@ -75,7 +76,7 @@ describe('how large screens go on paper', () => {
   it('gives panels that nothing feeds to the section without a port, not to the units', () => {
     const layout = getStageLayout(HUGE, false);
     const chains = [chain([panelKey(1, 1)], 1), chain([panelKey(1, 2)], 2)];
-    const sections = getPrintSections(layout, wired(HUGE, chains, [panelKey(60, 100)]), 2);
+    const sections = getPrintSections(layout, wired(HUGE, chains, [panelKey(60, 100)]), 2, 'metric');
     expect(sections.map((s) => [s.unit, s.chains.length])).toEqual([[1, 1], [2, 1], [0, 0]]);
     // A part far from its own chains would be a page about nothing of the unit
     for (const [i, section] of sections.slice(0, 2).entries()) {
@@ -135,12 +136,12 @@ describe('what can be exported', () => {
 
   it('says on the picture from which side it is seen', () => {
     const state = getScreenCablingState(PROJECT, cabling, CENTER, 'data');
-    const front = getCablingPngText(state, 'data', 'front');
+    const front = getCablingPngText(state, 'data', 'front', 'metric');
     expect([front.title, front.view]).toEqual(['CENTER - Data cabling', 'FRONT VIEW']);
     expect(front.lines[0]!.text).toContain('row 1, column 1 is at the top left');
-    expect(getCablingPngText(state, 'data', 'rear').lines[0]!.text).toContain('at the top right');
+    expect(getCablingPngText(state, 'data', 'rear', 'metric').lines[0]!.text).toContain('at the top right');
     expect(front.lines.map((l) => l.text)).not.toContain(PRINT_NOTICE);
     const power = getScreenCablingState(PROJECT, cabling, CENTER, 'power');
-    expect(getCablingPngText(power, 'power', 'front').lines.map((l) => l.text)).toContain(PRINT_NOTICE);
+    expect(getCablingPngText(power, 'power', 'front', 'metric').lines.map((l) => l.text)).toContain(PRINT_NOTICE);
   });
 });

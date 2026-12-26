@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { connectorChoices } from '../../lib/cabling/panelPresets';
 import { isSingleLineInput, leaveField } from '../../lib/domFocus';
+import { weightCodec } from '../../lib/fieldCodecs';
 import { MAX_NAME_LENGTH } from '../../lib/fileFields';
 import { formatDecimal } from '../../lib/projectionLayout';
+import { useUnits } from '../../store/appSettingsStore';
 import { panelPresetStore, usePresetsUnsaved } from '../../store/panelPresetStore';
 import type { PanelPowerPreset } from '../../types/cabling';
 import { PANEL_NUMBERS } from '../cabling/choices';
@@ -29,6 +31,7 @@ export default function PresetEditor({ preset, isNew, onBack }: PresetEditorProp
   const { id, power } = preset;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const unsaved = usePresetsUnsaved();
+  const units = useUnits();
   // What was typed into Name and is not stored yet, else the field follows the preset, also a rename in another
   // tab. A ref too: leaving the field follows the key that drops the typing at once
   const [draft, setDraft] = useState<string | null>(null);
@@ -110,7 +113,7 @@ export default function PresetEditor({ preset, isNew, onBack }: PresetEditorProp
           <NumberField {...number('avgW')} />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <NumberField {...number('weightKg')} />
+          <NumberField {...number('weightKg')} codec={weightCodec(units)} />
           <div className="flex min-w-0 flex-col gap-1.5">
             <span className={labelClass}>Connector</span>
             <Select

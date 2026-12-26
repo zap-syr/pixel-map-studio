@@ -13,7 +13,7 @@ function overlayOf(overrides: Partial<SurfaceConfig>) {
   const s = createDefaultSurface({ mode: 'projectors', ...overrides });
   const metrics = getSurfaceMetrics(s);
   const view = getStageFit(size, s, metrics);
-  return { s, metrics, view, overlay: getSurfaceOverlay(s, metrics, view, size, palette, measure) };
+  return { s, metrics, view, overlay: getSurfaceOverlay(s, metrics, view, size, palette, measure, 'metric') };
 }
 
 const labels = (brackets: Bracket[]) => brackets.map((b) => b.label?.text);
@@ -81,8 +81,9 @@ describe('getCursorHint', () => {
     const s = createDefaultSurface();
     const metrics = getSurfaceMetrics(s);
     const view = { scale: 1, x: 0, y: 0 };
-    expect(getCursorHint(s, metrics, view, { x: 1620, y: 270 })).toBe('Cursor: x 1 m, y 1 m');
-    expect(getCursorHint(s, metrics, view, { x: -1, y: 0 })).toBeNull();
+    expect(getCursorHint(s, metrics, view, { x: 1620, y: 270 }, 'metric')).toBe('Cursor: x 1 m, y 1 m');
+    expect(getCursorHint(s, metrics, view, { x: 1620, y: 270 }, 'imperial')).toBe('Cursor: x 3\' 3", y 3\' 3"');
+    expect(getCursorHint(s, metrics, view, { x: -1, y: 0 }, 'metric')).toBeNull();
   });
 });
 

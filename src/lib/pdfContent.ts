@@ -9,7 +9,7 @@ import { formatScreenCount } from './canvasLibrary';
 import { getPageLabel, getPageMeta } from './customPages';
 import type { DomainId } from './domains';
 import { formatCount } from './names';
-import { formatDecimal } from './projectionLayout';
+import { formatSize, type Units } from './units';
 
 /** In the order of the pages. */
 export const CONTENT_KINDS = ['screens', 'canvases', 'cabling', 'outputs', 'surfaces', 'pages'] as const;
@@ -45,6 +45,7 @@ export function getContentRows(
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
   customPages: readonly CustomPage[],
+  units: Units,
   picturesLoading = false,
   outputMaps: readonly OutputMapEntry[] = [],
   cabling: readonly CablingEntry[] = [],
@@ -70,7 +71,7 @@ export function getContentRows(
     surfaces: surfaces.map((s) => ({
       id: s.id,
       label: s.name || 'Untitled',
-      meta: `${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)} m`,
+      meta: formatSize(s.widthM, s.heightM, units),
       disabled: false,
     })),
     pages: customPages.map((page) => {

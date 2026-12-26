@@ -2,10 +2,25 @@ import type { PatternConfig } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
 import { randomId } from './id';
 import { DEFAULT_OVERLAP } from './projection';
+import { DEFAULT_UNITS, M_PER_FOOT, trimConversion, type Units } from './units';
 
-/** A clean metric grid, 10 x 4 m at a height of 1080 px; the calibration extras are one click away. */
-export function createDefaultSurface(overrides: Partial<SurfaceConfig> = {}): SurfaceConfig {
-  return {
+/** Round numbers in feet: 30' x 12' with a 3' cell. */
+const IMPERIAL_SURFACE = {
+  widthM: trimConversion(30 * M_PER_FOOT),
+  heightM: trimConversion(12 * M_PER_FOOT),
+  pxPerM: 1080 / trimConversion(12 * M_PER_FOOT),
+  cellM: trimConversion(3 * M_PER_FOOT),
+} as const;
+
+/**
+ * A clean grid, 10 x 4 m (30' x 12' in feet) at a height of 1080 px; the calibration extras are one click away.
+ * `units` only picks the starting numbers, a surface itself is always metric.
+ */
+export function createDefaultSurface(
+  overrides: Partial<SurfaceConfig> = {},
+  units: Units = DEFAULT_UNITS,
+): SurfaceConfig {
+  const base: SurfaceConfig = {
     id: randomId(),
     name: 'SURFACE 1',
     widthM: 10,
@@ -43,8 +58,8 @@ export function createDefaultSurface(overrides: Partial<SurfaceConfig> = {}): Su
     gamma: 2.2,
     throwRatio: 1.2,
     projectorNames: {},
-    ...overrides,
   };
+  return { ...base, ...(units === 'imperial' && IMPERIAL_SURFACE), ...overrides };
 }
 
 export function createDefaultPattern(overrides: Partial<PatternConfig> = {}): PatternConfig {

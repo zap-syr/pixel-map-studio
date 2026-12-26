@@ -2,7 +2,9 @@ import {
   BUILT_IN_PANEL_PRESETS, PRESET_STATUS_TEXT, connectorChoices, formatPresetPower, matchPanelPreset,
 } from '../../lib/cabling/panelPresets';
 import { formatPanelSummary } from '../../lib/cabling/text';
+import { weightCodec } from '../../lib/fieldCodecs';
 import { formatDecimal } from '../../lib/projectionLayout';
+import { useUnits } from '../../store/appSettingsStore';
 import type { PanelPower, PanelPowerPreset } from '../../types/cabling';
 import NumberField from '../NumberField';
 import TextField from '../TextField';
@@ -26,6 +28,7 @@ export interface PanelPowerSectionProps extends CablingViewProps {
 export default function PanelPowerSection(props: PanelPowerSectionProps) {
   const { dispatch, ui, onUiChange, presets, onManagePresets } = props;
   const { screen, own } = getScreenView(props);
+  const units = useUnits();
   const panel = own.panelPower;
   const all = [...BUILT_IN_PANEL_PRESETS, ...presets];
   const match = matchPanelPreset(panel, all);
@@ -107,6 +110,7 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
         />
         <NumberField
           {...PANEL_NUMBERS.weightKg}
+          codec={weightCodec(units)}
           onChange={(value) => change({ weightKg: value })}
           {...optional('weightKg', 'Not given')}
         />

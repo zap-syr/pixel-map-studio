@@ -1,13 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import {
-  clampNotice,
-  fitsBesideStepper,
-  getKeyStep,
-  getStepBase,
-  isGroupedText,
-  stepNumber,
-  validateNumberInput,
-} from '../lib/numberInput';
+import { plainCodec, type NumberCodec } from '../lib/fieldCodecs';
+import { fitsBesideStepper, getKeyStep } from '../lib/numberInput';
 import { leaveField } from '../lib/domFocus';
 import { forgetTyping, markRevert, startFieldPart } from '../store/historyStamp';
 import NumberStepper from './ui/NumberStepper';
@@ -34,6 +27,11 @@ interface NumberFieldProps {
   digits?: number;
   /** What one press of a stepper button or arrow key adds (default: 1). */
   step?: number;
+  /**
+   * For a number that is not written as it is stored (lengths, weights): it then says how the value reads, steps
+   * and is typed, in place of `digits`, `step` and `suffix`.
+   */
+  codec?: NumberCodec;
   disabled?: boolean;
   /** Shows a dash instead of the number, for a disabled field whose value means nothing at the moment. */
   blank?: boolean;
@@ -77,6 +75,7 @@ export default function NumberField({
   labelHidden = false,
   digits,
   step: stepSize = 1,
+  codec: given,
   disabled = false,
   blank = false,
   hint,
@@ -88,7 +87,9 @@ export default function NumberField({
   const id = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const messageId = useId();
-  const show = (n: number) => String(digits === undefined ? n : +n.toFixed(digits));
+  const codec = given ?? plainCodec(digits, stepSize);
+  const unit = given ? given.suffix : suffix;
+  const show = codec.format;
   const empty = optional?.empty ?? false;
   const shown = empty ? '' : show(value);
   const [text, setText] = useState(shown);
@@ -105,11 +106,31 @@ export default function NumberField({
 
   // Whether this edit (focus to blur) has written anything
   const dirty = useRef(false);
+  // Value at the moment of focus (typing commits live), restored by Escape and after a text that is refused;
+  // null for an empty field
+  const current = empty ? null : value;
+  const focusValue = useRef(current);
+  const restore = () => {
+    if (onRevert) {
+      if (dirty.current) onRevert();
+    } else if (current !== focusValue.current) {
+      if (focusValue.current === null) optional?.onClear();
+      else onChange(focusValue.current);
+    }
+  };
   const commit = (next: number) => {
+    const before = focusValue.current;
+    // What reads as before is no change: the exact value stays, not its rounded form
+    if (focused && codec.keepsOriginal && before !== null && codec.same(next, before)) {
+      restore();
+      dirty.current = false;
+      return;
+    }
     dirty.current = true;
     onChange(next);
   };
 
+  const rules = { min, max, integer };
   const handleChange = (next: string) => {
     setText(next);
     if (optional && next.trim() === '') {
@@ -118,43 +139,38 @@ export default function NumberField({
       optional.onClear();
       return;
     }
-    const check = validateNumberInput(next, { min, max, integer });
+    const check = codec.check(next, rules);
     // Typing on makes an old clamp notice obsolete
     if (check.kind !== 'clamped') setNotice(null);
     if (check.kind === 'ok') {
       commit(check.value);
     } else if (check.kind === 'clamped') {
-      setText(String(check.value));
-      // Ctrl+Z would otherwise stay with a field that has nothing left to take back
-      forgetTyping();
+      const replaced = codec.clampedText(check.value);
+      if (replaced !== null) {
+        setText(replaced);
+        // Ctrl+Z would otherwise stay with a field that has nothing left to take back
+        forgetTyping();
+      }
       commit(check.value);
-      setNotice(clampNotice(check.value));
+      setNotice(codec.notice(check.value));
       setNoticeTick((n) => n + 1);
     }
   };
 
-  const rules = { min, max, integer };
-  const stepBase = getStepBase(focused ? text : null, Number(shown), rules);
+  const typed = focused ? codec.check(text, rules) : null;
+  const stepBase = typed?.kind === 'ok' ? typed.value : empty ? 0 : codec.base(value);
   const step = (delta: number) => {
-    const next = stepNumber(stepBase, delta * stepSize, rules);
-    setText(String(next));
+    const next = codec.step(stepBase, delta, rules);
+    setText(show(next));
     setNotice(null);
     if (next !== value || empty) commit(next);
   };
+  const atBound = (bound: number | null) => bound !== null && codec.same(stepBase, bound);
 
-  // Value at the moment of focus (typing commits live), restored by Escape and after a grouped number;
-  // null for an empty field
-  const current = empty ? null : value;
-  const focusValue = useRef(current);
   const revert = () => {
     // Part of the same edit for the history: nothing stays to undo
     markRevert();
-    if (onRevert) {
-      if (dirty.current) onRevert();
-    } else if (current !== focusValue.current) {
-      if (focusValue.current === null) optional?.onClear();
-      else onChange(focusValue.current);
-    }
+    restore();
     dirty.current = false;
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -181,8 +197,7 @@ export default function NumberField({
   };
 
   // While not focused the field always mirrors the external value (it may change from elsewhere, e.g. dragging)
-  const check = focused ? validateNumberInput(text, { min, max, integer }) : null;
-  const reason = check?.kind === 'error' ? check.message : null;
+  const reason = typed?.kind === 'error' ? typed.message : null;
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
   const missing = optional?.required && empty && (focused ? text : shown) === '' ? 'Required' : null;
   const error = reason !== null && text !== shown ? reason : missing;
@@ -205,8 +220,14 @@ export default function NumberField({
         <input
           ref={inputRef}
           id={id}
-          {...numberInputProps(Number(shown), rules)}
+          {...numberInputProps(codec.shown(value), {
+            min: min === null ? null : codec.shown(min),
+            max: max === null ? null : codec.shown(max),
+            integer,
+          })}
           value={blank ? '-' : focused ? text : shown}
+          // A length in feet and inches is not the number it stands for
+          aria-valuetext={!blank && !empty && Number.isNaN(Number(shown)) ? shown : undefined}
           // The number behind the dash means nothing, so it is not announced either
           {...((blank || empty) && { 'aria-valuenow': undefined })}
           placeholder={optional?.placeholder}
@@ -223,7 +244,7 @@ export default function NumberField({
           }}
           onBlur={() => {
             // "1,000" must not leave behind the 1 that was committed on the way to it
-            if (dirty.current && isGroupedText(text)) revert();
+            if (dirty.current && !(optional && text.trim() === '') && codec.rejects(text, rules)) revert();
             setFocused(false);
             onBlur?.();
           }}
@@ -247,7 +268,7 @@ export default function NumberField({
             // An optional field leaves room for its placeholder: it has no stepper buttons while empty
             optional
               ? `placeholder:text-caption pr-8 ${empty ? '' : 'group-focus-within/number:pr-14 group-hover/number:pr-14'}`
-              : suffix && suffix.length > 2
+              : unit && unit.length > 2
                 ? 'pr-16'
                 : 'pr-14'
           }`}
@@ -256,8 +277,8 @@ export default function NumberField({
           <NumberStepper
             label={label}
             onStep={step}
-            canDecrease={min === null || stepBase !== min}
-            canIncrease={max === null || stepBase !== max}
+            canDecrease={!atBound(min)}
+            canIncrease={!atBound(max)}
             covered={message !== null && !beside}
             inputRef={inputRef}
           />
@@ -272,14 +293,14 @@ export default function NumberField({
             {message}
           </span>
         ) : (
-          suffix && (
+          unit && (
             <span
               className={`pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle ${
                 // The unit makes way for the stepper buttons, where there are any
                 disabled || empty ? '' : 'group-focus-within/number:invisible group-hover/number:invisible'
               }`}
             >
-              {suffix}
+              {unit}
             </span>
           )
         )}

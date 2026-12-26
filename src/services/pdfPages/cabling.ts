@@ -26,6 +26,7 @@ import { countActivePanels } from '../../lib/panels';
 import { formatDecimal } from '../../lib/projectionLayout';
 import type { RenderedImage } from '../../lib/renderImages';
 import { getScreenMetrics } from '../../lib/screenLabels';
+import { formatTotalWeight, type Units } from '../../lib/units';
 import type { CablingMode, CablingSetup, PanelKey } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import { getImageId } from '../pdfLayout';
@@ -80,6 +81,8 @@ export interface CablingPagePlan {
   state: ScreenCablingState;
   cabling: CablingSetup;
   mode: CablingMode;
+  /** How lengths and weights are printed; `unit` in this file is a data unit of the controller. */
+  unitSystem: Units;
   layout: StageLayout;
   sections: { section: PrintSection; drawings: CablingDrawingJob[] }[];
 }
@@ -93,6 +96,7 @@ export function planCablingPage(
   cabling: CablingSetup,
   screen: PatternConfig,
   mode: CablingMode,
+  unitSystem: Units,
 ): CablingPagePlan {
   const state = getScreenCablingState(screens, cabling, screen, mode);
   const layout = getStageLayout(screen, true);
@@ -110,17 +114,17 @@ export function planCablingPage(
   const notice = mode === 'power' ? NOTICE_LINES * NOTICE_LINE + 10 + GAP : 0;
   const room = BOTTOM - TOP - GAP - notice - (DRAWING_NOTES + alerts) * LINE;
   const pageHeight = Math.min(PAGE_DRAWING_HEIGHT, room / MIN_SHRINK);
-  const sections = getPrintSections(layout, state, units, pageHeight).map((section, s) => ({
+  const sections = getPrintSections(layout, state, units, unitSystem, pageHeight).map((section, s) => ({
     section,
     drawings: section.windows.map((window, d): CablingDrawingJob => ({
       id: getImageId('cabling', `${getCablingId(screen.id, mode)}|${s}|${d}`),
       window,
-      scene: getPrintScene(state, layout, section, window),
+      scene: getPrintScene(state, layout, section, window, unitSystem),
       layout,
       scale: getSectionScale(window, layout.cellHeight, section, pageHeight),
     })),
   }));
-  return { state, cabling, mode, layout, sections };
+  return { state, cabling, mode, unitSystem, layout, sections };
 }
 
 /** "1,1", the label of a panel on the test pattern; "-" for none. */
@@ -219,7 +223,7 @@ function dataStats(plan: CablingPagePlan, section: PrintSection): [string, strin
     ...(loose > 0 ? [`${loose} without a port`] : []),
   ].join(', ');
   const controller: [string, string] = ['Controller', setup.family ? formatControllerName(setup) : '-'];
-  const [resolution, size] = getScreenMetrics(screen) as [string, string, string];
+  const [resolution, size] = getScreenMetrics(screen, plan.unitSystem) as [string, string, string];
 
   if (section.unit === null) {
     const active = countActivePanels(screen);
@@ -254,7 +258,7 @@ function dataStats(plan: CablingPagePlan, section: PrintSection): [string, strin
   ];
 }
 
-function powerStats({ state }: CablingPagePlan): [string, string][] {
+function powerStats({ state, unitSystem }: CablingPagePlan): [string, string][] {
   const { totals, phases } = state.powerResult;
   if (!totals) return [['Loads', 'no result']];
   const current: [string, string] = phases
@@ -266,7 +270,7 @@ function powerStats({ state }: CablingPagePlan): [string, string][] {
     ['Apparent power', `${formatDecimal(Math.round(totals.kVA * 10) / 10)} kVA`],
     current,
     ['Heat at max', `${formatInt(totals.btuPerHour)} BTU/h`],
-    ['Weight of panels', totals.weightKg === null ? '-' : `${formatInt(totals.weightKg)} kg`],
+    ['Weight of panels', totals.weightKg === null ? '-' : formatTotalWeight(totals.weightKg, unitSystem)],
   ];
 }
 
@@ -277,7 +281,7 @@ function gapSentence(plan: CablingPagePlan, section: PrintSection): string {
   for (const i of section.chains) {
     for (const jumper of findJumpers(plan.state.chains[i]!.panels, screen)) {
       if (!jumper.crossesGap) continue;
-      const length = formatJumperLength(jumper.lengthMm);
+      const length = formatJumperLength(jumper.lengthMm, plan.unitSystem);
       lengths.set(length, (lengths.get(length) ?? 0) + 1);
     }
   }
@@ -398,7 +402,7 @@ function powerNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
   return [
     { lead: 'Cables:', text: `${formatPowerCables(countCables(chains))}${gapSentence(plan, section)}` },
     { lead: 'Supply:', text: formatSupplyAssumptions(supply, panel) },
-    { lead: 'Panel:', text: `${formatPanelAssumptions(panel)}${limited}` },
+    { lead: 'Panel:', text: `${formatPanelAssumptions(panel, plan.unitSystem)}${limited}` },
     ...(limit ? [] : [{ lead: 'Warning:', text: problem === 'voltage' ? VOLTAGE_TEXT : NO_POWER_TEXT }]),
     ...(sum
       ? [{

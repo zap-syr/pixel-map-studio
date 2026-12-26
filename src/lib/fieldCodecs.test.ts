@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { densityCodec, lengthCodec, weightCodec } from './fieldCodecs';
+import { BIG_STEP, type NumberRules } from './numberInput';
+import { KG_PER_LB, M_PER_FOOT, M_PER_INCH } from './units';
+
+const size: NumberRules = { min: 0.1, max: 500, integer: false };
+
+describe('a length field in meters', () => {
+  const codec = lengthCodec('metric', 2, 0.1);
+
+  it('reads numbers as before', () => {
+    expect(codec.suffix).toBe('m');
+    expect(codec.format(8.0004)).toBe('8');
+    expect(codec.check('8,5', size)).toEqual({ kind: 'ok', value: 8.5 });
+    expect(codec.check('1 000', size)).toEqual({ kind: 'error', message: 'Not a number' });
+    expect(codec.check('0.05', size)).toEqual({ kind: 'error', message: 'min 0.1' });
+    expect(codec.rejects('25,000', size)).toBe(true);
+    expect(codec.step(8, -1, size)).toBeCloseTo(7.9);
+  });
+
+  it('takes feet and inches too', () => {
+    expect(codec.check('26\' 3"', size)).toEqual({ kind: 'ok', value: 8.001 });
+    expect(codec.check('3000\'', size)).toEqual({ kind: 'clamped', value: 500, limit: 'max' });
+    expect(codec.check('1"', size)).toEqual({ kind: 'error', message: 'min 0.1' });
+    expect(codec.rejects('26\' 3"', size)).toBe(false);
+  });
+});
+
+describe('a length field in feet', () => {
+  const codec = lengthCodec('imperial', 2, 0.1);
+
+  it('shows feet and inches without a suffix', () => {
+    expect(codec.suffix).toBeUndefined();
+    expect(codec.format(8)).toBe('26\' 3"');
+    expect(codec.same(8, 8.001)).toBe(true);
+    expect(codec.keepsOriginal).toBe(true);
+    expect(codec.shown(9.144)).toBe(30);
+  });
+
+  it('compares the bounds as they read', () => {
+    // 0.1 m reads 4", which is a little more than 0.1 m
+    expect(codec.check('4"', size)).toMatchObject({ kind: 'ok' });
+    expect(codec.check('3"', size)).toEqual({ kind: 'error', message: 'min 4"' });
+    expect(codec.check('5000', size)).toEqual({ kind: 'clamped', value: 500, limit: 'max' });
+    expect(codec.check('1640\' 5"', size)).toEqual({ kind: 'ok', value: 499.999 });
+    expect(codec.notice(500)).toBe('max 1640\' 5"');
+    expect(codec.clampedText(500)).toBeNull();
+  });
+
+  it('refuses nothing and below where the value must be above zero', () => {
+    const tiny: NumberRules = { min: 0.01, max: 100, integer: false };
+    expect(codec.check('0', tiny).kind).toBe('error');
+    expect(codec.rejects('26 3', size)).toBe(true);
+  });
+
+  it('steps an inch, a foot with Shift, from the whole inch', () => {
+    expect(codec.step(8, 1, size)).toBeCloseTo(316 * M_PER_INCH);
+    expect(codec.step(8, -1, size)).toBeCloseTo(314 * M_PER_INCH);
+    expect(codec.step(8, BIG_STEP, size)).toBeCloseTo(327 * M_PER_INCH);
+    expect(codec.step(0.1, -BIG_STEP, size)).toBe(0.1);
+  });
+});
+
+describe('a weight field', () => {
+  const rules: NumberRules = { min: 0, max: 10_000, integer: false };
+
+  it('is a plain one in kg', () => {
+    expect(weightCodec('metric').suffix).toBe('kg');
+    expect(weightCodec('metric').format(8.1)).toBe('8.1');
+  });
+
+  it('shows pounds and stores kg', () => {
+    const codec = weightCodec('imperial');
+    expect(codec.suffix).toBe('lb');
+    expect(codec.format(8.1)).toBe('17.9');
+    expect(codec.check('17.9', rules)).toEqual({ kind: 'ok', value: expect.closeTo(17.9 * KG_PER_LB, 6) });
+    expect(codec.same(8.1, 8.119)).toBe(true);
+    expect(codec.keepsOriginal).toBe(true);
+  });
+});
+
+describe('a density field', () => {
+  const rules: NumberRules = { min: 1, max: 10_000, integer: false };
+
+  it('shows px per foot and stores px per meter', () => {
+    const codec = densityCodec('imperial');
+    expect(codec.suffix).toBe('px/ft');
+    expect(codec.format(270)).toBe('82.3');
+    expect(codec.check('82.3', rules)).toEqual({ kind: 'ok', value: expect.closeTo(82.3 / M_PER_FOOT, 6) });
+    expect(densityCodec('metric').format(270)).toBe('270');
+  });
+});

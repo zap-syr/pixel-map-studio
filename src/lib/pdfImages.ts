@@ -6,6 +6,7 @@ import type { SurfaceConfig } from '../types/surface';
 import { getItemRects } from './canvasCalc';
 import { textureKey } from './patternTexture';
 import { getSurfaceRasterKey } from './projectionRaster';
+import type { Units } from './units';
 
 export function screenImageKey(p: PatternConfig, maxSide: number): string {
   return JSON.stringify(['screen', maxSide, textureKey(p)]);
@@ -30,8 +31,8 @@ export function canvasImageKey(
  * The raster key of the stage in the app already holds everything that changes the picture of a surface (and
  * a little more, which only costs a redraw).
  */
-export function surfaceImageKey(s: SurfaceConfig, maxSide: number): string {
-  return JSON.stringify(['surface', maxSide, getSurfaceRasterKey(s)]);
+export function surfaceImageKey(s: SurfaceConfig, maxSide: number, units: Units): string {
+  return JSON.stringify(['surface', maxSide, getSurfaceRasterKey(s, units)]);
 }
 
 /** An uploaded picture never changes under its id, so the data itself is not part of the key. */

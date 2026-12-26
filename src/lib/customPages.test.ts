@@ -133,7 +133,7 @@ describe('printed data', () => {
   });
 
   it('prints the resolution first, then filled pairs and own fields with a value', () => {
-    expect(getPageBlocks(picture())).toEqual([['Resolution', '1000 x 500 px']]);
+    expect(getPageBlocks(picture(), 'metric')).toEqual([['Resolution', '1000 x 500 px']]);
     const full = picture({
       size: { w: 2.5, h: 1 },
       panelSize: { w: 500, h: null },
@@ -144,7 +144,8 @@ describe('printed data', () => {
         { id: '3', name: ' ', value: 'nameless' },
       ],
     });
-    expect(getPageBlocks(full)).toEqual([
+    expect(getPageBlocks({ ...full, size: { w: 8, h: 4 } }, 'imperial')).toContainEqual(['Size', '26\' 3" x 13\' 1"']);
+    expect(getPageBlocks(full, 'metric')).toEqual([
       ['Resolution', '1000 x 500 px'],
       ['Size', '2.5 x 1 m'],
       ['Panels (W x H)', '10 x 5'],

@@ -11,6 +11,7 @@ import {
 } from '../exportPng';
 import { getExportTargets } from '../exportTargets';
 import { cutToBytes, formatCount } from '../names';
+import type { Units } from '../units';
 import { getFullWindow, getStageLayout } from './layout';
 import { getDrawingMarks, getLargestScale, getMinCell, getPrintScene, groupMessages } from './print';
 import { drawCablingDrawing } from './printImage';
@@ -74,10 +75,10 @@ export interface CablingPngText {
 }
 
 /** The picture of a screen: the whole of it in one piece, since a picture can be zoomed; nothing is split. */
-export function getCablingPngScene(state: ScreenCablingState, side: StageSide) {
+export function getCablingPngScene(state: ScreenCablingState, side: StageSide, units: Units) {
   const layout = getStageLayout(state.screen, side === 'rear');
   const all = { chains: state.chains.map((_, i) => i), brief: false };
-  const scene = getPrintScene(state, layout, all, getFullWindow(layout));
+  const scene = getPrintScene(state, layout, all, getFullWindow(layout), units);
   // No list goes with the picture: the panels are drawn large enough for all that the labels say
   const cell = getMinCell(state.chains, false);
   const scale = getLargestScale(layout.cellHeight, { ...cell, height: Math.max(cell.height, PNG_CELL_HEIGHT) });
@@ -85,9 +86,14 @@ export function getCablingPngScene(state: ScreenCablingState, side: StageSide) {
 }
 
 /** The words above the drawing. */
-export function getCablingPngText(state: ScreenCablingState, mode: CablingMode, side: StageSide): CablingPngText {
+export function getCablingPngText(
+  state: ScreenCablingState,
+  mode: CablingMode,
+  side: StageSide,
+  units: Units,
+): CablingPngText {
   const { screen, messages, unconnected } = state;
-  const { layout, scene } = getCablingPngScene(state, side);
+  const { layout, scene } = getCablingPngScene(state, side, units);
   const legend = formatDrawingLegend(mode, getDrawingMarks(scene, layout));
   const grouped = groupMessages(messages);
   // Errors first, then warnings, so that they are read before the words about the drawing
@@ -116,14 +122,15 @@ async function renderCablingBlob(
   screen: PatternConfig,
   mode: CablingMode,
   side: StageSide,
+  units: Units,
 ): Promise<Blob> {
   const state = getScreenCablingState(screens, cabling, screen, mode);
-  const { layout, scene, scale } = getCablingPngScene(state, side);
+  const { layout, scene, scale } = getCablingPngScene(state, side, units);
   await document.fonts.load(`600 12px ${FONT}`);
   // The progress of the export is painted before the drawing holds the thread
   await new Promise((resolve) => setTimeout(resolve, 0));
   const drawing = drawCablingDrawing(scene, layout, scale, MAX_SIDE);
-  const { title, view, lines } = getCablingPngText(state, mode, side);
+  const { title, view, lines } = getCablingPngText(state, mode, side, units);
 
   const art = drawing.canvas;
   // The text is sized for the whole picture fitted on a sheet: a tall screen must not get tiny words
@@ -185,6 +192,7 @@ export function downloadCablingPng(
   targets: readonly PatternConfig[],
   mode: CablingMode,
   side: StageSide,
+  units: Units,
   onProgress?: (done: number, total: number) => void,
 ): Promise<boolean> {
   const names = cablingFileNames(targets, mode, side);
@@ -192,7 +200,7 @@ export function downloadCablingPng(
     targets.map((screen, i) => ({
       fileName: names[i]!,
       label: screen.screenName || 'Untitled',
-      render: () => renderCablingBlob(screens, cabling, screen, mode, side),
+      render: () => renderCablingBlob(screens, cabling, screen, mode, side, units),
     })),
     onProgress,
   );

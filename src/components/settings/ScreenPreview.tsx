@@ -4,6 +4,7 @@ import type { ScreenDefaults } from '../../lib/appSettings';
 import { formatResolution, getCanvasLimitError, getPreviewPanelRes, getTotalResolution } from '../../lib/calc';
 import { drawPattern } from '../../lib/drawPattern';
 import { getScreenMetrics } from '../../lib/screenLabels';
+import { useUnits } from '../../store/appSettingsStore';
 import type { PatternConfig } from '../../types/pattern';
 
 /** The box of the picture, px. */
@@ -14,6 +15,7 @@ const HEIGHT = 153;
 export default function ScreenPreview({ screen }: { screen: ScreenDefaults }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const logoVersion = useLogoImagesVersion();
+  const units = useUnits();
   const pattern = useMemo<PatternConfig>(
     () => ({ ...screen, id: 'new-screen', screenName: 'SCREEN', removedPanels: [] }),
     [screen],
@@ -45,7 +47,7 @@ export default function ScreenPreview({ screen }: { screen: ScreenDefaults }) {
     // logoVersion redraws once a custom logo image has been decoded; an error takes the canvas away for a while
   }, [pattern, drawn, error, logoVersion]);
 
-  const [resolution, size] = getScreenMetrics(pattern);
+  const [resolution, size] = getScreenMetrics(pattern, units);
 
   return (
     <>

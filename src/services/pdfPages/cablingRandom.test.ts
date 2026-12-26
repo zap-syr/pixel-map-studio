@@ -110,7 +110,7 @@ function labelFaults(scene: StageScene, layout: StageLayout, scale: number): { f
 
 /** Everything wrong with the pages of one screen in one mode. */
 function pageFaults(screens: PatternConfig[], cabling: CablingSetup, screen: PatternConfig, mode: CablingMode) {
-  const plan = planCablingPage(screens, cabling, screen, mode);
+  const plan = planCablingPage(screens, cabling, screen, mode, 'metric');
   const faults: string[] = [];
   const images = new Map<string, { dataUrl: string; width: number; height: number }>();
   for (const { section, drawings } of plan.sections) {
@@ -407,7 +407,7 @@ describe('the print of any screen', () => {
         drawn += sheets.length;
         const state = getScreenCablingState([screen], cabling, screen, mode);
         if (state.chains.length > 0) {
-          const { scene, layout, scale } = getCablingPngScene(state, 'rear');
+          const { scene, layout, scale } = getCablingPngScene(state, 'rear', 'metric');
           faults.push(...labelFaults(scene, layout, scale).faults.map((f) => `PNG: ${f}`));
         }
         if (faults.length > 0) failed.push(`seed ${seed} ${mode}: ${[...new Set(faults)].slice(0, 4).join('; ')}`);
@@ -506,7 +506,7 @@ describe('the print of any screen', () => {
     for (const mode of MODES) {
       expect(pageFaults([screen], cabling, screen, mode).faults).toEqual([]);
       const state = getScreenCablingState([screen], cabling, screen, mode);
-      const { scene, layout, scale } = getCablingPngScene(state, 'front');
+      const { scene, layout, scale } = getCablingPngScene(state, 'front', 'metric');
       expect(labelFaults(scene, layout, scale).faults).toEqual([]);
     }
   });

@@ -14,6 +14,7 @@ import {
 } from './drawProjection';
 import { getPatternLogoKey } from './logoImage';
 import { blendRamp, getSurfaceMetrics, type ProjectorCrop, type SurfaceMetrics } from './projection';
+import type { Units } from './units';
 
 /** Pixels of all projector images of one surface together. */
 const PIXEL_BUDGET = 9_000_000;
@@ -42,13 +43,13 @@ export function getRasterScale(metrics: SurfaceMetrics): number {
 
 export function renderSurfaceRaster(
   s: SurfaceConfig,
-  metrics: SurfaceMetrics = getSurfaceMetrics(s),
-  { logoImage, createLayer = createLayerCanvas }: Omit<DrawProjectionOptions, 'scale'> = {},
+  metrics: SurfaceMetrics,
+  { units, logoImage, createLayer = createLayerCanvas }: Omit<DrawProjectionOptions, 'scale'>,
 ): SurfaceRaster {
   const scale = getRasterScale(metrics);
   const picture = (crop: ProjectorCrop) => {
     const canvas = createLayer(crop.width * scale, crop.height * scale);
-    drawProjectorPicture(getContext(canvas), s, metrics, crop.index, { scale, logoImage });
+    drawProjectorPicture(getContext(canvas), s, metrics, crop.index, { units, scale, logoImage });
     return canvas;
   };
 
@@ -113,20 +114,20 @@ export function renderSurfaceRaster(
 }
 
 /** Changes with everything that changes the picture, including the loading state of a custom logo. */
-export function getSurfaceRasterKey(s: SurfaceConfig): string {
+export function getSurfaceRasterKey(s: SurfaceConfig, units: Units): string {
   // Everything but the settings that only matter for the lens, so a new field is never forgotten
-  return JSON.stringify({ ...s, customLogoUrl: getPatternLogoKey(s), throwRatio: 0, gridChosen: false });
+  return JSON.stringify({ ...s, customLogoUrl: getPatternLogoKey(s), throwRatio: 0, gridChosen: false, units });
 }
 
 let cached: { key: string; raster: SurfaceRaster } | null = null;
 
 /** The raster of the surface; the last one is kept, so repainting while panning costs nothing. */
-export function getSurfaceRaster(s: SurfaceConfig): SurfaceRaster {
-  const key = getSurfaceRasterKey(s);
+export function getSurfaceRaster(s: SurfaceConfig, units: Units): SurfaceRaster {
+  const key = getSurfaceRasterKey(s, units);
   if (cached?.key !== key) {
     // Freed before the next one is drawn: canvas memory is limited and the collector is slow to give it back
     releaseSurfaceRaster();
-    cached = { key, raster: renderSurfaceRaster(s) };
+    cached = { key, raster: renderSurfaceRaster(s, getSurfaceMetrics(s), { units }) };
   }
   return cached.raster;
 }

@@ -5,9 +5,9 @@ import { DEFAULT_PDF_NAME, fillTemplate } from '../lib/nameTemplate';
 import { CONTENT_REQUEST } from '../lib/pdfContent';
 import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
 import { getProjectorName, getSurfaceMetrics, getThrowDistance } from '../lib/projection';
-import { formatDecimal } from '../lib/projectionLayout';
 import { describeImageSize, getSeamParts } from '../lib/projectorText';
 import { formatMetersShort, formatPixelMm } from '../lib/surfaceText';
+import { formatLength, formatSize, type Units } from '../lib/units';
 import type { CablingMode, CablingSetup } from '../types/cabling';
 import type { CanvasProject } from '../types/canvas';
 import type { CustomPage } from '../types/customPage';
@@ -251,13 +251,13 @@ export interface ScreenSpec {
   resolution: string;
 }
 
-export function getScreenSpec(p: PatternConfig): ScreenSpec {
+export function getScreenSpec(p: PatternConfig, units: Units): ScreenSpec {
   const meters = getPhysicalSizeM(p);
   const res = getTotalResolution(p);
   const mm = (value: number) => +value.toFixed(1);
   return {
     name: p.screenName.trim() || 'Untitled',
-    size: `${+meters.width.toFixed(3)} x ${+meters.height.toFixed(3)} m`,
+    size: formatSize(meters.width, meters.height, units, (value) => String(+value.toFixed(3))),
     sizeMm: `${mm(p.cols * p.physicalWidthMm)} x ${mm(p.rows * p.physicalHeightMm)} mm`,
     panelSize: `${p.physicalWidthMm} x ${p.physicalHeightMm} mm`,
     panelResolution: `${p.panelResX} x ${p.panelResY} px`,
@@ -285,11 +285,11 @@ export interface SurfaceSpec {
   } | null;
 }
 
-export function getSurfaceSpec(s: SurfaceConfig): SurfaceSpec {
+export function getSurfaceSpec(s: SurfaceConfig, units: Units): SurfaceSpec {
   const metrics = getSurfaceMetrics(s);
   return {
     name: s.name.trim() || 'Untitled',
-    size: `${formatDecimal(s.widthM)} x ${formatDecimal(s.heightM)} m`,
+    size: formatSize(s.widthM, s.heightM, units),
     resolution: `${metrics.width} x ${metrics.height} px`,
     pixelSize: `${formatPixelMm(metrics.mPerPx)} mm`,
     projectors: metrics.simple
@@ -297,9 +297,9 @@ export function getSurfaceSpec(s: SurfaceConfig): SurfaceSpec {
       : {
           grid: `${metrics.across} x ${metrics.down}`,
           overlap: `${+(metrics.overlap * 100).toFixed(1)}%`,
-          imageSize: describeImageSize(metrics),
+          imageSize: describeImageSize(metrics, units),
           throwRatio: `${+s.throwRatio.toFixed(2)} : 1`,
-          distance: `${formatMetersShort(getThrowDistance(s, metrics))} m`,
+          distance: formatLength(getThrowDistance(s, metrics), units, formatMetersShort),
           seamTitle: s.blendRamps ? 'Blend' : 'Overlap',
           rows: metrics.crops.map((crop) => ({
             name: getProjectorName(s, crop.index),

@@ -57,7 +57,8 @@ const confirming = createOneAtATime();
 const clock = () => performance.now();
 
 /** A new project, with what the settings give its screen and its cabling. */
-const freshProject = () => createNewProject({}, appSettings.getState().screen, newProjectCabling());
+const freshProject = () =>
+  createNewProject({}, appSettings.getState().screen, newProjectCabling(), appSettings.getState().units);
 
 const ICONS: Record<FileCommandId, ReactNode> = {
   new: <FilePlus size={16} aria-hidden />,

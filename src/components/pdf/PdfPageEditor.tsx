@@ -15,14 +15,17 @@ import {
   isHalfFilled,
   isNameless,
   parseBasedOnValue,
+  roundToMm,
   SHEET_TITLES,
   withNewFile,
   type SourceProject,
 } from '../../lib/customPages';
+import { lengthCodec } from '../../lib/fieldCodecs';
 import { MAX_NAME_LENGTH } from '../../lib/fileFields';
 import { randomId } from '../../lib/id';
 import { formatCount } from '../../lib/names';
 import { hiddenKey } from '../../services/pdfPages/custom';
+import { useUnits } from '../../store/appSettingsStore';
 import { usePages } from '../../store/usePages';
 import {
   MAX_PAGE_PICTURES,
@@ -73,6 +76,7 @@ interface PdfPageEditorProps {
 export default function PdfPageEditor(props: PdfPageEditorProps) {
   const { page, project, onBack, onFirstPicture, className, hiddenBlocks } = props;
   const { picturesLoading, dispatch } = usePages();
+  const units = useUnits();
   // Set once a new field would be out of view: room below "Own fields" keeps its header at the top
   const [fieldsRoom, setFieldsRoom] = useState<number>();
   const fieldsRef = useRef<HTMLElement | null>(null);
@@ -169,8 +173,11 @@ export default function PdfPageEditor(props: PdfPageEditorProps) {
         max={max}
         integer={integer}
         suffix={unit}
+        // The pair of the size holds meters and reads in the units of the setting
+        codec={key === 'size' ? lengthCodec(units) : undefined}
         disabled={!picture}
-        onChange={(next) => setPair(key, half, next)}
+        // What is typed in feet is held to the millimeter, so that metric shows no conversion tail
+        onChange={(next) => setPair(key, half, key === 'size' && units === 'imperial' ? roundToMm(next) : next)}
         optional={{
           empty: value === null,
           onClear: () => setPair(key, half, null),

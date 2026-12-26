@@ -1,6 +1,7 @@
 import { getPhysicalSizeM, getTotalResolution } from './calc';
 import { formatCount } from './names';
 import { countActivePanels } from './panels';
+import { formatSize, type Units } from './units';
 import type { PatternConfig } from '../types/pattern';
 
 /** Name shown for a screen whose name is blank. */
@@ -42,14 +43,14 @@ function formatMeters(value: number): string {
 }
 
 /** Status bar metrics of a screen: `3072 x 1536 px`, `8 x 4 m`, `128 panels` (`120 of 128 panels` with removed ones). */
-export function getScreenMetrics(p: PatternConfig): string[] {
+export function getScreenMetrics(p: PatternConfig, units: Units): string[] {
   const res = getTotalResolution(p);
   const size = getPhysicalSizeM(p);
   const total = p.cols * p.rows;
   const active = countActivePanels(p);
   return [
     `${res.width} x ${res.height} px`,
-    `${formatMeters(size.width)} x ${formatMeters(size.height)} m`,
+    formatSize(size.width, size.height, units, formatMeters),
     active === total ? `${total} ${total === 1 ? 'panel' : 'panels'}` : `${active} of ${total} panels`,
   ];
 }

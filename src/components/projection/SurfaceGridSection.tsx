@@ -1,6 +1,9 @@
 import { useId } from 'react';
+import { lengthCodec } from '../../lib/fieldCodecs';
 import { SURFACE_LIMITS } from '../../lib/projection';
 import { colorPatch, getColorChoice, type ColorChoice } from '../../lib/surfaceFields';
+import type { Units } from '../../lib/units';
+import { useUnits } from '../../store/appSettingsStore';
 import { useSurfaces } from '../../store/useSurfaces';
 import { useSurfacesUi } from '../../store/useSurfacesUi';
 import type { SurfaceConfig } from '../../types/surface';
@@ -14,9 +17,13 @@ import OriginPicker from './OriginPicker';
 import SurfaceSwitches, { type SurfaceSwitch } from './SurfaceSwitches';
 import { useSurfaceTargets } from './useSurfaceTargets';
 
-const GRID_SWITCHES: ReadonlyArray<SurfaceSwitch> = [
+const getGridSwitches = (units: Units): ReadonlyArray<SurfaceSwitch> => [
   { key: 'showCheckerboard', label: 'Checkerboard' },
-  { key: 'showMeterScale', label: 'Meter scale', hint: 'Ticks and numbers in meters along the edges, counted from the origin.' },
+  {
+    key: 'showMeterScale',
+    label: 'Edge scale',
+    hint: `Ticks and numbers in ${units === 'metric' ? 'meters' : 'feet'} along the edges, counted from the origin.`,
+  },
   { key: 'showVerticalLines', label: 'Vertical lines' },
   { key: 'showCenterCross', label: 'Center cross', hint: 'Marks the exact middle of the surface, whatever the origin is.' },
   { key: 'showHorizontalLines', label: 'Horizontal lines' },
@@ -35,6 +42,7 @@ export default function SurfaceGridSection() {
   const { collapsed, toggleSection } = useSurfacesUi();
   const { targets, batch, updateTargets } = useSurfaceTargets();
   const colorId = useId();
+  const units = useUnits();
   const update = (patch: Partial<SurfaceConfig>) => updateSurface(s.id, patch);
 
   return (
@@ -52,10 +60,8 @@ export default function SurfaceGridSection() {
               <NumberField
                 label="Cell"
                 hint="Side of one square, and the distance between the lines."
-                suffix="m"
+                codec={lengthCodec(units, 2, 0.1)}
                 integer={false}
-                digits={2}
-                step={0.1}
                 min={SURFACE_LIMITS.cellM.min}
                 max={SURFACE_LIMITS.cellM.max}
                 value={s.cellM}
@@ -75,7 +81,7 @@ export default function SurfaceGridSection() {
             </div>
             <OriginPicker value={s.origin} onChange={(origin) => update({ origin })} />
           </div>
-          <SurfaceSwitches targets={targets} switches={GRID_SWITCHES} update={updateTargets} />
+          <SurfaceSwitches targets={targets} switches={getGridSwitches(units)} update={updateTargets} />
         </div>
       )}
     </section>

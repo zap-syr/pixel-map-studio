@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { SETTINGS_VERSION, parseSettings, type AppSettings, type ScreenDefaults } from '../lib/appSettings';
 import { createNewCabling } from '../lib/cabling/newProject';
 import { reportSave } from '../lib/saveFailures';
+import type { Units } from '../lib/units';
 import type { CablingDefaults, CablingSetup, SupplySetup } from '../types/cabling';
 
 export const SETTINGS_KEY = 'screenmap-studio:settings';
@@ -77,6 +78,7 @@ export function createSettingsStore(storage: () => SettingsStorage | undefined) 
       const next: AppSettings = {
         scroll: patch.scroll ?? base.scroll,
         snapping: patch.snapping ?? base.snapping,
+        units: patch.units ?? base.units,
         screen,
         cabling: { ...base.cabling, ...patch.cabling, supply: { ...base.cabling.supply, ...patch.cabling?.supply } },
         pngName: patch.pngName ?? base.pngName,
@@ -120,6 +122,8 @@ if (typeof window !== 'undefined') {
     if (e.key === SETTINGS_KEY) appSettings.reload();
   });
 }
+
+export const useUnits = (): Units => useAppSettings().units;
 
 /** The cabling a new project gets now. */
 export const newProjectCabling = (): CablingSetup => createNewCabling(appSettings.getState().cabling);

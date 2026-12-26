@@ -126,8 +126,11 @@ describe('boards 2 and 7, CENTER', () => {
     expect(formatSupplyAssumptions(supply, RUBY)).toBe(
       '230 V line to neutral, three phase, breaker 16 A, cable 20 A, connector 16 A, load up to 80%, power factor 0.95.',
     );
-    expect(formatPanelAssumptions(RUBY)).toBe(
+    expect(formatPanelAssumptions(RUBY, 'metric')).toBe(
       'ROE Ruby RB2.6F, 210 W max, 105 W average, 8.1 kg (ROE brochure, Sep 2025).',
+    );
+    expect(formatPanelAssumptions(RUBY, 'imperial')).toBe(
+      'ROE Ruby RB2.6F, 210 W max, 105 W average, 17.9 lb (ROE brochure, Sep 2025).',
     );
   });
 
@@ -289,7 +292,7 @@ describe('the figure of the maker', () => {
     const cabling = routedPower(BP2V2, { useMakerFigure: true });
     const result = balanced(MAIN, cabling);
     const findings = checkPower(MAIN, result, cabling, supply);
-    const lines = formatPowerAssumptionLines(supply, BP2V2, result.limit, findings);
+    const lines = formatPowerAssumptionLines(supply, BP2V2, result.limit, findings, 'metric');
     expect(lines).toContain(
       'At 190 W a panel the chain draws 17.4 A, above the 16 A breaker. The calculation allows 14 panels (ROE BP2V2).',
     );

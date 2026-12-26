@@ -9,7 +9,9 @@ import { getSurfaceRaster } from '../../lib/projectionRaster';
 import { getStageViewKey } from '../../lib/projectorStage';
 import { getCursorHint, getStageFit, getSurfaceOverlay } from '../../lib/surfaceStage';
 import { describeStage, describeSurfaceNotice, getSurfaceStatus } from '../../lib/surfaceText';
+import type { Units } from '../../lib/units';
 import type { ViewTransform } from '../../lib/viewZoom';
+import { useUnits } from '../../store/appSettingsStore';
 import { useSurfaces } from '../../store/useSurfaces';
 import { useSurfacesUi } from '../../store/useSurfacesUi';
 import type { SurfaceConfig } from '../../types/surface';
@@ -22,27 +24,29 @@ interface Scene {
   metrics: SurfaceMetrics;
   view: ViewTransform;
   size: Size;
+  units: Units;
 }
 
-function paintStage(canvas: HTMLCanvasElement, { surface, metrics, view, size }: Scene): void {
+function paintStage(canvas: HTMLCanvasElement, { surface, metrics, view, size, units }: Scene): void {
   if (!(view.scale > 0)) return;
   const ctx = prepareCanvas(canvas, size);
   if (!ctx) return;
   const dpr = window.devicePixelRatio || 1;
 
-  const raster = getSurfaceRaster(surface);
+  const raster = getSurfaceRaster(surface, units);
   // Pixels stay sharp when zoomed into a picture at native resolution; a reduced one is smoothed
   ctx.imageSmoothingEnabled = view.scale * dpr < 2 * raster.scale || raster.scale < 1;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(raster.wall, view.x, view.y, metrics.width * view.scale, metrics.height * view.scale);
 
-  // Without projectors the image is shown as it is exported; its own scale has the meters
+  // Without projectors the image is shown as it is exported; its own edge scale has the lengths
   if (metrics.simple) return;
   const style = getComputedStyle(canvas);
   const color = (name: string) => style.getPropertyValue(name).trim();
   const palette = { text: color('--text-1'), muted: color('--text-2'), warning: color('--warning') };
   ctx.font = STAGE_FONT;
-  const overlay = getSurfaceOverlay(surface, metrics, view, size, palette, (text) => ctx.measureText(text).width);
+  const measure = (text: string) => ctx.measureText(text).width;
+  const overlay = getSurfaceOverlay(surface, metrics, view, size, palette, measure, units);
   drawSurfaceOverlay(ctx, overlay, size, {
     background: color('--bg-app'),
     text: palette.text,
@@ -59,6 +63,7 @@ export default function SurfaceStage({ slide }: { slide: ReactNode }) {
   const metrics = useMemo(() => getSurfaceMetrics(surface), [surface]);
   const logoVersion = useLogoImagesVersion();
   const fontsLoaded = useFontsLoaded();
+  const units = useUnits();
   const [hint, setHint] = useState<string | null>(null);
 
   const { view, startPan, toolbar } = useViewportZoom({
@@ -73,15 +78,15 @@ export default function SurfaceStage({ slide }: { slide: ReactNode }) {
 
   useStagePainter(
     canvasRef,
-    { surface, metrics, view, size },
+    { surface, metrics, view, size, units },
     paintStage,
     surface,
-    `${view.x}|${view.y}|${view.scale}|${size.width}x${size.height}|${logoVersion}|${fontsLoaded}`,
+    `${view.x}|${view.y}|${view.scale}|${size.width}x${size.height}|${logoVersion}|${fontsLoaded}|${units}`,
   );
 
   const onMouseMove = (e: MouseEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    setHint(getCursorHint(surface, metrics, view, { x: e.clientX - box.left, y: e.clientY - box.top }));
+    setHint(getCursorHint(surface, metrics, view, { x: e.clientX - box.left, y: e.clientY - box.top }, units));
   };
 
   return (
@@ -91,7 +96,7 @@ export default function SurfaceStage({ slide }: { slide: ReactNode }) {
       toolbar={toolbar}
       status={{
         metrics: getSurfaceStatus(metrics),
-        notices: getSurfaceNotices(surface, metrics).map(describeSurfaceNotice),
+        notices: getSurfaceNotices(surface, metrics).map((notice) => describeSurfaceNotice(notice, units)),
         hint: hint ?? undefined,
         shortcutsTitle: 'Surfaces shortcuts',
         shortcuts: SURFACES_SHORTCUTS,
