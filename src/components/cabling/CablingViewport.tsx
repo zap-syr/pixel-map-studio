@@ -160,8 +160,9 @@ export default function CablingViewport() {
     unitLines: getUnitGroups(layout, chains) !== null,
     rear,
   });
+  const screenMetrics = getScreenMetrics(screen, unitSystem);
   const metrics = [
-    ...getScreenMetrics(screen, unitSystem),
+    ...screenMetrics,
     ...(isData
       ? [getPortsMetric(view.data.result, cabling.controller.backup)].filter((m): m is string => m !== null)
       : getPowerMetrics(view.powerResult, unitSystem)),
@@ -278,6 +279,8 @@ export default function CablingViewport() {
       </div>
       <ViewportStatusBar
         metrics={metrics}
+        // Resolution, size and panel count stay whole beside the warnings
+        keptMetrics={screenMetrics.length}
         notices={view.notices}
         noticesFirst
         hint={hint}

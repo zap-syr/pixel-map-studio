@@ -86,6 +86,16 @@ describe('what is typed', () => {
     }
   });
 
+  it('refuses an apostrophe that separates thousands', () => {
+    expect(meters('1\'000')).toBe('Use 1000\'');
+    expect(meters('12\u2019000')).toBe('Use 12000\'');
+    expect(meters('1\'000 ft')).toBe('Use 1000 ft');
+    expect(meters('1\'000\'000')).toBe('Use 1000000\'');
+    expect(meters('1\'000', 'metric')).toBe('Use 1000');
+    // An inch part has one or two digits
+    expect(meters('1\'00')).toBe(0.3048);
+  });
+
   it('knows whether a text says its unit', () => {
     for (const text of ['26\'', '3"', '26\u2019', '8 m', '8000mm', '5 ft', '12 in']) expect(hasLengthMark(text), text).toBe(true);
     for (const text of ['8', '8,5', '1 000', 'from', '']) expect(hasLengthMark(text), text).toBe(false);

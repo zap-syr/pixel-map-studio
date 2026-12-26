@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { densityCodec, lengthCodec, weightCodec } from './fieldCodecs';
+import { densityCodec, lengthCodec, roundedCodec, weightCodec } from './fieldCodecs';
 import { BIG_STEP, type NumberRules } from './numberInput';
 import { KG_PER_LB, M_PER_FOOT, M_PER_INCH } from './units';
 
@@ -58,6 +58,48 @@ describe('a length field in feet', () => {
     expect(codec.step(8, -1, size)).toBeCloseTo(314 * M_PER_INCH);
     expect(codec.step(8, BIG_STEP, size)).toBeCloseTo(327 * M_PER_INCH);
     expect(codec.step(0.1, -BIG_STEP, size)).toBe(0.1);
+  });
+});
+
+/** What a field holds after `text` was typed key by key: every step that reads as a value is committed. */
+function typed(codec: ReturnType<typeof lengthCodec>, text: string, rules: NumberRules) {
+  let field = '';
+  let value: number | null = null;
+  for (const key of text) {
+    field += key;
+    const check = codec.check(field, rules);
+    if (check.kind === 'error') continue;
+    value = check.value;
+    if (check.kind === 'clamped') field = codec.clampedText(check.value) ?? field;
+  }
+  return value;
+}
+
+describe('a length with its mark typed above the maximum', () => {
+  const cell: NumberRules = { min: 0.05, max: 10, integer: false };
+
+  it('keeps what is being typed, in both units', () => {
+    for (const units of ['metric', 'imperial'] as const) {
+      const codec = lengthCodec(units, 2, 0.1);
+      expect(codec.clampedText(500), units).toBeNull();
+      expect(typed(codec, '600"', size), units).toBe(15.24);
+      expect(typed(codec, '315"', size), units).toBe(8.001);
+      expect(typed(codec, '30"', cell), units).toBe(0.762);
+      expect(typed(codec, '8000 mm', size), units).toBe(8);
+      expect(typed(codec, '1200 mm', size), units).toBe(1.2);
+    }
+  });
+});
+
+describe('a rounded codec', () => {
+  const codec = roundedCodec(lengthCodec('imperial'), (value) => +value.toFixed(3));
+
+  it('rounds what is typed or stepped, and a value read the same is the same', () => {
+    expect(codec.check('4\' 1"', size)).toEqual({ kind: 'ok', value: 1.245 });
+    expect(codec.step(1.23456, 1, size)).toBe(1.27);
+    expect(codec.step(1.27, -1, size)).toBe(1.245);
+    expect(codec.same(1.245, 1.23456)).toBe(true);
+    expect(codec.check('text', size).kind).toBe('error');
   });
 });
 

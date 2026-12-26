@@ -12,8 +12,9 @@ import type { PatternConfig } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
 import { getPhysicalSizeM, getTotalResolution } from './calc';
 import { getCanvasExportSize } from './exportCanvas';
+import { lengthCodec, roundedCodec, type NumberCodec } from './fieldCodecs';
 import { getSurfaceMetrics } from './projection';
-import { formatSize, type Units } from './units';
+import { formatSize, M_PER_INCH, type Units } from './units';
 
 export const SHEET_TITLES: Record<Exclude<SheetTitleKind, 'own'>, string> = {
   pattern: 'Screen Pattern',
@@ -103,8 +104,13 @@ export interface SourceData {
 }
 
 const round = (value: number) => +value.toFixed(3);
-/** Meters as a page holds them: to the millimeter. */
-export { round as roundToMm };
+
+/** What is typed or stepped in feet is held to the millimeter, so that metric shows no conversion tail. */
+export const pageSizeCodec = (units: Units): NumberCodec =>
+  units === 'imperial' ? roundedCodec(lengthCodec(units), round) : lengthCodec(units);
+
+/** The smallest size the field takes; in feet the inch, the least it can show ("min 0" would answer a typed 0). */
+export const smallestPageSize = (units: Units, min: number): number => (units === 'imperial' ? M_PER_INCH : min);
 
 /** The value every screen of the list shares, else an empty pair. */
 function shared(pairs: ReadonlyArray<{ w: number; h: number }>): NumberPair {

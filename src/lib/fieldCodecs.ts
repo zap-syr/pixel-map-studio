@@ -42,7 +42,10 @@ export interface NumberCodec {
    * A value that is only shown rounded: typing what it already reads must not replace it with the rounded one.
    */
   keepsOriginal: boolean;
-  /** The text to put in place of a clamped entry; null keeps what is being typed. */
+  /**
+   * The text to put in place of a clamped entry at once; null keeps what is being typed, for a text whose unit
+   * mark may still be to come (`600"` passes through 600).
+   */
   clampedText: (max: number) => string | null;
   /** Whether a text that was left in the field takes the whole edit back. */
   rejects: (text: string, rules: NumberRules) => boolean;
@@ -74,6 +77,7 @@ export function lengthCodec(units: Units, digits?: number, step = 1): NumberCode
     return {
       ...plain,
       suffix: 'm',
+      clampedText: () => null,
       check: (text, rules) => {
         if (!hasLengthMark(text)) return validateNumberInput(text, rules);
         const length = parseLength(text, units);
@@ -117,6 +121,21 @@ export function lengthCodec(units: Units, digits?: number, step = 1): NumberCode
     keepsOriginal: true,
     clampedText: () => null,
     rejects: (text, rules) => check(text, rules).kind === 'error',
+  };
+}
+
+/**
+ * A codec whose typed and stepped values are rounded before they are stored. A value that is put back (Escape,
+ * typing what was there) does not pass through it, so it stays exactly as it was.
+ */
+export function roundedCodec(codec: NumberCodec, round: (value: number) => number): NumberCodec {
+  return {
+    ...codec,
+    check: (text, rules) => {
+      const result = codec.check(text, rules);
+      return result.kind === 'error' ? result : { ...result, value: round(result.value) };
+    },
+    step: (base, amount, rules) => round(codec.step(base, amount, rules)),
   };
 }
 

@@ -3,6 +3,9 @@ import type { CablingMode } from './cabling';
 
 export type AppMode = 'generator' | 'canvas' | 'cabling' | 'outputs';
 
+/** A fact of a status bar; the object form says in a tooltip what its short text leaves out. */
+export type StatusMetric = string | { text: string; tooltip: string };
+
 /** How tall the controls are (lib/density.ts). */
 export type Density = 'comfortable' | 'compact';
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { plainCodec, type NumberCodec } from '../lib/fieldCodecs';
 import { fitsBesideStepper, getKeyStep } from '../lib/numberInput';
 import { leaveField } from '../lib/domFocus';
@@ -58,7 +58,7 @@ const NOTICE_MS = 2000;
 /**
  * Numeric input that keeps its own text state, so an empty or partially typed value never reaches the app
  * state. Only valid numbers within the bounds are committed; a number above `max` is clamped and the field says
- * so for a moment. An invalid entry (empty, below `min`, decimals in a whole-number field) turns the border red
+ * so for a moment (a codec may leave the text as typed until then).An invalid entry (empty, below `min`, decimals in a whole-number field) turns the border red
  * with a short reason, and the text goes back to the current value on blur. Messages take the place of the unit
  * inside the field, so nothing around the field moves. Stepper buttons and arrow keys commit at once; Escape
  * goes back to the value the field had when it got the focus.
@@ -94,15 +94,29 @@ export default function NumberField({
   const shown = empty ? '' : show(value);
   const [text, setText] = useState(shown);
   const [focused, setFocused] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  // The same notice text can come twice in a row; the tick restarts the timer for each clamp
-  const [noticeTick, setNoticeTick] = useState(0);
+  // `write`: the text of the clamped value, where what was typed still stands. A new object restarts the timer
+  const [notice, setNotice] = useState<{ text: string; write: string | null } | null>(null);
+  const selectWritten = useRef(false);
   useEffect(() => {
     if (notice === null) return;
-    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    const timer = window.setTimeout(() => {
+      setNotice(null);
+      // No key for as long as the notice stands: the typing is over, and the field must not go on showing a number
+      // it does not hold
+      const input = inputRef.current;
+      if (notice.write === null || !input || input !== document.activeElement || input.value === notice.write) return;
+      selectWritten.current = true;
+      setText(notice.write);
+      forgetTyping();
+    }, NOTICE_MS);
     return () => window.clearTimeout(timer);
-  }, [notice, noticeTick]);
+  }, [notice]);
+  // Selected as on focus: a unit mark typed now replaces the number instead of turning it into another one
+  useLayoutEffect(() => {
+    if (!selectWritten.current) return;
+    selectWritten.current = false;
+    inputRef.current?.select();
+  }, [text]);
 
   // Whether this edit (focus to blur) has written anything
   const dirty = useRef(false);
@@ -152,8 +166,7 @@ export default function NumberField({
         forgetTyping();
       }
       commit(check.value);
-      setNotice(codec.notice(check.value));
-      setNoticeTick((n) => n + 1);
+      setNotice({ text: codec.notice(check.value), write: replaced === null ? show(check.value) : null });
     }
   };
 
@@ -174,6 +187,8 @@ export default function NumberField({
     dirty.current = false;
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Any key, Shift for a mark too, says the typing goes on
+    if (notice?.write != null) setNotice({ ...notice });
     const delta = getKeyStep(e);
     if (delta !== null) {
       // The caret must not jump to an end of the text
@@ -201,7 +216,7 @@ export default function NumberField({
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
   const missing = optional?.required && empty && (focused ? text : shown) === '' ? 'Required' : null;
   const error = reason !== null && text !== shown ? reason : missing;
-  const message = error ?? notice;
+  const message = error ?? notice?.text ?? null;
   const beside = error !== null && fitsBesideStepper(error);
 
   return (

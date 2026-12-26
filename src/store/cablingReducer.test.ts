@@ -204,6 +204,15 @@ describe('power', () => {
     expect(next.cabling.screens.CENTER!.panelPower).toMatchObject({ preset: '', maxW: 200 });
   });
 
+  it('puts back the panel as it was, the name of the preset included', () => {
+    const from = center();
+    const changed = run(from, { type: 'cabling/panelPower', id: 'CENTER', patch: { weightKg: 7 } });
+    const panelPower = from.cabling.screens.CENTER!.panelPower;
+    const back = run(changed, { type: 'cabling/panelRestore', id: 'CENTER', panelPower });
+    expect(back.cabling.screens).toEqual(from.cabling.screens);
+    expect(run(from, { type: 'cabling/panelRestore', id: 'CENTER', panelPower })).toBe(from);
+  });
+
   it('takes no preset without the maximum power', () => {
     const from = center();
     const empty = { id: 'x', name: 'New', power: { ...preset.power, maxW: null } };

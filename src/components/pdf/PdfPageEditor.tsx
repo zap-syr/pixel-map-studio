@@ -14,13 +14,13 @@ import {
   getPanelCount,
   isHalfFilled,
   isNameless,
+  pageSizeCodec,
   parseBasedOnValue,
-  roundToMm,
   SHEET_TITLES,
+  smallestPageSize,
   withNewFile,
   type SourceProject,
 } from '../../lib/customPages';
-import { lengthCodec } from '../../lib/fieldCodecs';
 import { MAX_NAME_LENGTH } from '../../lib/fileFields';
 import { randomId } from '../../lib/id';
 import { formatCount } from '../../lib/names';
@@ -169,15 +169,14 @@ export default function PdfPageEditor(props: PdfPageEditorProps) {
         labelHidden
         label={`${label} ${half === 'w' ? 'width' : 'height'}`}
         value={value ?? min}
-        min={min}
+        min={key === 'size' ? smallestPageSize(units, min) : min}
         max={max}
         integer={integer}
         suffix={unit}
         // The pair of the size holds meters and reads in the units of the setting
-        codec={key === 'size' ? lengthCodec(units) : undefined}
+        codec={key === 'size' ? pageSizeCodec(units) : undefined}
         disabled={!picture}
-        // What is typed in feet is held to the millimeter, so that metric shows no conversion tail
-        onChange={(next) => setPair(key, half, key === 'size' && units === 'imperial' ? roundToMm(next) : next)}
+        onChange={(next) => setPair(key, half, next)}
         optional={{
           empty: value === null,
           onClear: () => setPair(key, half, null),

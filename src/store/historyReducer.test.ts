@@ -1,6 +1,6 @@
 /** Undo and redo through the reducer: grouping, no-ops, limits and what a step brings back. */
 import { describe, expect, it } from 'vitest';
-import { createCablingSetup } from '../lib/cabling/defaults';
+import { createCablingSetup, createPanelPower } from '../lib/cabling/defaults';
 import { createCustomPage, createPagePicture } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
 import { EMPTY_HISTORY, HISTORY_LIMIT, HISTORY_PICTURE_LIMIT, NO_STAMP, type Stamp } from '../lib/history';
@@ -115,6 +115,27 @@ describe('steps', () => {
     const reverted = run(typed, inField(start.projectName, 2, { revert: true }));
     expect(steps(reverted)).toEqual(steps(start));
     expect(redo(reverted).projectName).toBe('later');
+  });
+});
+
+describe('Escape in a field of the panel data', () => {
+  it('leaves no step, whatever was typed', () => {
+    const start = open();
+    const id = start.activeId;
+    const inField = (part: Partial<Stamp>) => ({ ...NO_STAMP, session: 'field:1', group: 'field:1:0', ...part });
+    const { preset: _, ...power } = createPanelPower({ maxW: 200, weightKg: 8 });
+    const preset = { id: 'x', name: 'Panel', power };
+    const chosen = run(start, { type: 'cabling/panelPreset', id, preset });
+    const panelPower = chosen.cabling.screens[id]!.panelPower;
+    const typedWeight = run(chosen, { type: 'cabling/panelPower', id, patch: { weightKg: 7 }, stamp: inField({ tick: 1 }) });
+    const reverted = run(typedWeight, {
+      type: 'cabling/panelRestore',
+      id,
+      panelPower,
+      stamp: inField({ tick: 2, revert: true }),
+    });
+    expect(reverted.cabling.screens[id]!.panelPower).toEqual(panelPower);
+    expect(steps(reverted)).toEqual(steps(chosen));
   });
 });
 

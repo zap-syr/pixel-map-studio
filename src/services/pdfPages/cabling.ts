@@ -287,7 +287,8 @@ function gapSentence(plan: CablingPagePlan, section: PrintSection): string {
   }
   const total = [...lengths.values()].reduce((sum, n) => sum + n, 0);
   if (total === 0) return '';
-  const listed = [...lengths].map(([length, n]) => (n === 1 ? length : `${length} x ${n}`)).join(', ');
+  // The count first: `4' 11" x 3` would read as a size
+  const listed = [...lengths].map(([length, n]) => (n === 1 ? length : `${n} x ${length}`)).join(', ');
   const cross = total === 1 ? '1 jumper crosses' : `${total} jumpers cross`;
   return ` ${cross} removed panels (${listed} between panel centers), so those cables must be longer.`;
 }

@@ -71,6 +71,8 @@ const METRIC_TEXT = new RegExp(String.raw`^([+-])?\s*${NUMBER}\s*(m|mm)$`);
 const BARE_TEXT = new RegExp(String.raw`^([+-])?\s*${NUMBER}$`);
 /** `26 3`: feet and inches without their marks. A group of a thousand (`1 000`) is not one. */
 const SPACED_TEXT = /^(\d+)\s+(\d|1[01])$/;
+/** `12'000`: an apostrophe before three digits separates thousands, no inch part is written like that. */
+const THOUSANDS_APOSTROPHE = /(\d)'(?=\d{3})/g;
 
 /** Whether a text says its own unit, so that it is not just a number. */
 export const hasLengthMark = (text: string): boolean =>
@@ -87,6 +89,12 @@ export function parseLength(text: string, units: Units): LengthText {
   if (clean === '') return { kind: 'error', message: 'Required' };
   const spaced = SPACED_TEXT.exec(clean);
   if (spaced) return { kind: 'error', message: `Use ${spaced[1]}' ${spaced[2]}"` };
+  const joined = clean.replace(THOUSANDS_APOSTROPHE, '$1');
+  if (joined !== clean) {
+    // In feet the number gets its mark, unless it has a unit already
+    const mark = units === 'imperial' && !/['"a-z]$/.test(joined) ? "'" : '';
+    return { kind: 'error', message: `Use ${joined}${mark}` };
+  }
 
   const feet = FEET_TEXT.exec(clean);
   const inch = INCH_TEXT.exec(clean);

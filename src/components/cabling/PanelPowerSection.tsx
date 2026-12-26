@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import {
   BUILT_IN_PANEL_PRESETS, PRESET_STATUS_TEXT, connectorChoices, formatPresetPower, matchPanelPreset,
 } from '../../lib/cabling/panelPresets';
@@ -40,6 +41,14 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
     value: panel[key] ?? 0,
     optional: { empty: panel[key] === null, onClear: () => change({ [key]: null }), placeholder },
   });
+  // A change of any value drops the preset, so Escape puts back the whole panel, not only the number
+  const atFocus = useRef({ id: screen.id, panelPower: panel });
+  const revertible = {
+    onFocus: () => {
+      atFocus.current = { id: screen.id, panelPower: panel };
+    },
+    onRevert: () => dispatch({ type: 'cabling/panelRestore', ...atFocus.current }),
+  };
 
   const group = (heading: string, list: readonly PanelPowerPreset[]) =>
     list.map((preset) => ({
@@ -83,17 +92,24 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
             if (preset) dispatch({ type: 'cabling/panelPreset', id: screen.id, preset });
           }}
         />
-        {builtIn && (
-          <p className="text-caption text-fg-subtle">
-            {PRESET_STATUS_TEXT[builtIn.status]}
-            {builtIn.note && ` ${builtIn.note}`}
-          </p>
-        )}
+        {/*
+          Always as tall as the longest note: a changed value drops the preset and its note, and the fields below
+          must stay where they are
+        */}
+        <div className="grid text-caption text-fg-subtle">
+          {BUILT_IN_PANEL_PRESETS.map((preset) => (
+            <p key={preset.id} className={`col-start-1 row-start-1 ${preset === builtIn ? '' : 'invisible'}`}>
+              {PRESET_STATUS_TEXT[preset.status]}
+              {preset.note && ` ${preset.note}`}
+            </p>
+          ))}
+        </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
         <NumberField
           {...PANEL_NUMBERS.maxW}
+          {...revertible}
           value={maxW.value}
           onChange={(value) => change({ maxW: value })}
           optional={{ ...maxW.optional, warn: panel.maxW === null }}
@@ -105,11 +121,13 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
       <div className="grid grid-cols-2 gap-field">
         <NumberField
           {...PANEL_NUMBERS.avgW}
+          {...revertible}
           onChange={(value) => change({ avgW: value })}
           {...optional('avgW', 'Not given')}
         />
         <NumberField
           {...PANEL_NUMBERS.weightKg}
+          {...revertible}
           codec={weightCodec(units)}
           onChange={(value) => change({ weightKg: value })}
           {...optional('weightKg', 'Not given')}
@@ -121,11 +139,13 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
         <div className="grid grid-cols-2 gap-field">
           <NumberField
             {...PANEL_NUMBERS.makerChain230}
+            {...revertible}
             onChange={(value) => change({ makerChain230: value })}
             {...optional('makerChain230', 'Not given')}
           />
           <NumberField
             {...PANEL_NUMBERS.makerChain120}
+            {...revertible}
             onChange={(value) => change({ makerChain120: value })}
             {...optional('makerChain120', 'Not given')}
           />
@@ -144,6 +164,7 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
         </div>
         <NumberField
           {...PANEL_NUMBERS.powerFactor}
+          {...revertible}
           value={panel.powerFactor}
           onChange={(powerFactor) => change({ powerFactor })}
         />

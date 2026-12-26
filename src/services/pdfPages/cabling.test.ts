@@ -103,7 +103,10 @@ describe('data cabling pages', () => {
 
   it('counts the jumpers over removed panels and says how long', () => {
     const holes = sheetsOf(CENTER_HOLES, routed([CENTER_HOLES], MX40), 'data');
-    expect(words(holes.sheets)).toContain('removed panels');
+    // The count before the length, so that it cannot read as a size
+    expect(words(holes.sheets)).toMatch(/removed panels \(\d+ x [\d.]+ m/);
+    const feet = sheetsOf(CENTER_HOLES, routed([CENTER_HOLES], MX40), 'data', undefined, 'imperial');
+    expect(words(feet.sheets)).toMatch(/removed panels \(\d+ x \d+'/);
     expect(words(sheets)).not.toContain('removed panels (');
   });
 
