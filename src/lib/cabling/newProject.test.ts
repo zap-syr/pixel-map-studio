@@ -26,23 +26,19 @@ describe('the cabling of a new project', () => {
     expect(start.screens).toEqual({});
   });
 
-  it('counts as no cabling: the one of the app and the one a new project gets now', () => {
+  it('is something to keep, unlike what the app comes with', () => {
     expect(holdsNoCabling(createCablingSetup())).toBe(true);
-    expect(holdsNoCabling(start, start)).toBe(true);
-    // Left from other settings, it is something to keep
     expect(holdsNoCabling(start)).toBe(false);
     const screens = { a: createScreenCabling() };
-    expect(holdsNoCabling({ ...start, screens }, start)).toBe(true);
+    expect(holdsNoCabling({ ...createCablingSetup(), screens })).toBe(true);
     const chosen = { a: createScreenCabling({ useMakerFigure: true }) };
-    expect(holdsNoCabling({ ...start, screens: chosen }, start)).toBe(false);
+    expect(holdsNoCabling({ ...createCablingSetup(), screens: chosen })).toBe(false);
   });
 
-  it('needs no newer file version, and survives the file', () => {
-    const data = createNewProject({}, {}, start);
-    expect(getProjectFileVersion(data, start)).toBe(1);
-    expect(getProjectFileVersion(data)).toBe(2);
-    const file = createProjectFile(data, new Date(), start);
-    expect(file.version).toBe(1);
+  it('needs the newer file version, so that no older app drops it, and survives the file', () => {
+    const file = createProjectFile(createNewProject({}, {}, start));
+    expect(file.version).toBe(2);
+    expect(getProjectFileVersion(createNewProject())).toBe(1);
     const read = parseProjectValue(JSON.parse(JSON.stringify(file)));
     expect(read.ok && read.project.cabling).toEqual(start);
   });

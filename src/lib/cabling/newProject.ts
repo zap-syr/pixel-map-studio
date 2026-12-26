@@ -20,14 +20,17 @@ export function createNewCabling({ family, device, backup, supply }: CablingDefa
   };
 }
 
-/**
- * No screen holds anything of its own, and controller and supply are those the app comes with or those of `start`,
- * what a new project gets now. Such cabling is nothing that could be lost or that stands in the way of another one.
- */
-export function holdsNoCabling(setup: CablingSetup, start?: CablingSetup): boolean {
-  const shared = ({ controller, supply }: CablingSetup) => stableJson({ controller, supply });
-  const own = shared(setup);
-  if (own !== shared(createCablingSetup()) && !(start && own === shared(start))) return false;
+/** No screen holds anything of its own, also in the entry it keeps after all was taken back. */
+export function holdsNoPlans({ screens }: CablingSetup): boolean {
   const untouched = stableJson(createScreenCabling());
-  return Object.values(setup.screens).every((screen) => stableJson(screen) === untouched);
+  return Object.values(screens).every((screen) => stableJson(screen) === untouched);
+}
+
+/**
+ * All is as the app comes, so nothing could be lost. The defaults of the settings are values like any others: a
+ * file that holds them needs the version of an app that knows cabling.
+ */
+export function holdsNoCabling(setup: CablingSetup): boolean {
+  const shared = ({ controller, supply }: CablingSetup) => stableJson({ controller, supply });
+  return shared(setup) === shared(createCablingSetup()) && holdsNoPlans(setup);
 }

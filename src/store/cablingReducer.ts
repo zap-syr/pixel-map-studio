@@ -9,7 +9,7 @@ import { acceptPorts, getUnitsNeeded, resolveDataCabling } from '../lib/cabling/
 import { createDataRouting, createPowerRouting, createScreenCabling } from '../lib/cabling/defaults';
 import { deleteChain, drawChain, moveChainToPort, moveChainToUnit, reconcileRouting, type ProjectPorts } from '../lib/cabling/edit';
 import { getPresentMask, isPresent } from '../lib/cabling/grid';
-import { holdsNoCabling } from '../lib/cabling/newProject';
+import { holdsNoCabling, holdsNoPlans } from '../lib/cabling/newProject';
 import { MAX_PORTS, MAX_UNITS } from '../lib/cabling/validate';
 import type {
   CablingMode, CablingSetup, ControllerFamily, ControllerSetup, DataChain, PanelKey, PanelPower, PanelPowerPreset,
@@ -374,16 +374,17 @@ export function copyScreenCabling({ data, power, panelPower, useMakerFigure }: S
 
 /**
  * What adding a project brings: the cabling to start from and that of the new screens (for `syncCabling`). A project
- * that has no cabling of its own takes everything of one that has. Else its controller and supply stay, and the added
- * plans lose their ports and phases, as those of a duplicate do: both are shared by all screens. `start` is what a
- * new project gets now, which counts as no cabling of its own.
+ * that is `asCreated` (new, and never opened, saved or changed in controller or supply) and has no plans takes
+ * everything of one that has cabling. Else its controller and supply stay, and the added plans lose their ports and
+ * phases, as those of a duplicate do: both are shared by all screens. Values that match decide nothing: an opened
+ * project keeps its own, whatever they are.
  */
 export function appendCabling(
   current: CablingSetup,
   incoming: CablingSetup,
-  start?: CablingSetup,
+  asCreated: boolean,
 ): { setup: CablingSetup; added: Record<string, ScreenCabling> } {
-  if (holdsNoCabling(current, start) && !holdsNoCabling(incoming)) {
+  if (asCreated && holdsNoPlans(current) && !holdsNoCabling(incoming)) {
     return { setup: { ...incoming, screens: {} }, added: incoming.screens };
   }
   const copies = Object.entries(incoming.screens).map(([id, screen]) => [id, copyScreenCabling(screen)] as const);

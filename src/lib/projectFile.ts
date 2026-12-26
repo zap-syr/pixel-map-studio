@@ -1,4 +1,3 @@
-import type { CablingSetup } from '../types/cabling';
 import type { CanvasItem, CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import {
@@ -54,15 +53,13 @@ export function projectFileName(name: string): string {
 /**
  * The version a project file is written as. An older app drops what it does not know at its next save, so a
  * project that holds such a part gets the newest version, which that app refuses. New parts are added here.
- * `newCabling` is what a new project gets from the settings now: the file of one is nothing such an app could harm.
  */
-export function getProjectFileVersion(data: ProjectData, newCabling?: CablingSetup): number {
-  return data.outputMaps.length > 0 || holdsCabling(data, newCabling) ? PROJECT_FILE_VERSION : BASE_FILE_VERSION;
+export function getProjectFileVersion(data: ProjectData): number {
+  return data.outputMaps.length > 0 || holdsCabling(data) ? PROJECT_FILE_VERSION : BASE_FILE_VERSION;
 }
 
-/** Defaults, also in the entry a screen keeps after all was taken back, are nothing that could be lost. */
-function holdsCabling({ cabling, patterns }: ProjectData, newCabling?: CablingSetup): boolean {
-  return !holdsNoCabling(serializeCabling(cabling, patterns), newCabling);
+function holdsCabling({ cabling, patterns }: ProjectData): boolean {
+  return !holdsNoCabling(serializeCabling(cabling, patterns));
 }
 
 /**
@@ -73,10 +70,10 @@ export function createAutosaveFile(data: ProjectData, now = new Date()): Project
   return { ...createProjectFile(data, now), version: BASE_FILE_VERSION };
 }
 
-export function createProjectFile(data: ProjectData, now = new Date(), newCabling?: CablingSetup): ProjectFile {
+export function createProjectFile(data: ProjectData, now = new Date()): ProjectFile {
   return {
     app: PROJECT_APP_ID,
-    version: getProjectFileVersion(data, newCabling),
+    version: getProjectFileVersion(data),
     savedAt: now.toISOString(),
     name: data.name,
     patterns: data.patterns,

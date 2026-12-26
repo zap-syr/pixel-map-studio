@@ -36,7 +36,7 @@ export interface ProjectContextValue {
   /** Marks the project unsaved if its file no longer holds what it is based on, or cannot be read. */
   checkFile: (file: DocumentRef) => void;
   /** Replaces the whole project with an imported one, or a new one. */
-  replaceProject: (project: ProjectData, file?: DocumentRef) => void;
+  replaceProject: (project: ProjectData, file?: DocumentRef, isNew?: boolean) => void;
   /** Adds an imported project to the current one; conflicting ids are regenerated. */
   addProject: (project: ProjectData) => void;
 }

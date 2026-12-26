@@ -1,4 +1,3 @@
-import type { CablingSetup } from '../types/cabling';
 import type { DocumentRef } from '../types/desktop';
 import { BASE_FILE_VERSION, type ProjectData } from '../types/project';
 import { getProjectFileVersion } from './projectFile';
@@ -16,10 +15,12 @@ export type AutosaveResult = { ok: true } | { ok: false; reason: string };
 export function bindAutosaveFile(
   data: ProjectData,
   file: DocumentRef | undefined,
-  newCabling?: CablingSetup,
 ): { file: DocumentRef | undefined } | { newerFile: DocumentRef | undefined } {
-  return getProjectFileVersion(data, newCabling) > BASE_FILE_VERSION ? { newerFile: file } : { file };
+  return getProjectFileVersion(data) > BASE_FILE_VERSION ? { newerFile: file } : { file };
 }
+
+/** Whether the autosave (already parsed) is of a new project that is still as it was created. */
+export const readAsNew = (raw: unknown): boolean => hasProp(raw, 'asNew') && raw.asNew === true;
 
 /**
  * What the autosave (already parsed) holds beside the project, so both always come from the same tab. `savedKey` is

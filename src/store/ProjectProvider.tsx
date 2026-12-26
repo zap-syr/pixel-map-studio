@@ -5,7 +5,6 @@ import {
   PICTURE_WARNING,
   bindAutosaveFile,
   nextAutosaveWarning,
-  readSavedState,
   tryAutosave,
 } from '../lib/autosave';
 import { createDefaultPattern, createDefaultSurface } from '../lib/defaults';
@@ -16,9 +15,9 @@ import { getDesktop } from '../lib/platform';
 import StartupNotice from '../components/StartupNotice';
 import { createPictureAutosave, joinPictureTabs } from '../lib/pictureAutosave';
 import { createIndexedDbPictureStorage } from '../lib/pictureStorage';
-import { createCanvas, createNewProject, isNewProject } from '../lib/newProject';
+import { createCanvas, createNewProject } from '../lib/newProject';
 import { contentKey } from '../lib/projectChanges';
-import { getTakenIds, createAutosaveFile, parseProjectFile, parseProjectValue, remapForMerge } from '../lib/projectFile';
+import { getTakenIds, createAutosaveFile, parseProjectFile, remapForMerge } from '../lib/projectFile';
 import { getProjectFiles } from '../lib/projectFiles';
 import { collectPictures, stripPictureData } from '../lib/projectPictures';
 import { nextGroupName } from '../lib/screenGroups';
@@ -32,9 +31,11 @@ import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
 import { appSettings, newProjectCabling } from './appSettingsStore';
 import { currentStamp } from './historyStamp';
-import { getContent, projectReducer, savedKeyOf, type ProjectAction, type ProjectState } from './projectReducer';
+import {
+  createdWith, getContent, isAsCreated, projectReducer, savedKeyOf, type ProjectAction, type ProjectState,
+} from './projectReducer';
+import { restoreState } from './restoreState';
 import { SurfacesContext, type SurfacesContextValue } from './SurfacesContext';
-import { ensureSurfaces } from './surfacesReducer';
 
 const AUTOSAVE_DELAY_MS = 500;
 /** The app is shown after this long even when the pictures are still being read. */
@@ -85,38 +86,8 @@ function createInitialState(): InitialState {
   // Restore the autosaved project when there is a valid one
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
-    if (saved) {
-      const raw: unknown = JSON.parse(saved);
-      const result = parseProjectValue(raw, undefined, true);
-      if (result.ok) {
-        const state: ProjectState = {
-          projectName: result.project.name,
-          patterns: result.project.patterns,
-          screenGroups: result.project.screenGroups,
-          screenOrder: result.project.screenOrder,
-          activeId: result.project.activePatternId,
-          canvases: result.project.canvases,
-          activeCanvasId: result.project.activeCanvasId,
-          selectedItemIds: [],
-          ...ensureSurfaces(result.project.surfaces, result.project.activeSurfaceId),
-          outputMaps: result.project.outputMaps,
-          activeOutputMapId: result.project.activeOutputMapId,
-          selectedSliceIds: [],
-          cabling: result.project.cabling,
-          cover: result.project.cover,
-          customPages: result.project.customPages,
-          lastDeletion: null,
-          deletionCount: 0,
-          history: EMPTY_HISTORY,
-          ...readSavedState(raw),
-        };
-        // Without a remembered save only an untouched new project counts as unchanged. A project of a file has one,
-        // unless the file turned out to differ (see the check below)
-        const content = getContent(state);
-        if (state.savedKey === null && !state.file && isNewProject(content)) state.savedKey = contentKey(content);
-        return { state, restored: true };
-      }
-    }
+    const state = saved ? restoreState(JSON.parse(saved)) : null;
+    if (state) return { state, restored: true };
   } catch {
     // Storage can be unavailable (private window, blocked site data): start with an empty project
   }
@@ -143,6 +114,7 @@ function createInitialState(): InitialState {
     deletionCount: 0,
     history: EMPTY_HISTORY,
     savedKey: contentKey(project),
+    createdWith: createdWith(project.cabling),
   };
   return { state, restored: false };
 }
@@ -240,6 +212,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const storedKey = getDesktop() && state.file ? state.savedKey : savedKey;
   const storedOutdated = Boolean(getDesktop()) && savedKey !== state.savedKey;
 
+  // A save can change nothing else that is stored, and must still be remembered
+  const asNew = isAsCreated(state);
+
   // Debounced autosave: selection and view state are not part of the saved project
   useEffect(() => {
     const save = () => {
@@ -274,8 +249,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
             JSON.stringify({
               ...createAutosaveFile(stripPictureData(data)),
               savedKey: storedKey,
-              ...bindAutosaveFile(data, getDesktop() ? state.file : undefined, newProjectCabling()),
+              ...bindAutosaveFile(data, getDesktop() ? state.file : undefined),
               outdated: storedOutdated || undefined,
+              asNew: asNew || undefined,
             }),
         );
         const reason = nextAutosaveWarning(result);
@@ -310,6 +286,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     storedKey,
     storedOutdated,
     state.file,
+    asNew,
   ]);
 
   // Cheap on every edit: only the objects that changed are read again
@@ -503,9 +480,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         cover: state.cover,
         customPages: state.customPages,
       }),
-      replaceProject: (project, file) => {
+      replaceProject: (project, file, isNew) => {
         setProjectEpoch((n) => n + 1);
-        dispatch({ type: 'project/replace', project, file });
+        dispatch({ type: 'project/replace', project, file, isNew });
       },
       addProject: (project) => {
         const merged = remapForMerge(project, getTakenIds(getContent(state)));
@@ -518,7 +495,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           surfaces: merged.surfaces,
           outputMaps: merged.outputMaps,
           cabling: merged.cabling,
-          newCabling: newProjectCabling(),
           cover: merged.cover,
           customPages: merged.customPages,
         });

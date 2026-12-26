@@ -182,10 +182,10 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     triggerRef.current?.querySelector('button')?.focus();
   };
 
-  const replaceNow = (project: ProjectData, from?: DocumentRef) => {
+  const replaceNow = (project: ProjectData, from?: DocumentRef, isNew?: boolean) => {
     replaceCount.current += 1;
     boundFile.current = from;
-    replaceProject(project, from);
+    replaceProject(project, from, isNew);
   };
 
   const closeImport = () => {
@@ -280,7 +280,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const replaceWith = (target: Question['target'], note = '') => {
     if (target !== 'new') finishImport(target, 'replace', note);
     else {
-      replaceNow(freshProject());
+      replaceNow(freshProject(), undefined, true);
       focusMenu();
     }
   };
@@ -415,7 +415,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     const fileName = projectFileName(data.name);
     const toText = () => {
       try {
-        return JSON.stringify(createProjectFile(data, new Date(), newProjectCabling()), null, 2);
+        return JSON.stringify(createProjectFile(data, new Date()), null, 2);
       } catch {
         // Longer than a string can be: only the pictures can take that much
         throw new ProjectTooLarge();
@@ -604,7 +604,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     } catch {
       // Without storage there is nothing to discard
     }
-    latest.current.replaceNow(back?.project ?? freshProject(), back?.file);
+    latest.current.replaceNow(back?.project ?? freshProject(), back?.file, !back);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await flushAll();
   };
