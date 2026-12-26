@@ -25,10 +25,11 @@ import {
   type DocumentEntry,
 } from './documents.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
+import { rootOf, troubleOf } from './driveQueue.ts';
 import {
+  askDrive,
   checkRecent,
   clearRecent,
-  isGone,
   loadRecent,
   markRecent,
   noteRecent,
@@ -38,6 +39,7 @@ import {
   removeRecent,
   setCurrentRecent,
 } from './recentFiles.ts';
+import { recentLabels } from './recentList.ts';
 import { codeOf, createStoredFile, handleTrusted, rememberFolder, startFolder, writeSafely } from './saving.ts';
 
 /** The extension as the dialogs of Electron take it, without the dot. */
@@ -82,7 +84,12 @@ export const documentsStored = async (): Promise<void> => {
   await Promise.all([documentsFile.written(), boundFile.written(), recentStored()]);
 };
 
-async function readProjectFile(path: string, id: string = randomUUID()): Promise<OpenResult> {
+/** `instead`: what an error leads to where it is not the message. */
+async function readProjectFile(
+  path: string,
+  id: string = randomUUID(),
+  instead?: (err: unknown) => OpenResult | undefined,
+): Promise<OpenResult> {
   const name = basename(path);
   try {
     const info = await stat(path);
@@ -94,7 +101,7 @@ async function readProjectFile(path: string, id: string = randomUUID()): Promise
     remember({ id, path });
     return { status: 'opened', id, fileName: name, data, revision: hashOf(data) };
   } catch (err) {
-    return { status: 'error', message: `"${name}" could not be read${codeOf(err)}.` };
+    return instead?.(err) ?? { status: 'error', message: `"${name}" could not be read${codeOf(err)}.` };
   }
 }
 
@@ -115,15 +122,40 @@ async function openDroppedProject(path: unknown): Promise<OpenResult> {
   return readProjectFile(path);
 }
 
-/** An entry of the recent files: the page names it, the path is that of the list. */
+/**
+ * An entry of the recent files: the page names it, the path is that of the list. A file that is gone or cannot be
+ * reached is a missing one; asking again while the drive is silent waits for the same answer.
+ */
 async function openRecent(id: unknown): Promise<OpenResult> {
   const entry = recentEntry(id);
   if (!entry || !isOpenable(entry.path)) return { status: 'none' };
-  const gone = await stat(entry.path).then(() => false, isGone);
-  markRecent(entry.id, gone);
-  if (gone) return { status: 'missing', recent: entry.id, fileName: basename(entry.path), folder: dirname(entry.path) };
-  rememberFolder(dirname(entry.path));
-  return readProjectFile(entry.path);
+  const { path } = entry;
+  const missing = (): OpenResult => ({
+    status: 'missing',
+    recent: entry.id,
+    fileName: basename(path),
+    folder: dirname(path),
+  });
+  const result = await askDrive({
+    key: `open ${path}`,
+    root: rootOf(path, process.platform === 'win32'),
+    work: async () => {
+      let lost = false;
+      const troubled = (err: unknown) => {
+        const trouble = troubleOf(err);
+        lost = trouble === 'unreachable';
+        return trouble && missing();
+      };
+      const absent = await stat(path).then(() => undefined, troubled);
+      const value = absent ?? (await readProjectFile(path, randomUUID(), troubled));
+      return { value, lost };
+    },
+    lost: missing,
+  });
+  markRecent(entry.id, result.status === 'missing');
+  // A folder that did not answer is no place for the next dialog to start in
+  if (result.status === 'opened') rememberFolder(dirname(path));
+  return result;
 }
 
 /** Reads the file of an id again; the id then stands for what was read now. */
@@ -240,6 +272,13 @@ export function queueExternalProject(file: ExternalProject): void {
 }
 
 export const hasExternalProject = (): boolean => external !== null;
+
+/** What the page calls the waiting file while it is being read. */
+export function externalName(): string | undefined {
+  if (external === null) return undefined;
+  const path = typeof external === 'string' ? external : recentEntry(external.recent)?.path;
+  return path === undefined ? undefined : recentLabels([path], process.platform === 'win32')[0]?.name;
+}
 
 async function takeExternalProject(): Promise<OpenResult> {
   const file = external;

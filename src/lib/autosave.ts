@@ -66,7 +66,7 @@ export function isNewlyLeftBehind(raw: unknown, bound: { id: string | null } | n
 }
 
 export const RESTORED_NOTICE =
-  'The app did not close properly. An earlier state of the project was restored, so Save will ask for a file.';
+  'The app did not close properly. An earlier state of the project was restored, so Save will ask where to save.';
 
 /** Hint shown with every autosave warning. */
 export const AUTOSAVE_HINT = 'Changes are not stored in this browser. Save the project file to keep your work.';

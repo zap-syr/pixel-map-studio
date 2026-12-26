@@ -13,8 +13,8 @@ import type { ClosingHandlers, OpenResult } from '../types/desktop';
 
 export interface DesktopFileActions {
   command: (id: FileCommandId) => void;
-  /** A file the system asked to open. */
-  external: (result: OpenResult) => void;
+  /** A file the system asked to open; `read` gives it, which may take a while. */
+  external: (name: string | undefined, read: () => Promise<OpenResult>) => void;
   /**
    * The window is being closed. Waits until no save, no file dialog and no New or Open of the menu is waiting for
    * its file.
@@ -54,9 +54,7 @@ export function useDesktopFiles(actions: RefObject<DesktopFileActions>) {
       save: () => actions.current.save(),
       discard: () => actions.current.discard(),
     });
-    desktop.onExternalProject(() => {
-      void desktop.takeExternalProject().then((result) => actions.current.external(result));
-    });
+    desktop.onExternalProject((name) => actions.current.external(name, desktop.takeExternalProject));
     return () => {
       desktop.onCommand(null);
       desktop.onClosing(null);

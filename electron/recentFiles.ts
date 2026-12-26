@@ -4,26 +4,20 @@
  */
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
-import { parse } from 'node:path';
 import { app } from 'electron';
-import { within } from '../src/lib/within.ts';
 import type { RecentFile } from '../src/types/desktop.ts';
 import { isProjectFile, parseDocuments, type DocumentEntry } from './documents.ts';
+import { createDriveQueue, isShare, rootOf, troubleOf } from './driveQueue.ts';
 import { addRecent, MAX_RECENT, recentLabels, samePath } from './recentList.ts';
 import { createStoredFile } from './saving.ts';
 
-/** How long a file has to say whether it is there; after that it counts as there. */
-export const CHECK_LIMIT_MS = 3000;
-/** A check of a drive that does not answer holds a thread of the file system: some stay free for the app. */
-const MAX_CHECKS = 2;
+/** One for the looks of the menu and for opening, so that together they leave threads free. */
+export const askDrive = createDriveQueue();
 
 const file = createStoredFile('recent-files.json');
 let entries: DocumentEntry[] = [];
 let current: string | undefined;
 const missing = new Set<string>();
-/** Checks to be made, by entry id, and the drives or shares one is made of now. */
-const waiting = new Map<string, DocumentEntry>();
-const checking = new Set<string>();
 let changed = () => {};
 let shown = '[]';
 
@@ -85,7 +79,6 @@ export function removeRecent(id: unknown): void {
 
 export function clearRecent(): void {
   missing.clear();
-  waiting.clear();
   if (hasSystemList()) app.clearRecentDocuments();
   keep([]);
 }
@@ -102,31 +95,26 @@ export function markRecent(id: string, gone: boolean): void {
   tell();
 }
 
-/** Only an answer that there is no such file counts. */
-export const isGone = (err: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '');
-
-function checkNext(): void {
-  for (const [id, { path }] of waiting) {
-    if (checking.size >= MAX_CHECKS) return;
-    // One at a time for a drive or share, so one that does not answer holds up only its own files
-    const root = parse(path).root.toLowerCase();
-    if (checking.has(root)) continue;
-    waiting.delete(id);
-    checking.add(root);
-    const gone = stat(path).then(() => false, isGone);
-    void within(gone, CHECK_LIMIT_MS).then((answer) => {
-      if (recentEntry(id)) markRecent(id, answer === true);
-    });
-    // The drive is free for the next check only once it has answered
-    void gone.then(() => {
-      checking.delete(root);
-      checkNext();
+/**
+ * Looks whether the files are still there, without anyone waiting for it: until a file has answered it stays as it
+ * was, and a late answer counts as any other.
+ */
+export function checkRecent(): void {
+  // One look runs at a time: those at shares go last, so that one that does not answer holds up no other
+  const looks = entries.map(({ id, path }) => ({ id, path, root: rootOf(path, windows()) }));
+  looks.sort((a, b) => Number(isShare(a.root)) - Number(isShare(b.root)));
+  for (const { id, path, root } of looks) {
+    void askDrive({
+      key: `look ${path}`,
+      root,
+      check: true,
+      work: async () => {
+        const trouble = await stat(path).then(() => undefined, troubleOf);
+        return { value: trouble !== undefined, lost: trouble === 'unreachable' };
+      },
+      lost: () => true,
+    }).then((gone) => {
+      if (recentEntry(id)) markRecent(id, gone);
     });
   }
-}
-
-/** Looks whether the files are still there, without anyone waiting for it. */
-export function checkRecent(): void {
-  for (const entry of entries) waiting.set(entry.id, entry);
-  checkNext();
 }

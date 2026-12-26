@@ -5,7 +5,7 @@ import { APP_INFO } from '../src/lib/appInfo.ts';
 import { clearRecentLabel, NO_RECENT_LABEL, SETTINGS_ENTRY, type MenuListEntry } from '../src/lib/fileCommands.ts';
 import type { EditMenuState, MenuState, RecentFile } from '../src/types/desktop.ts';
 import { worksWithoutWindow } from './commandQueue.ts';
-import { macLabel } from './recentList.ts';
+import { macLabels } from './recentList.ts';
 
 export const menuItemId = (id: CommandId) => `menu-${id}`;
 
@@ -78,8 +78,9 @@ function recentSubmenu(
   { recent }: MacMenuState,
   { openRecent, clearRecent }: MacMenuHandlers,
 ): MenuItemConstructorOptions[] {
-  const files: MenuItemConstructorOptions[] = recent.map((file) => ({
-    label: macLabel(file),
+  const labels = macLabels(recent);
+  const files: MenuItemConstructorOptions[] = recent.map((file, index) => ({
+    label: labels[index],
     ...(file.current
       ? { type: 'checkbox' as const, checked: true, enabled: false }
       : { click: () => openRecent(file.id) }),

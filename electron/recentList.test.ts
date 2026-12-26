@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRecent, macLabel, MAX_RECENT, recentLabels, samePath } from './recentList.ts';
+import { addRecent, macLabels, MAX_RECENT, recentLabels, samePath } from './recentList.ts';
 
 let ids = 0;
 const newId = () => `id-${++ids}`;
@@ -57,6 +57,8 @@ describe('the names of recent files', () => {
     expect(names(['/Users/a/Berlin/Show.smstudio', '/Show.smstudio'], false)).toEqual(['Show | Berlin', 'Show | /']);
   });
 
+  const macLabel = (label: { name: string; folder?: string }) => macLabels([label])[0]!;
+
   it('cuts long labels of the system menu, keeping the folder', () => {
     expect(macLabel({ name: 'Stadium North Stand - Ribbon, Main Wall' })).toBe('Stadium North Stand - Ribbon...');
     expect(macLabel({ name: 'Exactly thirty one characters..' })).toBe('Exactly thirty one characters..');
@@ -64,5 +66,47 @@ describe('the names of recent files', () => {
     const long = macLabel({ name: 'Stadium North Stand - Ribbon', folder: 'A folder with a very long name' });
     expect(long).toBe('Stadium N... - A folder with...');
     expect(long.length).toBeLessThanOrEqual(31);
+  });
+
+  it('doubles "&", which the system menu drops otherwise, after the cut', () => {
+    expect(macLabel({ name: 'Rock & Roll', folder: 'A & B' })).toBe('Rock && Roll - A && B');
+    // 31 characters as they are seen, so none of them is cut off for the second "&"
+    expect(macLabel({ name: 'Exactly thirty one characters &' })).toBe('Exactly thirty one characters &&');
+  });
+
+  it('does not cut through an emoji', () => {
+    const label = macLabel({ name: `${'a'.repeat(27)}\u{1F3A4} and more` });
+    expect(label).toBe(`${'a'.repeat(27)}\u{1F3A4}...`);
+  });
+
+  it('cuts in the middle what would look the same cut at the end, and nothing else', () => {
+    const labels = macLabels([
+      { name: 'Stadium North Stand - Ribbon, Main Wall 2026' },
+      { name: 'Stadium North Stand - Ribbon, Main Wall 2027' },
+      { name: 'Stadium South Stand - Ribbon, Main Wall 2027' },
+    ]);
+    expect(labels).toEqual([
+      'Stadium North...Main Wall 2026',
+      'Stadium North...Main Wall 2027',
+      'Stadium South Stand - Ribbon...',
+    ]);
+  });
+
+  it('shows the difference of long names where the middle would hide it', () => {
+    const labels = macLabels([
+      { name: 'Stadium North Stand, Day 1, Ribbon and Main Wall' },
+      { name: 'Stadium North Stand, Day 2, Ribbon and Main Wall' },
+    ]);
+    expect(labels[0]).not.toBe(labels[1]);
+    expect(labels.map((label) => label.length <= 31)).toEqual([true, true]);
+  });
+
+  it('tells equal long names apart by long folders', () => {
+    const name = 'Stadium North Stand - Ribbon, Main Wall';
+    const labels = macLabels([
+      { name, folder: 'Summer tour of 2026' },
+      { name, folder: 'Summer tour of 2027' },
+    ]);
+    expect(labels[0]).not.toBe(labels[1]);
   });
 });

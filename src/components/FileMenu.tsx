@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { FileDown, FileInput, FilePlus, FolderOpen, History, Save, Settings, X } from 'lucide-react';
+import { createArrivals } from '../lib/arrivals';
 import { AUTOSAVE_KEY, RESTORED_NOTICE } from '../lib/autosave';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen } from '../lib/domFocus';
@@ -45,6 +46,8 @@ import { isMacPlatform } from './ui/textHelpers';
 const NOTICE_MS = 6000;
 /** How often a file that waits for a dialog to close looks again. */
 const WAITING_MS = 300;
+/** A file that takes longer than this to read is said to be opening. */
+const OPENING_MS = 1000;
 /** How long closing waits for the file of the project; a drive that hangs must not keep the window open. */
 const CLOSE_READ_MS = 3000;
 const TOO_LARGE_TO_SAVE = 'The project is too large to save. Remove some pictures and try again.';
@@ -107,6 +110,10 @@ interface Message {
   details?: string[];
   /** A warning that disappears by itself, as a hint does. */
   brief?: boolean;
+  /** An info that stays as long as what it says. */
+  lasts?: boolean;
+  /** About a file on its way: it goes when that file is dropped. */
+  arrival?: boolean;
 }
 
 const MESSAGE_CLASS: Record<Message['kind'], string> = {
@@ -166,10 +173,14 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     saving: boolean;
     resolve: (answer: CloseAnswer) => void;
   } | null>(null);
-  /** A file the system asked to open that waits for a dialog to close. */
-  const waiting = useRef<OpenResult | null>(null);
+  /** Files of the recent files and of the system: the one that is being read or waits for a dialog to close. */
+  const [arrivals] = useState(() => createArrivals<OpenResult>());
   /** It did wait, so it is read again: the file may have been saved since. */
   const waited = useRef(false);
+  /** The next look whether the waiting file can be taken. */
+  const retry = useRef<number | undefined>(undefined);
+  /** Ends what is said about the files that are being read, by the order they were asked for. */
+  const opening = useRef(new Map<number, () => void>());
   /** The question before closing says that the file of the project cannot be read. */
   const toldLost = useRef(false);
   const [pending, setPending] = useState<PendingImport | null>(null);
@@ -182,8 +193,6 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
   /** A recent file that was asked for and is not there. */
   const [gone, setGone] = useState<Extract<OpenResult, { status: 'missing' }> | null>(null);
-  /** The last recent file that was chosen: an answer for an earlier one is dropped. */
-  const recentChoice = useRef(0);
   useEffect(() => {
     const desktop = getDesktop();
     desktop?.onRecentFiles(setRecentFiles);
@@ -382,6 +391,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   /** A dropped file, read so that Save can write back to it where that is possible. */
   const takeDropped = async (file: File, item?: DataTransferItem) => {
+    dropArriving();
     // Without a way back to the file it is still read
     const opened = await projectFiles?.openDropped(file, item).catch(() => undefined);
     if (opened && opened.status !== 'none') latest.current.takeOpened(opened, 'ask');
@@ -408,8 +418,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     } finally {
       picking.current = null;
     }
-    if (opened.status !== 'unavailable') latest.current.takeOpened(opened, mode);
-    else {
+    if (opened.status !== 'unavailable') {
+      // Only a chosen file wins over one on its way: a cancelled dialog changes nothing
+      if (opened.status !== 'none') latest.current.dropArriving();
+      latest.current.takeOpened(opened, mode);
+    } else {
       pickerMode.current = mode;
       inputRef.current?.click();
     }
@@ -559,22 +572,56 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     else replaceWith(target, note);
   };
 
-  /** An entry of the recent files. It is read first, so a missing one leaves the project as it is. */
-  const openRecent = async (id: string) => {
+  /** The user did something that wins over every file still on its way. */
+  const dropArriving = () => {
+    arrivals.drop();
+    for (const end of opening.current.values()) end();
+    opening.current.clear();
+    window.clearTimeout(retry.current);
+    waited.current = false;
+    setMessage((current) => (current?.arrival ? null : current));
+  };
+
+  /** Says after a moment that a file is being opened; returns what ends that. */
+  const sayOpening = (name: string | undefined) => {
+    const text = `Opening ${name === undefined ? 'the file' : `"${name}"`}...`;
+    const message: Message = { kind: 'info', text, lasts: true, arrival: true };
+    const timer = window.setTimeout(() => setMessage(message), OPENING_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setMessage((current) => (current === message ? null : current));
+    };
+  };
+
+  /**
+   * A file of the recent files or of the system, which `read` gives. It is read first, so a missing one leaves the
+   * project as it is. A drive that does not answer can take long: nothing waits for it.
+   */
+  const awaitFile = async (name: string | undefined, read: () => Promise<OpenResult>) => {
+    const file = arrivals.ask();
+    opening.current.set(file.order, sayOpening(name));
+    const opened = await read().catch(() => undefined);
+    opening.current.get(file.order)?.();
+    opening.current.delete(file.order);
+    if (!opened || opened.status === 'none' || !file.stands()) return;
+    // What was asked for before is out, and so is what is said about it
+    for (const [order, end] of opening.current) if (order < file.order) end();
+    file.arrive(opened);
+    latest.current.openWaiting();
+  };
+
+  /** An entry of the recent files. */
+  const openRecent = (id: string) => {
     const desktop = getDesktop();
     if (!desktop || confirming.running()) return;
     setMessage(null);
-    const choice = ++recentChoice.current;
-    const replacedBefore = replaceCount.current;
-    // A drive that does not answer can take long: nothing waits for it, and what comes too late is dropped
-    const opened = await desktop.openRecentFile(id).catch(() => undefined);
-    if (!opened || choice !== recentChoice.current || replaceCount.current !== replacedBefore) return;
-    // Like a file from the system: after a dialog or a save that is in the way by now
-    latest.current.takeExternal(opened);
+    dropArriving();
+    void awaitFile(recentFiles.find((entry) => entry.id === id)?.name, () => desktop.openRecentFile(id));
   };
 
   const run: Record<FileCommandId, () => void> = {
     new: () => {
+      dropArriving();
       setMessage(null);
       requestReplace('new');
     },
@@ -594,38 +641,35 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const busy = () =>
     isModalOpen() || runningSave.current !== null || picking.current !== null || confirming.running();
 
+  /** Takes the file that arrived, like Open, once nothing is in its way. */
   const openWaiting = () => {
-    const opened = waiting.current;
+    window.clearTimeout(retry.current);
+    const opened = arrivals.waiting();
     if (!opened) return;
     // A missing file comes with a dialog, which waits as a file does
     if ((opened.status === 'opened' || opened.status === 'missing') && busy()) {
       waited.current = true;
       // True whether a dialog, a save or the wait of New or Open is in the way
-      const text = `"${opened.fileName}" opens after the current step.`;
-      setMessage((current) => (current?.text === text ? current : { kind: 'warning', text }));
-      setTimeout(() => latest.current.openWaiting(), WAITING_MS);
+      const text =
+        opened.status === 'missing'
+          ? `"${opened.fileName}" was not found. Details follow the current step.`
+          : `"${opened.fileName}" opens after the current step.`;
+      setMessage((current) => (current?.text === text ? current : { kind: 'warning', text, arrival: true }));
+      retry.current = window.setTimeout(() => latest.current.openWaiting(), WAITING_MS);
       return;
     }
     if (opened.status === 'opened' && waited.current && projectFiles) {
       waited.current = false;
       void projectFiles.read(opened.id).then((fresh) => {
-        // A later file may have taken its place meanwhile
-        if (waiting.current === opened && fresh.status !== 'none') waiting.current = fresh;
+        // It may have been dropped, or a later file may have taken its place meanwhile
+        if (arrivals.waiting() === opened && fresh.status !== 'none') arrivals.hold(fresh);
         latest.current.openWaiting();
       });
       return;
     }
-    waiting.current = null;
+    arrivals.hold(null);
     waited.current = false;
     takeOpened(opened, 'replace');
-  };
-
-  /** A file the system asked to open: like Open, once nothing is in its way. A later one takes its place. */
-  const takeExternal = (opened: OpenResult) => {
-    if (opened.status === 'none') return;
-    const idle = waiting.current === null;
-    waiting.current = opened;
-    if (idle) openWaiting();
   };
 
   /** "Don't save" on closing: the next start shows the file of the project, or a new one. */
@@ -652,9 +696,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       setDragging(false);
       run[id]();
     },
-    external: takeExternal,
+    external: (name, read) => void awaitFile(name, read),
     settled: async () => {
       closingWindow.current = true;
+      // Nothing opens into a window that is closing
+      dropArriving();
       await picking.current?.catch(() => {});
       await runningSave.current;
       // Its question, if it has one, is then under the one on closing
@@ -711,7 +757,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
                 onSelect: () => {
                   returnedAt.current = clock();
                   if (row.id === CLEAR_RECENT_ID) getDesktop()?.clearRecentFiles();
-                  else void latest.current.openRecent(row.id);
+                  else latest.current.openRecent(row.id);
                 },
               },
         ),
@@ -744,7 +790,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     save,
     openWaiting,
     openRecent,
-    takeExternal,
+    dropArriving,
     run,
     entries,
   };
@@ -814,7 +860,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   // Info messages disappear by themselves, errors and warnings stay until dismissed
   useEffect(() => {
-    if (message?.kind !== 'info' && !message?.brief) return;
+    if (message?.lasts || (message?.kind !== 'info' && !message?.brief)) return;
     const timer = setTimeout(() => setMessage(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [message]);

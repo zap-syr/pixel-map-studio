@@ -1,12 +1,19 @@
 /** The recent files of the main process, on real files, with Electron stubbed. */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OpenResult, RecentFile } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
-import { documentsStored, queueExternalProject, registerFiles } from './files.ts';
+import { documentsStored, externalName, queueExternalProject, registerFiles } from './files.ts';
 import { checkRecent, recentFiles } from './recentFiles.ts';
+
+/** `stat` is the real one, unless a test makes a drive that does not answer. */
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  return { ...real, stat: vi.fn(real.stat) };
+});
 
 const electron = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
@@ -136,10 +143,37 @@ describe('the recent files', () => {
     expect(names()).toEqual(['Gala', 'Plain.json', 'Tour']);
   });
 
+  it('call a file on a drive that does not answer missing, asked once however often it is chosen', async () => {
+    const gala = recentFiles().find((file) => file.name === 'Gala')!;
+    let fail: (err: Error) => void = () => {};
+    vi.mocked(stat).mockClear();
+    vi.mocked(stat).mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+    const chosen = [openRecent(gala.id), openRecent(gala.id), openRecent(gala.id)];
+    expect(stat).toHaveBeenCalledTimes(1);
+    // What Windows says of a share whose server is off
+    fail(Object.assign(new Error('UNKNOWN'), { code: 'UNKNOWN' }));
+    const missing = { status: 'missing', recent: gala.id, fileName: 'Gala.smstudio', folder };
+    expect(await Promise.all(chosen)).toEqual([missing, missing, missing]);
+    expect(recentFiles().find((file) => file.id === gala.id)?.missing).toBe(true);
+    checkRecent();
+    await vi.waitFor(() => expect(recentFiles().find((file) => file.id === gala.id)?.missing).toBe(false));
+  });
+
+  it('keep the message for a file that is there and cannot be read', async () => {
+    const gala = recentFiles().find((file) => file.name === 'Gala')!;
+    const denied = () => Promise.reject(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+    // The look before reading, and the one the reading makes itself
+    vi.mocked(stat).mockImplementationOnce(denied).mockImplementationOnce(denied);
+    expect(await openRecent(gala.id)).toMatchObject({ status: 'error' });
+    expect(recentFiles().find((file) => file.id === gala.id)?.missing).toBe(false);
+  });
+
   it('answer a choice of the system menu as one of the page', async () => {
     const plain = recentFiles().find((file) => file.name === 'Plain.json')!;
     queueExternalProject({ recent: plain.id });
+    expect(externalName()).toBe('Plain.json');
     expect(await call(CHANNELS.takeExternalProject)).toMatchObject({ status: 'missing', recent: plain.id });
+    expect(externalName()).toBeUndefined();
   });
 
   it('do nothing for another page', async () => {

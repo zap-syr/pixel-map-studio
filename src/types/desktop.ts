@@ -167,8 +167,8 @@ export interface DesktopBridge {
   answerSave: (token: string, answer: FileAnswer) => Promise<DesktopSaveResult>;
   /** The file the system asked to open, when there is one waiting. */
   takeExternalProject: () => Promise<OpenResult>;
-  /** `handler` is called now and whenever the system asks to open a file. */
-  onExternalProject: (handler: (() => void) | null) => void;
+  /** `handler` is called now and whenever the system asks to open a file; `name` names that file where known. */
+  onExternalProject: (handler: ((name?: string) => void) | null) => void;
   /** `handler` is called with the recent files now and whenever they change. */
   onRecentFiles: (handler: ((files: RecentFile[]) => void) | null) => void;
   /** Looks again whether the files are there; what changes comes to that handler. */

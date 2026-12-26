@@ -15,7 +15,7 @@ import { CHANNELS } from './channels.ts';
 
 let flushHandler: (() => Promise<void>) | null = null;
 let closingHandlers: ClosingHandlers | null = null;
-let externalHandler: (() => void) | null = null;
+let externalHandler: ((name?: string) => void) | null = null;
 let commandHandler: ((id: CommandId) => void) | null = null;
 let recentHandler: ((files: RecentFile[]) => void) | null = null;
 /** Kept here: it can be told before the page asks. */
@@ -48,7 +48,7 @@ ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
 
 // A page that hangs cannot answer this
 ipcRenderer.on(CHANNELS.ping, () => ipcRenderer.send(CHANNELS.pong));
-ipcRenderer.on(CHANNELS.externalProject, () => externalHandler?.());
+ipcRenderer.on(CHANNELS.externalProject, (_event, name?: string) => externalHandler?.(name));
 ipcRenderer.on(CHANNELS.command, (_event, id: CommandId) => commandHandler?.(id));
 ipcRenderer.on(CHANNELS.recentFiles, (_event, files: RecentFile[]) => recentHandler?.(files));
 ipcRenderer.on(CHANNELS.fullScreen, (_event, full: boolean) => {

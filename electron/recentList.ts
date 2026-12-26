@@ -60,10 +60,58 @@ export function recentLabels(paths: readonly string[], windows: boolean): Recent
   });
 }
 
-const cut = (text: string, length: number): string =>
-  text.length <= length ? text : `${text.slice(0, length - 3).trimEnd()}...`;
+/** As they are seen: a cut must not go through an emoji. */
+const charsOf = (text: string): string[] => Array.from(new Intl.Segmenter().segment(text), (part) => part.segment);
 
-export function macLabel({ name, folder }: RecentLabel): string {
-  const tail = folder ? ` - ${cut(folder, MAC_FOLDER_LENGTH)}` : '';
-  return cut(name, MAC_LABEL_LENGTH - tail.length) + tail;
+const head = (chars: string[], length: number) => chars.slice(0, length).join('').trimEnd();
+
+type Cut = (text: string, length: number) => string;
+
+const cutEnd: Cut = (text, length) => {
+  const chars = charsOf(text);
+  return chars.length <= length ? text : `${head(chars, length - 3)}...`;
+};
+
+/** A cut that keeps what sets `text` apart from `others`: in the middle, or else around the first difference. */
+const cutApart =
+  (others: readonly string[]): Cut =>
+  (text, length) => {
+    const chars = charsOf(text);
+    if (chars.length <= length) return text;
+    const same = (other: string[]) => {
+      let at = 0;
+      while (at < chars.length && chars[at] === other[at]) at++;
+      return at;
+    };
+    const at = Math.max(0, ...others.filter((other) => other !== text).map((other) => same(charsOf(other))));
+    const end = Math.floor((length - 3) / 2);
+    const start = length - 3 - end;
+    if (at < start || at >= chars.length - end) {
+      return `${head(chars, start)}...${chars.slice(-end).join('').trimStart()}`;
+    }
+    const kept = Math.floor((length - 6) / 2);
+    return `${head(chars, kept)}...${chars.slice(at, at + length - 6 - kept).join('')}...`;
+  };
+
+/**
+ * Labels for the system menu of macOS, cut at the end. Where that makes two of them the same, those are cut so that
+ * they differ. Electron drops a lone "&", so each is doubled once the lengths are settled.
+ */
+export function macLabels(labels: readonly RecentLabel[]): string[] {
+  const cuts = labels.map(() => ({ name: cutEnd, folder: cutEnd }));
+  const render = () =>
+    labels.map(({ name, folder }, i) => {
+      const tail = folder ? ` - ${cuts[i]!.folder(folder, MAC_FOLDER_LENGTH)}` : '';
+      return cuts[i]!.name(name, MAC_LABEL_LENGTH - charsOf(tail).length) + tail;
+    });
+  // The names first; equal names that are still the same then differ in the folder
+  for (const part of ['name', 'folder'] as const) {
+    const texts = render();
+    const all = labels.map((label) => label[part] ?? '');
+    texts.forEach((text, i) => {
+      const others = all.filter((_, other) => other !== i && texts[other] === text);
+      if (others.length > 0) cuts[i]![part] = cutApart(others);
+    });
+  }
+  return render().map((text) => text.replaceAll('&', '&&'));
 }

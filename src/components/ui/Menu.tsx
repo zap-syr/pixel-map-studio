@@ -394,9 +394,10 @@ export default function Menu({
       >
         <span className="flex size-4 shrink-0 items-center justify-center">{entry.icon}</span>
         {item?.detail ? (
-          <span className="flex min-w-0 flex-1 gap-1">
+          // Each takes what it needs while there is room; only then both are cut
+          <span className="grid min-w-0 flex-1 grid-cols-[repeat(2,minmax(0,max-content))] gap-1">
             <span className="truncate">{entry.label}</span>
-            <span className={`max-w-1/2 shrink-0 truncate ${quiet ? '' : 'text-fg-subtle'}`}>{item.detail}</span>
+            <span className={`truncate ${quiet ? '' : 'text-fg-subtle'}`}>{item.detail}</span>
           </span>
         ) : (
           <span className="min-w-0 flex-1 truncate">{entry.label}</span>

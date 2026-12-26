@@ -13,7 +13,14 @@ import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
 import { contextMenuTemplate } from './contextMenu.ts';
 import { bringForward, dialogOpen, watchDialogs } from './dialogs.ts';
 import { isProjectFile } from './documents.ts';
-import { documentsStored, hasExternalProject, queueExternalProject, registerFiles, type ExternalProject } from './files.ts';
+import {
+  documentsStored,
+  externalName,
+  hasExternalProject,
+  queueExternalProject,
+  registerFiles,
+  type ExternalProject,
+} from './files.ts';
 import { macMenu, parseMenuState } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
 import { clearRecent, recentFiles, setCurrentRecent, watchRecent } from './recentFiles.ts';
@@ -81,7 +88,7 @@ function writeWindowState(bounds: WindowState['bounds'], maximized: boolean): vo
 
 /** Tells the page that a file waits; it takes it once it is ready. */
 function announceExternal(): void {
-  if (mainWindow && !closing) mainWindow.webContents.send(CHANNELS.externalProject);
+  if (mainWindow && !closing) mainWindow.webContents.send(CHANNELS.externalProject, externalName());
 }
 
 /** A project file the system asks to open. */
