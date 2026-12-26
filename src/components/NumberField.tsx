@@ -47,8 +47,11 @@ interface NumberFieldProps {
    * the old number back.
    */
   onRevert?: () => void;
-  /** Makes the field one that may stay empty; `value` means nothing while `empty`. */
-  optional?: { empty: boolean; onClear: () => void; placeholder: string; warn?: boolean };
+  /**
+   * Makes the field one that may stay empty; `value` means nothing while `empty`. A `required` one says so as long
+   * as it is empty.
+   */
+  optional?: { empty: boolean; onClear: () => void; placeholder: string; warn?: boolean; required?: boolean };
 }
 
 /** How long the "max N" notice replaces the unit after a value was clamped. */
@@ -181,7 +184,8 @@ export default function NumberField({
   const check = focused ? validateNumberInput(text, { min, max, integer }) : null;
   const reason = check?.kind === 'error' ? check.message : null;
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
-  const error = reason !== null && text !== shown ? reason : null;
+  const missing = optional?.required && empty && (focused ? text : shown) === '' ? 'Required' : null;
+  const error = reason !== null && text !== shown ? reason : missing;
   const message = error ?? notice;
   const beside = error !== null && fitsBesideStepper(error);
 

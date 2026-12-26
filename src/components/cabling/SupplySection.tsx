@@ -5,19 +5,13 @@ import SegmentedControl from '../ui/SegmentedControl';
 import Select from '../ui/Select';
 import { labelClass } from '../ui/styles';
 import CablingSection from './CablingSection';
+import { PHASE_CHOICES, SUPPLY_NUMBERS, voltageOptions } from './choices';
 import type { CablingViewProps } from './types';
-
-const VOLTAGES = [100, 110, 115, 120, 127, 200, 208, 220, 230, 240];
-const PHASES = [
-  { value: '1', label: 'Single' },
-  { value: '3', label: 'Three' },
-];
 
 /** The mains of the project. */
 export default function SupplySection({ cabling, dispatch, ui, onUiChange }: CablingViewProps) {
   const supply = cabling.supply;
   const change = (patch: Partial<SupplySetup>) => dispatch({ type: 'cabling/supply', patch });
-  const voltages = [...new Set([...VOLTAGES, supply.voltage])].sort((a, b) => a - b);
   return (
     <CablingSection
       id="supply"
@@ -32,7 +26,7 @@ export default function SupplySection({ cabling, dispatch, ui, onUiChange }: Cab
           <Select
             aria-label="Voltage"
             value={String(supply.voltage)}
-            options={voltages.map((v) => ({ value: String(v), label: `${v} V` }))}
+            options={voltageOptions(supply.voltage)}
             onChange={(value) => change({ voltage: Number(value) })}
           />
         </div>
@@ -42,30 +36,14 @@ export default function SupplySection({ cabling, dispatch, ui, onUiChange }: Cab
             aria-label="Phases"
             fullWidth
             value={String(supply.phases)}
-            options={PHASES}
+            options={PHASE_CHOICES}
             onChange={(value) => change({ phases: value === '3' ? 3 : 1 })}
           />
         </div>
+        <NumberField {...SUPPLY_NUMBERS.breakerA} value={supply.breakerA} onChange={(breakerA) => change({ breakerA })} />
+        <NumberField {...SUPPLY_NUMBERS.cableA} value={supply.cableA} onChange={(cableA) => change({ cableA })} />
         <NumberField
-          label="Breaker"
-          suffix="A"
-          integer={false}
-          max={10_000}
-          value={supply.breakerA}
-          onChange={(breakerA) => change({ breakerA })}
-        />
-        <NumberField
-          label="Cable limit"
-          suffix="A"
-          integer={false}
-          max={10_000}
-          value={supply.cableA}
-          onChange={(cableA) => change({ cableA })}
-        />
-        <NumberField
-          label="Load up to"
-          suffix="%"
-          max={100}
+          {...SUPPLY_NUMBERS.loadPercent}
           value={supply.loadPercent}
           onChange={(loadPercent) => change({ loadPercent })}
         />

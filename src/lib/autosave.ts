@@ -19,6 +19,9 @@ export function bindAutosaveFile(
   return getProjectFileVersion(data) > BASE_FILE_VERSION ? { newerFile: file } : { file };
 }
 
+/** Whether the autosave (already parsed) is of a new project that is still as it was created. */
+export const readAsNew = (raw: unknown): boolean => hasProp(raw, 'asNew') && raw.asNew === true;
+
 /**
  * What the autosave (already parsed) holds beside the project, so both always come from the same tab. `savedKey` is
  * the content key of the last save to a file (see lib/projectChanges.ts), null when there is none, as in an autosave

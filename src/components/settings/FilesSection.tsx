@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { formatResolution } from '../../lib/calc';
 import { pngBaseName } from '../../lib/exportPng';
+import { resetFolders } from '../../lib/folderReset';
 import { DEFAULT_PDF_NAME, DEFAULT_PNG_NAME, PDF_FIELDS, PNG_FIELDS } from '../../lib/nameTemplate';
 import { pdfFileName } from '../../services/pdfLayout';
 import { loadPdfSettings } from '../../services/pdfSettings';
@@ -77,7 +78,9 @@ export default function FilesSection({ desktop }: { desktop: DesktopBridge }) {
   const { pngName, pdfName } = useAppSettings();
   const { activePattern } = usePatterns();
   const { projectName } = useProject();
-  const [folders, setFolders] = useState(NO_FOLDERS);
+  // Null until the desktop has said what is set
+  const [known, setFolders] = useState<FoldersState | null>(null);
+  const folders = known ?? NO_FOLDERS;
   const [{ metadata }] = useState(() => loadPdfSettings());
 
   const ask = async (request: FolderRequest) => setFolders(await desktop.folders(request));
@@ -98,8 +101,8 @@ export default function FilesSection({ desktop }: { desktop: DesktopBridge }) {
   const reset = async () => {
     const before = { pngName, pdfName };
     // A reset of the names alone must not bring back folders that an earlier one forgot
-    const hadFolders = folders.project !== null || folders.export !== null;
-    await ask({ action: 'reset' });
+    const { state, hadFolders } = await resetFolders(desktop.folders, known);
+    setFolders(state);
     appSettings.update({ pngName: DEFAULT_PNG_NAME, pdfName: DEFAULT_PDF_NAME });
     return () => {
       if (hadFolders) void ask({ action: 'restore' });

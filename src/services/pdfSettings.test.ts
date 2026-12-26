@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { hasSaveFailure } from '../lib/saveFailures';
 import { NOTICE_MAX_LENGTH } from '../types/pdf';
 import { DEFAULT_NOTICE } from './pdfLayout';
-import { createDefaultPdfSettings, sanitizePdfSettings, watchPdfSettings } from './pdfSettings';
+import {
+  createDefaultPdfSettings, loadPdfSettings, sanitizePdfSettings, savePdfSettings, watchPdfSettings,
+} from './pdfSettings';
 
 describe('watchPdfSettings', () => {
   it('tells of what another tab has done to them, until it is stopped', () => {
@@ -16,6 +19,31 @@ describe('watchPdfSettings', () => {
     stop();
     write(null);
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('settings the storage does not take', () => {
+  afterAll(() => vi.unstubAllGlobals());
+
+  it('stay until the app closes, or until a write succeeds', () => {
+    let full = true;
+    let stored: string | null = null;
+    vi.stubGlobal('localStorage', {
+      getItem: () => stored,
+      setItem: (_key: string, value: string) => {
+        if (full) throw new Error('full');
+        stored = value;
+      },
+    });
+    const settings = createDefaultPdfSettings();
+    const next = { ...settings, metadata: { ...settings.metadata, companyName: 'Rental' } };
+    expect(savePdfSettings(next)).toBe(false);
+    expect(loadPdfSettings().metadata.companyName).toBe('Rental');
+    expect(hasSaveFailure()).toBe(true);
+    full = false;
+    expect(savePdfSettings(loadPdfSettings())).toBe(true);
+    expect(stored).toContain('Rental');
+    expect(hasSaveFailure()).toBe(false);
   });
 });
 

@@ -2,7 +2,10 @@
  * The settings of the app (pure): what is kept on the computer and never goes into a project file. Stored data is
  * read field by field, and whatever does not fit falls back to the default without a word.
  */
+import type { CablingDefaults } from '../types/cabling';
 import { PATTERN_ELEMENT_KEYS, type PatternConfig } from '../types/pattern';
+import { parseCablingDefaults } from './cabling/file';
+import { factoryCablingDefaults } from './cabling/newProject';
 import { createDefaultPattern } from './defaults';
 import { isObject, isThemeKey, readCustomLogo, readNumber, type Json } from './fileFields';
 import { DEFAULT_PDF_NAME, DEFAULT_PNG_NAME, PDF_FIELDS, PNG_FIELDS, templateError } from './nameTemplate';
@@ -21,6 +24,8 @@ export interface AppSettings {
   /** Whether screens snap while dragged; Alt does the opposite. */
   snapping: boolean;
   screen: ScreenDefaults;
+  /** For new projects only: a file keeps its own, and nothing that is read falls back to these. */
+  cabling: CablingDefaults;
   pngName: string;
   pdfName: string;
 }
@@ -60,6 +65,7 @@ export function createDefaultSettings(): AppSettings {
     scroll: 'auto',
     snapping: true,
     screen: factoryScreenDefaults(),
+    cabling: factoryCablingDefaults(),
     pngName: DEFAULT_PNG_NAME,
     pdfName: DEFAULT_PDF_NAME,
   };
@@ -103,6 +109,7 @@ export function parseSettings(raw: unknown): AppSettings {
     scroll: stored.scroll === 'zoom' || stored.scroll === 'pan' ? stored.scroll : base.scroll,
     snapping: typeof stored.snapping === 'boolean' ? stored.snapping : base.snapping,
     screen: parseScreen(stored.screen),
+    cabling: parseCablingDefaults(stored.cabling),
     pngName: readTemplate(stored.pngName, PNG_FIELDS, base.pngName),
     pdfName: readTemplate(stored.pdfName, PDF_FIELDS, base.pdfName),
   };

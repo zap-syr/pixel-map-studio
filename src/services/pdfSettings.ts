@@ -5,6 +5,7 @@ import {
   type PdfPaperSize,
   type PdfProjectMetadata,
 } from '../types/pdf';
+import { reportSave } from '../lib/saveFailures';
 import { createDefaultDeliverySpec } from './deliverySpec';
 import { createDefaultPdfMetadata, normalizeScreensPerPage } from './pdfLayout';
 
@@ -100,9 +101,21 @@ export function sanitizePdfSettings(raw: unknown, projectName = ''): PdfSettings
   };
 }
 
+/** What the storage did not take, so that it is here until the app closes, as the other settings are. */
+let unstored: string | null = null;
+
+/** Another tab or window has written: what is stored is newer. */
+function forgetUnstored(e: StorageEvent): void {
+  if (e.key !== STORAGE_KEY && e.key !== null) return;
+  unstored = null;
+  reportSave('pdf', true);
+}
+// Added first, so that whoever watches reads what is stored
+if (typeof window !== 'undefined') window.addEventListener?.('storage', forgetUnstored);
+
 export function loadPdfSettings(projectName = ''): PdfSettings {
   try {
-    const text = localStorage.getItem(STORAGE_KEY);
+    const text = unstored ?? localStorage.getItem(STORAGE_KEY);
     if (text) return sanitizePdfSettings(JSON.parse(text), projectName);
   } catch {
     // Storage unavailable or corrupted: use the defaults
@@ -124,11 +137,16 @@ export function watchPdfSettings(
 
 /** False when it could not be stored. */
 export function savePdfSettings(settings: PdfSettings): boolean {
+  const text = JSON.stringify(settings);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    localStorage.setItem(STORAGE_KEY, text);
+    unstored = null;
+    reportSave('pdf', true);
     return true;
   } catch {
     // Quota exceeded (a big logo) or storage unavailable: remembering is a convenience only
+    unstored = text;
+    reportSave('pdf', false);
     return false;
   }
 }

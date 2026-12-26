@@ -106,7 +106,20 @@ export interface ProjectState {
   outdated?: DocumentRef;
   /** `file`, as long as one restored from the autosave has not been read again. */
   unchecked?: DocumentRef;
+  /** Controller and supply a new project was created with; gone once it was saved, absent for an opened one. */
+  createdWith?: CreatedWith;
 }
+
+type CreatedWith = Pick<CablingSetup, 'controller' | 'supply'>;
+
+export const createdWith = ({ controller, supply }: CablingSetup): CreatedWith => ({ controller, supply });
+
+/**
+ * A new project, never opened or saved, with controller and supply as it got them. Compared as objects, not as
+ * values: a change and its undo give the same object back, the same value typed again does not.
+ */
+export const isAsCreated = ({ createdWith: first, cabling }: ProjectState): boolean =>
+  first?.controller === cabling.controller && first.supply === cabling.supply;
 
 /** `savedKey` as far as it can be trusted: null also while the file was found not to hold it. */
 export const savedKeyOf = (state: ProjectState): string | null =>
@@ -183,8 +196,8 @@ export type ScreenListAction =
 
 export type ProjectIoAction =
   | { type: 'project/rename'; name: string }
-  /** Replaces the whole project (opened file or new project); it counts as unchanged. */
-  | { type: 'project/replace'; project: ProjectData; file?: DocumentRef }
+  /** Replaces the whole project (opened file or new project, `isNew`); it counts as unchanged. */
+  | { type: 'project/replace'; project: ProjectData; file?: DocumentRef; isNew?: boolean }
   /**
    * A file was written; `key` is that of the written content, so what changed meanwhile stays unsaved. `file`
    * is the file the project belongs to from now on.
@@ -377,7 +390,7 @@ function syncScreens(
   let from = base.cabling;
   let added: Record<string, ScreenCabling> = {};
   if (action.type === 'project/append') {
-    ({ setup: from, added } = appendCabling(from, action.cabling));
+    ({ setup: from, added } = appendCabling(from, action.cabling, isAsCreated(state)));
   } else if (action.type === 'duplicate') {
     const source = from.screens[action.sourceId];
     if (source) added = { [action.pattern.id]: copyScreenCabling(source) };
@@ -672,7 +685,7 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
       return { ...state, projectName: action.name };
 
     case 'project/saved':
-      return { ...state, savedKey: action.key, ...(action.file && { file: action.file }) };
+      return { ...state, savedKey: action.key, createdWith: undefined, ...(action.file && { file: action.file }) };
 
     case 'project/checked': {
       // A save or another file since the check was started
@@ -702,6 +715,7 @@ function applyAction(state: ProjectState, action: Exclude<ProjectAction, History
           lastDeletion: null,
           // As does its file: the new project has the one it came from, or none
           file: action.file,
+          createdWith: action.isNew ? createdWith(project.cabling) : undefined,
         },
         { groups: project.screenGroups, order: project.screenOrder },
         project.patterns,

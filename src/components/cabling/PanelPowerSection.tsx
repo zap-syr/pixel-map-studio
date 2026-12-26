@@ -1,5 +1,5 @@
 import {
-  BUILT_IN_PANEL_PRESETS, PRESET_STATUS_TEXT, matchPanelPreset,
+  BUILT_IN_PANEL_PRESETS, PRESET_STATUS_TEXT, connectorChoices, formatPresetPower, matchPanelPreset,
 } from '../../lib/cabling/panelPresets';
 import { formatPanelSummary } from '../../lib/cabling/text';
 import { formatDecimal } from '../../lib/projectionLayout';
@@ -9,10 +9,10 @@ import TextField from '../TextField';
 import Select from '../ui/Select';
 import { labelClass } from '../ui/styles';
 import CablingSection from './CablingSection';
+import { PANEL_NUMBERS } from './choices';
 import { getScreenView } from './getScreenView';
 import type { CablingViewProps } from './types';
 
-const CONNECTORS = [10, 13, 16, 20, 32, 63];
 const MANAGE = 'manage';
 
 export interface PanelPowerSectionProps extends CablingViewProps {
@@ -38,16 +38,21 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
     optional: { empty: panel[key] === null, onClear: () => change({ [key]: null }), placeholder },
   });
 
-  const options = [
-    ...all.map((preset) => ({
+  const group = (heading: string, list: readonly PanelPowerPreset[]) =>
+    list.map((preset) => ({
       value: preset.id,
       label: preset.name,
-      secondary: preset.power.maxW === null ? 'no max power' : `${formatDecimal(preset.power.maxW)} W`,
+      secondary: formatPresetPower(preset.power),
       disabled: preset.power.maxW === null,
-    })),
-    ...(onManagePresets ? [{ value: MANAGE, label: 'Manage presets...' }] : []),
+      group: heading,
+    }));
+  // The own ones first, as in the list of Settings
+  const options = [
+    ...group('Your presets', presets),
+    ...group('Built-in', BUILT_IN_PANEL_PRESETS),
+    ...(onManagePresets ? [{ value: MANAGE, label: 'Manage presets...', group: '' }] : []),
   ];
-  const connectors = [...new Set([...CONNECTORS, panel.connectorA])].sort((a, b) => a - b);
+  const connectors = connectorChoices(panel.connectorA);
   const maxW = optional('maxW', 'Required');
 
   return (
@@ -85,11 +90,7 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
 
       <div className="flex flex-col gap-1.5">
         <NumberField
-          label="Max power"
-          suffix="W"
-          integer={false}
-          min={0.1}
-          max={100_000}
+          {...PANEL_NUMBERS.maxW}
           value={maxW.value}
           onChange={(value) => change({ maxW: value })}
           optional={{ ...maxW.optional, warn: panel.maxW === null }}
@@ -100,20 +101,12 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
       </div>
       <div className="grid grid-cols-2 gap-field">
         <NumberField
-          label="Average (optional)"
-          suffix="W"
-          integer={false}
-          min={0}
-          max={100_000}
+          {...PANEL_NUMBERS.avgW}
           onChange={(value) => change({ avgW: value })}
           {...optional('avgW', 'Not given')}
         />
         <NumberField
-          label="Weight (optional)"
-          suffix="kg"
-          integer={false}
-          min={0}
-          max={10_000}
+          {...PANEL_NUMBERS.weightKg}
           onChange={(value) => change({ weightKg: value })}
           {...optional('weightKg', 'Not given')}
         />
@@ -123,14 +116,12 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
         <span className={labelClass}>{"Maker's panels per circuit (optional)"}</span>
         <div className="grid grid-cols-2 gap-field">
           <NumberField
-            label="At 230 V"
-            max={10_000}
+            {...PANEL_NUMBERS.makerChain230}
             onChange={(value) => change({ makerChain230: value })}
             {...optional('makerChain230', 'Not given')}
           />
           <NumberField
-            label="At 120 V"
-            max={10_000}
+            {...PANEL_NUMBERS.makerChain120}
             onChange={(value) => change({ makerChain120: value })}
             {...optional('makerChain120', 'Not given')}
           />
@@ -148,12 +139,7 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
           />
         </div>
         <NumberField
-          label="Power factor"
-          integer={false}
-          min={0.1}
-          max={1}
-          step={0.01}
-          digits={2}
+          {...PANEL_NUMBERS.powerFactor}
           value={panel.powerFactor}
           onChange={(powerFactor) => change({ powerFactor })}
         />

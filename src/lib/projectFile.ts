@@ -12,8 +12,8 @@ import {
 } from '../types/project';
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 import type { BasedOn } from '../types/customPage';
-import { createCablingSetup, createScreenCabling } from './cabling/defaults';
 import { parseCabling, remapCabling, serializeCabling } from './cabling/file';
+import { holdsNoCabling } from './cabling/newProject';
 import { sanitizeCustomContent } from './customPageFile';
 import { createDefaultPattern } from './defaults';
 import { sanitizeFileNamePart } from './exportPng';
@@ -31,7 +31,6 @@ import { randomId } from './id';
 import { formatCount } from './names';
 import { getTakenOutputIds, remapOutputMaps, sanitizeOutputMaps, type TakenOutputIds } from './outputMap/file';
 import { pruneRemovedPanels } from './panels';
-import { stableJson } from './projectChanges';
 import { collectPictures } from './projectPictures';
 import { normalizeLayout, sortByLayout } from './screenGroups';
 import { sanitizeSurfaces } from './surfaceFile';
@@ -59,12 +58,8 @@ export function getProjectFileVersion(data: ProjectData): number {
   return data.outputMaps.length > 0 || holdsCabling(data) ? PROJECT_FILE_VERSION : BASE_FILE_VERSION;
 }
 
-/** Defaults, also in the entry a screen keeps after all was taken back, are nothing that could be lost. */
 function holdsCabling({ cabling, patterns }: ProjectData): boolean {
-  const { screens, ...shared } = serializeCabling(cabling, patterns);
-  const { screens: _screens, ...defaults } = createCablingSetup();
-  const untouched = stableJson(createScreenCabling());
-  return stableJson(shared) !== stableJson(defaults) || Object.values(screens).some((s) => stableJson(s) !== untouched);
+  return !holdsNoCabling(serializeCabling(cabling, patterns));
 }
 
 /**

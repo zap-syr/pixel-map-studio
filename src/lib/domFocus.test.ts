@@ -54,4 +54,10 @@ describe('Ctrl+A with a dialog open', () => {
     vi.stubGlobal('document', { querySelector: () => null });
     expect(selects(element('DIV'))).toBe(false);
   });
+
+  it('is kept from the browser in a popover, which is no modal dialog', () => {
+    vi.stubGlobal('document', { querySelector: () => null });
+    expect(selects(new FakeElement({ role: 'dialog' }, true))).toBe(true);
+    expect(selects(Object.assign(new FakeElement({}, true), { tagName: 'TEXTAREA' }))).toBe(false);
+  });
 });

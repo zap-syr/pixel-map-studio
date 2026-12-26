@@ -120,15 +120,7 @@ describe('cabling of added projects', () => {
     const merged = remapForMerge(data, getTakenIds(getContent(into)));
     return run(into, { type: 'project/append', ...merged });
   };
-
-  it('takes all of it into a project that has none', () => {
-    const data = projectData();
-    const after = append(open(projectData([createDefaultPattern({ id: 'first' })], createCablingSetup())), data);
-    expect(after.cabling.controller).toEqual(MX40);
-    const added = after.patterns.slice(1).map((p) => after.cabling.screens[p.id]);
-    expect(added).toEqual(SCREENS.map((p) => data.cabling.screens[p.id]));
-  });
-
+  // Whose controller and supply a project has afterwards: see addCabling.test.ts
   it('keeps the controller of the project and adds the plans without ports', () => {
     const into = hand();
     const after = append(into, projectData(SCREENS, routed(SCREENS, { ...MX40, units: 4 })));

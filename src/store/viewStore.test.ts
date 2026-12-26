@@ -39,6 +39,15 @@ describe('view store', () => {
     expect(store.getState()).toMatchObject({ zoomable: false, zoomIn: false, zoomOut: false });
   });
 
+  it('keeps the section the settings were asked for until they are asked again', () => {
+    const store = createViewStore('comfortable');
+    store.setSettingsOpen(true, 'cabling');
+    expect(store.getState()).toMatchObject({ settingsOpen: true, settingsSection: 'cabling' });
+    store.setSettingsOpen(false);
+    store.setSettingsOpen(true);
+    expect(store.getState().settingsSection).toBeNull();
+  });
+
   it('tells its listeners of a change only', () => {
     const store = createViewStore('comfortable');
     const entry = viewport();

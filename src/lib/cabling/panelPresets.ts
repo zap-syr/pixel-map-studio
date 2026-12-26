@@ -4,7 +4,8 @@ import type { PanelPower, PanelPowerPreset } from '../../types/cabling';
 import { PROJECT_APP_ID } from '../../types/project';
 import { nextCopyName } from '../copyName';
 import { isObject, readString, type IdFactory } from '../fileFields';
-import { nextNumberedName } from '../names';
+import { formatCount, nextNumberedName } from '../names';
+import { formatDecimal } from '../projectionLayout';
 import { createPanelPower } from './defaults';
 import { readPanelPower } from './validate';
 
@@ -75,6 +76,18 @@ export function matchPanelPreset<P extends PanelPowerPreset>(panel: PanelPower, 
   return presets.find((p) => p.name === panel.preset && VALUES.every((key) => p.power[key] === panel[key])) ?? null;
 }
 
+/** The maximum of a preset as the lists name it. */
+export const formatPresetPower = ({ maxW }: PanelPowerPreset['power']): string =>
+  maxW === null ? 'no max power' : `${formatDecimal(maxW)} W`;
+
+/** The same in the rows of the Settings window, which have no column header to say what the figure is. */
+export const formatPresetRow = (power: PanelPowerPreset['power']): string =>
+  power.maxW === null ? formatPresetPower(power) : `${formatPresetPower(power)} max`;
+
+/** The mains connectors to choose from, with the value in use where it is none of them. */
+export const connectorChoices = (current: number): number[] =>
+  [...new Set([10, 13, 16, 20, 32, 63, current])].sort((a, b) => a - b);
+
 // ---------- Own presets ----------
 
 export const PRESET_FILE_TYPE = 'panel-presets';
@@ -104,24 +117,57 @@ export function uniquePresetName(name: string, taken: readonly string[]): string
 }
 
 export type PresetFileResult =
-  | { ok: true; presets: PanelPowerPreset[]; warnings: string[] }
+  // `over`: entries past the longest list there can be, which are not read
+  | { ok: true; presets: PanelPowerPreset[]; over: number; warnings: string[] }
   | { ok: false; error: string };
 
-/** Entries without the maximum power are kept: they are listed, but cannot be chosen. */
+/** Far above the size of a full list; a larger file is not read at all. */
+export const MAX_PRESET_FILE_BYTES = 2_000_000;
+
+/** What is said after the import of a file. `unsaved`: the storage did not take the presets. */
+export function describeImport(
+  fileName: string,
+  result:
+    | { ok: true; added: number; full: number; unsaved?: boolean; warnings: string[] }
+    | { ok: false; error: string },
+): { kind: 'error' | 'info'; text: string } {
+  if (!result.ok) {
+    return { kind: 'error', text: `${fileName} was not imported: ${result.error}. Your presets did not change.` };
+  }
+  const { added, full, unsaved, warnings } = result;
+  const lines = [
+    added > 0
+      ? `${formatCount(added, 'preset')} imported.`
+      : full > 0
+        ? 'Nothing was imported.'
+        : 'Nothing to import: these presets are in the list already.',
+  ];
+  if (full > 0) lines.push(`${formatCount(full, 'preset')} did not fit: the list holds ${MAX_PRESETS}.`);
+  // Said first of the rest: it takes all of the import back at the next start
+  if (unsaved) lines.push('Not saved: they last until the app closes.');
+  if (warnings.length > 0) lines.push(warnings[0]!);
+  if (warnings.length > 1) lines.push(`${formatCount(warnings.length - 1, 'more warning')}.`);
+  return { kind: unsaved ? 'error' : 'info', text: lines.join(' ') };
+}
+
+/**
+ * Entries without the maximum power are kept: they are listed, but cannot be chosen. An error says why, to follow
+ * the name of the file ("panels.json was not imported: it is ...").
+ */
 export function parsePresets(text: string, newId: IdFactory): PresetFileResult {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return { ok: false, error: 'The file is not valid JSON.' };
+    return { ok: false, error: 'it is not valid JSON' };
   }
   if (!isObject(raw) || raw.app !== PROJECT_APP_ID || raw.type !== PRESET_FILE_TYPE) {
-    return { ok: false, error: 'This is not a ScreenMap Studio panel preset file.' };
+    return { ok: false, error: 'it is not a ScreenMap Studio panel preset file' };
   }
   if (typeof raw.version !== 'number' || raw.version > PRESET_FILE_VERSION) {
-    return { ok: false, error: 'The preset file was saved by a newer version of ScreenMap Studio.' };
+    return { ok: false, error: 'it was saved by a newer version of ScreenMap Studio' };
   }
-  if (!Array.isArray(raw.presets)) return { ok: false, error: 'The preset file has no list of presets.' };
+  if (!Array.isArray(raw.presets)) return { ok: false, error: 'it has no list of presets' };
 
   const presets: PanelPowerPreset[] = [];
   const warnings: string[] = [];
@@ -139,5 +185,6 @@ export function parsePresets(text: string, newId: IdFactory): PresetFileResult {
     presets.push({ id, name, power });
     if (reset.length > 0) warnings.push(`Preset "${name}": invalid ${reset.join(', ')} reset to default.`);
   }
-  return presets.length > 0 ? { ok: true, presets, warnings } : { ok: false, error: 'The preset file has no presets.' };
+  const over = Math.max(0, raw.presets.length - MAX_PRESETS);
+  return presets.length > 0 ? { ok: true, presets, over, warnings } : { ok: false, error: 'it has no presets' };
 }

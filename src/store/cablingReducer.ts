@@ -6,11 +6,11 @@
 import { editData, editPower, moveScreenToUnit, type DataSetup, type PowerSetup } from '../lib/cabling/changes';
 import { setControllerModel } from '../lib/cabling/controllers';
 import { acceptPorts, getUnitsNeeded, resolveDataCabling } from '../lib/cabling/data';
-import {
-  createCablingSetup, createDataRouting, createPowerRouting, createScreenCabling,
-} from '../lib/cabling/defaults';
+import { createDataRouting, createPowerRouting, createScreenCabling } from '../lib/cabling/defaults';
 import { deleteChain, drawChain, moveChainToPort, moveChainToUnit, reconcileRouting, type ProjectPorts } from '../lib/cabling/edit';
 import { getPresentMask, isPresent } from '../lib/cabling/grid';
+import type { AddedCabling } from '../lib/cabling/addedNotice';
+import { holdsNoCabling, holdsNoPlans, sameShared } from '../lib/cabling/newProject';
 import { MAX_PORTS, MAX_UNITS } from '../lib/cabling/validate';
 import type {
   CablingMode, CablingSetup, ControllerFamily, ControllerSetup, DataChain, PanelKey, PanelPower, PanelPowerPreset,
@@ -374,17 +374,36 @@ export function copyScreenCabling({ data, power, panelPower, useMakerFigure }: S
 }
 
 /**
- * What adding a project brings: the cabling to start from and that of the new screens (for `syncCabling`). A project
- * that has no cabling of its own takes everything as it comes. Else its controller and supply stay, and the added
- * plans lose their ports and phases, as those of a duplicate do: both are shared by all screens.
+ * Whether an added project brings its controller and supply: it has cabling, and the current one has no plans and
+ * nothing chosen to lose, being `asCreated` (new, and never opened, saved or changed in controller or supply) or
+ * having the values the app comes with. The settings of this computer decide nothing.
+ */
+export const takesFileCabling = (current: CablingSetup, incoming: CablingSetup, asCreated: boolean): boolean =>
+  holdsNoPlans(current) && (asCreated || holdsNoCabling(current)) && !holdsNoCabling(incoming);
+
+/**
+ * What becomes of the cabling of an added project. The added plans keep their ports and phases where they stay as
+ * they were made: with the file's controller and supply, or with the same ones and no plans they could clash with.
+ */
+export function judgeAdded(own: CablingSetup, file: CablingSetup, asCreated: boolean): AddedCabling {
+  const taken = takesFileCabling(own, file, asCreated);
+  const clashFree = Object.values(own.screens).every((screen) => !screen.data && !screen.power);
+  return { taken, reassigned: !taken && !(clashFree && sameShared(own, file)), own, file };
+}
+
+/**
+ * What adding a project brings: the cabling to start from and that of the new screens (for `syncCabling`), see
+ * `judgeAdded`. Where ports and phases are assigned again, the added plans lose them as those of a duplicate do:
+ * both are shared by all screens.
  */
 export function appendCabling(
   current: CablingSetup,
   incoming: CablingSetup,
+  asCreated: boolean,
 ): { setup: CablingSetup; added: Record<string, ScreenCabling> } {
-  if (JSON.stringify(current) === JSON.stringify(createCablingSetup())) {
-    return { setup: { ...incoming, screens: {} }, added: incoming.screens };
-  }
+  const { taken, reassigned } = judgeAdded(current, incoming, asCreated);
+  if (taken) return { setup: { ...incoming, screens: {} }, added: incoming.screens };
+  if (!reassigned) return { setup: current, added: incoming.screens };
   const copies = Object.entries(incoming.screens).map(([id, screen]) => [id, copyScreenCabling(screen)] as const);
   return { setup: current, added: Object.fromEntries(copies) };
 }
