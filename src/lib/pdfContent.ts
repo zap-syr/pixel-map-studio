@@ -14,6 +14,9 @@ import { formatDecimal } from './projectionLayout';
 export const CONTENT_KINDS = ['screens', 'canvases', 'outputs', 'surfaces', 'pages'] as const;
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
+/** What to do without content; the preview and the check before the export say it alike. */
+export const CONTENT_REQUEST = 'Select at least one screen, canvas, output map, surface or custom page';
+
 export interface ContentRow {
   id: string;
   label: string;

@@ -1,5 +1,6 @@
 import { sanitizeFileNamePart } from '../lib/exportPng';
 import { DEFAULT_PDF_NAME, fillTemplate } from '../lib/nameTemplate';
+import { CONTENT_REQUEST } from '../lib/pdfContent';
 import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
 import { getProjectorName, getSurfaceMetrics, getThrowDistance } from '../lib/projection';
 import { formatDecimal } from '../lib/projectionLayout';
@@ -212,8 +213,7 @@ export function validatePdfOptions(
   const errors: string[] = getMissingMetadata(options.metadata).map((key) => REQUIRED_METADATA[key]);
 
   const content = planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps);
-  const maps = outputMaps.length > 0 ? 'output map, ' : '';
-  if (content.length === 0) errors.push(`Select at least one screen, canvas, ${maps}surface or custom page.`);
+  if (content.length === 0) errors.push(`${CONTENT_REQUEST}.`);
   const printsPictures =
     content.some((page) => page.kind === 'custom') || (options.includeCover && options.coverPictures.length > 0);
   if (options.picturesLoading && printsPictures) {
