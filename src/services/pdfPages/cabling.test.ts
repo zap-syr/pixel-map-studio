@@ -16,7 +16,7 @@ import type { PatternConfig } from '../../types/pattern';
 import type { PdfExportOptions } from '../../types/pdf';
 import { createDefaultPdfMetadata, planPdfPages, validatePdfOptions } from '../pdfLayout';
 import { cablingSheets, planCablingPage } from './cabling';
-import { AREA, type PageItem, type Sheet } from './sheet';
+import { AREA, COLORS, type PageItem, type Sheet } from './sheet';
 
 /** The routed screens with power circuits too. */
 function powered(setup: CablingSetup): CablingSetup {
@@ -179,6 +179,80 @@ describe('power cabling pages', () => {
     };
     const result = sheetsOf(MAIN, partly, 'power', PROJECT);
     expect(words(result.sheets)).toContain('Not all panels of CENTER, IMAG L and IMAG R are counted.');
+  });
+});
+
+describe('what a sheet must say', () => {
+  const textItems = (sheet: Sheet) => sheet.items.flatMap((i) => (i.kind === 'text' ? [i] : []));
+  // A column by hand, so much over a port of a small controller, and the other panels left out
+  const small = createControllerSetup({ family: 'novastar-mx', portPx: 100_000 });
+  const overloaded = () => {
+    const chain = { panels: Array.from({ length: 6 }, (_, i) => `${i + 1},1` as const), port: { unit: 1, port: 1 } };
+    const setup = routed([CENTER], small, undefined, createDataRouting({ edited: true, chains: [chain] }));
+    return sheetsOf(CENTER, setup, 'data');
+  };
+
+  it('puts errors and what is not connected on the first page, above the list, in bold', () => {
+    const { sheets } = overloaded();
+    const first = textItems(sheets[0]!);
+    const head = first.find((t) => t.text === 'Port')!;
+    for (const lead of ['Error:', 'Not connected:']) {
+      const note = first.find((t) => t.text === lead)!;
+      expect(note.y).toBeLessThan(head.y);
+      expect(first.filter((t) => t.y === note.y).every((t) => t.bold && t.color === COLORS.text)).toBe(true);
+    }
+  });
+
+  it('counts in its mark the lines it prints', () => {
+    const { sheets } = overloaded();
+    const count = (lead: string) => allTexts(sheets).filter((t) => t === lead).length;
+    const mark = textsOf(sheets[0]).find((t) => /ERROR|WARNING/.test(t))!;
+    expect(mark).toContain(`${count('Error:')} ERROR`);
+    if (count('Warning:') > 0) expect(mark).toContain(`${count('Warning:')} WARNING`);
+    else expect(mark).not.toContain('WARNING');
+  });
+
+  it('heads the columns of the panel numbers and explains only the marks that are drawn', () => {
+    const { sheets } = sheetsOf(CENTER, routed([CENTER], MX40), 'data');
+    expect(allTexts(sheets)).toEqual(expect.arrayContaining(['First (row,col)', 'Last (row,col)']));
+    for (const absent of ['removed panels', 'not connected', 'another page', 'without a port', 'OVER']) {
+      expect(words(sheets)).not.toContain(absent);
+    }
+    expect(words(overloaded().sheets)).toContain('OVER: above the limit.');
+  });
+
+  it('keeps a plan of nine circuits on one sheet', () => {
+    const { sheets, plan } = sheetsOf(CENTER, powered(routed([CENTER], MX40)), 'power');
+    expect(plan.state.chains).toHaveLength(9);
+    expect(sheets).toHaveLength(1);
+    expect(allTexts(sheets).filter((t) => t === 'Not confirmed:').length).toBeLessThanOrEqual(1);
+  });
+
+  it('names the currents by their lines, between two lines too', () => {
+    const setup = { ...powered(routed([CENTER], MX40)), supply: createSupplySetup({ voltage: 208 }) };
+    const { sheets } = sheetsOf(CENTER, setup, 'power');
+    expect(allTexts(sheets)).toContain('Load per phase, L1 / L2 / L3');
+    expect(allTexts(sheets)).toContain('L1-L2');
+    expect(words(sheets)).toMatch(/L1 [\d.]+ A, L2 [\d.]+ A, L3 [\d.]+ A/);
+  });
+
+  it('keeps the end of a long name, which may be all that tells two screens apart', () => {
+    const title = (side: string) => {
+      const screen = makeScreen(`The back wall behind the band and the risers, far end of the hall, ${side} side`, 8, 4);
+      return textsOf(sheetsOf(screen, routed([screen], MX40), 'data').sheets[0])[0];
+    };
+    expect(title('left')).toContain('left side - Data cabling');
+    expect(title('right')).toContain('right side - Data cabling');
+  });
+
+  it('says on every page whose it is and from where it is seen', () => {
+    const tall = makeScreen('WALL', 100, 60);
+    const { sheets } = sheetsOf(tall, routed([tall], createControllerSetup({ family: 'novastar-mx' })), 'data');
+    expect(sheets.length).toBeGreaterThan(2);
+    for (const sheet of sheets) {
+      expect(textsOf(sheet)).toContain('REAR VIEW');
+      expect(textsOf(sheet).some((t) => t.startsWith('WALL - Data cabling'))).toBe(true);
+    }
   });
 });
 

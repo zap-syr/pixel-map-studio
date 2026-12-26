@@ -3,21 +3,21 @@
  * and message is the one of the screen; this module only places them.
  */
 import { MAX_IMBALANCE } from '../../lib/cabling/checks';
-import { countCables, findJumpers, getExtent, mirrorColumn } from '../../lib/cabling/grid';
-import { getStageLayout, type PanelWindow, type StageLayout } from '../../lib/cabling/layout';
-import { getPhaseNames } from '../../lib/cabling/power';
 import type { StageScene } from '../../lib/cabling/draw';
+import { countCables, findJumpers, getPresentMask, mirrorColumn, toCell } from '../../lib/cabling/grid';
+import { getStageLayout, type PanelWindow, type StageLayout } from '../../lib/cabling/layout';
+import { getPhaseNames, LINE_NAMES } from '../../lib/cabling/power';
 import {
-  getCablingId, getPrintScale, getPrintScene, getPrintSections, INLINE_HEIGHT, PAGE_DRAWING_HEIGHT, PRINT_UNIT,
-  type PrintSection,
+  getCablingId, getDrawingMarks, getPrintScale, getPrintScene, getPrintSections, INLINE_HEIGHT, PAGE_DRAWING_HEIGHT,
+  PRINT_UNIT, type PrintSection,
 } from '../../lib/cabling/print';
 import { getScreenCablingState, type ScreenCablingState } from '../../lib/cabling/screenState';
 import {
   formatCalculatedNote, formatCircuit, formatControllerName, formatDataAssumptions, formatDataCables,
   formatDrawingLegend, formatImbalance, formatInt, formatJumperLength, formatLimitAssumption, formatNotCounted,
-  formatPanelAssumptions, formatPowerCables, formatSupplyAssumptions, formatViewNote, formatUnitCables,
-  formatUnitLetters, formatUnverified, getUnitLetter, NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT, NO_POWER_TEXT,
-  PRINT_NOTICE, VOLTAGE_TEXT,
+  formatPanelAssumptions, formatPartOf, formatPowerCables, formatSupplyAssumptions, formatUnitCables,
+  formatUnitLetters, formatUnverified, formatViewNote, getUnitLetter, NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT,
+  NO_POWER_TEXT, PRINT_NOTICE, VOLTAGE_TEXT,
 } from '../../lib/cabling/text';
 import { formatKilowatts, formatLoadCell } from '../../lib/cabling/view';
 import { formatCount } from '../../lib/names';
@@ -28,13 +28,17 @@ import { getScreenMetrics } from '../../lib/screenLabels';
 import type { CablingMode, CablingSetup, PanelKey } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import { getImageId } from '../pdfLayout';
-import { checkMark, markItems, markWidth, noteItems, NOTE_LINE, statItems, titleItems, type Note } from './parts';
+import { checkMark, markItems, markWidth, noteItems, statItems, titleItems, type Note } from './parts';
 import { AREA, COLORS, textItem, wrapText, type Measure, type PageItem, type Sheet } from './sheet';
 import { continuedCaption, ROW_H, splitRows, tableItems, type RowStyle } from './table';
 
-const TOP = AREA.y + 70;
+const TOP = AREA.y + 64;
+/** Where a page that continues a list starts, under its title. */
+const CONTINUED_TOP = AREA.y + 34;
 const BOTTOM = AREA.y + AREA.h;
 const GAP = 10;
+/** Tighter than on other pages: a list of nine circuits and its notes go on one sheet. */
+const LINE = 11.5;
 /** Below this height the drawing is not made smaller to keep the list on one page. */
 const PICTURE_MIN = 150;
 /** Its height when the list goes on to another page anyway. */
@@ -42,14 +46,16 @@ const PICTURE_SPLIT = 200;
 /** The two columns of the list. */
 const TABLE_W = 378;
 const TABLE_GAP = AREA.w - 2 * TABLE_W;
+/** Two lines of the list, side by side. */
+const CARRIED_ROWS = 4;
 /** Panels that nothing feeds, named one by one. */
 const MAX_LISTED_PANELS = 8;
 const NOTICE_SIZE = 9.5;
 const NOTICE_LINE = 12;
 const VIEW_MARK = 'REAR VIEW';
 
-const DATA_HEAD = ['Port', 'Backup', 'Panels', 'Pixels', 'Load', 'First panel', 'Last panel'];
-const DATA_WIDTHS = [44, 46, 40, 60, 56, 66, 66];
+const DATA_HEAD = ['Port', 'Backup', 'Panels', 'Pixels', 'Load', 'First (row,col)', 'Last (row,col)'];
+const DATA_WIDTHS = [42, 42, 38, 52, 62, 71, 71];
 const POWER_HEAD = ['Circuit', 'Phase', 'Panels', 'Max W', 'Average W', 'A', 'Load'];
 const POWER_WIDTHS = [48, 48, 44, 64, 64, 42, 68];
 
@@ -90,7 +96,9 @@ export function planCablingPage(
       window,
       scene: getPrintScene(state, layout, section, window),
       layout,
-      scale: getPrintScale(window, layout.cellHeight, section.inline ? INLINE_HEIGHT : PAGE_DRAWING_HEIGHT),
+      scale: getPrintScale(
+        window, layout.cellHeight, section.inline ? INLINE_HEIGHT : PAGE_DRAWING_HEIGHT, section.cell,
+      ),
     })),
   }));
   return { state, cabling, mode, layout, sections };
@@ -108,7 +116,8 @@ interface TableData {
   what: string;
 }
 
-const OVER: RowStyle = { bold: true, color: COLORS.error };
+// Bold black, not red: it has to stand out in a print without colors too
+const OVER: RowStyle = { bold: true };
 
 function dataTable({ state }: CablingPagePlan, section: PrintSection): TableData {
   const rows: string[][] = [];
@@ -152,14 +161,28 @@ function powerTable({ state, cabling }: CablingPagePlan, section: PrintSection):
   return { head: POWER_HEAD, widths: POWER_WIDTHS, rows, styles, what: 'circuits' };
 }
 
-/** "Columns 1 to 10 of 40" by the numbers of the panels: what a part of a screen holds. */
+const ascending = (numbers: ReadonlySet<number>) => [...numbers].sort((a, b) => a - b);
+
+/** What a unit feeds, by its own panels alone: whole columns or rows are named, else the panels are counted. */
 function describeArea(panels: readonly PanelKey[], screen: PatternConfig): [label: string, value: string] {
-  const { minCol, maxCol, minRow, maxRow } = getExtent(panels);
-  const columns = `${minCol}-${maxCol} of ${screen.cols}`;
-  const rows = `${minRow}-${maxRow} of ${screen.rows}`;
-  if (minRow === 1 && maxRow === screen.rows) return ['Columns on this unit', columns];
-  if (minCol === 1 && maxCol === screen.cols) return ['Rows on this unit', rows];
-  return ['Panels on this unit', `columns ${minCol}-${maxCol}, rows ${minRow}-${maxRow}`];
+  const cols = new Set<number>();
+  const rows = new Set<number>();
+  for (const key of panels) {
+    const { row, col } = toCell(key);
+    cols.add(col);
+    rows.add(row);
+  }
+  let inColumns = 0;
+  let inRows = 0;
+  getPresentMask(screen).forEach((present, i) => {
+    if (!present) return;
+    if (cols.has((i % screen.cols) + 1)) inColumns++;
+    if (rows.has(Math.floor(i / screen.cols) + 1)) inRows++;
+  });
+  const own = new Set(panels).size;
+  if (inColumns === own) return ['Columns on this unit', formatPartOf(ascending(cols), screen.cols)];
+  if (inRows === own) return ['Rows on this unit', formatPartOf(ascending(rows), screen.rows)];
+  return ['Panels on this unit', `${own} of ${countActivePanels(screen)}`];
 }
 
 function dataStats(plan: CablingPagePlan, section: PrintSection): [string, string][] {
@@ -191,13 +214,20 @@ function dataStats(plan: CablingPagePlan, section: PrintSection): [string, strin
       ['Ports', ports],
     ];
   }
-  if (section.unit === 0) return [controller, ['Signal', signal], ['Chains without a port', `${loose}`]];
+  if (section.unit === 0) {
+    return [
+      controller,
+      ['Signal', signal],
+      ['Chains without a port', `${loose}`],
+      ['Panels not connected', `${state.unconnected.length}`],
+    ];
+  }
   const used = [...new Set(state.chains.flatMap((c) => (c.unit === undefined ? [] : [c.unit])))].sort((a, b) => a - b);
   const unit = state.data.result.units[section.unit - 1]!;
   const load = `${formatInt(unit.px)} px${unit.percent === null ? '' : `, ${unit.percent}%`}`;
   return [
     controller,
-    [`Units of ${screen.screenName || 'Untitled'}`, formatUnitLetters(used)],
+    ['Units of this screen', formatUnitLetters(used)],
     ['Signal', signal],
     describeArea(section.chains.flatMap((i) => state.dataResult.chains[i]!.panels), screen),
     ['Ports', ports],
@@ -205,12 +235,11 @@ function dataStats(plan: CablingPagePlan, section: PrintSection): [string, strin
   ];
 }
 
-function powerStats({ state, cabling }: CablingPagePlan): [string, string][] {
+function powerStats({ state }: CablingPagePlan): [string, string][] {
   const { totals, phases } = state.powerResult;
   if (!totals) return [['Loads', 'no result']];
-  const names = getPhaseNames(cabling.supply);
   const current: [string, string] = phases
-    ? [`Load per phase, ${names.join(' / ')}`, `${phases.amps.map((a) => a.toFixed(1)).join(' / ')} A`]
+    ? [`Load per phase, ${LINE_NAMES.join(' / ')}`, `${phases.amps.map((a) => a.toFixed(1)).join(' / ')} A`]
     : ['Current', `${totals.amps.toFixed(1)} A`];
   return [
     ['Max power', formatKilowatts(totals.maxW)],
@@ -240,40 +269,37 @@ function gapSentence(plan: CablingPagePlan, section: PrintSection): string {
   return ` ${cross} removed panels (${listed} between panel centers), so those cables must be longer.`;
 }
 
-const legend = (plan: CablingPagePlan, section: PrintSection): string =>
-  formatDrawingLegend({
-    mode: plan.mode,
-    backup: section.chains.some((i) => plan.state.chains[i]!.endLabel !== null),
-    gaps: gapSentence(plan, section) !== '',
-    unconnected: plan.state.unconnected.length > 0,
-    otherUnits: Boolean(section.unit),
-  });
-
-/** Every message of the screen: what the sheet leaves out cannot be checked on site. */
-function messageNotes(state: ScreenCablingState): Note[] {
-  return state.messages.map((m): Note =>
-    m.tone === 'error' ? { lead: 'Error:', text: m.text, color: COLORS.error } : { lead: 'Warning:', text: m.text });
+/** What the marks of this drawing mean and from where it is seen. */
+function drawingNote(plan: CablingPagePlan, drawing: CablingDrawingJob): Note {
+  const legend = formatDrawingLegend(plan.mode, getDrawingMarks(drawing.scene, plan.layout));
+  return { lead: 'Drawing:', text: [legend, formatViewNote(true)].filter(Boolean).join(' ') };
 }
 
-function unconnectedNotes({ unconnected }: ScreenCablingState): Note[] {
-  if (unconnected.length === 0) return [];
+/**
+ * What must be read before a cable is plugged: the errors of the screen and the panels that nothing feeds. They stand
+ * on the first page, under the drawing.
+ */
+function alertNotes({ messages, unconnected }: ScreenCablingState): Note[] {
+  const errors = messages.filter((m) => m.tone === 'error').map((m): Note => ({ lead: 'Error:', text: m.text, bold: true }));
+  if (unconnected.length === 0) return errors;
   const listed = unconnected.slice(0, MAX_LISTED_PANELS).join('  ');
   const more = unconnected.length - MAX_LISTED_PANELS;
-  return [{
-    lead: 'Not connected:',
-    text: `${formatCount(unconnected.length, 'panel')}, row,column: ${listed}${more > 0 ? ` and ${more} more` : ''}.`,
-    color: COLORS.error,
-  }];
+  const text =
+    `${formatCount(unconnected.length, 'panel')}, row,column: ${listed}${more > 0 ? ` and ${more} more` : ''}.`;
+  return [...errors, { lead: 'Not connected:', text, bold: true }];
 }
 
+const warningNotes = ({ messages }: ScreenCablingState): Note[] =>
+  messages.filter((m) => m.tone !== 'error').map((m) => ({ lead: 'Warning:', text: m.text }));
+
+/** A label always has a place in its panel; the length of a jumper may have none. */
 function hiddenNotes(images: readonly (RenderedImage | undefined)[]): Note[] {
-  return [
-    ...(images.some((i) => i?.hiddenLabels)
-      ? [{ text: 'Some chains have no label on the drawing: find them in the list by their first and last panel.' }]
-      : []),
-    ...(images.some((i) => i?.hiddenLengths) ? [{ text: 'Some jumper lengths have no room on the drawing.' }] : []),
-  ];
+  return images.some((i) => i?.hiddenLengths) ? [{ text: 'Some jumper lengths have no room on the drawing.' }] : [];
 }
+
+/** What the figures rest on that no data sheet confirms, as one note. */
+const unverifiedNotes = (texts: readonly string[]): Note[] =>
+  texts.length > 0 ? [{ lead: 'Not confirmed:', text: texts.join(' ') }] : [];
 
 function dataNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
   const { state, cabling } = plan;
@@ -290,14 +316,16 @@ function dataNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
   const perUnit =
     units.length > 1 && capacity?.totalPx != null ? ` One unit carries ${formatInt(capacity.totalPx)} px.` : '';
   return [
-    { lead: unitPage ? 'Cables on this unit:' : 'Cables:', text: `${cables}${gapSentence(plan, section)}` },
+    ...(chains.length > 0
+      ? [{ lead: unitPage ? 'Cables on this unit:' : 'Cables:', text: `${cables}${gapSentence(plan, section)}` }]
+      : []),
     capacity
       ? { lead: 'Assumptions:', text: `${formatDataAssumptions(cabling.controller, capacity)}${perUnit}` }
       : {
           lead: 'Warning:',
           text: problem === 'no-controller' ? NO_CONTROLLER_TEXT : NO_PORT_LIMIT_TEXT,
         },
-    ...formatUnverified(unverified).map((text) => ({ lead: 'Not confirmed:', text })),
+    ...unverifiedNotes(formatUnverified(unverified)),
   ];
 }
 
@@ -308,38 +336,37 @@ function powerNotes(plan: CablingPagePlan, section: PrintSection): Note[] {
   const panel = state.own.panelPower;
   const chains = section.chains.map((i) => state.chains[i]!);
   const { project, projectFindings } = state.power;
-  const names = getPhaseNames(supply);
   const calculated =
     limit?.by === 'maker' && panel.maxW !== null ? ` ${formatCalculatedNote(panel.maxW, limit)}` : '';
+  // With the panel on one line: the sheet has to hold the list too
+  const limited = limit ? ` ${formatLimitAssumption(limit)}${calculated}` : '';
   const sum = project.phases;
   const missing = project.missing.map((s) => s.name);
   return [
     { lead: 'Cables:', text: `${formatPowerCables(countCables(chains))}${gapSentence(plan, section)}` },
     { lead: 'Supply:', text: formatSupplyAssumptions(supply, panel) },
-    { lead: 'Panel:', text: formatPanelAssumptions(panel) },
-    ...(limit
-      ? [{ lead: 'Limit:', text: `${formatLimitAssumption(limit)}${calculated}` }]
-      : [{ lead: 'Warning:', text: problem === 'voltage' ? VOLTAGE_TEXT : NO_POWER_TEXT }]),
+    { lead: 'Panel:', text: `${formatPanelAssumptions(panel)}${limited}` },
+    ...(limit ? [] : [{ lead: 'Warning:', text: problem === 'voltage' ? VOLTAGE_TEXT : NO_POWER_TEXT }]),
     ...(sum
       ? [{
           lead: 'Project, all screens:',
           text:
-            `${sum.amps.map((a, i) => `${names[i]} ${a.toFixed(1)} A`).join(', ')}, ` +
+            `${sum.amps.map((a, i) => `${LINE_NAMES[i]} ${a.toFixed(1)} A`).join(', ')}, ` +
             `${formatImbalance(sum.imbalance, MAX_IMBALANCE)}.`,
-          ...(projectFindings.length > 0 ? { color: COLORS.error } : {}),
+          bold: projectFindings.length > 0,
         }]
       : []),
     ...(sum && missing.length > 0 ? [{ lead: 'Warning:', text: formatNotCounted(missing) }] : []),
-    ...formatUnverified(limit?.unverified ?? []).map((text) => ({ lead: 'Not confirmed:', text })),
+    ...unverifiedNotes(formatUnverified(limit?.unverified ?? [])),
   ];
 }
 
 /** One item for every line of the notes; a long note wraps beside its lead. */
 function wrapNotes(measure: Measure, notes: readonly Note[]): Note[] {
-  return notes.flatMap(({ lead, text, color }) => {
+  return notes.flatMap(({ lead, text, color, bold }) => {
     const indent = lead ? measure(`${lead} `, NOTICE_SIZE, true) : 0;
-    return wrapText(measure, text, AREA.w - indent, NOTICE_SIZE, false).map(
-      (line, i): Note => ({ ...(i === 0 && lead ? { lead } : {}), text: line, color }),
+    return wrapText(measure, text, AREA.w - indent, NOTICE_SIZE, bold ?? false).map(
+      (line, i): Note => ({ ...(i === 0 && lead ? { lead } : {}), text: line, color, bold }),
     );
   });
 }
@@ -370,8 +397,12 @@ const naturalHeight = (image: RenderedImage) =>
   Math.min(image.height * PRINT_UNIT, (AREA.w * image.height) / image.width);
 
 interface ListInput {
+  /** Of the first page, and of the ones that continue it. */
   header: PageItem[];
+  continued: PageItem[];
   picture: { id: string; image: RenderedImage } | null;
+  /** Under the drawing, before the list. */
+  alerts: Note[];
   table: TableData;
   notes: Note[];
   /** Height kept free at the bottom of every page, and what goes there. */
@@ -381,43 +412,48 @@ interface ListInput {
 }
 
 /**
- * The page with the header, the drawing if it shares it, the list and the notes. What does not fit goes on to
- * further pages: the notes first, so that the drawing keeps its list beside it as long as that is possible.
+ * The page with the header, the drawing if it shares it, the errors, the list and the notes. What does not fit goes
+ * on to further pages: the notes first, so that the drawing keeps its list beside it as long as that is possible.
  */
-function listPages(measure: Measure, { header, picture, table, notes, foot, caption }: ListInput): PageItem[][] {
+function listPages(measure: Measure, input: ListInput): PageItem[][] {
+  const { header, continued, picture, table, foot, caption } = input;
   const floor = BOTTOM - (foot.height > 0 ? foot.height + GAP : 0);
-  const lines = wrapNotes(measure, notes);
+  const alerts = wrapNotes(measure, input.alerts);
+  const lines = wrapNotes(measure, input.notes);
   const tableH = table.rows.length > 0 ? (Math.ceil(table.rows.length / 2) + 1) * ROW_H : 0;
+  const alertsH = alerts.length > 0 ? alerts.length * LINE + GAP : 0;
 
   const pages: PageItem[][] = [[...header]];
   let y = TOP;
   const newPage = () => {
-    pages.push([]);
-    y = AREA.y;
+    pages.push([...continued]);
+    y = CONTINUED_TOP;
   };
   const page = () => pages[pages.length - 1]!;
 
   if (picture) {
     const natural = naturalHeight(picture.image);
     const least = Math.min(PICTURE_MIN, natural);
-    const withList = floor - TOP - GAP - tableH;
-    const withAll = withList - GAP - lines.length * NOTE_LINE;
+    const room = floor - TOP - GAP - alertsH;
+    const withList = room - tableH;
+    const withAll = withList - GAP - lines.length * LINE;
     const height = withAll >= least ? withAll : withList >= least ? withList : PICTURE_SPLIT;
-    const drawn = pictureItem(picture.id, picture.image, y, Math.min(natural, height));
+    // The errors stay under it on the first page
+    const drawn = pictureItem(picture.id, picture.image, y, Math.min(natural, height, Math.max(room, PICTURE_MIN)));
     page().push(drawn.item);
     y += drawn.height + GAP;
   }
 
-  const addNotes = () => {
-    for (let from = 0; from < lines.length; ) {
-      const count = Math.floor((floor - y) / NOTE_LINE);
+  const addNotes = (notes: readonly Note[]) => {
+    for (let from = 0; from < notes.length; ) {
+      const count = Math.floor((floor - y) / LINE);
       if (count < 1) {
         newPage();
         continue;
       }
-      const part = lines.slice(from, from + count);
-      page().push(...noteItems(measure, y, part));
-      y += part.length * NOTE_LINE;
+      const part = notes.slice(from, from + count);
+      page().push(...noteItems(measure, y, part, LINE));
+      y += part.length * LINE;
       from += part.length;
     }
   };
@@ -427,7 +463,13 @@ function listPages(measure: Measure, { header, picture, table, notes, foot, capt
     // A page holds rows side by side, under a header and, on a later page, a caption
     const capacity = (top: number, captioned: boolean) =>
       Math.max(0, 2 * (Math.floor((floor - top) / ROW_H) - (captioned ? 2 : 1)));
-    const chunks = splitRows(table.rows.length, capacity(y, pages.length > 1), capacity(AREA.y, true));
+    const chunks = splitRows(table.rows.length, capacity(y, pages.length > 1), capacity(CONTINUED_TOP, true));
+    // Notes alone on a page say little: the last rows go over with them
+    const last = chunks.at(-1)!;
+    const top = chunks.length > 1 ? CONTINUED_TOP : y;
+    const head = chunks.length > 1 || pages.length > 1 ? 2 : 1;
+    const end = top + (Math.ceil(last / 2) + head) * ROW_H + GAP + lines.length * LINE;
+    if (end > floor && last > CARRIED_ROWS) chunks.splice(-1, 1, last - CARRIED_ROWS, CARRIED_ROWS);
     let start = 0;
     chunks.forEach((count, i) => {
       if (i > 0) newPage();
@@ -446,9 +488,11 @@ function listPages(measure: Measure, { header, picture, table, notes, foot, capt
     });
   };
 
+  addNotes(alerts);
+  if (alerts.length > 0) y += GAP;
   addTable();
   y += GAP;
-  addNotes();
+  addNotes(lines);
   return pages.map((items) => [...items, ...foot.items]);
 }
 
@@ -461,61 +505,62 @@ export function cablingSheets(
   const { state, mode } = plan;
   const name = state.screen.screenName || 'Untitled';
   const kind = mode === 'data' ? 'Data cabling' : 'Power cabling';
-  const errors = state.messages.filter((m) => m.tone === 'error').length;
-  const mark = checkMark(errors, state.messages.length - errors);
-  const viewW = markWidth(measure, VIEW_MARK);
-  const marks = [
-    ...markItems(measure, VIEW_MARK),
-    ...(mark ? markItems(measure, mark.text, mark.color, AREA.x + AREA.w - viewW - 8) : []),
-  ];
-  const reserved = viewW + (mark ? markWidth(measure, mark.text) + 8 : 0);
   const foot = mode === 'power' ? noticeBox(measure) : { items: [], height: 0 };
 
   return plan.sections.flatMap(({ section, drawings }) => {
     const part =
       section.unit === null ? kind : section.unit === 0 ? `${kind}, no port` : `${kind}, unit ${getUnitLetter(section.unit)}`;
-    const header: PageItem[] = [
-      ...titleItems(measure, name, part, reserved),
-      ...marks,
-      ...statItems(measure, mode === 'data' ? dataStats(plan, section) : powerStats(plan)),
+    const alerts = alertNotes(state);
+    const notes = [...(mode === 'data' ? dataNotes(plan, section) : powerNotes(plan, section)), ...warningNotes(state)];
+
+    // The mark counts the lines of the pages that say so
+    const count = (lead: string) => [...alerts, ...notes].filter((note) => note.lead === lead).length;
+    const mark = checkMark(count('Error:'), count('Warning:'));
+    const viewW = markWidth(measure, VIEW_MARK);
+    const marks = [
+      ...markItems(measure, VIEW_MARK),
+      ...(mark ? markItems(measure, mark.text, mark.color, AREA.x + AREA.w - viewW - 8) : []),
     ];
+    const reserved = viewW + (mark ? markWidth(measure, mark.text) + 8 : 0);
+    // Every page says whose it is and from where it is seen
+    const continued = [...titleItems(measure, name, part, reserved, true), ...marks];
+    const header = [...continued, ...statItems(measure, mode === 'data' ? dataStats(plan, section) : powerStats(plan))];
+
     const found = drawings.map((d) => images.get(d.id));
     const shared = section.inline && found[0] ? { id: drawings[0]!.id, image: found[0] } : null;
-    const notes: Note[] = [
-      ...(mode === 'data' ? dataNotes(plan, section) : powerNotes(plan, section)),
-      { lead: 'Drawing:', text: legend(plan, section) },
-      { lead: 'View:', text: formatViewNote(true) },
-      ...messageNotes(state),
-      ...unconnectedNotes(state),
-      ...hiddenNotes(found),
-    ];
 
     const own: PageItem[][] = section.inline
       ? []
       : drawings.map((drawing, i) => {
           const image = found[i];
           const lines = wrapNotes(measure, [
+            ...(i === 0 ? alerts : []),
             ...partNote(plan.state.screen, drawing.window, i, drawings.length),
-            { lead: 'Drawing:', text: legend(plan, section) },
-            { lead: 'View:', text: formatViewNote(true) },
+            drawingNote(plan, drawing),
             ...hiddenNotes([image]),
           ]);
-          const floor = BOTTOM - (foot.height > 0 ? foot.height + GAP : 0) - lines.length * NOTE_LINE;
+          const floor = BOTTOM - (foot.height > 0 ? foot.height + GAP : 0) - lines.length * LINE;
           return [
             ...header,
             ...(image ? [pictureItem(drawing.id, image, TOP, floor - TOP - GAP).item] : []),
-            ...noteItems(measure, floor, lines),
+            ...noteItems(measure, floor, lines, LINE),
             ...foot.items,
           ];
         });
 
     const list = listPages(measure, {
       header,
+      continued,
       picture: shared,
+      // With pages of their own the drawings come first, and the errors with them
+      alerts: section.inline ? alerts : [],
       table: mode === 'data' ? dataTable(plan, section) : powerTable(plan, section),
-      notes,
+      notes: section.inline
+        ? [...notes, drawingNote(plan, drawings[0]!), ...hiddenNotes(found)]
+        : notes,
       foot,
-      caption: `${name} - ${part}`,
+      // The title names the screen
+      caption: part,
     });
     return [...own, ...list].map((items): Sheet => ({ title: kind, items, framed: true }));
   });

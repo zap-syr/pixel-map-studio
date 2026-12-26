@@ -84,6 +84,14 @@ export function getRuns(numbers: readonly number[]): [number, number][] {
 /** More runs than this are not listed one by one. */
 const MAX_LISTED_RUNS = 3;
 
+const listRuns = (runs: readonly [number, number][]) => runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ');
+
+/** "1-4, 9-12 of 40" for the numbers of some columns or rows, "14 of 40" when the runs are too many to list. */
+export function formatPartOf(numbers: readonly number[], total: number): string {
+  const runs = getRuns(numbers);
+  return `${runs.length > MAX_LISTED_RUNS ? numbers.length : listRuns(runs)} of ${total}`;
+}
+
 /** "MAIN 1-4, 6-10" for a part of a screen's chains, the name alone when all are there. */
 export function formatUnitScreens(
   screens: readonly { name: string; positions: readonly number[]; total: number }[],
@@ -93,7 +101,7 @@ export function formatUnitScreens(
       if (positions.length === total) return name;
       const runs = getRuns(positions);
       if (runs.length > MAX_LISTED_RUNS) return `${name} ${positions.length} of ${total}`;
-      return `${name} ${runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ')}`;
+      return `${name} ${listRuns(runs)}`;
     })
     .join(', ');
 }
@@ -425,28 +433,36 @@ export function formatTaken(port: string, takes: readonly { count: number; from:
 
 // ---------- Printed pages ----------
 
-/** What the marks of a printed drawing mean, in words that need no colors. */
-export function formatDrawingLegend(shown: {
-  mode: CablingMode;
-  /** Data chains with a backup port at their end. */
-  backup: boolean;
-  gaps: boolean;
-  unconnected: boolean;
-  otherUnits: boolean;
-}): string {
+/** What the marks of a printed drawing mean, in words that need no colors: only for the marks that are on it. */
+export function formatDrawingLegend(
+  mode: CablingMode,
+  shown: {
+    /** Some chain or circuit; without one only the panels are explained. */
+    chains: boolean;
+    /** Data chains with a backup port at their end. */
+    backup: boolean;
+    gaps: boolean;
+    unconnected: boolean;
+    elsewhere: boolean;
+    /** Chains without a port. */
+    loose: boolean;
+    over: boolean;
+  },
+): string {
   const marks =
-    shown.mode === 'power'
-      ? 'Dot: first panel of a circuit, where the mains lead goes in (filled label). Square: its last panel. ' +
+    mode === 'power'
+      ? 'Dot or filled label: first panel of a circuit, where the mains lead goes in. Square: its last panel. ' +
         'Solid line: odd circuit, dashed: even.'
-      : `Dot: first panel of a chain, fed by the main port (filled label). Square: its last panel${
+      : `Dot or filled label: first panel of a chain, fed by the main port. Square: its last panel${
           shown.backup ? ', to the backup port (outlined label)' : ''
         }. Solid line: odd port, dashed: even.`;
   return [
-    marks,
-    'Arrows show the direction.',
+    ...(shown.chains ? [marks, 'Arrows show the direction.'] : []),
+    ...(shown.loose ? ['# and long dashes: a chain without a port.'] : []),
+    ...(shown.over ? ['OVER: above the limit.'] : []),
     ...(shown.gaps ? ['Dotted: over removed panels.'] : []),
     ...(shown.unconnected ? ['Gray dashed panels: not connected.'] : []),
-    ...(shown.otherUnits ? ['Gray panels: fed by another unit.'] : []),
+    ...(shown.elsewhere ? ['Gray panels: listed on another page.'] : []),
   ].join(' ');
 }
 

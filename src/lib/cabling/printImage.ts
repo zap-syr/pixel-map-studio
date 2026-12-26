@@ -20,13 +20,8 @@ export interface CablingDrawing {
   drawn: Drawn;
 }
 
-/** `scale` is the zoom of the stage, `maxSide` the longest side the image may have. */
-export function drawCablingDrawing(
-  scene: StageScene,
-  layout: StageLayout,
-  scale: number,
-  maxSide: number,
-): CablingDrawing {
+/** Where the grid, or the part of it, lies while it is drawn: pure. */
+export function getDrawingFrame(scene: StageScene, layout: StageLayout, scale: number) {
   const window = scene.window ?? getFullWindow(layout);
   const cellW = CELL_WIDTH * scale;
   const cellH = layout.cellHeight * scale;
@@ -35,17 +30,28 @@ export function drawCablingDrawing(
     width: MARGIN.left + grid.width + MARGIN.right,
     height: MARGIN.top + grid.height + MARGIN.bottom,
   };
+  const view = {
+    scale,
+    x: MARGIN.left - (window.fromCol - 1) * cellW,
+    y: MARGIN.top - (window.fromRow - 1) * cellH,
+  };
+  return { grid, size, view };
+}
+
+/** `scale` is the zoom of the stage, `maxSide` the longest side the image may have. */
+export function drawCablingDrawing(
+  scene: StageScene,
+  layout: StageLayout,
+  scale: number,
+  maxSide: number,
+): CablingDrawing {
+  const { grid, size, view } = getDrawingFrame(scene, layout, scale);
   let density = Math.min(MAX_DENSITY, maxSide / Math.max(size.width, size.height));
   // A huge screen still has to fit what a canvas can hold
   while (getCanvasLimitError(Math.ceil(size.width * density), Math.ceil(size.height * density))) density *= 0.8;
 
   const { canvas, ctx } = createDrawingCanvas(Math.ceil(size.width * density), Math.ceil(size.height * density));
   ctx.scale(density, density);
-  const view = {
-    scale,
-    x: MARGIN.left - (window.fromCol - 1) * cellW,
-    y: MARGIN.top - (window.fromRow - 1) * cellH,
-  };
   const drawn = drawStage(ctx, scene, layout, view, size, PRINT_COLORS);
 
   const { beyond } = drawn;

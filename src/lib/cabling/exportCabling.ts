@@ -11,9 +11,8 @@ import {
 } from '../exportPng';
 import { getExportTargets } from '../exportTargets';
 import { cutToBytes, formatCount } from '../names';
-import { findJumpers } from './grid';
-import { getStageLayout } from './layout';
-import { getPrintScene } from './print';
+import { getFullWindow, getStageLayout } from './layout';
+import { getDrawingMarks, getLargestScale, getMinCell, getPrintScene } from './print';
 import { drawCablingDrawing } from './printImage';
 import { getScreenCablingState, type ScreenCablingState } from './screenState';
 import { formatDrawingLegend, formatViewNote, PRINT_NOTICE } from './text';
@@ -21,6 +20,8 @@ import type { StageSide } from './ui';
 
 /** Longest side of the drawing: still sharp on A3. */
 const MAX_SIDE = 8000;
+/** Panels of a picture are drawn at least this high, so that labels find their usual places. */
+const PNG_CELL_HEIGHT = 24;
 
 export interface CablingExportPlan {
   /** The picked screens that have chains in the mode on show. */
@@ -69,32 +70,38 @@ export interface CablingPngText {
   title: string;
   /** "REAR VIEW" or "FRONT VIEW", boxed. */
   view: string;
-  lines: { text: string; bold?: boolean; error?: boolean }[];
+  lines: { text: string; bold?: boolean }[];
+}
+
+/** The picture of a screen: the whole of it in one piece, since a picture can be zoomed; nothing is split. */
+export function getCablingPngScene(state: ScreenCablingState, side: StageSide) {
+  const layout = getStageLayout(state.screen, side === 'rear');
+  const all = { chains: state.chains.map((_, i) => i) };
+  const scene = getPrintScene(state, layout, all, getFullWindow(layout), false);
+  // No list goes with the picture: the panels are drawn large enough for all that the labels say
+  const cell = getMinCell(state.chains, false);
+  const scale = getLargestScale(layout.cellHeight, { ...cell, height: Math.max(cell.height, PNG_CELL_HEIGHT) });
+  return { layout, scene, scale };
 }
 
 /** The words above the drawing. */
 export function getCablingPngText(state: ScreenCablingState, mode: CablingMode, side: StageSide): CablingPngText {
-  const { screen, chains, messages, unconnected } = state;
-  const legend = formatDrawingLegend({
-    mode,
-    backup: chains.some((c) => c.endLabel !== null),
-    gaps: chains.some((c) => findJumpers(c.panels, screen).some((j) => j.crossesGap)),
-    unconnected: unconnected.length > 0,
-    otherUnits: false,
-  });
+  const { screen, messages, unconnected } = state;
+  const { layout, scene } = getCablingPngScene(state, side);
+  const legend = formatDrawingLegend(mode, getDrawingMarks(scene, layout));
+  // Errors first, so that they are read before the words about the drawing
+  const errors = [
+    ...messages.filter((m) => m.tone === 'error').map((m) => `Error: ${m.text}`),
+    ...(unconnected.length > 0 ? [`Not connected: ${formatCount(unconnected.length, 'panel')}.`] : []),
+  ];
   return {
     title: `${screen.screenName || 'Untitled'} - ${mode === 'data' ? 'Data' : 'Power'} cabling`,
     view: side === 'rear' ? 'REAR VIEW' : 'FRONT VIEW',
     lines: [
+      ...errors.map((text) => ({ text, bold: true })),
       { text: formatViewNote(side === 'rear') },
       { text: legend },
-      ...messages.map((m) => ({
-        text: `${m.tone === 'error' ? 'Error' : 'Warning'}: ${m.text}`,
-        error: m.tone === 'error',
-      })),
-      ...(unconnected.length > 0
-        ? [{ text: `Not connected: ${formatCount(unconnected.length, 'panel')}.`, error: true }]
-        : []),
+      ...messages.filter((m) => m.tone !== 'error').map((m) => ({ text: `Warning: ${m.text}` })),
       ...(mode === 'power' ? [{ text: PRINT_NOTICE, bold: true }] : []),
     ],
   };
@@ -110,12 +117,11 @@ async function renderCablingBlob(
   side: StageSide,
 ): Promise<Blob> {
   const state = getScreenCablingState(screens, cabling, screen, mode);
-  const layout = getStageLayout(screen, side === 'rear');
-  // The whole screen in one piece: a picture can be zoomed, so nothing is split
-  const section = { unit: null, chains: state.chains.map((_, i) => i), windows: [], inline: true };
-  const window = { fromCol: 1, toCol: layout.cols, fromRow: 1, toRow: layout.rows };
+  const { layout, scene, scale } = getCablingPngScene(state, side);
   await document.fonts.load(`600 12px ${FONT}`);
-  const drawing = drawCablingDrawing(getPrintScene(state, layout, section, window), layout, 1, MAX_SIDE);
+  // The progress of the export is painted before the drawing holds the thread
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const drawing = drawCablingDrawing(scene, layout, scale, MAX_SIDE);
   const { title, view, lines } = getCablingPngText(state, mode, side);
 
   const art = drawing.canvas;
@@ -158,8 +164,8 @@ async function renderCablingBlob(
     ctx.font = `600 ${size * 1.3}px ${FONT}`;
     ctx.fillText(view, width - pad - viewW + size / 2, pad + size * 0.35);
     for (const line of wrapped) {
+      // Errors are bold, not red: the picture may be printed without colors
       ctx.font = `${line.bold ? 600 : 400} ${size}px ${FONT}`;
-      ctx.fillStyle = line.error ? '#b91c1c' : '#111827';
       ctx.fillText(line.text, pad, y);
       y += lineH;
     }

@@ -94,6 +94,18 @@ export function fitText(
   return { text: ellipsize(text, maxWidth, (t) => measure(t, fitted, bold)), size: fitted };
 }
 
+/** Cut in the middle with three points: the start and the end of a name both stay. */
+export function fitMiddle(measure: Measure, text: string, maxWidth: number, size: number, bold: boolean): string {
+  if (measure(text, size, bold) <= maxWidth) return text;
+  // By code points, so a pair of surrogates is never split
+  const letters = Array.from(text);
+  const cut = (count: number) =>
+    `${letters.slice(0, Math.ceil(count / 2)).join('').trimEnd()}...` +
+    letters.slice(letters.length - Math.floor(count / 2)).join('').trimStart();
+  const count = longestFit(letters.length - 1, (n) => measure(cut(n), size, bold) <= maxWidth);
+  return count > 1 ? cut(count) : ellipsize(text, maxWidth, (t) => measure(t, size, bold));
+}
+
 /** Lines no wider than `maxWidth`; keeps the line breaks of the text and cuts words longer than a line. */
 export function wrapText(measure: Measure, text: string, maxWidth: number, size: number, bold: boolean): string[] {
   const fits = (t: string) => measure(t, size, bold) <= maxWidth;

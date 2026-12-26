@@ -7,9 +7,12 @@ import { getChainColor, type CablingColors } from './colors';
 import {
   findJumpers, getExtent, getGridKeys, getPresentMask, mirrorColumn, type PanelPitch, type ScreenGrid,
 } from './grid';
-import { LABEL_HEIGHT, placeLabels, sizeLabels, type LabelRequest, type Obstacle, type Rect } from './labels';
 import {
-  getCellOrigin, getChainPoint, getChainShape, getFullWindow, getUnitGroups, getViewExtent, isInWindow,
+  LABEL_FONT_PX, LABEL_HEIGHT, getBadgeLines, placeBadges, placeLabels, sizeLabels, type LabelRequest, type Obstacle,
+  type Rect,
+} from './labels';
+import {
+  getBlockRuns, getCellOrigin, getChainPoint, getChainShape, getFullWindow, getUnitGroups, isInWindow,
   type ChainAnchor, type ChainShape, type PanelWindow, type Point, type Side, type StageLayout, type UnitGroups,
 } from './layout';
 import { formatJumperLength, getUnitLetter } from './text';
@@ -25,14 +28,16 @@ export interface StageScene {
   drawing: readonly PanelKey[] | null;
   // The following are for printed pages; the stage of the app uses none of them
   palette?: readonly string[];
-  /** Even ports and circuits are dashed, so that a print in black and white tells neighbors apart. */
-  dashEven?: boolean;
-  /** A dot on the first panel of every chain: a label inside a large screen may have no room there. */
-  startDots?: boolean;
+  /**
+   * A print: no label is left out (they move into their own panels when one finds no room), even ports and circuits
+   * are dashed for black and white, every chain has a dot at its start, overloads are named and a chain without a
+   * port goes by the name it has in the list. `brief` labels leave to the list what follows the name.
+   */
+  paper?: { brief: boolean };
   /** Only this part of the screen is drawn. */
   window?: PanelWindow;
-  /** Panels that another page shows, grayed, under the name of who feeds them. */
-  elsewhere?: readonly { label: string; panels: readonly PanelKey[] }[];
+  /** Panels that another page shows, grayed, under the name of who feeds them; `short` where `label` has no room. */
+  elsewhere?: readonly { label: string; short: string; panels: readonly PanelKey[] }[];
 }
 
 /** The area of a label of a chain, in pixels of the stage, for the pointer. */
@@ -55,8 +60,6 @@ export const hasPanelLabels = (layout: StageLayout, scale: number) =>
   layout.cellWidth * scale >= 40 && layout.cellHeight * scale >= 16;
 
 const ARROW_MIN_PX = 16;
-/** The font of a label of a chain at full size. */
-const LABEL_FONT_PX = 12;
 const FONT = '"Inter Variable", "Segoe UI", system-ui, sans-serif';
 /** A label outside the grid may move this many places further out to get out of the way of another. */
 const LEVELS = [0, 1, 2];
@@ -64,16 +67,18 @@ const LEVELS = [0, 1, 2];
 /** On the stage a chain without a port says so; "#2" is only its name in lists. */
 const NO_PORT = 'no port';
 
-/** The text of a label without what follows its first space: "C4 L1" without the phase. */
-const shortText = (text: string) => (text === NO_PORT ? text : text.split(' ')[0]!);
+/** The text of a label without the phase: "C4 L1" as "C4"; an overload stays named. */
+const shortText = (text: string) => (text === NO_PORT ? text : getBadgeLines(text, true).join(' '));
 
 interface Label {
   chain: number;
   end: boolean;
   side: ChainAnchor['side'];
+  /** A badge may have several lines. */
   text: string;
   scale: number;
   upright: boolean;
+  badge?: boolean;
 }
 
 interface Gap {
@@ -206,16 +211,20 @@ export function drawStage(
   // The picked chain goes last, on top; its labels get their places first
   const order = shapes.map((_, i) => i).sort((a, b) => Number(a === scene.picked) - Number(b === scene.picked));
   const priority = shapes.map((_, i) => i).sort((a, b) => Number(b === scene.picked) - Number(a === scene.picked));
-  const { labels, gaps, hiddenLabels, hiddenLengths } = placeAll();
+  let placed = placeAll(false);
+  const isCut = ({ x, y, width, height }: Rect) => x < 0 || y < 0 || x + width > size.width || y + height > size.height;
+  // On paper no label may be left out or cut: every one then stands in its own panel
+  if (scene.paper && (placed.hiddenLabels || placed.labels.some(({ rect }) => isCut(rect)))) placed = placeAll(true);
+  const { labels, gaps, hiddenLabels, hiddenLengths } = placed;
   const fade = (i: number) => (picked && i !== scene.picked ? 0.35 : 1);
 
-  // How far the labels reach beyond each edge of the grid
+  // How far the labels reach beyond each edge of what is drawn of the grid: also one inside a panel at the edge
   const beyond: Record<Side, number> = { top: 0, bottom: 0, left: 0, right: 0 };
-  for (const { label, rect } of labels) {
-    if (label.side === 'top') beyond.top = Math.max(beyond.top, grid.top - rect.y);
-    if (label.side === 'left') beyond.left = Math.max(beyond.left, grid.left - rect.x);
-    if (label.side === 'bottom') beyond.bottom = Math.max(beyond.bottom, rect.y + rect.height - grid.bottom);
-    if (label.side === 'right') beyond.right = Math.max(beyond.right, rect.x + rect.width - grid.right);
+  for (const { rect } of labels) {
+    beyond.top = Math.max(beyond.top, grid.top - rect.y);
+    beyond.left = Math.max(beyond.left, grid.left - rect.x);
+    beyond.bottom = Math.max(beyond.bottom, rect.y + rect.height - grid.bottom);
+    beyond.right = Math.max(beyond.right, rect.x + rect.width - grid.right);
   }
   // Numbers at the edges and headings of the units stand outside the labels
   const reach = { ...beyond };
@@ -236,7 +245,7 @@ export function drawStage(
     else reach.right = beyond.right + 6;
   }
   if (scene.window) drawCuts();
-  for (const other of scene.elsewhere ?? []) drawElsewhere(other.label, other.panels);
+  for (const other of scene.elsewhere ?? []) drawElsewhere(other);
 
   // ---------- Chains ----------
   clipToPart();
@@ -267,7 +276,7 @@ export function drawStage(
       ctx.fill();
       ctx.stroke();
     }
-    if (scene.startDots) {
+    if (scene.paper) {
       const { x, y } = toScreen(shape.panels[0]!);
       ctx.fillStyle = color;
       ctx.strokeStyle = colors.background;
@@ -338,21 +347,22 @@ export function drawStage(
     ctx.setLineDash([]);
   }
 
-  /** The name of who feeds panels that another page shows, over the middle of them. */
-  function drawElsewhere(label: string, panels: readonly PanelKey[]) {
-    const shown = panels.filter(inWindow);
-    if (shown.length === 0) return;
-    const extent = getViewExtent(layout, shown);
-    const x = view.x + ((extent.fromCol - 1 + extent.toCol) / 2) * cellW;
-    const y = view.y + ((extent.fromRow - 1 + extent.toRow) / 2) * cellH;
+  /** The name of who feeds panels that another page shows: one on each connected block of them. */
+  function drawElsewhere({ label, short, panels }: { label: string; short: string; panels: readonly PanelKey[] }) {
     ctx.font = `600 12px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const width = ctx.measureText(label).width + 10;
-    ctx.fillStyle = colors.background;
-    ctx.fillRect(x - width / 2, y - 9, width, 18);
-    ctx.fillStyle = colors.text;
-    ctx.fillText(label, x, y + 1);
+    for (const { row, from, to } of getBlockRuns(layout, panels.filter(inWindow))) {
+      const room = (to - from + 1) * cellW;
+      const text = ctx.measureText(label).width + 10 <= room ? label : short;
+      const width = Math.min(room, ctx.measureText(text).width + 10);
+      const x = view.x + ((from - 1 + to) / 2) * cellW;
+      const y = view.y + (row - 0.5) * cellH;
+      ctx.fillStyle = colors.background;
+      ctx.fillRect(x - width / 2, y - 8, width, 16);
+      ctx.fillStyle = colors.text;
+      ctx.fillText(text, x, y + 1);
+    }
   }
 
   /** Width of the pill of a text at full size. */
@@ -361,10 +371,19 @@ export function drawStage(
     return Math.max(36, ctx.measureText(text).width + 14);
   }
 
-  /** A place for every label and jumper figure, or none where there is no room for it. */
-  function placeAll() {
-    const texts = scene.chains.flatMap(({ label, endLabel, loose }) =>
-      loose ? [NO_PORT] : endLabel === null ? [label] : [label, endLabel]);
+  /** What the label at the start of a chain says. */
+  function startText({ label, loose, level }: StageChain): string {
+    if (!scene.paper) return loose ? NO_PORT : label;
+    return level === 'over' ? `${label} OVER` : label;
+  }
+
+  /**
+   * A place for every label and jumper figure, or none where there is no room for it. With `badges` every label
+   * stands inside its own panel instead, and none is left out.
+   */
+  function placeAll(badges: boolean) {
+    const texts = scene.chains.flatMap((chain) =>
+      chain.endLabel === null ? [startText(chain)] : [startText(chain), chain.endLabel]);
     const widest = texts.reduce((max, text) => Math.max(max, textWidth(text)), 0);
     const widestShort = texts.reduce((max, text) => Math.max(max, textWidth(shortText(text))), 0);
     const sizes = sizeLabels({ width: cellW, height: cellH }, clampScale(scale, 0.8, 1.25), widest, widestShort);
@@ -373,6 +392,7 @@ export function drawStage(
     const wanted: Label[] = [];
     const ends: Obstacle[] = [];
     let hidden = false;
+    const inPanels = new Map<PanelKey, { chain: number; end: boolean; lines: string[]; width: number }[]>();
     const around = (owner: number, { x, y }: Point, side: number) =>
       ends.push({ owner, rect: { x: x - side / 2, y: y - side / 2, width: side, height: side } });
 
@@ -383,7 +403,7 @@ export function drawStage(
       around(i, toScreen(shape.panels[0]!), 8);
       around(i, toScreen(shape.panels[shape.panels.length - 1]!), Math.max(12, 14 * arrowSize));
       const sought = [
-        { anchor: shape.start, text: chain.loose ? NO_PORT : chain.label, key: chain.panels[0]!, end: false },
+        { anchor: shape.start, text: startText(chain), key: chain.panels[0]!, end: false },
         { anchor: shape.end, text: chain.endLabel, key: chain.panels[chain.panels.length - 1]!, end: true },
       ].filter(({ key }) => inWindow(key));
       // A chain that only passes through a part is named where it enters it
@@ -392,19 +412,30 @@ export function drawStage(
         if (key !== undefined) {
           const { x, y } = getChainPoint(layout, key);
           const anchor: ChainAnchor = { side: 'inside', x, y: y + layout.cellHeight * 0.32 };
-          sought.push({ anchor, text: chain.loose ? NO_PORT : chain.label, key, end: false });
+          sought.push({ anchor, text: startText(chain), key, end: false });
         }
       }
       for (const { anchor, text, key, end } of sought) {
         if (!anchor || text === null) continue;
         const { side } = anchor;
         const fitted = side === 'inside' ? sizes.inside : side === 'top' || side === 'bottom' ? sizes.row : sizes.side;
+        const cramped = Boolean(fitted?.short) && textWidth(text) * fitted!.scale > cellW - 1;
+        // Without a list beside it a label may not drop its words: it stacks them in its panel instead
+        if (badges || (cramped && scene.paper && !scene.paper.brief && shortText(text) !== text)) {
+          const lines = getBadgeLines(text, scene.paper!.brief);
+          ctx.font = `600 ${LABEL_FONT_PX}px ${FONT}`;
+          const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
+          const list = inPanels.get(key);
+          if (list) list.push({ chain: i, end, lines, width });
+          else inPanels.set(key, [{ chain: i, end, lines, width }]);
+          continue;
+        }
         if (!fitted) {
           hidden = true;
           continue;
         }
         // The size is one for all; a text that still fits its panel keeps what follows the space
-        const shown = fitted.short && textWidth(text) * fitted.scale > cellW - 1 ? shortText(text) : text;
+        const shown = cramped ? shortText(text) : text;
         const width = textWidth(shown) * fitted.scale;
         const height = LABEL_HEIGHT * fitted.scale;
         wanted.push({ chain: i, end, side, text: shown, scale: fitted.scale, upright: fitted.upright });
@@ -412,6 +443,20 @@ export function drawStage(
         requests.push({ owner: i, candidates: candidates(anchor, key, box) });
       }
     }
+
+    const set = [...inPanels].flatMap(([key, wantedHere]) => {
+      const { x, y, w, h } = panelRect(key);
+      const sizes = wantedHere.map(({ lines, width }) => ({ lines: lines.length, width }));
+      return placeBadges({ x, y, width: w, height: h }, sizes).map(({ rect, scale: k }, n) => {
+        const { chain, end, lines } = wantedHere[n]!;
+        const label: Label = {
+          chain, end, side: 'inside', text: lines.join('\n'), scale: k, upright: false, badge: true,
+        };
+        return { label, rect };
+      });
+    });
+    // Figures keep off the badges
+    for (const { rect } of set) ends.push({ owner: -1, rect });
 
     const lengths: Gap[] = [];
     if (scene.screen.removedPanels.length > 0) {
@@ -447,7 +492,7 @@ export function drawStage(
     });
     const shown = figures.map(({ request, ...gap }) => ({ gap, rect: request === null ? null : places[request]! }));
     return {
-      labels: found,
+      labels: [...set, ...found],
       gaps: shown,
       hiddenLabels: hidden || found.length < wanted.length,
       hiddenLengths: shown.some(({ rect }) => !rect),
@@ -483,7 +528,7 @@ export function drawStage(
     }
   }
 
-  function drawLabel({ chain: i, end, text, scale: k, upright }: Label, rect: Rect) {
+  function drawLabel({ chain: i, end, text, scale: k, upright, badge }: Label, rect: Rect) {
     boxes.push({ chain: i, end, ...rect });
     if (!isVisible(rect.x, rect.y, Math.max(rect.width, rect.height))) return;
     const width = upright ? rect.height : rect.width;
@@ -493,7 +538,7 @@ export function drawStage(
     ctx.save();
     ctx.translate(rect.x + rect.width / 2, rect.y + rect.height / 2);
     if (upright) ctx.rotate(-Math.PI / 2);
-    roundRect(ctx, -width / 2, -height / 2, width, height, (end ? 3 : 10) * k);
+    roundRect(ctx, -width / 2, -height / 2, width, height, (end || badge ? 3 : 10) * k);
     ctx.fillStyle = end ? colors.box : color;
     ctx.fill();
     const stroke = over ? colors.danger : scene.picked === i ? colors.accent : end ? color : null;
@@ -506,7 +551,8 @@ export function drawStage(
     ctx.font = `600 ${LABEL_FONT_PX * k}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, 0, 1);
+    const lines = text.split('\n');
+    lines.forEach((line, n) => ctx.fillText(line, 0, (n - (lines.length - 1) / 2) * LABEL_FONT_PX * k + k));
     ctx.restore();
   }
 
@@ -524,7 +570,7 @@ export function drawStage(
     ctx.lineCap = 'round';
     const { loose, color: number } = scene.chains[i]!;
     if (loose) ctx.setLineDash([12, 8]);
-    else if (scene.dashEven && number % 2 === 1) ctx.setLineDash([9, 5]);
+    else if (scene.paper && number % 2 === 1) ctx.setLineDash([9, 5]);
     ctx.beginPath();
     if (from) {
       ctx.moveTo(from.x, from.y);
@@ -544,7 +590,7 @@ export function drawStage(
     ctx.stroke();
 
     // Dotted on paper, where dashes already mean an even chain
-    ctx.setLineDash(scene.dashEven ? [1, 8] : [7, 7]);
+    ctx.setLineDash(scene.paper ? [1, 8] : [7, 7]);
     for (const step of dashed) {
       ctx.beginPath();
       ctx.moveTo(points[step]!.x, points[step]!.y);

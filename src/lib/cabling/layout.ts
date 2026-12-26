@@ -107,6 +107,46 @@ export function getViewExtent(layout: StageLayout, keys: readonly PanelKey[]): P
   return window;
 }
 
+/**
+ * For each connected block of these panels, its longest run in one row, nearest the middle of the block: where a name
+ * of the block can stand and be on it. `row` from 1; `from` and `to` are columns as drawn.
+ */
+export function getBlockRuns(layout: StageLayout, keys: readonly PanelKey[]): { row: number; from: number; to: number }[] {
+  const id = (row: number, column: number) => row * (layout.cols + 2) + column;
+  const left = new Map(
+    keys.map((key) => {
+      const { row, col } = toCell(key);
+      const column = viewColumn(layout, col);
+      return [id(row, column), { row, column }] as const;
+    }),
+  );
+  const runs: { row: number; from: number; to: number }[] = [];
+  for (const [first, cell] of left) {
+    left.delete(first);
+    const block = [cell];
+    // The array grows while it is walked
+    for (const { row, column } of block) {
+      for (const next of [id(row - 1, column), id(row + 1, column), id(row, column - 1), id(row, column + 1)]) {
+        const found = left.get(next);
+        if (!found) continue;
+        left.delete(next);
+        block.push(found);
+      }
+    }
+    const middle = block.reduce((sum, c) => sum + c.row, 0) / block.length;
+    block.sort((a, b) => a.row - b.row || a.column - b.column);
+    let best = { row: cell.row, from: cell.column, to: cell.column };
+    let run = best;
+    for (const { row, column } of block) {
+      run = row === run.row && column === run.to + 1 ? { ...run, to: column } : { row, from: column, to: column };
+      const longer = run.to - run.from - (best.to - best.from);
+      if (longer > 0 || (longer === 0 && Math.abs(run.row - middle) < Math.abs(best.row - middle))) best = run;
+    }
+    runs.push(best);
+  }
+  return runs;
+}
+
 /** Top left corner of a panel. */
 export function getCellOrigin(layout: StageLayout, key: PanelKey): Point {
   const { row, col } = toCell(key);

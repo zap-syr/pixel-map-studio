@@ -10,8 +10,50 @@ export interface Rect {
 
 /** Height of a label and of the lengthwise side of the pill, at full size. */
 export const LABEL_HEIGHT = 20;
+/** The font of a label at full size. */
+export const LABEL_FONT_PX = 12;
 /** Below this share of its full size the text of a label cannot be read. */
 const MIN_SCALE = 0.75;
+
+// ---------- Badges: labels inside their own panels, for paper, where none may be left out ----------
+
+/** A letter or figure as a share of the font size, rather more than less. */
+const CHAR_WIDTH = 0.66;
+
+/** The words of a label, one to a line; `brief` leaves to the list all but the name and the overload. */
+export function getBadgeLines(label: string, brief: boolean): string[] {
+  const words = label.split(' ');
+  return brief ? words.filter((word, i) => i === 0 || word === 'OVER') : words;
+}
+
+/** The smallest panel, in pixels of the stage, that takes badges of this many lines readably. */
+export function getBadgeRoom(chars: number, lines: number): { width: number; height: number } {
+  const font = LABEL_FONT_PX * MIN_SCALE;
+  return { width: Math.ceil(chars * CHAR_WIDTH * font) + 4, height: Math.ceil(lines * font) + 4 };
+}
+
+/**
+ * The badges of one panel under one another, as large as the panel lets them be. `width` is that of the widest line
+ * at full size. Panels do not overlap, so badges never do.
+ */
+export function placeBadges(
+  panel: Rect,
+  badges: readonly { lines: number; width: number }[],
+): { rect: Rect; scale: number }[] {
+  const lines = badges.reduce((sum, b) => sum + b.lines, 0);
+  const widest = Math.max(1, ...badges.map((b) => b.width));
+  // One pixel between two of them, and one around the whole stack
+  const spare = panel.height - 2 - (badges.length - 1) - badges.length;
+  const scale = Math.min(1, (panel.width - 3) / widest, spare / Math.max(1, lines * LABEL_FONT_PX));
+  const heights = badges.map((b) => b.lines * LABEL_FONT_PX * scale + 1);
+  let y = panel.y + (panel.height - heights.reduce((sum, h) => sum + h, badges.length - 1)) / 2;
+  return badges.map((badge, i) => {
+    const width = badge.width * scale + 2;
+    const rect = { x: panel.x + (panel.width - width) / 2, y, width, height: heights[i]! };
+    y += heights[i]! + 1;
+    return { rect, scale };
+  });
+}
 
 export interface LabelSize {
   scale: number;

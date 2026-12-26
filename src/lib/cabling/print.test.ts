@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AREA } from '../../services/pdfPages/sheet';
 import { panelKey } from '../panels';
 import { cablingFileNames, getCablingExportPlan, getCablingPngText } from './exportCabling';
-import { getStageLayout, isInWindow } from './layout';
+import { getBlockRuns, getStageLayout, isInWindow } from './layout';
 import {
   DRAWING_WIDTH, getCablingEntries, getPrintScene, getPrintSections, INLINE_HEIGHT, isReadable, splitWindow,
 } from './print';
@@ -68,6 +68,28 @@ describe('how large screens go on paper', () => {
     expect(scene.chains.map((c) => c.label)).toEqual(['P1-1']);
     expect(scene.elsewhere!.map((e) => e.label)).toEqual(['Unit B', 'No port']);
   });
+
+  it('gives panels that nothing feeds to the section without a port, not to the units', () => {
+    const layout = getStageLayout(HUGE, false);
+    const chains = [chain([panelKey(1, 1)], 1), chain([panelKey(1, 2)], 2)];
+    const sections = getPrintSections(layout, chains, [panelKey(60, 100)], 2);
+    expect(sections.map((s) => [s.unit, s.chains.length])).toEqual([[1, 1], [2, 1], [0, 0]]);
+    // A part far from its own chains would be a page about nothing of the unit
+    for (const [i, section] of sections.slice(0, 2).entries()) {
+      for (const part of section.windows) expect(isInWindow(layout, part, panelKey(1, i + 1))).toBe(true);
+    }
+    const last = sections[2]!;
+    expect(last.windows.some((part) => isInWindow(layout, part, panelKey(60, 100)))).toBe(true);
+  });
+
+  it('puts one name on each block of another unit', () => {
+    const layout = getStageLayout(CENTER, false);
+    const block = (cols: number[]) => cols.flatMap((col) => [panelKey(1, col), panelKey(2, col)]);
+    expect(getBlockRuns(layout, block([1, 2, 7, 8, 9]))).toEqual([
+      { row: 1, from: 1, to: 2 },
+      { row: 1, from: 7, to: 9 },
+    ]);
+  });
 });
 
 describe('what can be exported', () => {
@@ -76,7 +98,8 @@ describe('what can be exported', () => {
   it('offers a row for every screen and mode with chains', () => {
     expect(getCablingEntries(PROJECT, cabling).map((e) => [e.id, e.label, e.meta])).toEqual([
       ['CENTER|data', 'CENTER - data', '9 ports'],
-      ['IMAG L|data', 'IMAG L - data', `${getScreenCablingState(PROJECT, cabling, IMAG_L, 'data').chains.length} ports`],
+      // The controller of ten port pairs is full: the second chain of this screen is left without one
+      ['IMAG L|data', 'IMAG L - data', '2 ports, 1 without a port'],
     ]);
   });
 
