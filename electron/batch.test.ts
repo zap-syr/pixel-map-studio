@@ -42,6 +42,17 @@ describe('a batch export', () => {
     expect(await begin()).toMatchObject({ status: 'ready' });
   });
 
+  it('takes every output a project can hold, and names the limit beyond it', async () => {
+    const many = (count: number) =>
+      call<BatchStartResult>(CHANNELS.beginBatch, Array.from({ length: count }, (_, i) => `${i}.png`));
+    expect(await many(8192)).toMatchObject({ status: 'ready' });
+    expect(await many(8193)).toEqual({
+      status: 'error',
+      message: 'One export writes up to 8192 files. Export fewer at a time.',
+    });
+    expect(await many(0)).toEqual({ status: 'error', message: 'There is nothing to save' });
+  });
+
   it('writes only after the answer to replace', async () => {
     writeFileSync(at('a.png'), 'old');
     const asked = await begin();
