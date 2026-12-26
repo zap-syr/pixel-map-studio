@@ -332,7 +332,8 @@ export const formatUnconnected = (panels: number) => `${panels} not connected`;
 
 export const formatGapJumpers = (count: number) => formatCount(count, 'jumper');
 
-// The captions under the stage; `short` is for the one line of a low stage
+// The captions under the stage; `short` is for the one line of a low stage. A zoom hint follows the pills in one
+// sentence there, so its short text starts in lower case
 export interface Caption {
   full: string;
   short: string;
@@ -352,11 +353,11 @@ export const POWER_PILLS_CAPTION: Caption = {
 };
 export const ZOOM_FOR_PORTS_CAPTION: Caption = {
   full: 'Zoom in to read port labels.',
-  short: 'Zoom in for port labels',
+  short: 'zoom in for port labels',
 };
 export const ZOOM_FOR_CIRCUITS_CAPTION: Caption = {
   full: 'Zoom in to read circuit labels.',
-  short: 'Zoom in for circuit labels',
+  short: 'zoom in for circuit labels',
 };
 export const GAPS_CAPTION: Caption = {
   full:

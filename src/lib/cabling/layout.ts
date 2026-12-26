@@ -16,31 +16,33 @@ const OUTSIDE_X = 27;
 const INSIDE = 0.32;
 
 /**
- * Room around the screen on the stage, in pixels: the sides for the labels of the chains and the headings of units,
- * the top for the title, labels, edge numbers and unit headings, below for the labels above the block of captions and
- * for the zoom toolbar. Units get their room always: chains, mode and side must not move the screen.
+ * Room around the screen on the stage, in pixels: the sides for the labels of the chains (`unitSide` with the
+ * headings of several units), the top for the title, labels, edge numbers and unit headings, below for the labels,
+ * the captions and the zoom toolbar. It follows the number of units only: chains, mode and side must not move the
+ * screen.
  */
-export const STAGE_ROOM = { side: 116, top: 144, labels: 36, toolbar: 56 } as const;
+export const STAGE_ROOM = { side: 72, unitSide: 116, top: 144, labels: 56, toolbar: 56 } as const;
 
 /** A stage lower than this says its captions in one line, so that the screen keeps its size. */
-export const SHORT_STAGE = 640;
-/** There: the height of that line, and the room of the labels below the screen, which have no spare block to use. */
-export const SHORT_ROOM = { captions: 24, labels: 56 } as const;
+export const SHORT_STAGE = 900;
+/** The height of that line. */
+export const SHORT_CAPTIONS = 24;
 export const isShortStage = ({ height }: Size) => height < SHORT_STAGE;
 
 /**
- * The whole screen in the free part of a stage, above a block of captions: of the given height, or of one line on a
+ * The whole screen in the free part of a stage, above the captions: a block of the given height, or one line on a
  * short stage. Nothing that is drawn or said goes in: a fit that followed it could chase itself.
  */
 export function fitStage(
   grid: { width: number; height: number },
   size: Size,
-  block: number,
+  { captions, units }: { captions: number; units: number },
   limits: { min: number; max: number },
 ): ViewTransform {
-  const { labels, captions } = isShortStage(size) ? SHORT_ROOM : { labels: STAGE_ROOM.labels, captions: block };
-  const width = Math.max(1, size.width - STAGE_ROOM.side * 2);
-  const height = Math.max(1, size.height - STAGE_ROOM.top - labels - captions - STAGE_ROOM.toolbar);
+  const side = units > 1 ? STAGE_ROOM.unitSide : STAGE_ROOM.side;
+  const block = isShortStage(size) ? SHORT_CAPTIONS : captions;
+  const width = Math.max(1, size.width - side * 2);
+  const height = Math.max(1, size.height - STAGE_ROOM.top - STAGE_ROOM.labels - block - STAGE_ROOM.toolbar);
   const scale = clampScale(Math.min(width / grid.width, height / grid.height), limits.min, limits.max);
   return {
     scale,

@@ -3,14 +3,11 @@ import { useEditTarget } from '../../hooks/useEditTarget';
 import { useElementSize } from '../../hooks/useElementSize';
 import { useViewportCommands } from '../../hooks/useViewportCommands';
 import { useWheelGestures } from '../../hooks/useWheelGestures';
+import { getCaptions } from '../../lib/cabling/captions';
 import { hasPanelLabels } from '../../lib/cabling/draw';
 import {
-  SHORT_ROOM, STAGE_ROOM, fitStage, getStageLayout, getUnitGroups, isShortStage,
+  SHORT_CAPTIONS, STAGE_ROOM, fitStage, getStageLayout, getUnitGroups, isShortStage,
 } from '../../lib/cabling/layout';
-import {
-  BACKUP_PILLS_CAPTION, DATA_PILLS_CAPTION, EDGE_NUMBERS_CAPTION, GAPS_CAPTION, GAPS_ZOOM_CAPTION,
-  POWER_PILLS_CAPTION, REAR_NUMBERS_CAPTION, UNIT_LINES_CAPTION, ZOOM_FOR_CIRCUITS_CAPTION, ZOOM_FOR_PORTS_CAPTION,
-} from '../../lib/cabling/text';
 import { setPicked, type StageSide } from '../../lib/cabling/ui';
 import {
   getDataChip, getEmptyStage, getPortsMetric, getPowerChip, getPowerMetrics,
@@ -80,9 +77,11 @@ export default function CablingViewport() {
   const [zoom, setZoom] = useState(() => ({ key: fitKey, view: getView(fitKey) }));
   if (zoom.key !== fitKey) setZoom({ key: fitKey, view: getView(fitKey) });
   useEffect(() => keepView(zoom.key, zoom.view), [zoom, keepView]);
-  // The block of captions of a high stage keeps one height per width of the stage, whatever it says
+  // The block of captions of a high stage keeps one height per screen and width of the stage, whatever it says
   const [captionsRef, captionsSize] = useElementSize<HTMLDivElement>();
-  const fitTo = (max: number) => fitStage(layout, size, captionsSize.height, { min: MIN_ZOOM, max });
+  const { units } = cabling.controller;
+  const fitTo = (max: number) =>
+    fitStage(layout, size, { captions: captionsSize.height, units }, { min: MIN_ZOOM, max });
   const fitted = size.width > 0 ? fitTo(1) : { x: 0, y: 0, scale: 1 };
   const transform = zoom.view ?? fitted;
   const fittedRef = useRef(fitted);
@@ -133,38 +132,32 @@ export default function CablingViewport() {
   }));
 
   const empty = getEmptyStage(ui.mode, view.data.result, view.powerResult, chains.length);
-  // Under the screen. Without room there it stays above the block of captions, or on a short stage, where the block
-  // is one line, lies over the screen
+  // The message of an empty stage: under the screen, and where there is no room for it, over the screen, above the
+  // captions
   const short = isShortStage(size);
-  const belowScreen = transform.y + layout.height * transform.scale + EMPTY_GAP;
-  const emptyTop = short ? belowScreen : Math.min(belowScreen, size.height - STAGE_ROOM.toolbar - captionsSize.height);
+  const captionsHeight = short ? SHORT_CAPTIONS : captionsSize.height;
+  const emptyTop = transform.y + layout.height * transform.scale + EMPTY_GAP;
+  // While a chain is drawn its old figures would be stale, so only what the drawing says is shown
   const chip =
-    picked === null
+    picked === null || status.drawing
       ? ''
       : isData
         ? getDataChip(view.dataResult, picked, view.data.result.units.length)
         : getPowerChip(view.powerResult, picked);
-  const gaps = view.findings.some((f) => f.kind === 'gap-jumpers');
+  // The status bar of a narrow window has no room for these, so they stand with the figures of the chain
+  const message = status.drawing ? 'Release to keep. Drag back to take panels off.' : status.note;
   const [hidden, setHidden] = useState({ labels: false, lengths: false });
-  const pills = !isData
-    ? POWER_PILLS_CAPTION
-    : chains.some((c) => c.endLabel)
-      ? BACKUP_PILLS_CAPTION
-      : DATA_PILLS_CAPTION;
-  const zoomForLabels = isData ? ZOOM_FOR_PORTS_CAPTION : ZOOM_FOR_CIRCUITS_CAPTION;
-  const captions = [
-    chains.length === 0
-      ? null
-      : hidden.labels
-        ? { full: `${pills.full} ${zoomForLabels.full}`, short: `${pills.short}, ${zoomForLabels.short}` }
-        : pills,
-    gaps ? (hidden.lengths ? GAPS_ZOOM_CAPTION : GAPS_CAPTION) : null,
-    hasPanelLabels(layout, transform.scale) ? null : EDGE_NUMBERS_CAPTION,
-    getUnitGroups(layout, chains) ? UNIT_LINES_CAPTION : null,
-    rear ? REAR_NUMBERS_CAPTION : null,
-  ].filter((caption) => caption !== null);
-  // The one line of a short stage is cut at its end: what matters for the wiring goes first
-  if (short && rear) captions.unshift(...captions.splice(-1));
+  const captions = getCaptions({
+    power: !isData,
+    backup: chains.some((c) => c.endLabel),
+    chains: chains.length > 0,
+    hiddenLabels: hidden.labels,
+    gaps: view.findings.some((f) => f.kind === 'gap-jumpers'),
+    hiddenLengths: hidden.lengths,
+    edgeNumbers: !hasPanelLabels(layout, transform.scale),
+    unitLines: getUnitGroups(layout, chains) !== null,
+    rear,
+  });
   const metrics = [
     ...getScreenMetrics(screen),
     ...(isData
@@ -172,14 +165,13 @@ export default function CablingViewport() {
       : getPowerMetrics(view.powerResult)),
   ];
   const hint = status.drawing
-    ? 'Release to keep. Drag back to take panels off.'
-    : (status.note ??
-      (picked !== null
-        ? `Drag from the end of ${chains[picked]!.label.split(' ')[0]} to extend it, elsewhere for a new chain.`
-        // Without the limit of a port there is nothing to draw against yet
-        : isData && !view.data.result.capacity
-          ? ''
-          : `Drag across panels to draw a ${isData ? 'chain' : 'circuit'}`));
+    ? ''
+    : picked !== null
+      ? `Drag from the end of ${chains[picked]!.label.split(' ')[0]} to extend it, elsewhere for a new chain.`
+      // Without the limit of a port there is nothing to draw against yet
+      : isData && !view.data.result.capacity
+        ? ''
+        : `Drag across panels to draw a ${isData ? 'chain' : 'circuit'}`;
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
@@ -206,7 +198,8 @@ export default function CablingViewport() {
           onHidden={setHidden}
         />
 
-        <div className="absolute top-3 left-3 flex flex-col items-start gap-2">
+        {/* Ends before the title, and lets the pointer through where it shows nothing */}
+        <div className="pointer-events-none absolute top-3 right-[calc(50%+7.5rem)] left-3 flex flex-col items-start gap-2">
           <SegmentedControl<CablingMode>
             aria-label="Cabling"
             value={ui.mode}
@@ -217,8 +210,14 @@ export default function CablingViewport() {
             }}
             equalWidth
             size="sm"
+            className="pointer-events-auto"
           />
-          {chip && <p className="rounded-control bg-panel px-2.5 py-1 text-caption text-fg tabular">{chip}</p>}
+          {(chip || message) && (
+            <div className="rounded-control bg-panel px-2.5 py-1 text-caption tabular">
+              {chip && <p className="text-fg">{chip}</p>}
+              {message && <p className="text-fg-muted">{message}</p>}
+            </div>
+          )}
         </div>
         <SegmentedControl<StageSide>
           aria-label="Side of the screen"
@@ -243,16 +242,22 @@ export default function CablingViewport() {
           </div>
         </div>
 
-        <StageCaptions ref={captionsRef} lines={captions} notice={!isData} short={short} />
+        <StageCaptions
+          ref={captionsRef}
+          screen={{ gaps: screen.removedPanels.length > 0, units: units > 1 }}
+          lines={captions}
+          notice={!isData}
+          short={short}
+        />
         {empty && (
           // A spacer that gives way keeps the message inside the stage, whatever its height
           <div
             className="pointer-events-none absolute inset-x-6 flex flex-col items-center"
-            style={{ top: BELOW_TITLE, bottom: STAGE_ROOM.toolbar + (short ? SHORT_ROOM.captions : 0) }}
+            style={{ top: BELOW_TITLE, bottom: STAGE_ROOM.toolbar + captionsHeight }}
           >
             <div className="min-h-0 shrink" style={{ flexBasis: Math.max(0, emptyTop - BELOW_TITLE) }} />
             <div className="shrink-0">
-              <EmptyMessage {...empty} framed={short} />
+              <EmptyMessage {...empty} />
             </div>
           </div>
         )}
