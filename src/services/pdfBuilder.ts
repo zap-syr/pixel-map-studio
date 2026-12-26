@@ -13,6 +13,7 @@ import {
 } from '../lib/renderImages';
 import type { CanvasProject } from '../types/canvas';
 import type { CustomPage } from '../types/customPage';
+import type { OutputMap } from '../types/outputMap';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
@@ -26,6 +27,7 @@ export interface PdfBuildInput {
   canvases: readonly CanvasProject[];
   surfaces: readonly SurfaceConfig[];
   customPages: readonly CustomPage[];
+  outputMaps: readonly OutputMap[];
 }
 
 export interface PdfBuilder {
@@ -63,11 +65,11 @@ export function createPdfBuilder(): PdfBuilder {
   }
 
   async function prepare(input: PdfBuildInput, signal: AbortSignal): Promise<PdfWorkerRequest> {
-    const { options, patterns, canvases, surfaces, customPages } = input;
+    const { options, patterns, canvases, surfaces, customPages, outputMaps } = input;
     const checkAborted = () => {
       if (signal.aborted) throw createAbortError();
     };
-    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages);
+    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages, outputMaps);
     if (plan.length === 0) throw new Error('Nothing is selected for the export');
 
     const maxSide = getPrintImageSide(options.paperSize);
@@ -125,6 +127,7 @@ export function createPdfBuilder(): PdfBuilder {
       canvases,
       surfaces,
       customPages: customPages.map((page) => ({ ...page, pictures: page.pictures.map((p) => ({ ...p, dataUrl: '' })) })),
+      outputMaps,
       images,
     };
   }

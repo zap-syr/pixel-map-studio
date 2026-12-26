@@ -48,7 +48,10 @@ export default function ExportFooter({
             error ? 'border-danger/40 bg-(--danger-bg) text-danger' : 'border-popover bg-raised text-fg-muted'
           }`}
         >
-          <span className="min-w-0 flex-1 whitespace-pre-line">{message}</span>
+          {/* A long list of failures scrolls, so that "Dismiss" stays in the window */}
+          <span className="max-h-[min(12rem,40vh)] min-w-0 flex-1 overflow-y-auto break-words whitespace-pre-line">
+            {message}
+          </span>
           {error && <IconButton label="Dismiss" icon={<X size={16} aria-hidden />} onClick={onDismissError} />}
         </div>
       )}

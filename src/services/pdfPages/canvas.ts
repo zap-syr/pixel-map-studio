@@ -10,7 +10,7 @@ import {
   type PageItem,
   type Sheet,
 } from './sheet';
-import { ROW_H, splitRows, tableItems } from './table';
+import { continuedCaption, ROW_H, splitRows, tableItems } from './table';
 
 const HEAD = ['Name', 'Position TL (px)', 'Screen resolution', 'Size', 'Panels (W x H)', 'Panel size', 'Panel resolution'];
 const FIXED_WIDTHS = [130, 100, 126, 100, 92, 112];
@@ -87,10 +87,7 @@ export function canvasSheets(measure: Measure, canvas: CanvasEntry): Sheet[] {
       if (count > 0) first.push(...tableItems(measure, AREA.x, tableY, WIDTHS, HEAD, rows));
       return;
     }
-    const suffix = ' - screens (continued)';
-    const room = AREA.w - 10 - measure(suffix, 8.5, true);
-    const shown = textItem(measure, 0, 0, name, 8.5, { bold: true, max: room })[0];
-    const caption = `${shown?.kind === 'text' ? shown.text : ''}${suffix}`;
+    const caption = continuedCaption(measure, AREA.w, name, 'screens');
     sheets.push({
       title: 'Canvas Layout',
       items: tableItems(measure, AREA.x, AREA.y, WIDTHS, HEAD, rows, caption),

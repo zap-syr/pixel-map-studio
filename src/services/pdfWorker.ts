@@ -6,6 +6,7 @@ import vfs from 'pdfmake/build/vfs_fonts';
 import type { RenderedImage } from '../lib/renderImages';
 import type { CanvasProject } from '../types/canvas';
 import type { CustomPage } from '../types/customPage';
+import type { OutputMap } from '../types/outputMap';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
@@ -20,6 +21,7 @@ export interface PdfWorkerRequest {
   surfaces: readonly SurfaceConfig[];
   /** Without picture data: the pictures are among the images. */
   customPages: readonly CustomPage[];
+  outputMaps: readonly OutputMap[];
   images: Map<string, RenderedImage>;
 }
 
@@ -60,11 +62,11 @@ async function loadFont(): Promise<PdfFont> {
 let font: Promise<PdfFont> | null = null;
 
 self.onmessage = async (event: MessageEvent<PdfWorkerRequest>) => {
-  const { options, patterns, canvases, surfaces, customPages, images } = event.data;
+  const { options, patterns, canvases, surfaces, customPages, outputMaps, images } = event.data;
   let response: PdfWorkerResponse;
   try {
     font ??= loadFont();
-    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages);
+    const plan = planPdfPages(options, patterns, canvases, surfaces, customPages, outputMaps);
     const pageStarts: Record<string, number> = {};
     const hiddenBlocks: Record<string, number> = {};
     const definition = buildDocumentDefinition(options, plan, patterns, images, await font, (sheets) => {

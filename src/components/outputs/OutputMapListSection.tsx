@@ -9,6 +9,7 @@ import { useOutputs } from '../../store/useOutputs';
 import { useOutputsUi } from '../../store/useOutputsUi';
 import { usePatterns } from '../../store/usePatterns';
 import ListSection from '../ListSection';
+import { handleRowDelete } from '../rowDelete';
 import Checkbox from '../ui/Checkbox';
 import IconButton from '../ui/IconButton';
 import ListRow from '../ui/ListRow';
@@ -74,6 +75,7 @@ export default function OutputMapListSection() {
         }}
         listProps={{
           ref: listRef,
+          onKeyDown: (e) => handleRowDelete(e, 'data-output-map-id', (id) => removeMap(id, checkedIds.has(id))),
           'aria-label': 'Output maps list',
           onScroll: (e) => setMapListScroll(e.currentTarget.scrollTop),
         }}

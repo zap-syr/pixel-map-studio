@@ -1,5 +1,6 @@
 import { sanitizeFileNamePart } from '../lib/exportPng';
 import { DEFAULT_PDF_NAME, fillTemplate } from '../lib/nameTemplate';
+import { CONTENT_REQUEST } from '../lib/pdfContent';
 import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
 import { getProjectorName, getSurfaceMetrics, getThrowDistance } from '../lib/projection';
 import { formatDecimal } from '../lib/projectionLayout';
@@ -7,6 +8,7 @@ import { describeImageSize, getSeamParts } from '../lib/projectorText';
 import { formatMetersShort, formatPixelMm } from '../lib/surfaceText';
 import type { CanvasProject } from '../types/canvas';
 import type { CustomPage } from '../types/customPage';
+import type { OutputMap } from '../types/outputMap';
 import type { PatternConfig } from '../types/pattern';
 import type { DeliverySpec, DeliverySpecField, PdfExportOptions, PdfPaperSize, PdfProjectMetadata } from '../types/pdf';
 import type { SurfaceConfig } from '../types/surface';
@@ -107,6 +109,7 @@ export type PdfPagePlan =
   | { kind: 'cover' }
   | { kind: 'screens'; screens: PatternConfig[] }
   | { kind: 'canvas'; canvas: CanvasProject }
+  | { kind: 'outputs'; map: OutputMap }
   | { kind: 'surface'; surface: SurfaceConfig }
   | { kind: 'custom'; page: CustomPage }
   | { kind: 'spec' };
@@ -123,13 +126,19 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 
 type ContentOptions = Pick<
   PdfExportOptions,
-  'layoutMode' | 'screensPerPage' | 'selectedScreenIds' | 'selectedCanvasIds' | 'selectedSurfaceIds' | 'selectedPageIds'
+  | 'layoutMode'
+  | 'screensPerPage'
+  | 'selectedScreenIds'
+  | 'selectedCanvasIds'
+  | 'selectedOutputMapIds'
+  | 'selectedSurfaceIds'
+  | 'selectedPageIds'
 >;
 
 /**
  * The pages of the selected content, in the order of the project lists: first the pages with screens (grouped
- * by the layout), then one per selected canvas, surface and custom page. A custom page without a picture is
- * left out.
+ * by the layout), then one per selected canvas, the pages of each selected output map, one per surface and custom
+ * page. A custom page without a picture and a map without outputs are left out.
  */
 export function planContentPages(
   options: ContentOptions,
@@ -137,6 +146,7 @@ export function planContentPages(
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
   customPages: readonly CustomPage[] = [],
+  outputMaps: readonly OutputMap[] = [],
 ): PdfPagePlan[] {
   const pages: PdfPagePlan[] = [];
   const selectedScreens = new Set(options.selectedScreenIds);
@@ -146,6 +156,11 @@ export function planContentPages(
 
   const selectedCanvases = new Set(options.selectedCanvasIds);
   for (const canvas of canvases) if (selectedCanvases.has(canvas.id)) pages.push({ kind: 'canvas', canvas });
+
+  const selectedMaps = new Set(options.selectedOutputMapIds);
+  for (const map of outputMaps) {
+    if (selectedMaps.has(map.id) && map.outputs.length > 0) pages.push({ kind: 'outputs', map });
+  }
 
   const selectedSurfaces = new Set(options.selectedSurfaceIds);
   for (const surface of surfaces) if (selectedSurfaces.has(surface.id)) pages.push({ kind: 'surface', surface });
@@ -164,8 +179,9 @@ export function planPdfPages(
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
   customPages: readonly CustomPage[] = [],
+  outputMaps: readonly OutputMap[] = [],
 ): PdfPagePlan[] {
-  const pages = planContentPages(options, patterns, canvases, surfaces, customPages);
+  const pages = planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps);
   if (pages.length === 0) return pages;
   if (options.includeCover) pages.unshift({ kind: 'cover' });
   if (options.includeDeliverySpec) pages.push({ kind: 'spec' });
@@ -192,11 +208,12 @@ export function validatePdfOptions(
   canvases: readonly CanvasProject[],
   surfaces: readonly SurfaceConfig[],
   customPages: readonly CustomPage[] = [],
+  outputMaps: readonly OutputMap[] = [],
 ): string[] {
   const errors: string[] = getMissingMetadata(options.metadata).map((key) => REQUIRED_METADATA[key]);
 
-  const content = planContentPages(options, patterns, canvases, surfaces, customPages);
-  if (content.length === 0) errors.push('Select at least one screen, canvas, surface or custom page.');
+  const content = planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps);
+  if (content.length === 0) errors.push(`${CONTENT_REQUEST}.`);
   const printsPictures =
     content.some((page) => page.kind === 'custom') || (options.includeCover && options.coverPictures.length > 0);
   if (options.picturesLoading && printsPictures) {

@@ -1,5 +1,5 @@
 /** Tables of the PDF pages and how their rows are split between pages (pure). */
-import { COLORS, lineItem, textItem, type Measure, type PageItem } from './sheet';
+import { COLORS, fitText, lineItem, singleLine, textItem, type Measure, type PageItem } from './sheet';
 
 export const ROW_H = 18;
 
@@ -23,6 +23,13 @@ export function splitRows(total: number, firstCapacity: number, pageCapacity: nu
   }
   chunks.push(left);
   return chunks;
+}
+
+/** "NAME - what (continued)" on one line, so that a continued page tells whose table it is; a long name is cut. */
+export function continuedCaption(measure: Measure, width: number, name: string, what: string): string {
+  const suffix = ` - ${what} (continued)`;
+  const room = width - 10 - measure(suffix, 8.5, true);
+  return `${fitText(measure, singleLine(name), room, 8.5, true).text}${suffix}`;
 }
 
 /** A table with its top left corner at (x, y): an optional caption over all columns, the header and the rows. */

@@ -6,6 +6,7 @@ import { revealInList } from '../../lib/listScroll';
 import { useCanvases } from '../../store/useCanvases';
 import { useCanvasUi } from '../../store/useCanvasUi';
 import ListSection from '../ListSection';
+import { handleRowDelete } from '../rowDelete';
 import Checkbox from '../ui/Checkbox';
 import IconButton from '../ui/IconButton';
 import ListRow from '../ui/ListRow';
@@ -70,6 +71,8 @@ export default function CanvasListSection({ checkedIds, onToggleChecked, onToggl
         }}
         listProps={{
           ref: listRef,
+          onKeyDown: (e) =>
+            handleRowDelete(e, 'data-canvas-id', canDelete ? (id) => removeCanvas(id, checkedIds.has(id)) : null),
           'aria-label': 'Canvases list',
           onScroll: (e) => setCanvasListScroll(e.currentTarget.scrollTop),
         }}

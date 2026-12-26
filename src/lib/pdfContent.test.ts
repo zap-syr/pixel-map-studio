@@ -53,8 +53,27 @@ describe('getContentRows', () => {
 
 describe('selection', () => {
   it('starts with the content of the domain the dialog was opened from', () => {
-    expect(getInitialSelection(rows, 'led')).toEqual({ screens: ['p'], canvases: ['c1'], surfaces: [], pages: [] });
-    expect(getInitialSelection(rows, 'projection')).toEqual({ screens: [], canvases: [], surfaces: ['s'], pages: [] });
+    const selection = (ids: Partial<ReturnType<typeof getInitialSelection>>) => ({
+      screens: [],
+      canvases: [],
+      outputs: [],
+      surfaces: [],
+      pages: [],
+      ...ids,
+    });
+    expect(getInitialSelection(rows, 'led')).toEqual(selection({ screens: ['p'], canvases: ['c1'] }));
+    expect(getInitialSelection(rows, 'projection')).toEqual(selection({ surfaces: ['s'] }));
+    const maps = [
+      { id: 'm1', name: 'Map 1', outputs: 3, pages: 4 },
+      { id: 'm2', name: '', outputs: 0, pages: 0 },
+    ];
+    const withMaps = getContentRows(patterns, canvases, surfaces, [], false, maps);
+    expect(withMaps.outputs).toEqual([
+      { id: 'm1', label: 'Map 1', meta: '3 outputs, 4 pages', disabled: false },
+      { id: 'm2', label: 'Untitled', meta: 'no outputs', disabled: true },
+    ]);
+    expect(getInitialSelection(withMaps, 'led').outputs).toEqual(['m1']);
+    expect(getInitialSelection(withMaps, 'projection').outputs).toEqual([]);
   });
 
   it('does not count empty canvases, so everything can be selected', () => {
@@ -67,12 +86,12 @@ describe('selection', () => {
     const partly = getInitialSelection(rows, 'led');
     expect(summarizeContent(rows, partly)).toMatchObject({ selected: 2, indeterminate: true });
     const all = toggleContentKinds(rows, partly);
-    expect(toggleContentKinds(rows, all)).toEqual({ screens: [], canvases: [], surfaces: [], pages: [] });
+    expect(toggleContentKinds(rows, all)).toEqual({ screens: [], canvases: [], outputs: [], surfaces: [], pages: [] });
   });
 
   it('toggles one section without touching the others', () => {
     const next = toggleContentKinds(rows, getInitialSelection(rows, 'led'), ['surfaces']);
-    expect(next).toEqual({ screens: ['p'], canvases: ['c1'], surfaces: ['s'], pages: [] });
+    expect(next).toEqual({ screens: ['p'], canvases: ['c1'], outputs: [], surfaces: ['s'], pages: [] });
   });
 
   it('toggles one row', () => {

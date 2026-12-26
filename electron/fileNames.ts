@@ -1,4 +1,5 @@
 /** File names that come from the renderer are never trusted as paths. */
+import { cutToBytes } from '../src/lib/names.ts';
 
 // Characters Windows does not allow in names, and the separators of both systems
 const BAD_CHARS = /[<>:"/\\|?*]/g;
@@ -21,18 +22,6 @@ export function extensionOf(fileName: string): string {
 
 function replaceControlChars(text: string): string {
   return Array.from(text, (char) => (char.charCodeAt(0) < 32 ? '_' : char)).join('');
-}
-
-/** The start of the text that fits, without half a character at the end. */
-function cutToBytes(text: string, maxBytes: number): string {
-  let bytes = 0;
-  let end = 0;
-  for (const char of text) {
-    bytes += Buffer.byteLength(char);
-    if (bytes > maxBytes) break;
-    end += char.length;
-  }
-  return text.slice(0, end);
 }
 
 /** A plain file name with one of the saved extensions, or null when nothing usable was given. */
