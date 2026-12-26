@@ -97,7 +97,7 @@ describe('what is typed', () => {
   });
 
   it('knows whether a text says its unit', () => {
-    for (const text of ['26\'', '3"', '26\u2019', '8 m', '8000mm', '5 ft', '12 in']) expect(hasLengthMark(text), text).toBe(true);
+    for (const text of ['26\'', '3"', '26\u2019', '8 m', '800 cm', '8000mm', '5 ft', '12 in']) expect(hasLengthMark(text), text).toBe(true);
     for (const text of ['8', '8,5', '1 000', 'from', '']) expect(hasLengthMark(text), text).toBe(false);
   });
 });

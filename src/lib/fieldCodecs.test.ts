@@ -14,15 +14,35 @@ describe('a length field in meters', () => {
     expect(codec.check('8,5', size)).toEqual({ kind: 'ok', value: 8.5 });
     expect(codec.check('1 000', size)).toEqual({ kind: 'error', message: 'Not a number' });
     expect(codec.check('0.05', size)).toEqual({ kind: 'error', message: 'min 0.1' });
-    expect(codec.rejects('25,000', size)).toBe(true);
     expect(codec.step(8, -1, size)).toBeCloseTo(7.9);
+  });
+
+  it('takes a value that reads the same as the same, so that the exact one is kept', () => {
+    expect(codec.same(15.599999999, 15.6)).toBe(true);
+    expect(codec.same(8.001, 8)).toBe(true);
+    expect(codec.same(15.61, 15.6)).toBe(false);
+    // Also without a revert handler, as in feet
+    expect(codec.keepsOriginal).toBe(true);
   });
 
   it('takes feet and inches too', () => {
     expect(codec.check('26\' 3"', size)).toEqual({ kind: 'ok', value: 8.001 });
     expect(codec.check('3000\'', size)).toEqual({ kind: 'clamped', value: 500, limit: 'max' });
     expect(codec.check('1"', size)).toEqual({ kind: 'error', message: 'min 0.1' });
-    expect(codec.rejects('26\' 3"', size)).toBe(false);
+  });
+});
+
+describe('centimeters and millimeters', () => {
+  it('are lengths in both units', () => {
+    for (const units of ['metric', 'imperial'] as const) {
+      const codec = lengthCodec(units, 2, 0.1);
+      expect(codec.check('800 cm', size), units).toEqual({ kind: 'ok', value: 8 });
+      expect(codec.check('800cm', size), units).toEqual({ kind: 'ok', value: 8 });
+      expect(codec.check('8000 mm', size), units).toEqual({ kind: 'ok', value: 8 });
+      // Half a mark is refused, so leaving it brings back the value from before
+      expect(codec.check('800 c', size).kind, units).toBe('error');
+      expect(typed(codec, '800 cm', size), units).toBe(8);
+    }
   });
 });
 
@@ -50,7 +70,7 @@ describe('a length field in feet', () => {
   it('refuses nothing and below where the value must be above zero', () => {
     const tiny: NumberRules = { min: 0.01, max: 100, integer: false };
     expect(codec.check('0', tiny).kind).toBe('error');
-    expect(codec.rejects('26 3', size)).toBe(true);
+    expect(codec.check('26 3', size).kind).toBe('error');
   });
 
   it('steps an inch, a foot with Shift, from the whole inch', () => {

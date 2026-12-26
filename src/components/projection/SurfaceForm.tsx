@@ -113,6 +113,8 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
           disabled={single}
           value={metrics.overlap * 100}
           {...edit.field}
+          // Typing the automatic value is how it is taken over as a manual one
+          retypeWrites
           onChange={(percent) => edit.change(manualOverlapPatch(percent / 100))}
         />
         <NumberField
@@ -124,6 +126,7 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
           disabled={single}
           value={Math.round(metrics.overlap * base)}
           {...edit.field}
+          retypeWrites
           onChange={(px) => edit.change(manualOverlapPatch(px / base))}
         />
       </div>

@@ -26,15 +26,6 @@ const NUMBER_TEXT = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)(e[+-]?\d+)?$/i;
 const COMMA_THOUSANDS = /,000(?!\d)/;
 
 /**
- * Whether a text looks like one number written with group separators: "1,000", "1,000.5", "1 000". Typed key by
- * key, its first digits have been committed already, so the whole edit has to be undone.
- */
-export function isGroupedText(text: string): boolean {
-  const trimmed = text.trim();
-  return COMMA_THOUSANDS.test(trimmed) || /\d[\s.,']\d+[\s.,']\d|\d\s+\d|\d'\d/.test(trimmed);
-}
-
-/**
  * The number a field text means: one comma or point is the decimal separator, whatever the locale of the browser.
  * NaN for anything else, so that "25,000" or "1 000" can never become a different number silently.
  */

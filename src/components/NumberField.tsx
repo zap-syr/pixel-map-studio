@@ -45,6 +45,8 @@ interface NumberFieldProps {
    * call this instead of writing the old number back.
    */
   onRevert?: () => void;
+  /** Typing the number the field already reads is a change too, where writing it does more than keep the number. */
+  retypeWrites?: boolean;
   /**
    * Makes the field one that may stay empty; `value` means nothing while `empty`. A `required` one says so as long
    * as it is empty.
@@ -58,8 +60,9 @@ const NOTICE_MS = 2000;
 /**
  * Numeric input that keeps its own text state, so an empty or partially typed value never reaches the app
  * state. Only valid numbers within the bounds are committed; a number above `max` is clamped and the field says
- * so for a moment (a codec may leave the text as typed until then).An invalid entry (empty, below `min`, decimals in a whole-number field) turns the border red
- * with a short reason, and the text goes back to the current value on blur. Messages take the place of the unit
+ * so for a moment (a codec may leave the text as typed until then). An invalid entry (empty, below `min`, decimals in
+ * a whole-number field) turns the border red with a short reason, and leaving it brings back the value from before the
+ * edit, not one that was committed on the way to it. Messages take the place of the unit
  * inside the field, so nothing around the field moves. Stepper buttons and arrow keys commit at once; Escape
  * goes back to the value the field had when it got the focus.
  */
@@ -82,6 +85,7 @@ export default function NumberField({
   onFocus,
   onBlur,
   onRevert,
+  retypeWrites = false,
   optional,
 }: NumberFieldProps) {
   const id = useId();
@@ -144,7 +148,8 @@ export default function NumberField({
     const before = focusValue.current;
     // What reads as before is no change: the exact value stays, not its rounded form, and so does whatever else
     // `onRevert` puts back
-    if (focused && (codec.keepsOriginal || onRevert) && before !== null && codec.same(next, before)) {
+    const keeps = !retypeWrites && (codec.keepsOriginal || onRevert !== undefined);
+    if (focused && keeps && before !== null && codec.same(next, before)) {
       // Nothing of this edit stays to undo
       markRevert();
       restore();
@@ -160,8 +165,12 @@ export default function NumberField({
     setText(next);
     if (optional && next.trim() === '') {
       setNotice(null);
-      dirty.current = true;
-      optional.onClear();
+      // Empty as it was at focus is no change: what the typing took with it comes back, instead of being cleared
+      if (focusValue.current === null && onRevert) revert();
+      else {
+        dirty.current = true;
+        optional.onClear();
+      }
       return;
     }
     const check = codec.check(next, rules);
@@ -227,7 +236,8 @@ export default function NumberField({
   const reason = typed?.kind === 'error' ? typed.message : null;
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
   const missing = optional?.required && empty && (focused ? text : shown) === '' ? 'Required' : null;
-  const error = reason !== null && text !== shown ? reason : missing;
+  const refused = reason !== null && text !== shown;
+  const error = refused ? reason : missing;
   const message = error ?? notice?.text ?? null;
   const beside = error !== null && fitsBesideStepper(error);
 
@@ -271,8 +281,8 @@ export default function NumberField({
             onFocus?.();
           }}
           onBlur={() => {
-            // "1,000" must not leave behind the 1 that was committed on the way to it
-            if (dirty.current && !(optional && text.trim() === '') && codec.rejects(text, rules)) revert();
+            // "1,000" or "800 c" must not leave behind what was committed on the way to it
+            if (dirty.current && refused) revert();
             pendingWrite.current = null;
             setFocused(false);
             onBlur?.();

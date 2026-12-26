@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clampNotice, getDueWrite, getKeyStep, getStepBase, isGroupedText, stepNumber, validateNumberInput,
+  clampNotice, getDueWrite, getKeyStep, getStepBase, stepNumber, validateNumberInput,
 } from './numberInput';
 
 const whole = { min: 1, max: 1000, integer: true };
@@ -144,11 +144,6 @@ describe('validateNumberInput', () => {
         expect(validateNumberInput(text, rules)).toEqual({ kind: 'error', message: 'Not a number' });
       }
     }
-  });
-
-  it('knows a grouped number from other wrong text', () => {
-    for (const text of ['1,000', '25,000', '1,000.5', '1.000,5', '1 000', "1'000"]) expect(isGroupedText(text)).toBe(true);
-    for (const text of ['', '2,5', '1.500', '1,125', '1,', '2..5', 'abc', '12a']) expect(isGroupedText(text)).toBe(false);
   });
 
   it('has no lower or upper bound when null or missing', () => {

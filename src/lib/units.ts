@@ -67,7 +67,9 @@ const NUMBER = String.raw`(\d+(?:[.,]\d*)?|[.,]\d+)`;
 const INCH = String.raw`(?:"|in|inch|inches)`;
 const FEET_TEXT = new RegExp(String.raw`^([+-])?\s*${NUMBER}\s*(?:'|ft|feet|foot)\s*(?:${NUMBER}\s*${INCH}?)?$`);
 const INCH_TEXT = new RegExp(String.raw`^([+-])?\s*${NUMBER}\s*${INCH}$`);
-const METRIC_TEXT = new RegExp(String.raw`^([+-])?\s*${NUMBER}\s*(m|mm)$`);
+const METRIC_TEXT = new RegExp(String.raw`^([+-])?\s*${NUMBER}\s*(m|cm|mm)$`);
+/** Meters in one of each metric mark. */
+const METRIC_M: Record<string, number> = { m: 1, cm: 0.01, mm: 0.001 };
 const BARE_TEXT = new RegExp(String.raw`^([+-])?\s*${NUMBER}$`);
 /** `26 3`: feet and inches without their marks. A group of a thousand (`1 000`) is not one. */
 const SPACED_TEXT = /^(\d+)\s+(\d|1[01])$/;
@@ -76,13 +78,13 @@ const THOUSANDS_APOSTROPHE = /(\d)'(?=\d{3})/g;
 
 /** Whether a text says its own unit, so that it is not just a number. */
 export const hasLengthMark = (text: string): boolean =>
-  /['"]|\d\s*(?:ft|feet|foot|in|inch|inches|m|mm)$/i.test(asciiMarks(text).trim());
+  /['"]|\d\s*(?:ft|feet|foot|in|inch|inches|m|cm|mm)$/i.test(asciiMarks(text).trim());
 
 export type LengthText = { kind: 'ok'; meters: number } | { kind: 'error'; message: string };
 
 /**
- * The length a typed text means: `26' 3"`, `26ft 3in`, `26.25'`, `315"`, `8 m`, `8000 mm` or a bare number in the
- * unit of the setting. A decimal comma works like a point; group separators are refused.
+ * The length a typed text means: `26' 3"`, `26ft 3in`, `26.25'`, `315"`, `8 m`, `800 cm`, `8000 mm` or a bare number
+ * in the unit of the setting. A decimal comma works like a point; group separators are refused.
  */
 export function parseLength(text: string, units: Units): LengthText {
   const clean = asciiMarks(text).trim().toLowerCase();
@@ -114,7 +116,7 @@ export function parseLength(text: string, units: Units): LengthText {
     }
     meters = first * M_PER_FOOT + second * M_PER_INCH;
   } else if (inch) meters = first * M_PER_INCH;
-  else if (metric) meters = metric[3] === 'mm' ? first / 1000 : first;
+  else if (metric) meters = first * METRIC_M[metric[3]!]!;
   else meters = units === 'imperial' ? first * M_PER_FOOT : first;
   return { kind: 'ok', meters: trimConversion(match[1] === '-' ? -meters : meters) };
 }

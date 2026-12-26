@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import {
-  BUILT_IN_PANEL_PRESETS, OWN_VALUES_TEXT, PRESET_STATUS_TEXT, connectorChoices, dropPresetSource, formatPresetPower,
-  matchPanelPreset,
+  BUILT_IN_PANEL_PRESETS, OWN_PRESET_TEXT, OWN_VALUES_TEXT, PRESET_STATUS_TEXT, connectorChoices, dropPresetSource,
+  formatPresetPower, matchPanelPreset,
 } from '../../lib/cabling/panelPresets';
 import { formatPanelSummary } from '../../lib/cabling/text';
 import { leaveField } from '../../lib/domFocus';
@@ -123,6 +123,7 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
           <p className={`col-start-1 row-start-1 ${panel.preset === '' && panel.maxW !== null ? '' : 'invisible'}`}>
             {OWN_VALUES_TEXT}
           </p>
+          <p className={`col-start-1 row-start-1 ${match && !builtIn ? '' : 'invisible'}`}>{OWN_PRESET_TEXT}</p>
         </div>
       </div>
 

@@ -97,8 +97,9 @@ export default function ViewportStatusBar({
 
         {notices.length > 0 && (
           <div
-            className={`-my-0.5 ml-2.5 -mr-0.5 flex min-w-0 overflow-hidden p-0.5 ${
-              noticesFirst ? 'shrink-0 gap-2' : 'shrink-[10000000000] gap-3'
+            // Chips that come first are set closer, so that the facts before them stay whole at 1024 px
+            className={`-my-0.5 -mr-0.5 flex min-w-0 overflow-hidden p-0.5 ${
+              noticesFirst ? 'ml-1.5 shrink-0 gap-1.5' : 'ml-2.5 shrink-[10000000000] gap-3'
             }`}
           >
             {notices.map((notice) => {

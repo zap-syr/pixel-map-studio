@@ -73,6 +73,8 @@ const VALUES = Object.keys(createPanelPower()).filter((key) => key !== 'preset')
 
 /** Said under the preset once the values are no preset's. */
 export const OWN_VALUES_TEXT = 'Your own values. Check them against the data sheet of your panel.';
+/** Under a preset that the user has saved. */
+export const OWN_PRESET_TEXT = 'Your own preset. Check its values against the data sheet of your panel.';
 
 /** The figures printed beside the source. The connector and the power factor are not figures of a source. */
 const SOURCED = ['maxW', 'avgW', 'weightKg', 'makerChain230', 'makerChain120'] as const;

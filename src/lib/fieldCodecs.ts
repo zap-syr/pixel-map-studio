@@ -5,7 +5,6 @@
 import {
   BIG_STEP,
   clampNotice,
-  isGroupedText,
   stepNumber,
   validateNumberInput,
   type NumberCheck,
@@ -47,8 +46,6 @@ export interface NumberCodec {
    * mark may still be to come (`600"` passes through 600).
    */
   clampedText: (max: number) => string | null;
-  /** Whether a text that was left in the field takes the whole edit back. */
-  rejects: (text: string, rules: NumberRules) => boolean;
 }
 
 const clamp = (value: number, { min, max }: NumberRules): number =>
@@ -66,7 +63,6 @@ export function plainCodec(digits?: number, step = 1): NumberCodec {
     same: (a, b) => a === b,
     keepsOriginal: false,
     clampedText: String,
-    rejects: isGroupedText,
   };
 }
 
@@ -78,6 +74,9 @@ export function lengthCodec(units: Units, digits?: number, step = 1): NumberCode
       ...plain,
       suffix: 'm',
       clampedText: () => null,
+      // Also a length that is only shown rounded, as one that was entered in feet or calculated
+      same: (a, b) => plain.format(a) === plain.format(b),
+      keepsOriginal: true,
       check: (text, rules) => {
         if (!hasLengthMark(text)) return validateNumberInput(text, rules);
         const length = parseLength(text, units);
@@ -85,11 +84,6 @@ export function lengthCodec(units: Units, digits?: number, step = 1): NumberCode
         if (rules.min != null && length.meters < rules.min) return { kind: 'error', message: `min ${rules.min}` };
         if (rules.max != null && length.meters > rules.max) return { kind: 'clamped', value: rules.max, limit: 'max' };
         return { kind: 'ok', value: length.meters };
-      },
-      rejects: (text, rules) => {
-        if (!hasLengthMark(text)) return isGroupedText(text);
-        const length = parseLength(text, units);
-        return length.kind === 'error' || (rules.min != null && length.meters < rules.min);
       },
     };
   }
@@ -120,7 +114,6 @@ export function lengthCodec(units: Units, digits?: number, step = 1): NumberCode
     same: (a, b) => formatFeet(a) === formatFeet(b),
     keepsOriginal: true,
     clampedText: () => null,
-    rejects: (text, rules) => check(text, rules).kind === 'error',
   };
 }
 
