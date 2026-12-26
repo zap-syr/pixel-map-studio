@@ -31,7 +31,9 @@ describe('file commands', () => {
 
   it('adds Save as in a browser that writes files, and nothing else', () => {
     const writing = fileMenu('web', true);
-    expect(writing.map((e) => e.id)).toEqual(fileMenu('windows').slice(0, -2).map((e) => e.id));
+    const windows = fileMenu('windows').slice(0, -2).map((e) => e.id);
+    // Recent files need paths, which only the desktop app has
+    expect(writing.map((e) => e.id)).toEqual(windows.filter((id) => id !== 'openRecent'));
     expect(matchFileShortcut(press('S', { ctrlKey: true, shiftKey: true }), false, writing)).toBe('saveAs');
     expect(matchFileShortcut(press('n', { ctrlKey: true }), false, writing)).toBeNull();
   });
@@ -40,6 +42,7 @@ describe('file commands', () => {
     expect(listed('windows')).toEqual([
       'New project Ctrl+N',
       'Open... Ctrl+O',
+      'Open recent',
       'Add from file...',
       '|',
       'Save Ctrl+S',
@@ -64,6 +67,7 @@ describe('file commands', () => {
     expect(listed('mac')).toEqual([
       'New Project Ctrl+N',
       'Open... Ctrl+O',
+      'Open Recent',
       'Add from File...',
       '|',
       'Close Window Ctrl+W',

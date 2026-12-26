@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { FileDown, FileInput, FilePlus, FolderOpen, Save, Settings, X } from 'lucide-react';
+import { FileDown, FileInput, FilePlus, FolderOpen, History, Save, Settings, X } from 'lucide-react';
 import { AUTOSAVE_KEY, RESTORED_NOTICE } from '../lib/autosave';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen } from '../lib/domFocus';
@@ -29,16 +29,17 @@ import { useProject } from '../store/useProject';
 import { MAP_LIMIT_MESSAGE, MAX_OUTPUT_MAPS } from '../lib/outputMap/formats';
 import { useOutputs } from '../store/useOutputs';
 import { MAX_CUSTOM_PAGES, PAGE_LIMIT_MESSAGE } from '../types/customPage';
-import type { CloseAnswer, DocumentRef, OpenResult } from '../types/desktop';
+import type { CloseAnswer, DocumentRef, OpenResult, RecentFile } from '../types/desktop';
 import { MAX_PROJECT_BYTES, PROJECT_FILE_EXTENSION, type ProjectData } from '../types/project';
 import { readPendingProjectName } from './projectNameDom';
-import { FileQuestionDialog, SaveChangesDialog } from './ProjectQuestions';
+import { FileQuestionDialog, MissingFileDialog, SaveChangesDialog } from './ProjectQuestions';
 import { useDesktopFiles, type DesktopFileActions } from './useDesktopFiles';
 import MenuBar from './MenuBar';
 import Button from './ui/Button';
 import Dialog from './ui/Dialog';
 import IconButton from './ui/IconButton';
 import type { MenuEntry } from './ui/Menu';
+import { CLEAR_RECENT_ID, recentRows } from './recentMenu';
 import { isMacPlatform } from './ui/textHelpers';
 
 const NOTICE_MS = 6000;
@@ -64,6 +65,7 @@ const ICONS: Record<FileCommandId, ReactNode> = {
   open: <FolderOpen size={16} aria-hidden />,
   addFromFile: <FileInput size={16} aria-hidden />,
   closeWindow: null,
+  openRecent: <History size={16} aria-hidden />,
   save: <Save size={16} aria-hidden />,
   saveAs: null,
   exportPdf: <FileDown size={16} aria-hidden />,
@@ -177,6 +179,16 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     restoredEarlier ? { kind: 'warning', text: RESTORED_NOTICE } : null,
   );
   const [dragging, setDragging] = useState(false);
+  const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
+  /** A recent file that was asked for and is not there. */
+  const [gone, setGone] = useState<Extract<OpenResult, { status: 'missing' }> | null>(null);
+  /** The last recent file that was chosen: an answer for an earlier one is dropped. */
+  const recentChoice = useRef(0);
+  useEffect(() => {
+    const desktop = getDesktop();
+    desktop?.onRecentFiles(setRecentFiles);
+    return () => desktop?.onRecentFiles(null);
+  }, []);
 
   // The focus goes back to File: a dialog can also come from a dropped file or a shortcut, with no opener. Where
   // there is no File button it stays on the body, from which the shortcuts work too
@@ -344,6 +356,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     if (opened.status === 'none') return;
     setMessage(null);
     if (opened.status === 'error') setMessage({ kind: 'error', text: opened.message });
+    else if (opened.status === 'missing') setGone(opened);
     else {
       const save = runningSave.current;
       // Read while the file was being written: what was read may be what the save replaces
@@ -546,12 +559,27 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     else replaceWith(target, note);
   };
 
+  /** An entry of the recent files. It is read first, so a missing one leaves the project as it is. */
+  const openRecent = async (id: string) => {
+    const desktop = getDesktop();
+    if (!desktop || confirming.running()) return;
+    setMessage(null);
+    const choice = ++recentChoice.current;
+    const replacedBefore = replaceCount.current;
+    // A drive that does not answer can take long: nothing waits for it, and what comes too late is dropped
+    const opened = await desktop.openRecentFile(id).catch(() => undefined);
+    if (!opened || choice !== recentChoice.current || replaceCount.current !== replacedBefore) return;
+    // Like a file from the system: after a dialog or a save that is in the way by now
+    latest.current.takeExternal(opened);
+  };
+
   const run: Record<FileCommandId, () => void> = {
     new: () => {
       setMessage(null);
       requestReplace('new');
     },
     open: () => void openPicker('replace'),
+    openRecent: () => {},
     addFromFile: () => void openPicker('add'),
     save: () => void save(),
     saveAs: () => void save(true),
@@ -569,7 +597,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const openWaiting = () => {
     const opened = waiting.current;
     if (!opened) return;
-    if (opened.status === 'opened' && busy()) {
+    // A missing file comes with a dialog, which waits as a file does
+    if ((opened.status === 'opened' || opened.status === 'missing') && busy()) {
       waited.current = true;
       // True whether a dialog, a save or the wait of New or Open is in the way
       const text = `"${opened.fileName}" opens after the current step.`;
@@ -587,6 +616,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       return;
     }
     waiting.current = null;
+    waited.current = false;
     takeOpened(opened, 'replace');
   };
 
@@ -661,22 +691,45 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   };
   const actions = useRef(desktopActions);
 
-  const menuItems: MenuEntry[] = entries.map((entry) =>
-    entry.type === 'separator'
-      ? entry
-      : {
-          type: 'item',
-          id: entry.id,
-          label: entry.label,
-          shortcut: entry.shortcut,
-          icon: ICONS[entry.id],
-          onSelect: () => {
-            // The menu has just put the focus back on File
-            returnedAt.current = clock();
-            run[entry.id]();
-          },
-        },
-  );
+  const menuItems: MenuEntry[] = entries.map((entry) => {
+    if (entry.type === 'separator') return entry;
+    const { id, label, shortcut } = entry;
+    if (id === 'openRecent') {
+      return {
+        type: 'submenu',
+        id,
+        label,
+        icon: ICONS[id],
+        // As wide as File, whatever the names are
+        menuClassName: 'min-w-60 max-w-60',
+        onOpen: () => getDesktop()?.checkRecentFiles(),
+        items: recentRows(recentFiles).map((row) =>
+          row.type === 'separator'
+            ? row
+            : {
+                ...row,
+                onSelect: () => {
+                  returnedAt.current = clock();
+                  if (row.id === CLEAR_RECENT_ID) getDesktop()?.clearRecentFiles();
+                  else void latest.current.openRecent(row.id);
+                },
+              },
+        ),
+      };
+    }
+    return {
+      type: 'item',
+      id,
+      label,
+      shortcut,
+      icon: ICONS[id],
+      onSelect: () => {
+        // The menu has just put the focus back on File
+        returnedAt.current = clock();
+        run[id]();
+      },
+    };
+  });
 
   // Keep the latest handlers for the window listeners and for what finishes later
   const handlers = {
@@ -690,6 +743,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     readBack,
     save,
     openWaiting,
+    openRecent,
+    takeExternal,
     run,
     entries,
   };
@@ -894,6 +949,23 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
                 </Button>
               </div>
             </Dialog>
+          )}
+
+          {gone && (!fileQuestion || fileQuestion.onTop) && (
+            <MissingFileDialog
+              key="gone"
+              fileName={gone.fileName}
+              folder={gone.folder}
+              onRemove={() => {
+                getDesktop()?.removeRecentFile(gone.recent);
+                setGone(null);
+                focusMenu();
+              }}
+              onKeep={() => {
+                setGone(null);
+                focusMenu();
+              }}
+            />
           )}
 
           {fileQuestion && (

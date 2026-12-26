@@ -32,7 +32,7 @@ const electron = vi.hoisted(() => ({
 }));
 
 vi.mock('electron', () => ({
-  app: { getPath: () => electron.userData },
+  app: { getPath: () => electron.userData, addRecentDocument: () => {}, clearRecentDocuments: () => {} },
   BrowserWindow: { fromWebContents: () => ({ id: 1, isDestroyed: () => false, flashFrame: () => {} }) },
   ipcMain: {
     handle: (channel: string, run: (event: unknown, ...args: unknown[]) => Promise<unknown>) =>

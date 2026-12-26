@@ -12,6 +12,14 @@ const base: PlacementInput = {
 };
 
 describe('computePlacement', () => {
+  it('places beside the trigger, level with it, and on the left only where the right has no room', () => {
+    const beside: PlacementInput = { ...base, side: 'right', offset: 1, shift: -5 };
+    expect(computePlacement(beside)).toMatchObject({ x: 301, y: 95, side: 'right' });
+    expect(computePlacement({ ...beside, anchor: { x: 700, y: 100, width: 200, height: 32 } }).x).toBe(499);
+    // Moved up where it would reach past the window
+    expect(computePlacement({ ...beside, anchor: { x: 100, y: 700, width: 200, height: 32 } }).y).toBe(800 - 8 - 300);
+  });
+
   it('places below the trigger when there is room', () => {
     const p = computePlacement(base);
     expect(p.side).toBe('bottom');

@@ -67,7 +67,23 @@ export interface DocumentRef {
 export type OpenResult =
   | { status: 'opened'; id: string; fileName: string; data: Uint8Array; revision: string }
   | { status: 'none' }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string }
+  /** A recent file that is not where it was; `recent` names its entry of the list. */
+  | { status: 'missing'; recent: string; fileName: string; folder: string };
+
+/** One entry of the list of recent files, as the menu shows it. */
+export interface RecentFile {
+  /** Names the entry: the page asks for this, and the main process knows the file. */
+  id: string;
+  name: string;
+  /** What tells it from another file of the same name. */
+  folder?: string;
+  /** To be shown only. */
+  path: string;
+  missing: boolean;
+  /** The file of the project on screen. */
+  current: boolean;
+}
 
 export interface SaveProjectRequest {
   /** The file of the project, null when it has none. */
@@ -153,6 +169,14 @@ export interface DesktopBridge {
   takeExternalProject: () => Promise<OpenResult>;
   /** `handler` is called now and whenever the system asks to open a file. */
   onExternalProject: (handler: (() => void) | null) => void;
+  /** `handler` is called with the recent files now and whenever they change. */
+  onRecentFiles: (handler: ((files: RecentFile[]) => void) | null) => void;
+  /** Looks again whether the files are there; what changes comes to that handler. */
+  checkRecentFiles: () => void;
+  openRecentFile: (id: string) => Promise<OpenResult>;
+  removeRecentFile: (id: string) => void;
+  /** Empties the list, and those of the system. */
+  clearRecentFiles: () => void;
   onClosing: (handlers: ClosingHandlers | null) => void;
   /** As the close button of the window does. */
   closeWindow: () => void;

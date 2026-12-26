@@ -2,9 +2,10 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { appMenus, editMenu, isHistoryCommand, type CommandId, type EditCommandId } from '../src/lib/appCommands.ts';
 import { APP_INFO } from '../src/lib/appInfo.ts';
-import { SETTINGS_ENTRY, type MenuListEntry } from '../src/lib/fileCommands.ts';
-import type { EditMenuState, MenuState } from '../src/types/desktop.ts';
+import { clearRecentLabel, NO_RECENT_LABEL, SETTINGS_ENTRY, type MenuListEntry } from '../src/lib/fileCommands.ts';
+import type { EditMenuState, MenuState, RecentFile } from '../src/types/desktop.ts';
 import { worksWithoutWindow } from './commandQueue.ts';
+import { macLabel } from './recentList.ts';
 
 export const menuItemId = (id: CommandId) => `menu-${id}`;
 
@@ -15,6 +16,7 @@ export interface MacMenuState {
   /** A file or message dialog of the system is open. */
   systemDialog: boolean;
   page: MenuState | null;
+  recent: readonly RecentFile[];
 }
 
 const EDIT_FLAGS = [
@@ -31,6 +33,9 @@ export interface MacMenuHandlers {
   run: (id: CommandId) => void;
   toggleFullScreen: () => void;
   openLink: (url: string) => void;
+  /** An entry of the recent files, by its id. */
+  openRecent: (id: string) => void;
+  clearRecent: () => void;
 }
 
 /** What the page sent, or null when it is not a state. */
@@ -65,12 +70,35 @@ function isEnabled(id: CommandId, { hasWindow, page }: MacMenuState): boolean {
   return true;
 }
 
+/**
+ * Our own list, not the role of the system, so it is the same on both systems. A system menu has one tone and no
+ * tooltip: a missing file looks like any other, and choosing it says so.
+ */
+function recentSubmenu(
+  { recent }: MacMenuState,
+  { openRecent, clearRecent }: MacMenuHandlers,
+): MenuItemConstructorOptions[] {
+  const files: MenuItemConstructorOptions[] = recent.map((file) => ({
+    label: macLabel(file),
+    ...(file.current
+      ? { type: 'checkbox' as const, checked: true, enabled: false }
+      : { click: () => openRecent(file.id) }),
+  }));
+  return [
+    ...(files.length > 0 ? files : [{ label: NO_RECENT_LABEL, enabled: false }]),
+    { type: 'separator' },
+    { label: clearRecentLabel(true), enabled: recent.length > 0, click: clearRecent },
+  ];
+}
+
 function item(
   entry: Extract<MenuListEntry<CommandId>, { type: 'command' }>,
   state: MacMenuState,
-  { run, toggleFullScreen, openLink }: MacMenuHandlers,
+  handlers: MacMenuHandlers,
 ): MenuItemConstructorOptions {
+  const { run, toggleFullScreen, openLink } = handlers;
   const { id, label, shortcut, url } = entry;
+  if (id === 'openRecent') return { id: menuItemId(id), label, submenu: recentSubmenu(state, handlers) };
   const common: MenuItemConstructorOptions = {
     id: menuItemId(id),
     label,

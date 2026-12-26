@@ -25,6 +25,19 @@ import {
   type DocumentEntry,
 } from './documents.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
+import {
+  checkRecent,
+  clearRecent,
+  isGone,
+  loadRecent,
+  markRecent,
+  noteRecent,
+  recentEntry,
+  recentFiles,
+  recentStored,
+  removeRecent,
+  setCurrentRecent,
+} from './recentFiles.ts';
 import { codeOf, createStoredFile, handleTrusted, rememberFolder, startFolder, writeSafely } from './saving.ts';
 
 /** The extension as the dialogs of Electron take it, without the dot. */
@@ -33,7 +46,9 @@ const PROJECT_TYPE = SAVE_TYPES[EXTENSION] ?? EXTENSION;
 const NOT_WRITTEN: SaveProjectResult = { status: 'error', message: 'There is nothing to write' };
 
 let registry = createRegistry();
-let external: string | null = null;
+/** A file the system asked to open, or an entry of the recent files chosen in the system menu. */
+export type ExternalProject = string | { recent: string };
+let external: ExternalProject | null = null;
 
 /** A list that cannot be stored costs the binding after a restart, never a file. */
 const documentsFile = createStoredFile('documents.json');
@@ -50,16 +65,21 @@ function remember(entry: DocumentEntry): void {
 let bound: { id: string | null } | undefined;
 const boundFile = createStoredFile('current-document.json');
 
-/** Also for the id it has: every save says it, so a note that could not be written is written then. */
+/**
+ * Also for the id it has: every save says it, so a note that could not be written is written then. A file that is
+ * the project's, opened or saved, is a recent one.
+ */
 function bind(id: unknown): void {
   if (id !== null && !isDocumentId(id)) return;
   bound = { id };
   boundFile.write(JSON.stringify(bound));
+  const path = registry.get(id)?.path;
+  if (path) noteRecent(path);
 }
 
 /** Lets the app quit only after these files are written. */
 export const documentsStored = async (): Promise<void> => {
-  await Promise.all([documentsFile.written(), boundFile.written()]);
+  await Promise.all([documentsFile.written(), boundFile.written(), recentStored()]);
 };
 
 async function readProjectFile(path: string, id: string = randomUUID()): Promise<OpenResult> {
@@ -93,6 +113,17 @@ async function openProject(window: BrowserWindow): Promise<OpenResult> {
 async function openDroppedProject(path: unknown): Promise<OpenResult> {
   if (typeof path !== 'string' || !isAbsolute(path) || !isOpenable(path)) return { status: 'none' };
   return readProjectFile(path);
+}
+
+/** An entry of the recent files: the page names it, the path is that of the list. */
+async function openRecent(id: unknown): Promise<OpenResult> {
+  const entry = recentEntry(id);
+  if (!entry || !isOpenable(entry.path)) return { status: 'none' };
+  const gone = await stat(entry.path).then(() => false, isGone);
+  markRecent(entry.id, gone);
+  if (gone) return { status: 'missing', recent: entry.id, fileName: basename(entry.path), folder: dirname(entry.path) };
+  rememberFolder(dirname(entry.path));
+  return readProjectFile(entry.path);
 }
 
 /** Reads the file of an id again; the id then stands for what was read now. */
@@ -204,16 +235,17 @@ async function saveProject(window: BrowserWindow, request: unknown): Promise<Des
 }
 
 /** The file the system asked to open; it waits until the page takes it. */
-export function queueExternalProject(path: string): void {
-  external = path;
+export function queueExternalProject(file: ExternalProject): void {
+  external = file;
 }
 
 export const hasExternalProject = (): boolean => external !== null;
 
 async function takeExternalProject(): Promise<OpenResult> {
-  const path = external;
+  const file = external;
   external = null;
-  return path ? readProjectFile(path) : { status: 'none' };
+  if (file === null) return { status: 'none' };
+  return typeof file === 'string' ? readProjectFile(file) : openRecent(file.recent);
 }
 
 /** The window of macOS shows the state of its document itself; the path comes from here, not from the page. */
@@ -224,14 +256,29 @@ function showDocumentState(window: BrowserWindow, unsaved: unknown, id: unknown)
 }
 
 export function registerFiles(isTrusted: (event: Pick<IpcMainInvokeEvent, 'senderFrame'>) => boolean): void {
-  if (process.platform === 'darwin') {
-    ipcMain.on(CHANNELS.documentState, (event, unsaved, id) => {
-      const window = BrowserWindow.fromWebContents(event.sender);
-      if (window && isTrusted(event)) showDocumentState(window, unsaved, id);
-    });
-  }
+  ipcMain.on(CHANNELS.documentState, (event, unsaved, id) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window || !isTrusted(event)) return;
+    // Which file is on screen is what the page says: after a killed app it is not the one noted last
+    setCurrentRecent(registry.get(id)?.path);
+    if (process.platform === 'darwin') showDocumentState(window, unsaved, id);
+  });
   registry = createRegistry(parseDocuments(documentsFile.read() ?? ''));
   bound = parseBound(boundFile.read() ?? '');
+  loadRecent();
+  ipcMain.on(CHANNELS.listRecent, (event) => {
+    if (isTrusted(event)) event.sender.send(CHANNELS.recentFiles, recentFiles());
+  });
+  ipcMain.on(CHANNELS.checkRecent, (event) => {
+    if (isTrusted(event)) checkRecent();
+  });
+  ipcMain.on(CHANNELS.removeRecent, (event, id) => {
+    if (isTrusted(event)) removeRecent(id);
+  });
+  ipcMain.on(CHANNELS.clearRecent, (event) => {
+    if (isTrusted(event)) clearRecent();
+  });
+  handleTrusted(isTrusted, CHANNELS.openRecent, (_window, id) => openRecent(id));
   // Asked in one blocking call, before the page makes its first state of the autosave
   ipcMain.on(CHANNELS.boundDocument, (event) => {
     event.returnValue = (isTrusted(event) && bound) || null;

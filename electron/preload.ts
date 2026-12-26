@@ -8,6 +8,7 @@ import type {
   DesktopSaveResult,
   FoldersState,
   OpenResult,
+  RecentFile,
   SaveResult,
 } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
@@ -16,6 +17,7 @@ let flushHandler: (() => Promise<void>) | null = null;
 let closingHandlers: ClosingHandlers | null = null;
 let externalHandler: (() => void) | null = null;
 let commandHandler: ((id: CommandId) => void) | null = null;
+let recentHandler: ((files: RecentFile[]) => void) | null = null;
 /** Kept here: it can be told before the page asks. */
 let fullScreen = false;
 let fullScreenHandler: ((fullScreen: boolean) => void) | null = null;
@@ -48,6 +50,7 @@ ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
 ipcRenderer.on(CHANNELS.ping, () => ipcRenderer.send(CHANNELS.pong));
 ipcRenderer.on(CHANNELS.externalProject, () => externalHandler?.());
 ipcRenderer.on(CHANNELS.command, (_event, id: CommandId) => commandHandler?.(id));
+ipcRenderer.on(CHANNELS.recentFiles, (_event, files: RecentFile[]) => recentHandler?.(files));
 ipcRenderer.on(CHANNELS.fullScreen, (_event, full: boolean) => {
   fullScreen = full;
   fullScreenHandler?.(full);
@@ -78,6 +81,14 @@ const bridge: DesktopBridge = {
     // A file that came before the page was ready is waiting
     handler?.();
   },
+  onRecentFiles: (handler) => {
+    recentHandler = handler;
+    if (handler) ipcRenderer.send(CHANNELS.listRecent);
+  },
+  checkRecentFiles: () => ipcRenderer.send(CHANNELS.checkRecent),
+  openRecentFile: (id) => open(CHANNELS.openRecent, id),
+  removeRecentFile: (id) => ipcRenderer.send(CHANNELS.removeRecent, id),
+  clearRecentFiles: () => ipcRenderer.send(CHANNELS.clearRecent),
   onClosing: (handlers) => {
     closingHandlers = handlers;
     if (handlers) return;

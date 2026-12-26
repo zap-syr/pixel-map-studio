@@ -13,9 +13,10 @@ import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
 import { contextMenuTemplate } from './contextMenu.ts';
 import { bringForward, dialogOpen, watchDialogs } from './dialogs.ts';
 import { isProjectFile } from './documents.ts';
-import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
+import { documentsStored, hasExternalProject, queueExternalProject, registerFiles, type ExternalProject } from './files.ts';
 import { macMenu, parseMenuState } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
+import { clearRecent, recentFiles, setCurrentRecent, watchRecent } from './recentFiles.ts';
 import { registerSaving } from './saving.ts';
 import { boundsToSave, MIN_WINDOW, parseWindowState, placeWindow, type WindowState } from './windowBounds.ts';
 
@@ -84,9 +85,9 @@ function announceExternal(): void {
 }
 
 /** A project file the system asks to open. */
-function openExternalProject(path: string | null): void {
-  if (path) {
-    queueExternalProject(path);
+function openExternalProject(file: ExternalProject | null): void {
+  if (file) {
+    queueExternalProject(file);
     commands.fileFromSystem();
   }
   if (!started) return;
@@ -97,7 +98,7 @@ function openExternalProject(path: string | null): void {
   // "Don't save" has hidden the window: it must not flash up, and it opens the file once that is done
   // A minimized window is not visible either, and comes up
   if (!closing || mainWindow.isVisible() || mainWindow.isMinimized()) bringForward(mainWindow);
-  if (path) announceExternal();
+  if (file) announceExternal();
 }
 
 /** What the page of the window has said for the system menu of macOS. */
@@ -117,7 +118,8 @@ function updateMenu(): void {
     Menu.setApplicationMenu(null);
     return;
   }
-  const state = { hasWindow: mainWindow !== null, fullScreen, systemDialog: dialogOpen(), page: pageMenuState };
+  const hasWindow = mainWindow !== null;
+  const state = { hasWindow, fullScreen, systemDialog: dialogOpen(), page: pageMenuState, recent: recentFiles() };
   const key = JSON.stringify(state);
   if (key === shownMenu) return;
   shownMenu = key;
@@ -132,6 +134,9 @@ function updateMenu(): void {
     },
     toggleFullScreen: () => toggleFullScreen(mainWindow),
     openLink: openExternal,
+    // As a file from the Dock: also without a window, and asks about unsaved changes as Open does
+    openRecent: (id) => openExternalProject({ recent: id }),
+    clearRecent,
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -324,6 +329,7 @@ function createWindow(): void {
     commands.windowClosed();
     pageMenuState = null;
     fullScreen = false;
+    setCurrentRecent(undefined);
     updateMenu();
   });
   updateMenu();
@@ -452,6 +458,10 @@ function start(): void {
     registerFiles(isTrusted);
     if (process.platform === 'darwin') setUpMac();
     watchDialogs(updateMenu);
+    watchRecent(() => {
+      mainWindow?.webContents.send(CHANNELS.recentFiles, recentFiles());
+      updateMenu();
+    });
     updateMenu();
     createWindow();
     started = true;

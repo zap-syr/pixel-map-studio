@@ -7,6 +7,8 @@ import { matchesModShortcut, type ShortcutKeyEvent } from './shortcuts';
 export type FileCommandId =
   | 'new'
   | 'open'
+  /** The list of recent files, not a command of its own. */
+  | 'openRecent'
   | 'addFromFile'
   | 'closeWindow'
   | 'save'
@@ -36,6 +38,10 @@ export type MenuListEntry<Id extends string> =
 
 export type FileMenuEntry = MenuListEntry<FileCommandId>;
 
+/** What the list of recent files says besides the files. */
+export const NO_RECENT_LABEL = 'No recent files';
+export const clearRecentLabel = (mac: boolean): string => (mac ? 'Clear Menu' : 'Clear recent files');
+
 /** In File, but in the menu of the app on macOS. */
 export const SETTINGS_ENTRY = { type: 'command', id: 'settings', label: 'Settings...', shortcut: 'Ctrl+,' } as const;
 
@@ -49,6 +55,8 @@ export function fileMenu(platform: FilePlatform, saveAs = platform !== 'web'): F
     // A browser keeps Ctrl+N for itself
     { type: 'command', id: 'new', label: label('New project', 'New Project'), ...(desktop && { shortcut: 'Ctrl+N' }) },
     { type: 'command', id: 'open', label: 'Open...', shortcut: 'Ctrl+O' },
+    // Only the desktop app knows where files are
+    ...(desktop ? ([{ type: 'command', id: 'openRecent', label: label('Open recent', 'Open Recent') }] as const) : []),
     { type: 'command', id: 'addFromFile', label: label('Add from file...', 'Add from File...') },
     { type: 'separator', id: 'before-save' },
     ...(mac

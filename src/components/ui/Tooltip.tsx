@@ -33,6 +33,12 @@ interface TooltipProps {
   passThrough?: boolean;
   /** Wider than the default for a text of several sentences. */
   maxWidth?: number;
+  /** Gap to the trigger. */
+  offset?: number;
+  /** For side `right`: moves the tooltip down from the top of the trigger. */
+  shift?: number;
+  /** Escape closes the tooltip and goes on: in a menu one press closes the list, not only its tooltip. */
+  passEscape?: boolean;
   /** The trigger: one focusable element (it receives aria-describedby while the tooltip is open). */
   children: ReactElement<{ 'aria-describedby'?: string }>;
 }
@@ -50,6 +56,9 @@ export default function Tooltip({
   onlyWhenTruncated = false,
   passThrough = false,
   maxWidth = 240,
+  offset = 6,
+  shift,
+  passEscape = false,
   children,
 }: TooltipProps) {
   const ignoresPointer = passThrough || onlyWhenTruncated;
@@ -104,12 +113,12 @@ export default function Tooltip({
     if (!visible) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      e.stopPropagation();
+      if (!passEscape) e.stopPropagation();
       hide();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [visible, hide]);
+  }, [visible, hide, passEscape]);
 
   const trigger = visible ? cloneElement(children, { 'aria-describedby': id }) : children;
 
@@ -141,7 +150,8 @@ export default function Tooltip({
           anchorRef={anchorRef}
           side={side}
           align="center"
-          offset={6}
+          offset={offset}
+          shift={shift}
           maxWidth={maxWidth}
           id={id}
           role="tooltip"
