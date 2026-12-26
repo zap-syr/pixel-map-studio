@@ -1,13 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import {
-  clampNotice,
-  fitsBesideStepper,
-  getKeyStep,
-  getStepBase,
-  isGroupedText,
-  stepNumber,
-  validateNumberInput,
-} from '../lib/numberInput';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { plainCodec, type NumberCodec } from '../lib/fieldCodecs';
+import { fitsBesideStepper, getDueWrite, getKeyStep } from '../lib/numberInput';
 import { leaveField } from '../lib/domFocus';
 import { forgetTyping, markRevert, startFieldPart } from '../store/historyStamp';
 import NumberStepper from './ui/NumberStepper';
@@ -34,6 +27,11 @@ interface NumberFieldProps {
   digits?: number;
   /** What one press of a stepper button or arrow key adds (default: 1). */
   step?: number;
+  /**
+   * For a number that is not written as it is stored (lengths, weights): it then says how the value reads, steps
+   * and is typed, in place of `digits`, `step` and `suffix`.
+   */
+  codec?: NumberCodec;
   disabled?: boolean;
   /** Shows a dash instead of the number, for a disabled field whose value means nothing at the moment. */
   blank?: boolean;
@@ -43,8 +41,8 @@ interface NumberFieldProps {
   onFocus?: () => void;
   onBlur?: () => void;
   /**
-   * For a field whose change touches more than the number it shows: Escape then calls this instead of writing
-   * the old number back.
+   * For a field whose change touches more than the number it shows: Escape, and typing the old number again, then
+   * call this instead of writing the old number back.
    */
   onRevert?: () => void;
   /**
@@ -60,7 +58,7 @@ const NOTICE_MS = 2000;
 /**
  * Numeric input that keeps its own text state, so an empty or partially typed value never reaches the app
  * state. Only valid numbers within the bounds are committed; a number above `max` is clamped and the field says
- * so for a moment. An invalid entry (empty, below `min`, decimals in a whole-number field) turns the border red
+ * so for a moment (a codec may leave the text as typed until then).An invalid entry (empty, below `min`, decimals in a whole-number field) turns the border red
  * with a short reason, and the text goes back to the current value on blur. Messages take the place of the unit
  * inside the field, so nothing around the field moves. Stepper buttons and arrow keys commit at once; Escape
  * goes back to the value the field had when it got the focus.
@@ -77,6 +75,7 @@ export default function NumberField({
   labelHidden = false,
   digits,
   step: stepSize = 1,
+  codec: given,
   disabled = false,
   blank = false,
   hint,
@@ -88,28 +87,75 @@ export default function NumberField({
   const id = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const messageId = useId();
-  const show = (n: number) => String(digits === undefined ? n : +n.toFixed(digits));
+  const codec = given ?? plainCodec(digits, stepSize);
+  const unit = given ? given.suffix : suffix;
+  const show = codec.format;
   const empty = optional?.empty ?? false;
   const shown = empty ? '' : show(value);
   const [text, setText] = useState(shown);
   const [focused, setFocused] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  // The same notice text can come twice in a row; the tick restarts the timer for each clamp
-  const [noticeTick, setNoticeTick] = useState(0);
+  // A new object restarts the timer, also for the same words
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  // The text of the clamped value while what was typed still stands (getDueWrite)
+  const pendingWrite = useRef<string | null>(null);
+  const shownNow = useRef(shown);
+  useLayoutEffect(() => {
+    shownNow.current = shown;
+  });
+  const selectWritten = useRef(false);
   useEffect(() => {
     if (notice === null) return;
-    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    const timer = window.setTimeout(() => {
+      setNotice(null);
+      // No key for as long as the notice stands: the typing is over, and the field must not go on showing a number
+      // it does not hold
+      const input = inputRef.current;
+      if (!input || input !== document.activeElement) return;
+      const write = getDueWrite(pendingWrite.current, shownNow.current, input.value);
+      if (write === null) return;
+      selectWritten.current = true;
+      setText(write);
+      forgetTyping();
+    }, NOTICE_MS);
     return () => window.clearTimeout(timer);
-  }, [notice, noticeTick]);
+  }, [notice]);
+  // Selected as on focus: a unit mark typed now replaces the number instead of turning it into another one
+  useLayoutEffect(() => {
+    if (!selectWritten.current) return;
+    selectWritten.current = false;
+    inputRef.current?.select();
+  }, [text]);
 
   // Whether this edit (focus to blur) has written anything
   const dirty = useRef(false);
+  // Value at the moment of focus (typing commits live), restored by Escape and after a text that is refused;
+  // null for an empty field
+  const current = empty ? null : value;
+  const focusValue = useRef(current);
+  const restore = () => {
+    if (onRevert) {
+      if (dirty.current) onRevert();
+    } else if (current !== focusValue.current) {
+      if (focusValue.current === null) optional?.onClear();
+      else onChange(focusValue.current);
+    }
+  };
   const commit = (next: number) => {
+    const before = focusValue.current;
+    // What reads as before is no change: the exact value stays, not its rounded form, and so does whatever else
+    // `onRevert` puts back
+    if (focused && (codec.keepsOriginal || onRevert) && before !== null && codec.same(next, before)) {
+      // Nothing of this edit stays to undo
+      markRevert();
+      restore();
+      dirty.current = false;
+      return;
+    }
     dirty.current = true;
     onChange(next);
   };
 
+  const rules = { min, max, integer };
   const handleChange = (next: string) => {
     setText(next);
     if (optional && next.trim() === '') {
@@ -118,46 +164,43 @@ export default function NumberField({
       optional.onClear();
       return;
     }
-    const check = validateNumberInput(next, { min, max, integer });
+    const check = codec.check(next, rules);
     // Typing on makes an old clamp notice obsolete
     if (check.kind !== 'clamped') setNotice(null);
     if (check.kind === 'ok') {
       commit(check.value);
     } else if (check.kind === 'clamped') {
-      setText(String(check.value));
-      // Ctrl+Z would otherwise stay with a field that has nothing left to take back
-      forgetTyping();
+      const replaced = codec.clampedText(check.value);
+      if (replaced !== null) {
+        setText(replaced);
+        // Ctrl+Z would otherwise stay with a field that has nothing left to take back
+        forgetTyping();
+      }
       commit(check.value);
-      setNotice(clampNotice(check.value));
-      setNoticeTick((n) => n + 1);
+      pendingWrite.current = replaced === null ? show(check.value) : null;
+      setNotice({ text: codec.notice(check.value) });
     }
   };
 
-  const rules = { min, max, integer };
-  const stepBase = getStepBase(focused ? text : null, Number(shown), rules);
+  const typed = focused ? codec.check(text, rules) : null;
+  const stepBase = typed?.kind === 'ok' ? typed.value : empty ? 0 : codec.base(value);
   const step = (delta: number) => {
-    const next = stepNumber(stepBase, delta * stepSize, rules);
-    setText(String(next));
+    const next = codec.step(stepBase, delta, rules);
+    setText(show(next));
     setNotice(null);
     if (next !== value || empty) commit(next);
   };
+  const atBound = (bound: number | null) => bound !== null && codec.same(stepBase, bound);
 
-  // Value at the moment of focus (typing commits live), restored by Escape and after a grouped number;
-  // null for an empty field
-  const current = empty ? null : value;
-  const focusValue = useRef(current);
   const revert = () => {
     // Part of the same edit for the history: nothing stays to undo
     markRevert();
-    if (onRevert) {
-      if (dirty.current) onRevert();
-    } else if (current !== focusValue.current) {
-      if (focusValue.current === null) optional?.onClear();
-      else onChange(focusValue.current);
-    }
+    restore();
     dirty.current = false;
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Any key, Shift for a mark too, says the typing goes on
+    if (notice !== null && pendingWrite.current !== null) setNotice({ ...notice });
     const delta = getKeyStep(e);
     if (delta !== null) {
       // The caret must not jump to an end of the text
@@ -181,12 +224,11 @@ export default function NumberField({
   };
 
   // While not focused the field always mirrors the external value (it may change from elsewhere, e.g. dragging)
-  const check = focused ? validateNumberInput(text, { min, max, integer }) : null;
-  const reason = check?.kind === 'error' ? check.message : null;
+  const reason = typed?.kind === 'error' ? typed.message : null;
   // A text equal to the committed value is never flagged (a loaded value can be outside the typing rules)
   const missing = optional?.required && empty && (focused ? text : shown) === '' ? 'Required' : null;
   const error = reason !== null && text !== shown ? reason : missing;
-  const message = error ?? notice;
+  const message = error ?? notice?.text ?? null;
   const beside = error !== null && fitsBesideStepper(error);
 
   return (
@@ -205,8 +247,14 @@ export default function NumberField({
         <input
           ref={inputRef}
           id={id}
-          {...numberInputProps(Number(shown), rules)}
+          {...numberInputProps(codec.shown(value), {
+            min: min === null ? null : codec.shown(min),
+            max: max === null ? null : codec.shown(max),
+            integer,
+          })}
           value={blank ? '-' : focused ? text : shown}
+          // A length in feet and inches is not the number it stands for
+          aria-valuetext={!blank && !empty && Number.isNaN(Number(shown)) ? shown : undefined}
           // The number behind the dash means nothing, so it is not announced either
           {...((blank || empty) && { 'aria-valuenow': undefined })}
           placeholder={optional?.placeholder}
@@ -214,6 +262,7 @@ export default function NumberField({
           onChange={(e) => handleChange(e.target.value)}
           onFocus={(e) => {
             setText(shown);
+            pendingWrite.current = null;
             dirty.current = false;
             setFocused(true);
             focusValue.current = current;
@@ -223,7 +272,8 @@ export default function NumberField({
           }}
           onBlur={() => {
             // "1,000" must not leave behind the 1 that was committed on the way to it
-            if (dirty.current && isGroupedText(text)) revert();
+            if (dirty.current && !(optional && text.trim() === '') && codec.rejects(text, rules)) revert();
+            pendingWrite.current = null;
             setFocused(false);
             onBlur?.();
           }}
@@ -247,7 +297,7 @@ export default function NumberField({
             // An optional field leaves room for its placeholder: it has no stepper buttons while empty
             optional
               ? `placeholder:text-caption pr-8 ${empty ? '' : 'group-focus-within/number:pr-14 group-hover/number:pr-14'}`
-              : suffix && suffix.length > 2
+              : unit && unit.length > 2
                 ? 'pr-16'
                 : 'pr-14'
           }`}
@@ -256,8 +306,8 @@ export default function NumberField({
           <NumberStepper
             label={label}
             onStep={step}
-            canDecrease={min === null || stepBase !== min}
-            canIncrease={max === null || stepBase !== max}
+            canDecrease={!atBound(min)}
+            canIncrease={!atBound(max)}
             covered={message !== null && !beside}
             inputRef={inputRef}
           />
@@ -272,14 +322,14 @@ export default function NumberField({
             {message}
           </span>
         ) : (
-          suffix && (
+          unit && (
             <span
               className={`pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-fg-subtle ${
                 // The unit makes way for the stepper buttons, where there are any
                 disabled || empty ? '' : 'group-focus-within/number:invisible group-hover/number:invisible'
               }`}
             >
-              {suffix}
+              {unit}
             </span>
           )
         )}

@@ -35,7 +35,7 @@ const cyc = (overrides: Partial<SurfaceConfig> = {}) =>
 
 const scaleNumbers = (s: SurfaceConfig) => {
   const metrics = getSurfaceMetrics(s);
-  const { labels, fontSize } = getScaleLayout(s, metrics, measure);
+  const { labels, fontSize } = getScaleLayout(s, metrics, measure, 'metric');
   return { metrics, labels, fontSize };
 };
 
@@ -87,7 +87,7 @@ describe('meter scale', () => {
   it('leaves the numbers out on a side they would fill', () => {
     // 10 x 1000 px: far too narrow for numbers, only the ticks remain there
     const s = stage({ widthM: 0.1, heightM: 10, pxPerM: 100 });
-    const { band, labels, fontSize } = getScaleLayout(s, getSurfaceMetrics(s), measure);
+    const { band, labels, fontSize } = getScaleLayout(s, getSurfaceMetrics(s), measure, 'metric');
     expect(labels).toEqual([]);
     expect(band.x).toBeCloseTo(fontSize * 0.55);
   });
@@ -95,11 +95,28 @@ describe('meter scale', () => {
   it('puts ticks on every edge', () => {
     const s = stage();
     const metrics = getSurfaceMetrics(s);
-    const { ticks } = getScaleLayout(s, metrics, measure);
+    const { ticks } = getScaleLayout(s, metrics, measure, 'metric');
     expect(ticks.some((t) => t.x1 === 0)).toBe(true);
     expect(ticks.some((t) => t.y1 === 0)).toBe(true);
     expect(ticks.some((t) => t.y1 === metrics.height)).toBe(true);
     expect(ticks.some((t) => Math.abs(t.x1 - metrics.width) < 1e-6)).toBe(true);
+  });
+});
+
+describe('edge numbers in feet', () => {
+  it('reads in feet and inches, negative left of the center', () => {
+    const s = stage({ widthM: 8, heightM: 4, pxPerM: 500, cellM: 1 });
+    const { labels } = getScaleLayout(s, getSurfaceMetrics(s), measure, 'imperial');
+    const texts = labels.map((l) => l.text);
+    expect(texts).toContain('0');
+    expect(texts).toContain('3\' 3"');
+    expect(texts).toContain('-3\' 3"');
+    // Feet text is longer than meter text: the numbers still keep clear of each other
+    for (const [i, a] of labels.entries()) {
+      for (const b of labels.slice(i + 1)) {
+        expect(Math.abs(a.x - b.x) >= (a.width + b.width) / 2 || Math.abs(a.y - b.y) > 1).toBe(true);
+      }
+    }
   });
 });
 
@@ -119,7 +136,8 @@ describe('meter numbers with many projectors', () => {
 describe('center of the surface', () => {
   const layout = (overrides: Partial<SurfaceConfig> = {}) => {
     const s = stage({ showColorBars: true, ...overrides });
-    return { metrics: getSurfaceMetrics(s), center: getCenterLayout(s, getSurfaceMetrics(s), { x: 40, y: 40 }, measure) };
+    const metrics = getSurfaceMetrics(s);
+    return { metrics, center: getCenterLayout(s, metrics, { x: 40, y: 40 }, measure, 'metric') };
   };
 
   it('keeps the middle point free: text above, bars below', () => {
@@ -225,9 +243,9 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y <
 /** Every projector name of a surface next to what it must not cover, as the drawing places them. */
 function placeAll(s: SurfaceConfig, image = ICON_SIZE) {
   const metrics = getSurfaceMetrics(s);
-  const scale = s.showMeterScale ? getScaleLayout(s, metrics, measure) : null;
+  const scale = s.showMeterScale ? getScaleLayout(s, metrics, measure, 'metric') : null;
   const band = scale?.band ?? { x: 0, y: 0 };
-  const obstacles = getLabelObstacles(metrics, getCenterLayout(s, metrics, band, measure), scale, measure);
+  const obstacles = getLabelObstacles(metrics, getCenterLayout(s, metrics, band, measure, 'metric'), scale, measure);
   const { center } = obstacles;
   const blocks = [...center, ...obstacles.numbers];
   // By default the square app icon
@@ -424,8 +442,8 @@ describe('projector names', () => {
     // A name as wide as the middle projector leaves no free corner; this one does
     const s = cyc({ name: 'BIG', across: 3, down: 3, widthM: 16, heightM: 10, showColorBars: true });
     const { label, box, metrics } = placeAll(s)[4]!;
-    const band = getScaleLayout(s, metrics, measure).band;
-    const center = getCenterLayout(s, metrics, band, measure);
+    const band = getScaleLayout(s, metrics, measure, 'metric').band;
+    const center = getCenterLayout(s, metrics, band, measure, 'metric');
     const texts = [center.name!, ...center.info].map((t) => getTextBox(t, measure));
     for (const b of [...texts, center.bars!]) {
       // The free space between the two boxes, along the axis where it is largest

@@ -12,6 +12,7 @@ import { randomId } from '../lib/id';
 import { getContentRows, getInitialSelection, summarizeContent, type ContentSelection } from '../lib/pdfContent';
 import { pdfFileName, validatePdfOptions } from '../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, type PdfSettings } from '../services/pdfSettings';
+import { useUnits } from '../store/appSettingsStore';
 import { useCabling } from '../store/useCabling';
 import { useCanvases } from '../store/useCanvases';
 import { getPdfNameTemplate } from '../store/exportNaming';
@@ -75,6 +76,7 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   const { cabling } = useCabling();
   const { cover, customPages, picturesLoading, dispatch } = usePages();
   const { projectName, autosaveWarning } = useProject();
+  const units = useUnits();
 
   const [settings, setSettings] = useState<PdfSettings>(() => {
     const loaded = loadPdfSettings(projectName);
@@ -88,8 +90,8 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
   );
   const cablingEntries = useMemo(() => getCablingEntries(patterns, cabling), [patterns, cabling]);
   const contentRows = useMemo(
-    () => getContentRows(patterns, canvases, surfaces, customPages, picturesLoading, mapEntries, cablingEntries),
-    [patterns, canvases, surfaces, customPages, picturesLoading, mapEntries, cablingEntries],
+    () => getContentRows(patterns, canvases, surfaces, customPages, units, picturesLoading, mapEntries, cablingEntries),
+    [patterns, canvases, surfaces, customPages, units, picturesLoading, mapEntries, cablingEntries],
   );
   // A limit that was just hit, told in the footer
   const [notice, setNotice] = useState<{ text: string } | null>(null);
@@ -126,8 +128,9 @@ export default function PdfExportModal({ domain, onClose }: { domain: DomainId; 
       linkText: settings.linkText,
       linkUrl: settings.linkUrl,
       metadata: settings.metadata,
+      units,
     }),
-    [settings, selection, cover, picturesLoading],
+    [settings, selection, cover, picturesLoading, units],
   );
   const problems = validatePdfOptions(options, patterns, canvases, surfaces, customPages, maps, cabling);
 

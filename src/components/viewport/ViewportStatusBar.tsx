@@ -1,4 +1,5 @@
 import { Info, TriangleAlert } from 'lucide-react';
+import type { StatusMetric } from '../../types/app';
 import Tooltip from '../ui/Tooltip';
 import ShortcutsPopover, { type ShortcutRow } from './ShortcutsPopover';
 
@@ -21,7 +22,9 @@ const TONE_CLASS = { warning: 'text-warning', error: 'text-danger', note: 'text-
 
 interface ViewportStatusBarProps {
   /** Facts about the content, shown on the left and separated by "|" (for example `3072 x 1536 px`). */
-  metrics: ReadonlyArray<string>;
+  metrics: ReadonlyArray<StatusMetric>;
+  /** How many of the first metrics stay whole while any later one has room to give (default: 1, never cut). */
+  keptMetrics?: number;
   /** Warnings as chips next to the metrics. */
   notices?: ReadonlyArray<StatusNotice>;
   /** A one-line hint for the gesture in progress; the line is always reserved, so a hint never moves anything. */
@@ -32,8 +35,8 @@ interface ViewportStatusBarProps {
   shortcuts: ReadonlyArray<ShortcutRow>;
 }
 
-/** Shrink factors of the second and third metric: the later one gives way first. */
-const METRIC_SHRINK = ['shrink', 'shrink-[100000]'];
+/** Shrink factors of the metrics after the first: a higher level gives way first. */
+const METRIC_SHRINK = ['shrink', 'shrink-[100000]', 'shrink-[10000000000]'];
 
 /**
  * One-line status bar under a viewport (28 px): metrics on the left, then notices and the hint, the "?" shortcuts
@@ -44,6 +47,7 @@ const METRIC_SHRINK = ['shrink', 'shrink-[100000]'];
  */
 export default function ViewportStatusBar({
   metrics,
+  keptMetrics = 1,
   notices = [],
   hint,
   noticesFirst,
@@ -55,32 +59,46 @@ export default function ViewportStatusBar({
       {/*
         The only part that shrinks when the bar is narrow, so the hint never moves anything when it appears.
         Inside it the notices give way first (down to their icons, a note before the others, a kept one not at
-        all), then the metrics from the last one; the first metric is never cut. The shrink factors are so far apart that a later part keeps every fraction of a
-        pixel (which would already show an ellipsis) until the one before it has nothing left to give.
+        all), then the metrics from the last one, the kept ones after all others; the first metric is never cut. The
+        shrink factors are so far apart that a later part keeps every fraction of a pixel (which would already show an
+        ellipsis) until the one before it has nothing left to give.
       */}
       <div className="flex min-w-0 shrink items-center">
-        <p className="contents">
-          {metrics.map((metric, i) => (
-            <span
-              key={metric}
-              className={
-                i === 0 ? 'shrink-0 whitespace-nowrap text-fg' : `min-w-0 truncate ${METRIC_SHRINK[i - 1] ?? 'shrink'}`
-              }
-            >
-              {i > 0 && (
-                <span aria-hidden className="px-1.5 text-fg-disabled">
-                  |
-                </span>
-              )}
-              {metric}
-            </span>
-          ))}
-        </p>
+        <div className="contents">
+          {metrics.map((metric, i) => {
+            const { text, tooltip } = typeof metric === 'string' ? { text: metric, tooltip: undefined } : metric;
+            // The kept ones share the lowest level, below all the others: they are cut only where nothing else is
+            // left to give and the chips would otherwise lie on the help button
+            const level = i < keptMetrics ? 0 : i - keptMetrics + (keptMetrics > 1 ? 1 : 0);
+            const size = i === 0 ? 'shrink-0 whitespace-nowrap' : `min-w-0 ${METRIC_SHRINK[level] ?? 'shrink'}`;
+            const separator = i > 0 && (
+              <span aria-hidden className="px-1.5 text-fg-disabled">
+                |
+              </span>
+            );
+            return tooltip === undefined ? (
+              <span key={text} className={`${size} truncate ${i === 0 ? 'text-fg' : ''}`}>
+                {separator}
+                {text}
+              </span>
+            ) : (
+              // The separator stays outside what takes the focus, so the ring does not reach the fact before
+              <span key={text} className={`flex ${size}`}>
+                <span className="min-w-0 overflow-hidden">{separator}</span>
+                <Tooltip content={tooltip} className="min-w-0 shrink-[100000]">
+                  <span tabIndex={0} className="min-w-0 truncate rounded-chip">
+                    {text}
+                  </span>
+                </Tooltip>
+              </span>
+            );
+          })}
+        </div>
 
         {notices.length > 0 && (
           <div
-            className={`-my-0.5 ml-2.5 -mr-0.5 flex min-w-0 gap-3 overflow-hidden p-0.5 ${
-              noticesFirst ? 'shrink-0' : 'shrink-[10000000000]'
+            className={`-my-0.5 ml-2.5 -mr-0.5 flex min-w-0 overflow-hidden p-0.5 ${
+              noticesFirst ? 'shrink-0 gap-2' : 'shrink-[10000000000] gap-3'
             }`}
           >
             {notices.map((notice) => {
@@ -115,8 +133,9 @@ export default function ViewportStatusBar({
         )}
       </div>
       {/* Always rendered with a minimum width: the space for the hint is reserved, so showing it moves nothing */}
-      <Tooltip content={hint ?? ''} onlyWhenTruncated className={`flex-1 ${noticesFirst ? 'min-w-0' : 'min-w-24'}`}>
-        <span className="w-full min-w-0 truncate text-fg-subtle">{hint}</span>
+      {/* Where the chips come first, the gap before the hint is part of it: a hint with no room costs one gap, not two */}
+      <Tooltip content={hint ?? ''} onlyWhenTruncated className={`flex-1 ${noticesFirst ? '-ml-3 min-w-0' : 'min-w-24'}`}>
+        <span className={`w-full min-w-0 truncate text-fg-subtle ${noticesFirst ? 'pl-3' : ''}`}>{hint}</span>
       </Tooltip>
 
       <ShortcutsPopover title={shortcutsTitle} rows={shortcuts} />

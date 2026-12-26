@@ -9,6 +9,7 @@ import type { StageChain } from '../../lib/cabling/view';
 import { isModalOpen, isTextInput } from '../../lib/domFocus';
 import { setPanCursor } from '../../lib/panCursor';
 import type { ViewTransform } from '../../lib/viewZoom';
+import { useUnits } from '../../store/appSettingsStore';
 import { beginGesture, endGesture, runHeld } from '../../store/historyStamp';
 import type { PanelKey } from '../../types/cabling';
 import type { Size } from '../../types/canvas';
@@ -75,6 +76,7 @@ export default function CablingStage({
   onHidden,
 }: CablingStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const unitSystem = useUnits();
   const [colors] = useState(() => readDocumentCablingColors());
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -102,7 +104,14 @@ export default function CablingStage({
     const height = Math.round(size.height * ratio);
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const scene = { screen, chains: shown, unconnected: loose, picked: preview ? preview.index : picked, drawing: fresh };
+    const scene = {
+      screen,
+      chains: shown,
+      unconnected: loose,
+      picked: preview ? preview.index : picked,
+      drawing: fresh,
+      unitSystem,
+    };
     const drawn = drawStage(ctx, scene, layout, view, size, colors);
     boxes.current = drawn.boxes;
     const hidden = `${drawn.hiddenLabels}|${drawn.hiddenLengths}`;

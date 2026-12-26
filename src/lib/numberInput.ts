@@ -96,6 +96,15 @@ export function fitsBesideStepper(message: string): boolean {
   return message.length <= 8;
 }
 
+/**
+ * What a field writes in place of a clamped entry that was left as typed, or null. `pending` is the text of the
+ * clamped value, null once the field was left or entered again; `shown` is what the value reads now, so a change of
+ * the value or of the unit meanwhile drops the write.
+ */
+export function getDueWrite(pending: string | null, shown: string, typed: string): string | null {
+  return pending !== null && pending === shown && pending !== typed ? pending : null;
+}
+
 /** Step of Shift + arrow key and Shift + click. */
 export const BIG_STEP = 10;
 

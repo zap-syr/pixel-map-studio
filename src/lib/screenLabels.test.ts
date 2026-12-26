@@ -30,16 +30,17 @@ describe('describeEditedScreen', () => {
 describe('getScreenMetrics', () => {
   it('lists resolution, physical size and panel count', () => {
     const p = createDefaultPattern({ cols: 8, rows: 4, panelResX: 384, panelResY: 384, physicalWidthMm: 1000, physicalHeightMm: 1000 });
-    expect(getScreenMetrics(p)).toEqual(['3072 x 1536 px', '8 x 4 m', '32 panels']);
+    expect(getScreenMetrics(p, 'metric')).toEqual(['3072 x 1536 px', '8 x 4 m', '32 panels']);
+    expect(getScreenMetrics(p, 'imperial')).toEqual(['3072 x 1536 px', '26\' 3" x 13\' 1"', '32 panels']);
   });
 
   it('counts the removed panels', () => {
     const p = createDefaultPattern({ cols: 2, rows: 2, removedPanels: ['1,1'] });
-    expect(getScreenMetrics(p)[2]).toBe('3 of 4 panels');
+    expect(getScreenMetrics(p, 'metric')[2]).toBe('3 of 4 panels');
   });
 
   it('uses the singular for one panel', () => {
-    expect(getScreenMetrics(createDefaultPattern({ cols: 1, rows: 1 }))[2]).toBe('1 panel');
+    expect(getScreenMetrics(createDefaultPattern({ cols: 1, rows: 1 }), 'metric')[2]).toBe('1 panel');
   });
 });
 

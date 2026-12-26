@@ -3,6 +3,7 @@ import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
 import { getExportLabel, getExportTargets } from '../../lib/exportTargets';
 import { useSidebarScroll } from '../../hooks/useSidebarScroll';
 import { useSurfaceSelection } from '../../hooks/useSurfaceSelection';
+import { useUnits } from '../../store/appSettingsStore';
 import { surfaceExports } from '../../store/surfaceExportStore';
 import { useSurfaces } from '../../store/useSurfaces';
 import { useSurfacesUi } from '../../store/useSurfacesUi';
@@ -24,6 +25,7 @@ export default function SurfaceSidebar() {
   // The export state outlives this component, so a running export survives a switch to LED Wall and back
   const { job, progress, error, label: runningLabel } = surfaceExports.useState();
   const { scrollRef, onScroll } = useSidebarScroll(getSidebarScroll, setSidebarScroll);
+  const units = useUnits();
 
   // The selection always holds the active surface, so it is what counts as checked
   const targets = getExportTargets(
@@ -44,7 +46,7 @@ export default function SurfaceSidebar() {
         'single',
         async (setProgress) => {
           setProgress(RENDERING);
-          await downloadSurfacePng(first);
+          await downloadSurfacePng(first, units);
         },
         exportLabel,
       );
@@ -55,7 +57,7 @@ export default function SurfaceSidebar() {
       (setProgress) => {
         // Shown before the first surface is rendered
         setProgress(savingText(1, targets.length));
-        return downloadSurfacesPng(targets, reportSaving(setProgress));
+        return downloadSurfacesPng(targets, units, reportSaving(setProgress));
       },
       exportLabel,
     );

@@ -13,8 +13,9 @@ describe('texts of the Projectors view', () => {
   it('states what one projector gets', () => {
     expect(getProjectorStatus(metrics())).toEqual(['1920 x 1200 px per projector', '3.75 mm per px']);
     expect(getProjectorStatus(metrics({ mode: 'simple' }))).toEqual(['No outputs']);
-    expect(describeImageSize(metrics())).toBe('7.2 x 4.5 m');
-    expect(describeImageSize(metrics({ mode: 'simple' }))).toBe('-');
+    expect(describeImageSize(metrics(), 'metric')).toBe('7.2 x 4.5 m');
+    expect(describeImageSize(metrics(), 'imperial')).toBe('23\' 7" x 14\' 9"');
+    expect(describeImageSize(metrics({ mode: 'simple' }), 'metric')).toBe('-');
   });
 
   it('names the blended edges of an output', () => {

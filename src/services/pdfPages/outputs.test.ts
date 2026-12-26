@@ -230,6 +230,7 @@ describe('output maps in the document plan', () => {
     linkText: '',
     linkUrl: '',
     metadata: { ...createDefaultPdfMetadata('Arena'), drawnBy: 'Me' },
+    units: 'metric',
   };
 
   it('takes the selected maps that have outputs', () => {

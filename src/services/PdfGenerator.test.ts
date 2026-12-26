@@ -35,6 +35,7 @@ function setup(patch: Partial<PdfExportOptions> = {}) {
     linkText: 'Pixel Grids',
     linkUrl: '',
     metadata: { ...createDefaultPdfMetadata('Launch'), drawnBy: 'Me', date: '2026-08-14' },
+    units: 'metric',
     ...patch,
   };
   const image = { dataUrl: pixel, width: 3840, height: 1920 };

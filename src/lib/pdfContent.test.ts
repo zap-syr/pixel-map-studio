@@ -18,7 +18,7 @@ const canvases: CanvasProject[] = [
 const surfaces = [createDefaultSurface({ id: 's', widthM: 10.5, heightM: 4 })];
 const picture = createPagePicture({ id: 'x', fileName: 'mask.png', width: 100, height: 50, dataUrl: 'data:x' });
 const customPages = [{ ...createCustomPage('full'), pictures: [picture] }, createCustomPage('empty')];
-const rows = getContentRows(patterns, canvases, surfaces, []);
+const rows = getContentRows(patterns, canvases, surfaces, [], 'metric');
 
 describe('getContentRows', () => {
   it('describes every row and disables empty canvases', () => {
@@ -28,24 +28,25 @@ describe('getContentRows', () => {
       ['empty', true],
     ]);
     expect(rows.surfaces[0]?.meta).toBe('10.5 x 4 m');
+    expect(getContentRows(patterns, canvases, surfaces, [], 'imperial').surfaces[0]?.meta).toBe('34\' 5" x 13\' 1"');
   });
 
   it('marks a page with a missing picture, but not while the pictures load', () => {
     const lost = [{ ...createCustomPage('lost'), pictures: [{ ...picture, dataUrl: '' }] }];
-    expect(getContentRows(patterns, canvases, surfaces, lost).pages[0]).toMatchObject({
+    expect(getContentRows(patterns, canvases, surfaces, lost, 'metric').pages[0]).toMatchObject({
       meta: 'file missing',
       warning: true,
     });
-    expect(getContentRows(patterns, canvases, surfaces, lost, true).pages[0]?.meta).toBe('100 x 50 px');
+    expect(getContentRows(patterns, canvases, surfaces, lost, 'metric', true).pages[0]?.meta).toBe('100 x 50 px');
   });
 
   it('names a custom page after its picture and disables one without', () => {
-    const { pages } = getContentRows(patterns, canvases, surfaces, customPages);
+    const { pages } = getContentRows(patterns, canvases, surfaces, customPages, 'metric');
     expect(pages).toEqual([
       { id: 'full', label: 'mask', meta: '100 x 50 px', disabled: false },
       { id: 'empty', label: 'Untitled page', meta: 'no picture', disabled: true },
     ]);
-    const all = getContentRows(patterns, canvases, surfaces, customPages);
+    const all = getContentRows(patterns, canvases, surfaces, customPages, 'metric');
     expect(getInitialSelection(all, 'led').pages).toEqual(['full']);
     expect(getInitialSelection(all, 'projection').pages).toEqual(['full']);
   });
@@ -68,7 +69,7 @@ describe('selection', () => {
       { id: 'm1', name: 'Map 1', outputs: 3, pages: 4 },
       { id: 'm2', name: '', outputs: 0, pages: 0 },
     ];
-    const withMaps = getContentRows(patterns, canvases, surfaces, [], false, maps);
+    const withMaps = getContentRows(patterns, canvases, surfaces, [], 'metric', false, maps);
     expect(withMaps.outputs).toEqual([
       { id: 'm1', label: 'Map 1', meta: '3 outputs, 4 pages', disabled: false },
       { id: 'm2', label: 'Untitled', meta: 'no outputs', disabled: true },
@@ -99,7 +100,7 @@ describe('selection', () => {
 
   it('lists the cabling plans with the screens of the LED domain', () => {
     const plans = [{ id: 'p|data', screenId: 'p', mode: 'data' as const, label: 'A - data', meta: '9 ports' }];
-    const withPlans = getContentRows(patterns, canvases, surfaces, [], false, [], plans);
+    const withPlans = getContentRows(patterns, canvases, surfaces, [], 'metric', false, [], plans);
     expect(withPlans.cabling).toEqual([{ id: 'p|data', label: 'A - data', meta: '9 ports', disabled: false }]);
     expect(getInitialSelection(withPlans, 'led').cabling).toEqual(['p|data']);
     expect(getInitialSelection(withPlans, 'projection').cabling).toEqual([]);
@@ -115,7 +116,7 @@ describe('selection', () => {
   });
 
   it('leaves a section without selectable rows unchecked', () => {
-    const empty = getContentRows(patterns, [canvases[1] as CanvasProject], surfaces, []);
+    const empty = getContentRows(patterns, [canvases[1] as CanvasProject], surfaces, [], 'metric');
     const summary = summarizeContent(empty, getInitialSelection(empty, 'led'), ['canvases']);
     expect(summary).toEqual({ selected: 0, total: 0, checked: false, indeterminate: false });
   });

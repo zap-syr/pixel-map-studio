@@ -81,9 +81,10 @@ describe('board 4, a window in CENTER', () => {
     const findings = checkData(CENTER_HOLES, cabling);
     expect(findings.filter(isError)).toHaveLength(1);
     const gap = findings.find((f) => f.kind === 'gap-jumpers')!;
-    expect(gap.jumpers.map((j) => [j.chain, formatJumperLength(j.lengthMm)])).toEqual([
+    expect(gap.jumpers.map((j) => [j.chain, formatJumperLength(j.lengthMm, 'metric')])).toEqual([
       [3, '1.5 m'], [3, '1.5 m'], [4, '1.5 m'], [4, '1.5 m'],
     ]);
+    expect(formatJumperLength(gap.jumpers[0]!.lengthMm, 'imperial')).toBe('4\' 11"');
     expect(formatGapJumpers(gap.jumpers.length)).toBe('4 jumpers');
     expect(formatPortOverload('P1', 659722, loads[0]!.excess)).toBe(
       "P1 carries more than a port's 659,722 px. Move 1 panel to another port.",

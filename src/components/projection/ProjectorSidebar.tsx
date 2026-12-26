@@ -3,6 +3,7 @@ import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
 import { useSidebarScroll } from '../../hooks/useSidebarScroll';
 import { getActiveProjectorKey } from '../../lib/projectorKeys';
 import { getProjectorBatch, getProjectorExportLabel } from '../../lib/projectorList';
+import { useUnits } from '../../store/appSettingsStore';
 import { projectorExports } from '../../store/projectorExportStore';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
 import { useSurfaces } from '../../store/useSurfaces';
@@ -23,6 +24,7 @@ export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProp
   // The export state outlives this component, so a running export survives a view switch
   const { job, progress, error, label: runningLabel } = projectorExports.useState();
   const { scrollRef, onScroll } = useSidebarScroll(getSidebarScroll, setSidebarScroll);
+  const units = useUnits();
 
   const labelOf = (list: readonly ProjectorTarget[]) => getProjectorExportLabel(surfaces, list);
 
@@ -31,7 +33,7 @@ export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProp
       'single',
       async (setProgress) => {
         setProgress(RENDERING);
-        await downloadProjectorPng(target);
+        await downloadProjectorPng(target, units);
       },
       labelOf([target]),
     );
@@ -42,7 +44,7 @@ export default function ProjectorSidebar({ onEditSurface }: ProjectorSidebarProp
       (setProgress) => {
         // Shown before the first projector is rendered
         setProgress(savingText(1, list.length));
-        return downloadProjectorsPng(list, reportSaving(setProgress));
+        return downloadProjectorsPng(list, units, reportSaving(setProgress));
       },
       labelOf(list),
     );

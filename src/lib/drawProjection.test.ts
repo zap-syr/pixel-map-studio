@@ -26,13 +26,14 @@ function layers() {
 function drawWhole(s: SurfaceConfig) {
   const rec = recordingContext();
   const { created, createLayer } = layers();
-  drawSurfacePicture(rec.ctx, s, getSurfaceMetrics(s), { createLayer });
+  drawSurfacePicture(rec.ctx, s, getSurfaceMetrics(s), { units: 'metric', createLayer });
   return { ...rec, layers: created };
 }
 
 function drawProjector(s: SurfaceConfig, index: number, output = false) {
   const rec = recordingContext();
-  (output ? drawProjectorOutput : drawProjectorPicture)(rec.ctx, s, getSurfaceMetrics(s), index);
+  const draw = output ? drawProjectorOutput : drawProjectorPicture;
+  draw(rec.ctx, s, getSurfaceMetrics(s), index, { units: 'metric' });
   return rec;
 }
 
@@ -134,7 +135,8 @@ describe('wall raster', () => {
 
   it('returns an image and its light for every projector and one wall', () => {
     for (const blendRamps of [true, false]) {
-      const raster = renderSurfaceRaster(cyc({ blendRamps }), undefined, { createLayer: layers().createLayer });
+      const s = cyc({ blendRamps });
+      const raster = renderSurfaceRaster(s, getSurfaceMetrics(s), { units: 'metric', createLayer: layers().createLayer });
       expect(raster.output).toHaveLength(3);
       expect(raster.light).toHaveLength(3);
       expect(raster.wall.width).toBe(4800);
@@ -142,15 +144,17 @@ describe('wall raster', () => {
   });
 
   it('is the picture itself for one image', () => {
-    const raster = renderSurfaceRaster(stage(), undefined, { createLayer: layers().createLayer });
+    const s = stage();
+    const raster = renderSurfaceRaster(s, getSurfaceMetrics(s), { units: 'metric', createLayer: layers().createLayer });
     expect(raster.output[0]).toBe(raster.wall);
     expect(raster.light[0]).toBe(raster.wall);
   });
 
   it('changes its key with what is drawn, not with the lens', () => {
-    const key = getSurfaceRasterKey(cyc());
-    expect(getSurfaceRasterKey(cyc({ throwRatio: 3 }))).toBe(key);
-    expect(getSurfaceRasterKey(cyc({ gamma: 2 }))).not.toBe(key);
-    expect(getSurfaceRasterKey(cyc({ projectorNames: { 0: 'L' } }))).not.toBe(key);
+    const key = getSurfaceRasterKey(cyc(), 'metric');
+    expect(getSurfaceRasterKey(cyc({ throwRatio: 3 }), 'metric')).toBe(key);
+    expect(getSurfaceRasterKey(cyc({ gamma: 2 }), 'metric')).not.toBe(key);
+    expect(getSurfaceRasterKey(cyc({ projectorNames: { 0: 'L' } }), 'metric')).not.toBe(key);
+    expect(getSurfaceRasterKey(cyc(), 'imperial')).not.toBe(key);
   });
 });

@@ -100,7 +100,7 @@ function createInitialState(): InitialState {
     // Storage can be unavailable (private window, blocked site data): start with an empty project
   }
 
-  const project = createNewProject({}, {}, newProjectCabling());
+  const project = createNewProject({}, {}, newProjectCabling(), appSettings.getState().units);
   const state: ProjectState = {
     projectName: project.name,
     patterns: project.patterns,
@@ -319,7 +319,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     return {
       surfaces: state.surfaces,
       activeSurface,
-      addSurface: () => dispatch({ type: 'surfaces/add', surface: createDefaultSurface(), autoName: true }),
+      addSurface: () =>
+        dispatch({ type: 'surfaces/add', surface: createDefaultSurface({}, appSettings.getState().units), autoName: true }),
       duplicateSurfaces: (ids) => {
         const copies = ids
           .filter((id) => state.surfaces.some((s) => s.id === id))

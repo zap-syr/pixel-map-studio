@@ -19,7 +19,7 @@ describe('surface texts', () => {
 
   it('gives every notice a chip and an explanation', () => {
     const odd = createDefaultSurface({ ...cyclorama, across: 2, blendRamps: false });
-    const texts = getSurfaceNotices(odd).map(describeSurfaceNotice);
+    const texts = getSurfaceNotices(odd).map((n) => describeSurfaceNotice(n, 'metric'));
     expect(texts.map((t) => t.text)).toEqual(['Auto overlap not possible', 'Spill above and below', 'Blend ramps off']);
     expect(texts[0]?.details).toBe(
       '2 x 1 projectors do not match the shape of this surface at any overlap from 5 to 50%, so 15% is used. ' +
@@ -29,7 +29,7 @@ describe('surface texts', () => {
 
   it('says which part of a too large surface can still be exported', () => {
     const huge = createDefaultSurface({ widthM: 500, pxPerM: 100 });
-    const [notice] = getSurfaceNotices(huge).map(describeSurfaceNotice);
+    const [notice] = getSurfaceNotices(huge).map((n) => describeSurfaceNotice(n, 'metric'));
     expect(notice?.details).toContain('Use a lower resolution.');
   });
 

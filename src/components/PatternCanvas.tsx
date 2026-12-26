@@ -8,6 +8,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useElementSize } from '../hooks/useElementSize';
 import { useLogoImagesVersion } from '../hooks/useLogoImagesVersion';
 import { useViewportZoom } from '../hooks/useViewportZoom';
+import { useUnits } from '../store/appSettingsStore';
 import { beginGesture, endGesture } from '../store/historyStamp';
 import { usePatterns } from '../store/usePatterns';
 import { useScreensUi } from '../store/useScreensUi';
@@ -27,6 +28,7 @@ interface PatternCanvasProps {
 
 export default function PatternCanvas({ config }: PatternCanvasProps) {
   const { togglePanel } = usePatterns();
+  const units = useUnits();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [containerRef, containerSize] = useElementSize<HTMLDivElement>();
   const pattern = useDebouncedValue(config, 80);
@@ -223,7 +225,7 @@ export default function PatternCanvas({ config }: PatternCanvasProps) {
         {!error && <ZoomToolbar {...toolbar} />}
       </div>
       <ViewportStatusBar
-        metrics={getScreenMetrics(pattern)}
+        metrics={getScreenMetrics(pattern, units)}
         notices={error ? [] : notices}
         hint={showHover ? `Panel ${panelKey(hover.row, hover.col)}: click to ${hoverRemoved ? 'restore' : 'remove'} it` : undefined}
         shortcutsTitle="Preview shortcuts"

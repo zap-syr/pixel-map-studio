@@ -3,6 +3,7 @@
 import type { CablingMode, CablingSetup, PanelKey } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import { formatCount } from '../names';
+import type { Units } from '../units';
 import type { CablingColors } from './colors';
 import { drawStage, type StageScene } from './draw';
 import { findJumpers } from './grid';
@@ -249,6 +250,7 @@ function planSection(
   chains: number[],
   unit: number | null,
   pageHeight: number,
+  unitSystem: Units,
 ): Pick<PrintSection, 'cell' | 'windows' | 'inline' | 'bare' | 'brief' | 'ends'> {
   const own = chains.map((i) => state.chains[i]!);
   // Power circuits say their phase after a space
@@ -271,7 +273,7 @@ function planSection(
         }
         const section = { chains, bare, brief, cell, ends, inline: plan.inline };
         const taken = Math.max(...plan.windows.map((window) => getLabelEnds(
-          getPrintScene(state, layout, section, window),
+          getPrintScene(state, layout, section, window, unitSystem),
           layout,
           getSectionScale(window, layout.cellHeight, section, pageHeight),
         )));
@@ -299,20 +301,27 @@ export function getPrintSections(
   layout: StageLayout,
   state: PrintState,
   units: number,
+  unitSystem: Units,
   pageHeight = PAGE_DRAWING_HEIGHT,
 ): PrintSection[] {
   const { cols, rows, physicalWidthMm, physicalHeightMm, removedPanels } = state.screen;
   const screen = [cols, rows, physicalWidthMm, physicalHeightMm, removedPanels, layout.rear];
-  const key = JSON.stringify([screen, state.chains, state.unconnected, units, pageHeight]);
+  const key = JSON.stringify([screen, state.chains, state.unconnected, units, pageHeight, unitSystem]);
   const known = planned.get(key);
   if (known) return known;
-  const sections = planSections(layout, state, units, pageHeight);
+  const sections = planSections(layout, state, units, pageHeight, unitSystem);
   if (planned.size >= KEPT_PLANS) planned.delete(planned.keys().next().value!);
   planned.set(key, sections);
   return sections;
 }
 
-function planSections(layout: StageLayout, state: PrintState, units: number, pageHeight: number): PrintSection[] {
+function planSections(
+  layout: StageLayout,
+  state: PrintState,
+  units: number,
+  pageHeight: number,
+  unitSystem: Units,
+): PrintSection[] {
   const { chains, unconnected } = state;
   if (chains.length === 0) return [];
   const byUnit = new Map<number | null, number[]>();
@@ -333,7 +342,7 @@ function planSections(layout: StageLayout, state: PrintState, units: number, pag
       // A unit has pages only for what it feeds itself
       const loose = unit === null || unit === 0 ? unconnected : [];
       const shown = [...own.flatMap((chain) => chain.panels), ...loose];
-      return { unit, chains: list, ...planSection(layout, state, shown, list, unit, pageHeight) };
+      return { unit, chains: list, ...planSection(layout, state, shown, list, unit, pageHeight, unitSystem) };
     });
 }
 
@@ -346,6 +355,7 @@ export function getPrintScene(
   layout: StageLayout,
   section: Pick<PrintSection, 'chains'> & Partial<Pick<PrintSection, 'bare' | 'brief'>>,
   window: PanelWindow,
+  unitSystem: Units,
 ): StageScene {
   const brief = section.brief ?? true;
   const own = new Set(section.chains);
@@ -366,6 +376,7 @@ export function getPrintScene(
     unconnected: state.unconnected,
     picked: null,
     drawing: null,
+    unitSystem,
     palette: PRINT_CHAIN_COLORS,
     paper: { brief },
     ...(whole ? {} : { window }),

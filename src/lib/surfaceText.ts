@@ -3,6 +3,7 @@ import type { SurfaceConfig } from '../types/surface';
 import { formatCount } from './names';
 import type { SurfaceMetrics, SurfaceNotice } from './projection';
 import { formatDecimal } from './projectionLayout';
+import { formatLength, type Units } from './units';
 
 /** Length in meters; below 10 cm a third decimal keeps small surfaces readable. */
 export function formatMetersShort(value: number): string {
@@ -10,7 +11,10 @@ export function formatMetersShort(value: number): string {
 }
 
 /** Short text of a status bar chip and the explanation in its tooltip. */
-export function describeSurfaceNotice(notice: SurfaceNotice): { id: string; text: string; details: string } {
+export function describeSurfaceNotice(
+  notice: SurfaceNotice,
+  units: Units,
+): { id: string; text: string; details: string } {
   const common = '10 to 25% is common.';
   const chip = (text: string, details: string) => ({ id: notice.code, text, details });
   switch (notice.code) {
@@ -23,7 +27,7 @@ export function describeSurfaceNotice(notice: SurfaceNotice): { id: string; text
     case 'cellTooSmall':
       return chip(
         'Grid cell too small',
-        `A cell of ${formatDecimal(notice.cellM)} m is only ${formatDecimal(notice.cellPx)} px here, so the pattern shows ${formatDecimal(notice.drawnStepM)} m instead.`,
+        `A cell of ${formatLength(notice.cellM, units)} is only ${formatDecimal(notice.cellPx)} px here, so the pattern shows ${formatLength(notice.drawnStepM, units)} instead.`,
       );
     case 'noAutoOverlap': {
       const advice = {
@@ -40,7 +44,7 @@ export function describeSurfaceNotice(notice: SurfaceNotice): { id: string; text
     case 'spill':
       return chip(
         notice.axis === 'x' ? 'Spill left and right' : 'Spill above and below',
-        `The image is larger than the surface, so ${formatMetersShort(notice.spillM)} m of light falls outside it on each side. ` +
+        `The image is larger than the surface, so ${formatLength(notice.spillM, units, formatMetersShort)} of light falls outside it on each side. ` +
           'Mask it in the media server or with the lens shutters.',
       );
     case 'overlapNarrow':

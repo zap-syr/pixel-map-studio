@@ -13,6 +13,8 @@ export interface Segment<T extends string = string> {
   ariaLabel?: string;
   /** Id of the panel this segment controls (tab semantics only). */
   controls?: string;
+  /** Another label this segment can have: its width is reserved, so a change of the label moves nothing. */
+  reserve?: string;
 }
 
 type Size = 'sm' | 'md' | 'lg';
@@ -181,6 +183,11 @@ export default function SegmentedControl<T extends string>({
               <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-nowrap font-semibold">
                 {o.label}
               </span>
+              {o.reserve !== undefined && (
+                <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-nowrap font-semibold">
+                  {o.reserve}
+                </span>
+              )}
             </span>
           </button>
         );

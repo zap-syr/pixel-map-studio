@@ -42,6 +42,7 @@ function options(patch: Partial<PdfExportOptions> = {}): PdfExportOptions {
     linkText: '',
     linkUrl: '',
     metadata: { ...createDefaultPdfMetadata('Lexus'), drawnBy: 'Me' },
+    units: 'metric',
     ...patch,
   };
 }
@@ -176,7 +177,12 @@ describe('helpers', () => {
   });
 
   it('describes a screen for the tables', () => {
-    const spec = getScreenSpec(createDefaultPattern({ screenName: 'CENTER' }));
+    const spec = getScreenSpec(createDefaultPattern({ screenName: 'CENTER' }), 'metric');
+    expect(getScreenSpec(createDefaultPattern(), 'imperial')).toMatchObject({
+      size: '32\' 10" x 16\' 5"',
+      sizeMm: '10000 x 5000 mm',
+      panelSize: '500 x 500 mm',
+    });
     expect(spec).toEqual({
       name: 'CENTER',
       size: '10 x 5 m',
@@ -205,7 +211,8 @@ describe('helpers', () => {
   });
 
   it('describes a simple surface without projector facts', () => {
-    expect(getSurfaceSpec(createDefaultSurface({ name: 'Wall' }))).toEqual({
+    expect(getSurfaceSpec(createDefaultSurface(), 'imperial').size).toBe('32\' 10" x 13\' 1"');
+    expect(getSurfaceSpec(createDefaultSurface({ name: 'Wall' }), 'metric')).toEqual({
       name: 'Wall',
       size: '10 x 4 m',
       resolution: '2700 x 1080 px',
@@ -216,7 +223,7 @@ describe('helpers', () => {
 
   it('describes the projectors of a split surface like the app does', () => {
     const surface = createDefaultSurface({ mode: 'projectors', across: 2, down: 2, autoOverlap: false });
-    const split = getSurfaceSpec(surface).projectors;
+    const split = getSurfaceSpec(surface, 'metric').projectors;
     expect(split).toMatchObject({ grid: '2 x 2', overlap: '15%', throwRatio: '1.2 : 1', seamTitle: 'Blend' });
     expect(split?.rows.map((r) => r.name)).toEqual(['PJ 1', 'PJ 2', 'PJ 3', 'PJ 4']);
     expect(split?.rows[0]?.seam).toBe('288 px right, 180 px bottom');
@@ -225,14 +232,14 @@ describe('helpers', () => {
 
   it('writes a dash for a projector without neighbors', () => {
     const surface = createDefaultSurface({ mode: 'projectors', across: 1, down: 1, blendRamps: false });
-    const split = getSurfaceSpec(surface).projectors;
+    const split = getSurfaceSpec(surface, 'metric').projectors;
     expect(split?.seamTitle).toBe('Overlap');
     expect(split?.rows[0]?.seam).toBe('-');
   });
 
   it('names a screen or surface with a blank name', () => {
-    expect(getScreenSpec(createDefaultPattern({ screenName: '   ' })).name).toBe('Untitled');
-    expect(getSurfaceSpec(createDefaultSurface({ name: ' ' })).name).toBe('Untitled');
+    expect(getScreenSpec(createDefaultPattern({ screenName: '   ' }), 'metric').name).toBe('Untitled');
+    expect(getSurfaceSpec(createDefaultSurface({ name: ' ' }), 'metric').name).toBe('Untitled');
   });
 
   it('skips disabled and empty delivery fields', () => {

@@ -25,7 +25,10 @@ describe('the file names of 1.1.0', () => {
     const surface = createDefaultSurface({
       name: 'Stage wall', widthM: 6.5, heightM: 4, across: 1, down: 1, projectorRes: 'wuxga',
     });
-    expect(surfaceFileName(surface)).toMatch(/^Projection-Stage_wall-6\.5x4m-\d+x\d+\.png$/);
+    expect(surfaceFileName(surface, 'metric')).toMatch(/^Projection-Stage_wall-6\.5x4m-\d+x\d+\.png$/);
+    // Feet came later: only the size is written differently, the surface name follows the same rules
+    expect(surfaceFileName(surface, 'imperial')).toMatch(/^Projection-Stage_wall-21ft4inx13ft1in-\d+x\d+\.png$/);
+    expect(surfaceFileName({ ...surface, name: ' ' }, 'imperial')).toMatch(/^Projection-surface-21ft4inx13ft1in-/);
     expect(projectorFileName({ surface, index: 0 })).toBe('Projection-Stage_wall-PJ1-1755x1080.png');
     const named = { ...surface, name: '', projectorNames: { 0: 'Front left' } };
     expect(projectorFileName({ surface: named, index: 0 })).toBe('Projection-surface-Frontleft-1755x1080.png');

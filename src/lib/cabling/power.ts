@@ -63,6 +63,7 @@ export function getCircuitLimit(panel: PanelPower, supply: SupplySetup, useMaker
   const maker = getMakerFigure(panel, supply.voltage);
   const unverified: Unverified[] = [];
   const defaults = createPanelPower();
+  if (panel.source.trim() === '') unverified.push('panel-source');
   if (panel.powerFactor === defaults.powerFactor) unverified.push('power-factor-default');
   if (panel.connectorA === defaults.connectorA) unverified.push('connector-default');
   const base = { calculated, maker, part, ratingA, maxWatts, unverified };

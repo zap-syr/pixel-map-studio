@@ -28,7 +28,7 @@ const picture = (id: string, fields: Array<[string, string]>, screen = true): Pa
 });
 
 const sheetOf = (pictures: PagePicture[]): Sheet =>
-  customSheet(measure, { ...createCustomPage('p'), pictures }, () => true);
+  customSheet(measure, { ...createCustomPage('p'), pictures }, () => true, 'metric');
 
 const hiddenOf = (sheet: Sheet) => Object.values(sheet.hiddenBlocks ?? {}).reduce((a, b) => a + b, 0);
 const printed = (sheet: Sheet) => sheet.items.flatMap((i) => (i.kind === 'text' ? [i.text] : [])).join(' ');

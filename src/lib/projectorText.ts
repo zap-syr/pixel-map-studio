@@ -2,6 +2,7 @@
 import type { ProjectorCrop, SurfaceMetrics } from './projection';
 import { formatCount } from './names';
 import { formatMetersShort, formatMmPerPx } from './surfaceText';
+import { formatSize, type Units } from './units';
 
 /** Facts of the status bar: what one projector gets, and the size of one pixel on the wall. */
 export function getProjectorStatus(metrics: SurfaceMetrics): string[] {
@@ -34,9 +35,9 @@ export function describeSeam(metrics: SurfaceMetrics, crop: ProjectorCrop, ramps
 }
 
 /** Size of the image of one projector on the wall. */
-export function describeImageSize(metrics: SurfaceMetrics): string {
+export function describeImageSize(metrics: SurfaceMetrics, units: Units): string {
   if (metrics.simple) return '-';
-  return `${formatMetersShort(metrics.outputWidthM)} x ${formatMetersShort(metrics.outputHeightM)} m`;
+  return formatSize(metrics.outputWidthM, metrics.outputHeightM, units, formatMetersShort);
 }
 
 /** Accessible name of the stage picture. */

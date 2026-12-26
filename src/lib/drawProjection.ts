@@ -34,8 +34,11 @@ import {
   type ScaleLayout,
 } from './projectionLayout';
 import { CROSSHAIR_COLOR, DARK_CELL_COLOR, SCREEN_NAME_COLOR, THEMES } from './themes';
+import type { Units } from './units';
 
 export interface DrawProjectionOptions {
+  /** How the lengths written into the picture read. */
+  units: Units;
   /** Size of the drawing relative to the native resolution. */
   scale?: number;
   /** Decoded custom logo; by default it comes from the logo cache, like in `drawPattern`. */
@@ -269,18 +272,18 @@ function drawSurfaceElements(
   s: SurfaceConfig,
   metrics: SurfaceMetrics,
   labelled: readonly ProjectorCrop[],
-  { scale = 1, logoImage }: DrawProjectionOptions,
+  { units, scale = 1, logoImage }: DrawProjectionOptions,
 ): void {
   const measure: Measure = (text, size) => {
     ctx.font = boldFont(size);
     return ctx.measureText(text).width;
   };
-  const meterScale = s.showMeterScale ? getScaleLayout(s, metrics, measure) : null;
-  const band = meterScale?.band ?? { x: 0, y: 0 };
-  const center = getCenterLayout(s, metrics, band, measure);
+  const edgeScale = s.showMeterScale ? getScaleLayout(s, metrics, measure, units) : null;
+  const band = edgeScale?.band ?? { x: 0, y: 0 };
+  const center = getCenterLayout(s, metrics, band, measure, units);
 
   if (center.cross) drawCross(ctx, center.cross, getLineWidth(metrics), getCrossColor(s));
-  if (meterScale) drawScale(ctx, meterScale);
+  if (edgeScale) drawScale(ctx, edgeScale);
   if (center.name) drawOutlinedText(ctx, center.name, SCREEN_NAME_COLOR, scale);
   for (const info of center.info) drawOutlinedText(ctx, info, '#ffffff', scale, INFO_EDGE);
   if (center.bars) drawColorBars(ctx, center.bars, scale);
@@ -288,7 +291,7 @@ function drawSurfaceElements(
   if (s.showProjectorIds && !metrics.simple) {
     const image = logoImage ?? getPatternLogoImage(s);
     const obstacles = {
-      ...getLabelObstacles(metrics, center, meterScale, measure),
+      ...getLabelObstacles(metrics, center, edgeScale, measure),
       inner: getInnerBox(metrics, band),
       logo: s.showLogo ? logoBox(image ? { width: image.naturalWidth, height: image.naturalHeight } : ICON_SIZE) : null,
     };
@@ -316,7 +319,7 @@ export function drawProjectorPicture(
   s: SurfaceConfig,
   metrics: SurfaceMetrics,
   index: number,
-  options: DrawProjectionOptions = {},
+  options: DrawProjectionOptions,
 ): void {
   const crop = requireCrop(metrics, index);
   ctx.save();
@@ -378,7 +381,7 @@ export function drawProjectorOutput(
   s: SurfaceConfig,
   metrics: SurfaceMetrics,
   index: number,
-  options: DrawProjectionOptions = {},
+  options: DrawProjectionOptions,
 ): void {
   drawProjectorPicture(ctx, s, metrics, index, options);
   if (!s.blendRamps) return;
@@ -438,7 +441,7 @@ export function drawSurfacePicture(
   ctx: CanvasRenderingContext2D,
   s: SurfaceConfig,
   metrics: SurfaceMetrics,
-  options: DrawProjectionOptions = {},
+  options: DrawProjectionOptions,
 ): void {
   if (metrics.count === 1) {
     drawProjectorPicture(ctx, s, metrics, 0, options);

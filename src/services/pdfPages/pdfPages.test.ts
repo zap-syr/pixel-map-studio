@@ -261,12 +261,13 @@ describe('canvas layout', () => {
 describe('projection surface', () => {
   const sheets = (across: number, down: number, name = 'Wall') => {
     const surface = createDefaultSurface({ name, mode: 'projectors', across, down });
-    return surfaceSheets(measure, { spec: getSurfaceSpec(surface), key: 'k', aspect: 4 });
+    return surfaceSheets(measure, { spec: getSurfaceSpec(surface, 'metric'), key: 'k', aspect: 4 });
   };
 
   it('puts a simple surface on one page without a table', () => {
     const surface = createDefaultSurface({ name: 'Wall' });
-    const [sheet, ...more] = surfaceSheets(measure, { spec: getSurfaceSpec(surface), key: 'k', aspect: 2.5 });
+    const spec = getSurfaceSpec(surface, 'metric');
+    const [sheet, ...more] = surfaceSheets(measure, { spec, key: 'k', aspect: 2.5 });
     expect(more).toEqual([]);
     expectInside(sheet!);
     expect(words(sheet!.items)).not.toContain('Name');
