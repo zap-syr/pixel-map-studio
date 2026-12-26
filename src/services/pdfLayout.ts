@@ -83,18 +83,18 @@ export function getAddressProblem(address: string): string | null {
 
 /**
  * The PDF name of the template of the settings, "ScreenMap-{project}-v{version}" without one, with characters unsafe
- * for file names replaced. `{date}` is the date of the document.
+ * for file names replaced. `{date}` is the date of the document. An empty value leaves nothing, as on the pages.
  */
 export function pdfFileName(
   meta: Pick<PdfProjectMetadata, 'projectName' | 'version'> & Partial<Pick<PdfProjectMetadata, 'companyName' | 'date'>>,
   template = DEFAULT_PDF_NAME,
 ): string {
   const name = fillTemplate(template, {
-    project: sanitizeFileNamePart(meta.projectName, 'project'),
+    project: sanitizeFileNamePart(meta.projectName, ''),
     // Dots stay in the version (1.2), everything else unsafe becomes "_"
-    version: meta.version.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_') || '1.0',
-    company: sanitizeFileNamePart(meta.companyName ?? '', 'company'),
-    date: sanitizeFileNamePart(meta.date ?? '', formatIsoDate(new Date())),
+    version: meta.version.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_'),
+    company: sanitizeFileNamePart(meta.companyName ?? '', ''),
+    date: sanitizeFileNamePart(meta.date ?? '', ''),
   });
   return `${name}.pdf`;
 }

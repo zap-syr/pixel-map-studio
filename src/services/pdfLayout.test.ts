@@ -152,7 +152,17 @@ describe('helpers', () => {
     expect(pdfFileName({ projectName: 'Lexus Launch / Pixel Map', version: '1.2' })).toBe(
       'ScreenMap-Lexus_Launch_Pixel_Map-v1.2.pdf',
     );
-    expect(pdfFileName({ projectName: ' ', version: '' })).toBe('ScreenMap-project-v1.0.pdf');
+  });
+
+  it('leaves nothing for an empty value in the file name, separators included', () => {
+    const meta = { projectName: 'Tour', version: '2', companyName: ' ', date: '' };
+    expect(pdfFileName(meta, '{company}-{project}')).toBe('Tour.pdf');
+    expect(pdfFileName(meta, '{project} - {company} - {date}')).toBe('Tour.pdf');
+    expect(pdfFileName(meta, '{project}-{company}-v{version}')).toBe('Tour-v2.pdf');
+    expect(pdfFileName(meta, '{project} ({company})')).toBe('Tour.pdf');
+    expect(pdfFileName({ ...meta, version: ' ' })).toBe('ScreenMap-Tour.pdf');
+    expect(pdfFileName({ projectName: ' ', version: '' })).toBe('ScreenMap.pdf');
+    expect(pdfFileName(meta, '{company} {date}')).toBe('file.pdf');
   });
 
   it('defaults the metadata to today and version 1.0', () => {

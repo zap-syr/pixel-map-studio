@@ -45,14 +45,61 @@ export function templateError(template: string, fields: readonly string[]): stri
 export const usableTemplate = (draft: string | null, inUse: string, fields: readonly string[]): string =>
   draft !== null && templateError(draft, fields) === null ? draft : inUse;
 
-/** The file name without its extension. A field the values do not have stays as it is. */
-export function fillTemplate<F extends string>(template: string, values: Readonly<Record<F, string>>): string {
+/** A pair of brackets with nothing but fields and separators in it. */
+const BRACKETED = /[([](?:[-_ .,+]*\{[^{}]*\})+[-_ .,+]*[)\]]/g;
+/** What a template is made of: a field, a run of separators, a bracket, or a word of its own text. */
+const TOKEN = /\{([^{}]*)\}|([-_ .,+]+)|([()[\]])|([^-_ .,+()[\]{}]+|[{}])/g;
+
+/**
+ * `template` with its values in place. An empty one leaves nothing behind: of the separators around it one stays
+ * between what is left, none at an end, and brackets that held only empty fields go. So does the "v" written
+ * before an empty version.
+ */
+function substitute(template: string, values: ReadonlyMap<string, string>): string {
+  const isEmpty = (key: string) => values.get(key) === '';
+  const bare = template.replace(BRACKETED, (group) =>
+    [...group.matchAll(FIELD)].every((field) => isEmpty(field[1]!)) ? '{}' : group,
+  );
+  const done: string[] = [];
+  let separator = '';
+  /** A field vanished since the last text. */
+  let gap = false;
+  for (const [token, key, separators] of bare.matchAll(TOKEN)) {
+    if (separators !== undefined) {
+      if (!gap) separator += separators;
+      else separator ||= separators;
+    } else if (key !== undefined && (key === '' || isEmpty(key))) {
+      if (key === 'version' && !separator && !gap && done.at(-1)?.toLowerCase() === 'v') {
+        done.pop();
+        // What stood before the "v" now stands before the gap
+        separator = done.at(-1)?.match(/^[-_ .,+]+$/) ? done.pop()! : '';
+      }
+      gap = true;
+    } else {
+      // Where something vanished, no separator stays at an end or against a bracket
+      const atEdge = gap && (done.length === 0 || /^[([]$/.test(done.at(-1)!) || /^[)\]]$/.test(token));
+      if (separator && !atEdge) done.push(separator);
+      done.push(key === undefined ? token : (values.get(key) ?? token));
+      separator = '';
+      gap = false;
+    }
+  }
+  if (!gap) done.push(separator);
+  return done.join('');
+}
+
+/**
+ * The file name without its extension. A field the values do not have stays as it is; `fallback` is the name where
+ * nothing is left.
+ */
+export function fillTemplate<F extends string>(
+  template: string,
+  values: Readonly<Record<F, string>>,
+  fallback = 'file',
+): string {
   // Of the template only: a value keeps what the app has always kept of it
-  const filled = template
-    .replace(EDGES, '')
-    .replace(FIELD, (field, key: string) => (Object.hasOwn(values, key) ? values[key as F] : field));
-  const name = Array.from(filled).slice(0, MAX_NAME_LENGTH).join('');
-  if (!name) return 'file';
+  const filled = substitute(template.replace(EDGES, ''), new Map(Object.entries<string>(values)));
+  const name = Array.from(filled).slice(0, MAX_NAME_LENGTH).join('') || fallback;
   return RESERVED.test(name) ? `_${name}` : name;
 }
 

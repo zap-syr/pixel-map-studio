@@ -36,14 +36,18 @@ export interface PngNaming {
 
 export const DEFAULT_PNG_NAMING: PngNaming = { template: DEFAULT_PNG_NAME, project: '', date: '' };
 
-/** Base file name (without extension) of a screen or canvas of this name and size. */
+/**
+ * Base file name (without extension) of a screen or canvas of this name and size. An empty value leaves nothing;
+ * `fallback` is for a template that then has nothing left.
+ */
 export function pngBaseName(name: string, fallback: string, size: string, naming: PngNaming): string {
-  return fillTemplate(naming.template, {
-    name: sanitizeFileNamePart(name, fallback),
+  const values = {
+    name: sanitizeFileNamePart(name, ''),
     size,
-    project: sanitizeFileNamePart(naming.project, 'project'),
+    project: sanitizeFileNamePart(naming.project, ''),
     date: naming.date,
-  });
+  };
+  return fillTemplate(naming.template, values, fallback);
 }
 
 const patternBaseName = (p: PatternConfig, naming: PngNaming): string =>
