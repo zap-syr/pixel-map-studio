@@ -1,7 +1,9 @@
 import { Check, MoreHorizontal } from 'lucide-react';
 import { MAX_IMBALANCE, isImbalanced } from '../../lib/cabling/checks';
 import { getChainColor } from '../../lib/cabling/colors';
-import { MAX_CIRCUIT_VOLTAGE, getMakerFigure, getPhaseNames, type PhaseLoads } from '../../lib/cabling/power';
+import {
+  LINE_NAMES, MAX_CIRCUIT_VOLTAGE, getMakerFigure, getPhaseNames, type PhaseLoads,
+} from '../../lib/cabling/power';
 import {
   formatCalculatedNote, formatImbalance, formatInt, formatLimit, formatUnverified, formatUseMaker,
 } from '../../lib/cabling/text';
@@ -20,8 +22,8 @@ const THREE = 'grid grid-cols-[10px_50px_40px_1fr_36px_42px_40px_24px] items-cen
 const ONE = 'grid grid-cols-[10px_50px_40px_1fr_36px_42px_24px] items-center';
 const LEVEL_TEXT = { ok: '', near: 'text-warning', over: 'text-danger' } as const;
 
-/** The three phases as boxes; the highest one is marked when they are far apart. */
-function PhaseBoxes({ loads, names, marked }: { loads: PhaseLoads; names: readonly string[]; marked: boolean }) {
+/** The currents of the three lines as boxes; the highest one is marked when they are far apart. */
+function PhaseBoxes({ loads, marked }: { loads: PhaseLoads; marked: boolean }) {
   const highest = Math.max(...loads.amps);
   return (
     <div className="grid grid-cols-3 gap-2">
@@ -32,7 +34,7 @@ function PhaseBoxes({ loads, names, marked }: { loads: PhaseLoads; names: readon
             marked && amps === highest ? 'border-warning text-warning' : 'border-transparent text-fg'
           }`}
         >
-          {names[i]} {amps.toFixed(1)} A
+          {LINE_NAMES[i]} {amps.toFixed(1)} A
         </p>
       ))}
     </div>
@@ -191,7 +193,7 @@ export default function CircuitsSection(props: CablingViewProps) {
           <p className="flex justify-between text-caption">
             <span className="font-medium text-fg">Phase load, {screen.screenName}</span>
           </p>
-          <PhaseBoxes loads={phases} names={names} marked={false} />
+          <PhaseBoxes loads={phases} marked={false} />
           <p className="text-caption text-fg-subtle">
             After a hand edit the phases of this screen stay as they are until Auto route.
           </p>
@@ -211,7 +213,6 @@ export default function CircuitsSection(props: CablingViewProps) {
           </p>
           <PhaseBoxes
             loads={project.phases}
-            names={names}
             marked={power.projectFindings.length > 0 && isImbalanced(project.phases.imbalance)}
           />
         </div>

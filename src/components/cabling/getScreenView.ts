@@ -19,7 +19,9 @@ export function getScreenView({ patterns, activeId, cabling, ui }: Omit<CablingV
   const dataResult = data.result.screens[index]!;
   const powerResult = power.project.screens[index]!;
   const isData = ui.mode === 'data';
-  const chains = isData ? getDataChains(dataResult, data.result.units.length) : getPowerChains(powerResult);
+  const chains = isData
+    ? getDataChains(dataResult, data.result.units.length)
+    : getPowerChains(powerResult, cabling.supply);
   const found = (isData ? data : power).screens[index]!;
   const messages = isData
     ? getDataMessages(screen, data.result, found.findings, cabling.controller.backup)

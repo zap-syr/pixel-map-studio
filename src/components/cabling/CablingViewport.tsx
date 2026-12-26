@@ -143,7 +143,7 @@ export default function CablingViewport() {
       ? ''
       : isData
         ? getDataChip(view.dataResult, picked, view.data.result.units.length)
-        : getPowerChip(view.powerResult, picked);
+        : getPowerChip(view.powerResult, picked, cabling.supply);
   // The status bar of a narrow window has no room for these, so they stand with the figures of the chain
   const message = status.drawing ? 'Release to keep. Drag back to take panels off.' : status.note;
   const [hidden, setHidden] = useState({ labels: false, lengths: false });

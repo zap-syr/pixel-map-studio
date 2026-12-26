@@ -30,7 +30,15 @@ export const PANEL_OVER_CIRCUIT_TEXT = 'One panel draws more than a circuit allo
 export const VOLTAGE_TEXT =
   `Enter the voltage of one circuit, at most ${MAX_CIRCUIT_VOLTAGE} V. ` +
   'On a three phase supply that is usually the voltage between a line and neutral.';
-export const NEAR_LIMIT_TEXT = 'Above 95% of the limit.';
+/** Chains named in one warning before the rest is only counted. */
+const MAX_NAMED = 8;
+
+/** "C2 L1 is above 95% of the limit.", "P1, P2 and P3 are above 95% of the limit." */
+export function formatNearLimit(names: readonly string[]): string {
+  const listed =
+    names.length > MAX_NAMED ? [...names.slice(0, MAX_NAMED), `${names.length - MAX_NAMED} more`] : names;
+  return `${joinList(listed)} ${names.length === 1 ? 'is' : 'are'} above 95% of the limit.`;
+}
 
 /** "9,000,000": the same separators on every computer. */
 export function formatInt(value: number): string {
@@ -318,7 +326,7 @@ export function formatUnitOverload(finding: {
 }): string {
   const { unit, px, totalPx, chainsToMove, pxAfterMove } = finding;
   // Amber: nothing has to move yet
-  if (chainsToMove === 0) return NEAR_LIMIT_TEXT;
+  if (chainsToMove === 0) return formatNearLimit([`Unit ${getUnitLetter(unit)}`]);
   const ratio = pxAfterMove / totalPx;
   const amber = getLevel(ratio) === 'near' ? ', amber' : '';
   return (

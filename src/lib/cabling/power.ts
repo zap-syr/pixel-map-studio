@@ -154,9 +154,12 @@ export function isLineToLine(supply: Pick<SupplySetup, 'phases' | 'voltage'>): b
   return supply.phases === 3 && supply.voltage >= 190 && supply.voltage < 220;
 }
 
-/** What `phase` 0, 1, 2 of a circuit means. */
+/** The lines of a three phase supply: what every current figure of `PhaseLoads` belongs to. */
+export const LINE_NAMES = ['L1', 'L2', 'L3'] as const;
+
+/** What `phase` 0, 1, 2 of a circuit means: what it is connected to, a line or a pair of lines. */
 export function getPhaseNames(supply: Pick<SupplySetup, 'phases' | 'voltage'>): readonly string[] {
-  return isLineToLine(supply) ? ['L1-L2', 'L2-L3', 'L3-L1'] : ['L1', 'L2', 'L3'];
+  return isLineToLine(supply) ? ['L1-L2', 'L2-L3', 'L3-L1'] : LINE_NAMES;
 }
 
 /**

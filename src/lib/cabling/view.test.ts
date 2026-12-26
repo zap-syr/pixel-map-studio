@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { checkData } from './checks';
+import { checkData, checkPower } from './checks';
 import { resolveDataCabling } from './data';
-import { CENTER, MX40, routed } from './testScreens';
-import { formatPortsChanged } from './text';
-import { getDataMessages, getEmptyStage, getStageNotices } from './view';
+import { createPowerRouting, createScreenCabling, createSupplySetup } from './defaults';
+import { balanceProject, LINE_NAMES, resolvePower } from './power';
+import { CENTER, MAIN, MX40, routed, RUBY } from './testScreens';
+import { formatNearLimit, formatPortsChanged } from './text';
+import {
+  getDataMessages, getEmptyStage, getPowerChains, getPowerChip, getPowerMessages, getStageNotices,
+} from './view';
 
 describe('the message of an empty stage', () => {
   it('asks for a chain whenever none is drawn, also on a screen that was routed before', () => {
@@ -41,6 +45,55 @@ describe('the chips of the status bar', () => {
       '1 error',
       '48 not connected',
     ]);
+  });
+});
+
+describe('the names of circuits and lines', () => {
+  const oneCircuit = (panels: number) =>
+    createScreenCabling({
+      panelPower: RUBY,
+      power: createPowerRouting({
+        edited: true,
+        chains: [{ panels: Array.from({ length: panels }, (_, col) => `1,${col + 1}`), circuit: 1, phase: 0 }],
+      }),
+    });
+  const on = (voltage: number, panels: number) => {
+    const supply = createSupplySetup({ voltage });
+    const cabling = oneCircuit(panels);
+    const project = balanceProject([resolvePower(MAIN, cabling, supply)], supply);
+    return { supply, cabling, result: project.screens[0]!, project };
+  };
+
+  it('names a circuit between two lines by the pair, and the currents by their lines', () => {
+    const { supply, result, project } = on(208, 4);
+    expect(getPowerChains(result, supply)[0]!.label).toBe('C1 L1-L2');
+    expect(getPowerChip(result, 0, supply)).toMatch(/^C1 L1-L2: 4 panels, /);
+    // One circuit between L1 and L2 loads these two lines and leaves the third one free
+    const [l1, l2, l3] = project.phases!.amps;
+    expect(l1).toBeGreaterThan(0);
+    expect(l2).toBeCloseTo(l1);
+    expect(l3).toBeCloseTo(0);
+    expect(LINE_NAMES).toEqual(['L1', 'L2', 'L3']);
+  });
+
+  it('names a circuit by its line on 230 V and 120 V', () => {
+    for (const voltage of [230, 120]) {
+      const { supply, result } = on(voltage, 4);
+      expect(getPowerChains(result, supply)[0]!.label).toBe('C1 L1');
+    }
+  });
+
+  it('names the circuit that is close to its limit', () => {
+    const { supply, cabling, result } = on(230, 13);
+    const messages = getPowerMessages(result, checkPower(MAIN, result, cabling, supply), supply, 'ROE Ruby');
+    expect(messages.map((m) => m.text)).toContain('C1 L1 is above 95% of the limit.');
+  });
+
+  it('names several in one line and counts a long rest', () => {
+    expect(formatNearLimit(['P1', 'P2', 'P3'])).toBe('P1, P2 and P3 are above 95% of the limit.');
+    expect(formatNearLimit(Array.from({ length: 11 }, (_, i) => `P${i + 1}`))).toBe(
+      'P1, P2, P3, P4, P5, P6, P7, P8 and 3 more are above 95% of the limit.',
+    );
   });
 });
 

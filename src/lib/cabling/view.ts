@@ -6,18 +6,21 @@ import { formatDecimal } from '../projectionLayout';
 import { isError, type Finding } from './checks';
 import type { DataCabling, DataScreenResult } from './data';
 import type { LoadLevel } from './load';
-import type { PowerResult } from './power';
+import { getPhaseNames, type PowerResult } from './power';
 import {
-  NEAR_LIMIT_TEXT, NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT, NO_POWER_TEXT, PANEL_OVER_CIRCUIT_TEXT,
-  PANEL_OVER_PORT_TEXT, VOLTAGE_TEXT, formatBreakerAbove, formatChainChip, formatCircuit, formatCircuitFill,
-  formatCircuitOverload, formatDuplicate, formatErrorCount, formatGapJumpers, formatMakerChosen, formatNoPorts,
-  formatPanelCountOverload, formatPort, formatPortChanged, formatPortOverload, formatPortsChanged, formatRemovedPanels,
-  formatStartUnit, formatUnconnected, formatUnitOverload, formatInt, formatPortsUsed,
+  NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT, NO_POWER_TEXT, PANEL_OVER_CIRCUIT_TEXT, PANEL_OVER_PORT_TEXT, VOLTAGE_TEXT,
+  formatBreakerAbove, formatChainChip, formatCircuit, formatCircuitFill, formatCircuitOverload, formatDuplicate,
+  formatErrorCount, formatGapJumpers, formatMakerChosen, formatNearLimit, formatNoPorts, formatPanelCountOverload,
+  formatPort, formatPortChanged, formatPortOverload, formatPortsChanged, formatRemovedPanels, formatStartUnit,
+  formatUnconnected, formatUnitOverload, formatInt, formatPortsUsed,
 } from './text';
+
+/** What decides how the phase of a circuit is named. */
+type SupplyLines = Pick<SupplySetup, 'phases' | 'voltage'>;
 
 export interface StageChain {
   panels: PanelKey[];
-  label: string;           // "P1", "A-P1", "C1 L1"
+  label: string;           // "P1", "A-P1", "C1 L1", "C1 L1-L2"
   endLabel: string | null; // The backup port, "B11"
   endMark: boolean;        // A square at the last panel of a circuit
   level: LoadLevel;
@@ -40,10 +43,12 @@ export function getDataChains(result: DataScreenResult, units: number): StageCha
   }));
 }
 
-export function getPowerChains(result: PowerResult): StageChain[] {
+export function getPowerChains(result: PowerResult, supply: SupplyLines): StageChain[] {
+  const names = getPhaseNames(supply);
   return result.chains.map(({ panels, circuit, phase, load }) => ({
     panels,
-    label: phase === null ? formatCircuit(circuit) : `${formatCircuit(circuit)} L${phase + 1}`,
+    // "C1 L1", between two lines "C1 L1-L2"
+    label: phase === null ? formatCircuit(circuit) : `${formatCircuit(circuit)} ${names[phase]}`,
     endLabel: null,
     endMark: true,
     level: load?.level ?? 'ok',
@@ -61,10 +66,10 @@ export function getDataChip(result: DataScreenResult, chain: number, units: numb
     : `${label}: ${formatCount(found.panels.length, 'panel')}`;
 }
 
-export function getPowerChip(result: PowerResult, chain: number): string {
+export function getPowerChip(result: PowerResult, chain: number, supply: SupplyLines): string {
   const found = result.chains[chain];
   if (!found) return '';
-  const { label } = getPowerChains(result)[chain]!;
+  const { label } = getPowerChains(result, supply)[chain]!;
   const panels = formatCount(found.panels.length, 'panel');
   const { load } = found;
   return load ? `${label}: ${panels}, ${load.amps.toFixed(1)} A, ${formatCircuitFill(load)}` : `${label}: ${panels}`;
@@ -91,7 +96,20 @@ const message = (finding: Finding, id: string, text: string, actions: MessageAct
   actions,
 });
 
-/** The same sentence once: several chains close to their limit say it in one line. */
+/**
+ * One warning for all chains close to their limit, naming them, where the first one stood; null for the others.
+ */
+function nearLimit(
+  findings: readonly Finding[],
+  finding: Finding,
+  id: string,
+  chains: readonly StageChain[],
+): ViewMessage | null {
+  const near = findings.flatMap((other) => (other.kind === 'overload' && other.level !== 'over' ? [other] : []));
+  return near[0] === finding ? message(finding, id, formatNearLimit(near.map((f) => chains[f.chain]!.label))) : null;
+}
+
+/** The same sentence once. */
 function unique(messages: (ViewMessage | null)[]): ViewMessage[] {
   const seen = new Set<string>();
   return messages.filter((m): m is ViewMessage => {
@@ -118,7 +136,7 @@ export function getDataMessages(
     switch (finding.kind) {
       case 'overload': {
         const { label } = chains[finding.chain]!;
-        if (finding.level !== 'over') return message(finding, id, NEAR_LIMIT_TEXT);
+        if (finding.level !== 'over') return nearLimit(findings, finding, id, chains);
         const text =
           finding.reason === 'panels' && finding.maxPanels !== null
             ? formatPanelCountOverload(label, finding.maxPanels, finding.excess)
@@ -159,16 +177,14 @@ export function getPowerMessages(
   supply: SupplySetup,
   preset: string,
 ): ViewMessage[] {
-  const chains = getPowerChains(result);
+  const chains = getPowerChains(result, supply);
   const messages = findings.map((finding, i): ViewMessage | null => {
     const id = `${finding.kind}-${i}`;
     switch (finding.kind) {
       case 'overload':
-        return message(
-          finding,
-          id,
-          finding.level === 'over' ? formatCircuitOverload(chains[finding.chain]!.label, finding) : NEAR_LIMIT_TEXT,
-        );
+        return finding.level === 'over'
+          ? message(finding, id, formatCircuitOverload(chains[finding.chain]!.label, finding))
+          : nearLimit(findings, finding, id, chains);
       case 'breaker-above':
         return message(finding, id, formatBreakerAbove(finding.breakerA, finding.part, finding.ratingA));
       case 'maker-chosen':
