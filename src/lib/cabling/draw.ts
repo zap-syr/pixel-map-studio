@@ -674,13 +674,16 @@ export function drawStage(
     const everyColumn = Math.max(1, Math.ceil(22 / cellW));
     for (let column = fromColumn; column < toColumn; column++) {
       const col = layout.rear ? mirrorColumn(column + 1, layout.cols) : column + 1;
-      if ((col - 1) % everyColumn === 0) ctx.fillText(String(col), view.x + (column + 0.5) * cellW, grid.top - above - 6);
+      // A part counts from its own first column and row, so that even a narrow one has a number
+      const step = scene.window ? column - fromColumn : col - 1;
+      if (step % everyColumn === 0) ctx.fillText(String(col), view.x + (column + 0.5) * cellW, grid.top - above - 6);
     }
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     const everyRow = Math.max(1, Math.ceil(14 / cellH));
     for (let row = fromRow; row < toRow; row++) {
-      if (row % everyRow === 0) ctx.fillText(String(row + 1), grid.left - before - 6, view.y + (row + 0.5) * cellH);
+      const step = scene.window ? row - fromRow : row;
+      if (step % everyRow === 0) ctx.fillText(String(row + 1), grid.left - before - 6, view.y + (row + 0.5) * cellH);
     }
   }
 

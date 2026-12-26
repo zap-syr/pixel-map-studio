@@ -90,6 +90,8 @@ export interface ViewMessage {
   addUnits?: number;
   /** An error of one chain, so that paper can say it once for all chains that share it. */
   group?: { name: string; body: string };
+  /** The unit it is about, 0 for chains without a port; none for one about the whole screen. */
+  unit?: number;
 }
 
 const message = (finding: Finding, id: string, text: string, actions: MessageAction[] = []): ViewMessage => ({
@@ -138,7 +140,7 @@ export function getDataMessages(
     const id = `${finding.kind}-${i}`;
     switch (finding.kind) {
       case 'overload': {
-        const { label } = chains[finding.chain]!;
+        const { label, unit } = chains[finding.chain]!;
         if (finding.level !== 'over') return nearLimit(findings, finding, id, chains);
         const { excess, narrow, maxPanels } = finding;
         const portPx = cabling.capacity?.portPx ?? 0;
@@ -149,10 +151,13 @@ export function getDataMessages(
         const body = byPanels
           ? formatGroupedPortOverload({ maxPanels }, excess)
           : formatGroupedPortOverload({ portPx }, excess, narrow);
-        return { ...message(finding, id, text), group: { name: label, body } };
+        const home = cabling.units.length > 1 ? { unit: unit ?? 0 } : {};
+        return { ...message(finding, id, text), group: { name: label, body }, ...home };
       }
       case 'unit-overload': {
-        if (finding.chainsToMove > 0) return message(finding, id, formatUnitOverload(finding));
+        if (finding.chainsToMove > 0) {
+          return { ...message(finding, id, formatUnitOverload(finding)), unit: finding.unit };
+        }
         // Units that are only close to their limit: one warning, where the first one stood
         const near = findings.flatMap((o) => (o.kind === 'unit-overload' && o.chainsToMove === 0 ? [o] : []));
         return near[0] === finding ? message(finding, id, formatUnitsNearLimit(near.map((o) => o.unit))) : null;

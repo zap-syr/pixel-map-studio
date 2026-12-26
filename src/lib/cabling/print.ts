@@ -4,9 +4,9 @@ import type { CablingMode, CablingSetup, PanelKey } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import { formatCount } from '../names';
 import type { CablingColors } from './colors';
-import type { StageScene } from './draw';
+import { drawStage, type StageScene } from './draw';
 import { findJumpers } from './grid';
-import { getBadgeRoom, getBadgeStack } from './labels';
+import { CHAR_WIDTH, getBadgeRoom, getBadgeStack } from './labels';
 import { CELL_WIDTH, getFullWindow, getViewExtent, isInWindow, type PanelWindow, type StageLayout } from './layout';
 import { getScreenCablingState, type ScreenCablingState } from './screenState';
 import { formatNameRanges, getUnitLetter } from './text';
@@ -44,9 +44,60 @@ export const DRAWING_WIDTH = 773.89;
 /** The height of a drawing with the list below it, and of one with a page of its own. */
 export const INLINE_HEIGHT = 230;
 export const PAGE_DRAWING_HEIGHT = 390;
-/** Room for the labels beside a drawing and above and below it, in pixels of the stage. */
+/**
+ * Room for the labels beside a drawing and above and below it, in pixels of the stage. Above and below it is what
+ * the usual labels take; long upright ones take more, which `getLabelEnds` finds.
+ */
 const SIDES = 120;
 const ENDS = 130;
+/** Room around the grid while drawing; what stays empty is cut off again. */
+export const MARGIN = { left: 150, right: 150, top: 160, bottom: 140 };
+/** Kept around what is drawn when the image is cut to it. */
+export const EDGE = 4;
+
+/** Where the grid, or the part of it, lies while it is drawn: pure. */
+export function getDrawingFrame(scene: StageScene, layout: StageLayout, scale: number) {
+  const window = scene.window ?? getFullWindow(layout);
+  const cellW = CELL_WIDTH * scale;
+  const cellH = layout.cellHeight * scale;
+  const grid = { width: (window.toCol - window.fromCol + 1) * cellW, height: (window.toRow - window.fromRow + 1) * cellH };
+  const size = {
+    width: MARGIN.left + grid.width + MARGIN.right,
+    height: MARGIN.top + grid.height + MARGIN.bottom,
+  };
+  const view = {
+    scale,
+    x: MARGIN.left - (window.fromCol - 1) * cellW,
+    y: MARGIN.top - (window.fromRow - 1) * cellH,
+  };
+  return { grid, size, view };
+}
+
+/** A context that draws nothing and takes a text to be as wide as the labels assume. */
+function measuringContext(): CanvasRenderingContext2D {
+  const state: Record<string, unknown> = { font: '10px sans-serif' };
+  const measureText = (text: string) =>
+    ({ width: text.length * Number(/([\d.]+)px/.exec(String(state.font))![1]) * CHAR_WIDTH });
+  return new Proxy(state, {
+    get: (target, key: string) => (key === 'measureText' ? measureText : key in target ? target[key] : () => {}),
+  }) as unknown as CanvasRenderingContext2D;
+}
+
+/**
+ * The room that the labels and numbers of a drawing really take above and below its grid, found by drawing it
+ * without a canvas: the thread that builds the images and the one that lays out the pages must get the same.
+ */
+export function getLabelEnds(scene: StageScene, layout: StageLayout, scale: number): number {
+  const { size, view } = getDrawingFrame(scene, layout, scale);
+  const { beyond } = drawStage(measuringContext(), scene, layout, view, size, PRINT_COLORS);
+  return Math.ceil(beyond.top + beyond.bottom) + 2 * EDGE;
+}
+
+/** How often the room for the labels of a section is measured again. */
+const ENDS_ROUNDS = 3;
+
+/** What the drawings of a screen are made from. */
+export type PrintState = Pick<ScreenCablingState, 'screen' | 'chains' | 'unconnected'>;
 
 export interface CellSize {
   width: number;
@@ -77,17 +128,33 @@ const rowsOf = (window: PanelWindow) => window.toRow - window.fromRow + 1;
 export const getLargestScale =(cellHeight: number, cell: CellSize): number =>
   Math.max(1, cell.width / CELL_WIDTH, cell.height / cellHeight);
 
-/** The zoom at which this part of a screen is drawn into a box of this height. */
-export function getPrintScale(window: PanelWindow, cellHeight: number, height: number, cell = MIN_CELL): number {
+/** The zoom at which this part of a screen is drawn into a box of this height, `ends` of it taken by labels. */
+export function getPrintScale(
+  window: PanelWindow,
+  cellHeight: number,
+  height: number,
+  cell = MIN_CELL,
+  ends = ENDS,
+): number {
   return Math.min(
     getLargestScale(cellHeight, cell),
     (DRAWING_WIDTH / PRINT_UNIT - SIDES) / (columnsOf(window) * CELL_WIDTH),
-    (height / PRINT_UNIT - ENDS) / (rowsOf(window) * cellHeight),
+    (height / PRINT_UNIT - ends) / (rowsOf(window) * cellHeight),
   );
 }
 
-export function isReadable(window: PanelWindow, cellHeight: number, height: number, cell = MIN_CELL): boolean {
-  const scale = getPrintScale(window, cellHeight, height, cell);
+/** The smallest zoom at which every panel takes its labels. */
+export const getSmallestScale = (cellHeight: number, cell: CellSize): number =>
+  Math.max(cell.width / CELL_WIDTH, cell.height / cellHeight);
+
+export function isReadable(
+  window: PanelWindow,
+  cellHeight: number,
+  height: number,
+  cell = MIN_CELL,
+  ends = ENDS,
+): boolean {
+  const scale = getPrintScale(window, cellHeight, height, cell, ends);
   // A hair less than the smallest is rounding
   return scale * CELL_WIDTH >= cell.width - 0.01 && scale * cellHeight >= cell.height - 0.01;
 }
@@ -98,10 +165,11 @@ export function splitWindow(
   cellHeight: number,
   cell = MIN_CELL,
   pageHeight = PAGE_DRAWING_HEIGHT,
+  ends = ENDS,
 ): PanelWindow[] {
-  const scale = Math.max(cell.width / CELL_WIDTH, cell.height / cellHeight);
+  const scale = getSmallestScale(cellHeight, cell);
   const maxCols = Math.max(1, Math.floor((DRAWING_WIDTH / PRINT_UNIT - SIDES) / (CELL_WIDTH * scale)));
-  const maxRows = Math.max(1, Math.floor((pageHeight / PRINT_UNIT - ENDS) / (cellHeight * scale)));
+  const maxRows = Math.max(1, Math.floor((pageHeight / PRINT_UNIT - ends) / (cellHeight * scale)));
   const cut = (from: number, to: number, max: number): [number, number][] => {
     const size = Math.ceil((to - from + 1) / Math.ceil((to - from + 1) / max));
     const parts: [number, number][] = [];
@@ -127,6 +195,8 @@ export interface PrintSection {
   bare: boolean;
   /** The labels of circuits leave their phases to the list. */
   brief: boolean;
+  /** The height above and below the grid that the labels of its drawings take. */
+  ends: number;
 }
 
 /** "A-P10" as "P10". */
@@ -141,18 +211,31 @@ function planDrawings(
   shown: readonly PanelKey[],
   cell: CellSize,
   pageHeight: number,
+  ends: number,
 ): Pick<PrintSection, 'windows' | 'inline'> {
   const whole = getFullWindow(layout);
   const { cellHeight } = layout;
+  const fits = (window: PanelWindow, height: number) => isReadable(window, cellHeight, height, cell, ends);
   // The whole screen where it can be read, else the part that these chains cover
-  if (isReadable(whole, cellHeight, INLINE_HEIGHT, cell)) return { windows: [whole], inline: true };
+  if (fits(whole, INLINE_HEIGHT)) return { windows: [whole], inline: true };
   const extent = getViewExtent(layout, shown);
-  if (isReadable(extent, cellHeight, INLINE_HEIGHT, cell)) return { windows: [extent], inline: true };
-  if (isReadable(extent, cellHeight, pageHeight, cell)) return { windows: [extent], inline: false };
-  const windows = splitWindow(extent, cellHeight, cell, pageHeight).filter((part) =>
+  if (fits(extent, INLINE_HEIGHT)) return { windows: [extent], inline: true };
+  if (fits(extent, pageHeight)) return { windows: [extent], inline: false };
+  const windows = splitWindow(extent, cellHeight, cell, pageHeight, ends).filter((part) =>
     shown.some((key) => isInWindow(layout, part, key)),
   );
   return { windows, inline: false };
+}
+
+/** The zoom of a drawing of a section: as its box allows, but never too small for its labels. */
+export function getSectionScale(
+  window: PanelWindow,
+  cellHeight: number,
+  { inline, cell, ends }: Pick<PrintSection, 'inline' | 'cell' | 'ends'>,
+  pageHeight: number,
+): number {
+  const height = inline ? INLINE_HEIGHT : pageHeight;
+  return Math.max(getSmallestScale(cellHeight, cell), getPrintScale(window, cellHeight, height, cell, ends));
 }
 
 /**
@@ -161,25 +244,39 @@ function planDrawings(
  */
 function planSection(
   layout: StageLayout,
+  state: PrintState,
   shown: readonly PanelKey[],
-  own: readonly StageChain[],
+  chains: number[],
   unit: number | null,
   pageHeight: number,
-): Pick<PrintSection, 'cell' | 'windows' | 'inline' | 'bare' | 'brief'> {
+): Pick<PrintSection, 'cell' | 'windows' | 'inline' | 'bare' | 'brief' | 'ends'> {
+  const own = chains.map((i) => state.chains[i]!);
   // Power circuits say their phase after a space
   const phased = own.some((chain) => chain.label.includes(' '));
   const options = [{ bare: false }, ...(unit ? [{ bare: true }] : [])].flatMap(({ bare }) =>
     (phased ? [false, true] : [true]).map((brief) => {
       const named = bare ? own.map(bareChain) : own;
       let cell = getMinCell(named, brief);
-      for (;;) {
-        const plan = planDrawings(layout, shown, cell, pageHeight);
+      let ends = ENDS;
+      // More room for labels may split the screen further, which changes the labels: a few rounds settle it
+      for (let round = 0; ; round++) {
+        const plan = planDrawings(layout, shown, cell, pageHeight, ends);
         // A part may show the end of a chain alone, which then takes both its labels
         const needed = plan.windows.reduce((height, window) => Math.max(
           height, getMinCell(named, brief, (key) => isInWindow(layout, window, key)).height,
         ), cell.height);
-        if (needed <= cell.height) return { bare, brief, cell, ...plan };
-        cell = { ...cell, height: needed };
+        if (needed > cell.height) {
+          cell = { ...cell, height: needed };
+          continue;
+        }
+        const section = { chains, bare, brief, cell, ends, inline: plan.inline };
+        const taken = Math.max(...plan.windows.map((window) => getLabelEnds(
+          getPrintScene(state, layout, section, window),
+          layout,
+          getSectionScale(window, layout.cellHeight, section, pageHeight),
+        )));
+        if (taken <= ends || round >= ENDS_ROUNDS) return { bare, brief, cell, ends, ...plan };
+        ends = taken;
       }
     }),
   );
@@ -188,16 +285,35 @@ function planSection(
 }
 
 /**
+ * Measuring the labels draws every part several times, and each rebuild of a preview asks again: the last plans
+ * are kept.
+ */
+const planned = new Map<string, PrintSection[]>();
+const KEPT_PLANS = 32;
+
+/**
  * The sections of one screen in one mode: one, or one for each unit that feeds it with data and one for what has no
  * port. `units` is the number of units of the project, `pageHeight` the room of a drawing with a page of its own.
  */
 export function getPrintSections(
   layout: StageLayout,
-  chains: readonly StageChain[],
-  unconnected: readonly PanelKey[],
+  state: PrintState,
   units: number,
   pageHeight = PAGE_DRAWING_HEIGHT,
 ): PrintSection[] {
+  const { cols, rows, physicalWidthMm, physicalHeightMm, removedPanels } = state.screen;
+  const screen = [cols, rows, physicalWidthMm, physicalHeightMm, removedPanels, layout.rear];
+  const key = JSON.stringify([screen, state.chains, state.unconnected, units, pageHeight]);
+  const known = planned.get(key);
+  if (known) return known;
+  const sections = planSections(layout, state, units, pageHeight);
+  if (planned.size >= KEPT_PLANS) planned.delete(planned.keys().next().value!);
+  planned.set(key, sections);
+  return sections;
+}
+
+function planSections(layout: StageLayout, state: PrintState, units: number, pageHeight: number): PrintSection[] {
+  const { chains, unconnected } = state;
   if (chains.length === 0) return [];
   const byUnit = new Map<number | null, number[]>();
   chains.forEach((chain, i) => {
@@ -217,7 +333,7 @@ export function getPrintSections(
       // A unit has pages only for what it feeds itself
       const loose = unit === null || unit === 0 ? unconnected : [];
       const shown = [...own.flatMap((chain) => chain.panels), ...loose];
-      return { unit, chains: list, ...planSection(layout, shown, own, unit, pageHeight) };
+      return { unit, chains: list, ...planSection(layout, state, shown, list, unit, pageHeight) };
     });
 }
 
@@ -226,7 +342,7 @@ export function getPrintSections(
  * the rest.
  */
 export function getPrintScene(
-  state: Pick<ScreenCablingState, 'screen' | 'chains' | 'unconnected'>,
+  state: PrintState,
   layout: StageLayout,
   section: Pick<PrintSection, 'chains'> & Partial<Pick<PrintSection, 'bare' | 'brief'>>,
   window: PanelWindow,
@@ -266,6 +382,9 @@ export interface PrintMessage {
   text: string;
   /** How many errors or warnings it says. */
   count: number;
+  /** Who it names and what it says of them, where it names several: a page short of room names fewer. */
+  names?: string[];
+  body?: string;
 }
 
 /** The messages of a screen as paper says them: chains with the same error are named together. */
@@ -283,7 +402,8 @@ export function groupMessages(messages: readonly ViewMessage[]): PrintMessage[] 
     if (list.length < 2) return [{ tone, text, count: 1 }];
     if (said.has(group!.body)) return [];
     said.add(group!.body);
-    return [{ tone, text: `${formatNameRanges(list)}: ${group!.body}`, count: list.length }];
+    const { body } = group!;
+    return [{ tone, text: `${formatNameRanges(list)}: ${body}`, count: list.length, names: list, body }];
   });
 }
 

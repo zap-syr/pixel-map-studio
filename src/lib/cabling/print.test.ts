@@ -8,7 +8,7 @@ import {
 } from './print';
 import { getScreenCablingState } from './screenState';
 import { CENTER, IMAG_L, makeScreen, MX40, PROJECT, routed } from './testScreens';
-import { PRINT_NOTICE } from './text';
+import { formatNamesCut, formatSpan, PRINT_NOTICE } from './text';
 import type { StageChain } from './view';
 
 const HUGE = makeScreen('HUGE', 100, 60);
@@ -27,6 +27,9 @@ const chain = (panels: StageChain['panels'], unit?: number): StageChain => ({
   unit,
 });
 
+const wired = (screen: typeof HUGE, chains: StageChain[], unconnected: StageChain['panels'] = []) =>
+  ({ screen, chains, unconnected });
+
 describe('how large screens go on paper', () => {
   it('draws to the width of a page', () => {
     expect(DRAWING_WIDTH).toBe(AREA.w);
@@ -34,7 +37,7 @@ describe('how large screens go on paper', () => {
 
   it('keeps a small screen on the page of its list', () => {
     const layout = getStageLayout(CENTER, true);
-    expect(getPrintSections(layout, [chain(allKeys(18, 6))], [], 1)).toMatchObject([
+    expect(getPrintSections(layout, wired(CENTER, [chain(allKeys(18, 6))]), 1)).toMatchObject([
       { unit: null, inline: true, windows: [{ fromCol: 1, toCol: 18, fromRow: 1, toRow: 6 }] },
     ]);
   });
@@ -47,20 +50,20 @@ describe('how large screens go on paper', () => {
     expect(parts.length).toBeGreaterThan(1);
     // Every panel is on exactly one part
     for (const key of allKeys(100, 60)) expect(parts.filter((p) => isInWindow(layout, p, key))).toHaveLength(1);
-    const [section] = getPrintSections(layout, [chain(allKeys(100, 60))], [], 1);
+    const [section] = getPrintSections(layout, wired(HUGE, [chain(allKeys(100, 60))]), 1);
     expect(section).toMatchObject({ inline: false, windows: parts });
   });
 
   it('has no page for a part that holds nothing', () => {
     const layout = getStageLayout(HUGE, false);
-    const [section] = getPrintSections(layout, [chain([panelKey(1, 1), panelKey(60, 100)])], [], 1);
+    const [section] = getPrintSections(layout, wired(HUGE, [chain([panelKey(1, 1), panelKey(60, 100)])]), 1);
     expect(section!.windows).toHaveLength(2);
   });
 
   it('gives every unit its own section and grays the others', () => {
     const layout = getStageLayout(CENTER, true);
     const chains = [1, 2, undefined].map((unit, i) => chain([panelKey(1, i + 1)], unit));
-    const sections = getPrintSections(layout, chains, [], 2);
+    const sections = getPrintSections(layout, wired(CENTER, chains), 2);
     expect(sections.map((s) => [s.unit, s.chains])).toEqual([[1, [0]], [2, [1]], [0, [2]]]);
     const scene = getPrintScene(
       { screen: CENTER, chains, unconnected: [] }, layout, sections[0]!, sections[0]!.windows[0]!,
@@ -72,7 +75,7 @@ describe('how large screens go on paper', () => {
   it('gives panels that nothing feeds to the section without a port, not to the units', () => {
     const layout = getStageLayout(HUGE, false);
     const chains = [chain([panelKey(1, 1)], 1), chain([panelKey(1, 2)], 2)];
-    const sections = getPrintSections(layout, chains, [panelKey(60, 100)], 2);
+    const sections = getPrintSections(layout, wired(HUGE, chains, [panelKey(60, 100)]), 2);
     expect(sections.map((s) => [s.unit, s.chains.length])).toEqual([[1, 1], [2, 1], [0, 0]]);
     // A part far from its own chains would be a page about nothing of the unit
     for (const [i, section] of sections.slice(0, 2).entries()) {
@@ -89,6 +92,17 @@ describe('how large screens go on paper', () => {
       { row: 1, from: 1, to: 2 },
       { row: 1, from: 7, to: 9 },
     ]);
+  });
+});
+
+describe('how the pages word it', () => {
+  it('names the first chains of a long list and counts the others', () => {
+    expect(formatNamesCut(['C1', 'C3', 'C5', 'C7', 'C9'], 3)).toBe('C1, C3, C5 and 2 more');
+  });
+
+  it('says one column or row in the singular', () => {
+    expect(formatSpan('column', 12, 12, 40)).toBe('column 12 of 40');
+    expect(formatSpan('row', 1, 9, 18)).toBe('rows 1 to 9 of 18');
   });
 });
 

@@ -1,23 +1,27 @@
 // What must hold for any screen on paper, tried on many random projects and on the ones that once failed. The
 // drawings run on a context that only measures text, so no canvas is needed.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   createControllerSetup, createDataRouting, createPowerRouting, createScreenCabling, createSupplySetup,
 } from '../../lib/cabling/defaults';
 import { drawStage, type Drawn, type StageScene } from '../../lib/cabling/draw';
 import { getCablingPngScene } from '../../lib/cabling/exportCabling';
 import { isInWindow, type StageLayout } from '../../lib/cabling/layout';
-import { PRINT_COLORS } from '../../lib/cabling/print';
-import { getDrawingFrame } from '../../lib/cabling/printImage';
+import { getDrawingFrame, PRINT_COLORS } from '../../lib/cabling/print';
 import { getScreenCablingState } from '../../lib/cabling/screenState';
 import { columns, makeScreen, RUBY } from '../../lib/cabling/testScreens';
 import { panelKey } from '../../lib/panels';
 import type { CablingMode, CablingSetup, PanelKey, RouteSettings } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
+import { loadFont } from '../pdfFont';
 import { cablingSheets, planCablingPage } from './cabling';
-import { AREA, type PageItem, type Sheet } from './sheet';
+import { AREA, type Measure, type PageItem, type Sheet } from './sheet';
 
-const measure = (text: string, size: number) => text.length * size * 0.5;
+/** The widths of the font that the PDF is printed in. */
+let measure: Measure;
+beforeAll(async () => {
+  measure = (await loadFont()).measure;
+});
 
 interface Rect {
   x: number;
@@ -123,9 +127,19 @@ function pageFaults(screens: PatternConfig[], cabling: CablingSetup, screen: Pat
   }
   const sheets = cablingSheets(measure, plan, images);
   for (const sheet of sheets) faults.push(...sheetFaults(sheet));
-  const errors = plan.state.messages.some((m) => m.tone === 'error');
-  if (errors && plan.sections.length > 0 && !sheets[0]!.items.some((i) => i.kind === 'text' && i.text === 'Error:')) {
-    faults.push('no error on the first sheet');
+  const errors = plan.state.messages.filter((m) => m.tone === 'error').length;
+  const said = (sheet: Sheet | undefined) => sheet?.items.flatMap((i) => (i.kind === 'text' ? [i.text] : [])) ?? [];
+  // Units say their own errors; a screen with one section says all of them at once
+  const first = plan.sections.length === 1 ? sheets[0] : sheets.find((sheet) => said(sheet).includes('Error:'));
+  if (errors > 0 && plan.sections.length > 0) {
+    if (!said(first).includes('Error:')) faults.push('no error on the first sheet');
+    // The marks of the sections, by their titles, add up to the errors of the app: each is said once
+    const marks = new Map(sheets.map((sheet) => [
+      said(sheet).find((t) => / - (Data|Power) cabling/.test(t)),
+      Number(said(sheet).map((t) => /(\d+) ERRORS?/.exec(t)).find(Boolean)?.[1] ?? 0),
+    ]));
+    const marked = [...marks.values()].reduce((sum, n) => sum + n, 0);
+    if (marked !== errors) faults.push(`marks say ${marked} errors, the app ${errors}`);
   }
   // A drawing is on every first page and is never too small to read
   if (plan.sections.length > 0 && !sheets[0]!.items.some((i) => i.kind === 'image')) faults.push('no drawing first');
@@ -144,7 +158,7 @@ function pageFaults(screens: PatternConfig[], cabling: CablingSetup, screen: Pat
 function itemRect(item: PageItem): Rect | null {
   if (item.kind === 'line') return null;
   if (item.kind !== 'text') return { x: item.box.x, y: item.box.y, width: item.box.w, height: item.box.h };
-  const width = measure(item.text, item.size);
+  const width = measure(item.text, item.size, item.bold);
   return { x: item.x, y: item.y - item.size * 0.72, width, height: item.size * 0.92 };
 }
 
@@ -159,7 +173,9 @@ function sheetFaults(sheet: Sheet): string[] {
     const row = texts.filter((t) => t.y === y).sort((a, b) => a.x - b.x);
     for (let i = 1; i < row.length; i++) {
       const before = row[i - 1]!;
-      if (row[i]!.x < before.x + measure(before.text, before.size)) faults.push(`figures overlap at ${before.text}`);
+      if (row[i]!.x < before.x + measure(before.text, before.size, before.bold)) {
+        faults.push(`figures overlap at ${before.text}`);
+      }
     }
   }
   const covered: { rect: Rect; name: string }[] = [];
@@ -307,6 +323,62 @@ describe('the print of any screen', () => {
       }
     },
   );
+
+  it('keeps the error line under tall upright labels on both edges', () => {
+    const screen = makeScreen('WALL', 5, 10, {
+      physicalWidthMm: 600, physicalHeightMm: 337.5, removedPanels: [panelKey(1, 1), panelKey(3, 4), panelKey(6, 4)],
+    });
+    const settings: RouteSettings = { direction: 'columns', pattern: 'same', corner: 'bottom-right', keepWhole: false };
+    const own = createScreenCabling({
+      panelPower: { ...RUBY, maxW: 320.5, makerChain230: 17 },
+      useMakerFigure: true,
+      power: createPowerRouting({ settings }),
+    });
+    const cabling: CablingSetup = {
+      controller: createControllerSetup({ family: 'novastar-mx' }),
+      supply: createSupplySetup({ voltage: 208 }),
+      screens: { [screen.id]: own },
+    };
+    // Changed by hand: the last panel is taken off the last circuit
+    const auto = getScreenCablingState([screen], cabling, screen, 'power').chains;
+    const chains = auto.map(({ panels }, i) => ({
+      panels: i === auto.length - 1 ? panels.slice(0, -1) : panels, circuit: null, phase: null,
+    }));
+    cabling.screens[screen.id] = { ...own, power: createPowerRouting({ settings, edited: true, chains }) };
+    expect(pageFaults([screen], cabling, screen, 'power').faults).toEqual([]);
+  });
+
+  // Every other cable over its limit: the names of the errors form no ranges
+  it.each(MODES)('cuts a long line of names on the first page and lists all of them: %s', (mode) => {
+    const screen = makeScreen('WALL', 70, 60);
+    const all = columns(screen.rows, Array.from({ length: screen.cols }, (_, i) => i + 1));
+    const chains: PanelKey[][] = [];
+    for (let from = 0; from < all.length; ) {
+      const length = chains.length % 2 === 0 && chains.length < 300 ? (mode === 'data' ? 19 : 10) : 8;
+      chains.push(all.slice(from, from + length));
+      from += length;
+    }
+    const cabling: CablingSetup = {
+      controller: createControllerSetup({ family: 'novastar-mx', units: 26 }),
+      supply: createSupplySetup({ breakerA: 10 }),
+      screens: {
+        [screen.id]: createScreenCabling({
+          panelPower: RUBY,
+          data: createDataRouting({ edited: true, chains: chains.map((panels) => ({ panels, port: null })) }),
+          power: createPowerRouting({
+            edited: true, chains: chains.map((panels) => ({ panels, circuit: null, phase: null })),
+          }),
+        }),
+      },
+    };
+    const { faults, sheets } = pageFaults([screen], cabling, screen, mode);
+    expect([...new Set(faults)]).toEqual([]);
+    const said = sheets.flatMap((s) => s.items.flatMap((i) => (i.kind === 'text' ? [i.text] : []))).join(' ');
+    if (mode === 'power') expect(said).toMatch(/C1, C3, [C\d, ]+ and \d+ more: above the limit/);
+    for (const { group } of getScreenCablingState([screen], cabling, screen, mode).messages) {
+      if (group) expect(said).toContain(group.name);
+    }
+  });
 
   it.each([
     ['40 x 20 with backup', makeScreen('WALL', 40, 20)],

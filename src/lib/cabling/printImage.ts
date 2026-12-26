@@ -3,12 +3,8 @@ import { getCanvasLimitError } from '../calc';
 import { releaseCanvas } from '../drawProjection';
 import { createDrawingCanvas } from '../exportPng';
 import { drawStage, type Drawn, type StageScene } from './draw';
-import { CELL_WIDTH, getFullWindow, type StageLayout } from './layout';
-import { PRINT_COLORS } from './print';
-
-/** Room around the grid while drawing; what stays empty is cut off again. */
-const MARGIN = { left: 150, right: 150, top: 160, bottom: 140 };
-const EDGE = 4;
+import type { StageLayout } from './layout';
+import { EDGE, getDrawingFrame, MARGIN, PRINT_COLORS } from './print';
 /** Sharpest drawing: pixels of the image for each pixel of the stage. */
 const MAX_DENSITY = 4;
 
@@ -18,24 +14,6 @@ export interface CablingDrawing {
   width: number;
   height: number;
   drawn: Drawn;
-}
-
-/** Where the grid, or the part of it, lies while it is drawn: pure. */
-export function getDrawingFrame(scene: StageScene, layout: StageLayout, scale: number) {
-  const window = scene.window ?? getFullWindow(layout);
-  const cellW = CELL_WIDTH * scale;
-  const cellH = layout.cellHeight * scale;
-  const grid = { width: (window.toCol - window.fromCol + 1) * cellW, height: (window.toRow - window.fromRow + 1) * cellH };
-  const size = {
-    width: MARGIN.left + grid.width + MARGIN.right,
-    height: MARGIN.top + grid.height + MARGIN.bottom,
-  };
-  const view = {
-    scale,
-    x: MARGIN.left - (window.fromCol - 1) * cellW,
-    y: MARGIN.top - (window.fromRow - 1) * cellH,
-  };
-  return { grid, size, view };
 }
 
 /** `scale` is the zoom of the stage, `maxSide` the longest side the image may have. */

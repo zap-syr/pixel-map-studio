@@ -18,7 +18,7 @@ const MIN_SCALE = 0.75;
 // ---------- Badges: labels inside their own panels, for paper, where none may be left out ----------
 
 /** A letter or figure as a share of the font size, rather more than less. */
-const CHAR_WIDTH = 0.66;
+export const CHAR_WIDTH = 0.66;
 
 /** The words of a label, one to a line; `brief` leaves to the list all but the name and the overload. */
 export function getBadgeLines(label: string, brief: boolean): string[] {

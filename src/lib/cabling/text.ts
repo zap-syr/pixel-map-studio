@@ -76,6 +76,17 @@ export function formatNameRanges(names: readonly string[]): string {
     .join(', ');
 }
 
+/** "C1, C3, C5 and 12 more": the first `shown` of the names, for a line that has no room for all. */
+export const formatNamesCut = (names: readonly string[], shown: number): string =>
+  `${formatNameRanges(names.slice(0, shown))} and ${names.length - shown} more`;
+
+/** Said where a first page names fewer chains than an error is about. */
+export const ALL_NAMES_NEXT = 'All names are on the next page.';
+
+/** "column 12 of 40", "columns 11 to 20 of 40". */
+export const formatSpan = (what: 'column' | 'row', from: number, to: number, total: number): string =>
+  `${from === to ? `${what} ${from}` : `${what}s ${from} to ${to}`} of ${total}`;
+
 // What the errors of several chains have in common, said once after their names
 
 const moveEach = (excess: number, to: string) => `Move ${formatCount(excess, 'panel')} from each to another ${to}.`;
