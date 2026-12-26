@@ -15,6 +15,7 @@ import {
 } from './exportPng';
 import { getExportLabel, getExportTargets } from './exportTargets';
 import { preloadPatternLogos } from './logoImage';
+import { cutToBytes } from './names';
 import { intersectRects } from './outputMap/geometry';
 import { getOutputDrawPlan, getSourcePart } from './outputMap/report';
 
@@ -53,12 +54,17 @@ export function getOutputExportPlan(
   return { targets, label, reason: targets.length === 0 ? 'Add outputs to the map first' : undefined };
 }
 
+// The desktop cuts a name to what a disk takes, at its end: with these limits on the two names, in bytes of UTF-8,
+// the output, the size and the suffix of a duplicate are never what is lost
+const MAP_NAME_BYTES = 120;
+const OUTPUT_NAME_BYTES = 80;
+
 /** Output-{map}-{output}-{W}x{H}, without extension. */
 function outputBaseName({ map, output }: OutputTarget): string {
   return [
     'Output',
-    sanitizeFileNamePart(map.name, 'map'),
-    sanitizeFileNamePart(output.name.replace(/\s+/g, ''), 'OUT'),
+    cutToBytes(sanitizeFileNamePart(map.name, 'map'), MAP_NAME_BYTES),
+    cutToBytes(sanitizeFileNamePart(output.name.replace(/\s+/g, ''), 'OUT'), OUTPUT_NAME_BYTES),
     `${output.width}x${output.height}`,
   ].join('-');
 }
@@ -87,6 +93,14 @@ export function drawOutput(
     ctx.fillRect(0, 0, width, height);
   }
   const byId = new Map(patterns.map((p) => [p.id, p]));
+  const drawn = items.flatMap((item) => {
+    const pattern = byId.get(item.patternId);
+    const shown = intersectRects(item.destination, { x: 0, y: 0, width, height });
+    return pattern && shown ? [{ item, pattern, part: getSourcePart(item, shown) }] : [];
+  });
+  // A canvas of a screen can take hundreds of megabytes: it goes as soon as its last slice is drawn
+  const slicesLeft = new Map<string, number>();
+  for (const { pattern } of drawn) slicesLeft.set(pattern.id, (slicesLeft.get(pattern.id) ?? 0) + 1);
   const screens = new Map<string, HTMLCanvasElement>();
   const render = (pattern: PatternConfig, area: Rect): HTMLCanvasElement => {
     const { canvas, ctx: own } = createCanvas(area.width, area.height);
@@ -94,28 +108,25 @@ export function drawOutput(
     drawPattern(own, pattern);
     return canvas;
   };
-  for (const item of items) {
-    const pattern = byId.get(item.patternId);
-    const shown = intersectRects(item.destination, { x: 0, y: 0, width, height });
-    if (!pattern || !shown) continue;
-    const part = getSourcePart(item, shown);
+  for (const { item, pattern, part } of drawn) {
     const size = getTotalResolution(pattern);
     const whole = getCanvasLimitError(size.width, size.height) === null;
     const from = whole ? { x: 0, y: 0, ...size } : part;
-    let tile = screens.get(pattern.id);
-    if (!tile) {
-      tile = render(pattern, from);
-      // Kept for the other slices of the screen
-      if (whole) screens.set(pattern.id, tile);
-    }
+    const tile = screens.get(pattern.id) ?? render(pattern, from);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.transform(...item.matrix);
     ctx.drawImage(tile, part.x - from.x, part.y - from.y, part.width, part.height, part.x, part.y, part.width, part.height);
     ctx.restore();
-    if (!whole) releaseCanvas(tile);
+    const left = slicesLeft.get(pattern.id)! - 1;
+    slicesLeft.set(pattern.id, left);
+    if (whole && left > 0) {
+      screens.set(pattern.id, tile);
+    } else {
+      releaseCanvas(tile);
+      screens.delete(pattern.id);
+    }
   }
-  for (const tile of screens.values()) releaseCanvas(tile);
 }
 
 async function renderOutputBlob(

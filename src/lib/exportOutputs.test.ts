@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OutputMap } from '../types/outputMap';
 import { drawOutput, getOutputExportPlan, outputFileName, uniqueOutputFileNames } from './exportOutputs';
-import { MAIN, SCREENS, fhd, rotatedMap, screen, slice, uhd } from './outputMap/testFixtures';
+import { IMAG_L, IMAG_R, MAIN, SCREENS, fhd, rotatedMap, screen, slice, uhd } from './outputMap/testFixtures';
 import { recordingContext } from './testCanvas';
 
 const map = (id: string, name: string, outputs = [fhd(1), uhd(2)]): OutputMap => ({ id, name, outputs });
@@ -33,6 +33,16 @@ describe('output file names', () => {
     expect(outputFileName({ map: map('a', 'Map 1'), output: uhd(2) })).toBe('Output-Map_1-OUT2-3840x2160.png');
     const blank = { ...fhd(1), name: ' / ' };
     expect(outputFileName({ map: map('a', ''), output: blank })).toBe('Output-map-_-1920x1080.png');
+  });
+
+  it('keep the output, size and suffix of long names through the cut of the desktop', () => {
+    // Three and two bytes of UTF-8 per character
+    const target = { map: map('a', '\u6F22'.repeat(200)), output: { ...fhd(1), name: '\u0416'.repeat(200) } };
+    const [first, second] = uniqueOutputFileNames([target, target]);
+    expect(first).toBe(`Output-${'\u6F22'.repeat(40)}-${'\u0416'.repeat(40)}-1920x1080.png`);
+    expect(second).toBe(`Output-${'\u6F22'.repeat(40)}-${'\u0416'.repeat(40)}-1920x1080-2.png`);
+    // electron/fileNames.ts takes 240 bytes before the extension
+    expect(new TextEncoder().encode(second!.slice(0, -4)).length).toBeLessThanOrEqual(240);
   });
 
   it('get a suffix when two maps and outputs are named alike', () => {
@@ -108,6 +118,21 @@ describe('drawOutput', () => {
     expect(made.map((t) => [t.width, t.height])).toEqual([[1920, 192]]);
     expect(made[0]!.rec.calls[0]).toEqual({ name: 'translate', args: [-1000, -0] });
     expect(main.calls.find((c) => c.name === 'drawImage')!.args.slice(1, 5)).toEqual([0, 0, 1920, 192]);
+  });
+
+  it('lets the canvas of a screen go after its last slice', () => {
+    const output = fhd(1, [slice('a', IMAG_L), slice('b', IMAG_L, { x: 800 }), slice('c', IMAG_R, { x: 100 })]);
+    const canvases: HTMLCanvasElement[] = [];
+    const widthsBefore: number[][] = [];
+    drawOutput(recordingContext().ctx, output, SCREENS, { transparent: true }, (width, height) => {
+      widthsBefore.push(canvases.map((c) => c.width));
+      const canvas = { width, height } as HTMLCanvasElement;
+      canvases.push(canvas);
+      return { canvas, ctx: recordingContext().ctx };
+    });
+    // IMAG L is drawn once and is gone before IMAG R is drawn
+    expect(widthsBefore).toEqual([[], [0]]);
+    expect(canvases.map((c) => c.width)).toEqual([0, 0]);
   });
 
   it('leaves out a slice that is wholly outside', () => {
