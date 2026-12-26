@@ -87,13 +87,29 @@ describe('the calls on drives that may not answer', () => {
   });
 
   it('does not ask a drive again that did not answer', async () => {
-    const ask = createDriveQueue();
+    let time = 0;
+    const ask = createDriveQueue(2, () => time);
     const [first, second] = [drive(), drive()];
     const one = ask({ key: '1', root: '\\\\server', work: first.work, lost: () => 'lost 1' });
     const two = ask({ key: '2', root: '\\\\server', work: second.work, lost: () => 'lost 2' });
+    // A server that is off
+    time = 21_000;
     first.answer('unreachable', true);
     expect(await Promise.all([one, two])).toEqual(['unreachable', 'lost 2']);
     expect(second.work).not.toHaveBeenCalled();
+  });
+
+  it('asks it again where the failure came at once, as of a share that a server does not have', async () => {
+    let time = 0;
+    const ask = createDriveQueue(2, () => time);
+    const [first, second] = [drive(), drive()];
+    const one = ask({ key: '1', root: '\\\\server', work: first.work, lost: () => 'lost 1' });
+    const two = ask({ key: '2', root: '\\\\server', work: second.work, lost: () => 'lost 2' });
+    time = 1;
+    first.answer('no such share', true);
+    await turn();
+    second.answer('there');
+    expect(await Promise.all([one, two])).toEqual(['no such share', 'there']);
   });
 
   it('frees the place of a call that fails', async () => {

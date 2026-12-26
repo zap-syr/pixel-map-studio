@@ -6,6 +6,11 @@ import { posix, win32 } from 'node:path';
 
 /** Two threads stay free. */
 const MAX_PENDING = 2;
+/**
+ * A call that fails sooner has been answered: a server that is on says within milliseconds that it has no such share,
+ * with the same error as one that is off says after 20 s.
+ */
+const SLOW_MS = 2000;
 
 export type FileTrouble = 'gone' | 'unreachable';
 
@@ -39,9 +44,9 @@ export interface DriveTask<T> {
   root: string;
   /** A look of the menu: only one runs, and it waits behind what the user has asked for. */
   check?: boolean;
-  /** `lost`: the drive did not answer. */
+  /** `lost`: the file could not be reached. */
   work: () => Promise<{ value: T; lost: boolean }>;
-  /** What one that waits for such a drive gets, instead of waiting as long again. */
+  /** What one that waits for a drive that did not answer gets, instead of waiting as long again. */
   lost: () => T;
 }
 
@@ -52,7 +57,7 @@ interface Job {
   giveUp: () => void;
 }
 
-export function createDriveQueue(max = MAX_PENDING) {
+export function createDriveQueue(max = MAX_PENDING, now: () => number = () => performance.now()) {
   let waiting: Job[] = [];
   /** The roots a call is made of now. */
   const busy = new Set<string>();
@@ -94,10 +99,11 @@ export function createDriveQueue(max = MAX_PENDING) {
         run: () => {
           busy.add(root);
           if (check) checking = true;
+          const since = now();
           work().then(
             (result) => {
               resolve(result.value);
-              done(result.lost);
+              done(result.lost && now() - since >= SLOW_MS);
             },
             (err) => {
               reject(err);

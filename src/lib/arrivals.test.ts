@@ -7,11 +7,11 @@ const answer = (file: ReturnType<ReturnType<typeof createArrivals<string>>['ask'
 };
 
 describe('files on their way', () => {
-  it('lose to what the user does before they answer', () => {
+  it('lose to what replaces the project before they answer', () => {
     const arrivals = createArrivals<string>();
-    // New, Open, a dropped file or closing the window
     const slow = arrivals.ask();
-    arrivals.drop();
+    // New, Open, a dropped project or closing the window
+    arrivals.overtake(arrivals.mark());
     answer(slow, 'A');
     expect(arrivals.waiting()).toBeNull();
   });
@@ -20,8 +20,20 @@ describe('files on their way', () => {
     const arrivals = createArrivals<string>();
     answer(arrivals.ask(), 'A');
     expect(arrivals.waiting()).toBe('A');
-    arrivals.drop();
+    arrivals.overtake(arrivals.mark());
     expect(arrivals.waiting()).toBeNull();
+  });
+
+  it('stay while nothing is replaced, and do not lose to what was done before them', () => {
+    const arrivals = createArrivals<string>();
+    const first = arrivals.ask();
+    // New is pressed, and only answered after another file has been asked for
+    const mark = arrivals.mark();
+    const later = arrivals.ask();
+    answer(later, 'B');
+    arrivals.overtake(mark);
+    expect(arrivals.waiting()).toBe('B');
+    expect(first.stands()).toBe(false);
   });
 
   it('lose to one asked for later, whichever answers first', () => {
@@ -36,6 +48,7 @@ describe('files on their way', () => {
     answer(third, 'C');
     answer(fourth, 'D');
     expect(arrivals.waiting()).toBe('D');
+    expect(arrivals.waitingOrder()).toBe(fourth.order);
   });
 
   it('are not touched by an asking that finds nothing', () => {
@@ -46,12 +59,14 @@ describe('files on their way', () => {
     expect(arrivals.waiting()).toBe('A');
   });
 
-  it('count again after what overtook the earlier ones', () => {
+  it('keep their place when read again, until they are taken', () => {
     const arrivals = createArrivals<string>();
-    arrivals.drop();
-    answer(arrivals.ask(), 'A');
-    expect(arrivals.waiting()).toBe('A');
+    const file = arrivals.ask();
+    answer(file, 'A');
+    arrivals.hold('A, read again');
+    expect([arrivals.waiting(), arrivals.waitingOrder()]).toEqual(['A, read again', file.order]);
     arrivals.hold(null);
+    arrivals.hold('A, too late');
     expect(arrivals.waiting()).toBeNull();
   });
 });
