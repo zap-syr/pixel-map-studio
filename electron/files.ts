@@ -15,9 +15,11 @@ import {
   createRegistry,
   frameState,
   hashOf,
+  isDocumentId,
   isOpenable,
   isWritable,
   OPENABLE_EXTENSIONS,
+  parseBound,
   parseDocuments,
   saveStep,
   type DiskState,
@@ -43,6 +45,22 @@ function remember(entry: DocumentEntry): void {
   const text = JSON.stringify(registry.list());
   // A list that cannot be stored costs the binding after a restart, never a file
   stored = stored.then(() => writeSafely(documentsFile(), Buffer.from(text))).catch(() => {});
+}
+
+/**
+ * The file of the project on screen, noted apart from the autosave: Chromium writes localStorage late, so after a
+ * killed app the autosave can still belong to the file before. This is written and flushed at once.
+ */
+let bound: { id: string | null } | undefined;
+
+const boundFile = () => join(app.getPath('userData'), 'current-document.json');
+
+function bind(id: unknown): void {
+  if (id !== null && !isDocumentId(id)) return;
+  if (bound?.id === id) return;
+  bound = { id };
+  const text = JSON.stringify(bound);
+  stored = stored.then(() => writeSafely(boundFile(), Buffer.from(text))).catch(() => {});
 }
 
 /** Lets the app quit only after the list of files is written. */
@@ -221,6 +239,18 @@ export function registerFiles(isTrusted: (event: Pick<IpcMainInvokeEvent, 'sende
   } catch {
     // No list yet
   }
+  try {
+    bound = parseBound(readFileSync(boundFile(), 'utf8'));
+  } catch {
+    bound = undefined;
+  }
+  // Asked in one blocking call, before the page makes its first state of the autosave
+  ipcMain.on(CHANNELS.boundDocument, (event) => {
+    event.returnValue = (isTrusted(event) && bound) || null;
+  });
+  ipcMain.on(CHANNELS.bindDocument, (event, id) => {
+    if (isTrusted(event)) bind(id);
+  });
   handleTrusted(isTrusted, CHANNELS.openProject, openProject);
   handleTrusted(isTrusted, CHANNELS.openDroppedProject, (_window, path) => openDroppedProject(path));
   handleTrusted(isTrusted, CHANNELS.readProject, (_window, id) => readProject(id));

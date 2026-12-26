@@ -87,7 +87,7 @@ function createInitialState(): InitialState {
   // Restore the autosaved project when there is a valid one
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
-    const state = saved ? restoreState(JSON.parse(saved)) : null;
+    const state = saved ? restoreState(JSON.parse(saved), getDesktop()?.boundDocument()) : null;
     if (state) return { state, restored: true };
   } catch {
     // Storage can be unavailable (private window, blocked site data): start with an empty project
@@ -257,6 +257,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         );
         const reason = nextAutosaveWarning(result);
         const warning = reason ? { reason, hint: AUTOSAVE_HINT } : null;
+        if (result.ok) getDesktop()?.autosaved();
         // The same warning again keeps its object, so nothing renders for it
         setProjectWarning((current) => (current?.reason === warning?.reason ? current : warning));
       });
@@ -454,7 +455,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       unsaved,
       file: state.file,
       unchecked: state.unchecked !== undefined && state.unchecked === state.file,
-      markSaved: (saved, file) => dispatch({ type: 'project/saved', key: contentKey(saved), file }),
+      markSaved: (saved, file) => {
+        if (file) getDesktop()?.bindDocument(file.id);
+        dispatch({ type: 'project/saved', key: contentKey(saved), file });
+      },
       checkFile,
       projectEpoch,
       autosaveWarning,
@@ -482,6 +486,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         customPages: state.customPages,
       }),
       replaceProject: (project, file, isNew) => {
+        // Before the autosave of the new project, so the old one is never taken for the file left behind
+        getDesktop()?.bindDocument(file?.id ?? null);
         setProjectEpoch((n) => n + 1);
         dispatch({ type: 'project/replace', project, file, isNew });
       },

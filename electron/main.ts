@@ -32,6 +32,8 @@ const TITLE_SYMBOLS = '#a0a0ab';
 const TITLE_BAR_HEIGHT = 43;
 /** How long Windows logging off waits for the page to store what it holds. */
 const FLUSH_TIMEOUT_MS = 5000;
+/** The autosave reaches the storage by another way than the message about it: it is given this long to arrive. */
+const AUTOSAVE_FLUSH_MS = 200;
 /** macOS reports each file of a multiple selection by itself: only the first one is opened. */
 const SAME_SELECTION_MS = 500;
 
@@ -406,6 +408,11 @@ function start(): void {
     if (event.sender !== mainWindow?.webContents) return;
     pageMenuState = parseMenuState(state);
     updateMenu();
+  });
+  // Chromium holds localStorage back for seconds, longer after many writes: a killed app would lose that
+  ipcMain.on(CHANNELS.autosaved, (event) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    setTimeout(() => session.defaultSession.flushStorageData(), AUTOSAVE_FLUSH_MS);
   });
   // Edit > Paste into a text field: the page is refused the clipboard (see the permission handlers below)
   ipcMain.on(CHANNELS.paste, (event) => {

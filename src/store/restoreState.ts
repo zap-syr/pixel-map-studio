@@ -7,8 +7,8 @@ import { parseProjectValue } from '../lib/projectFile';
 import { createdWith, getContent, type ProjectState } from './projectReducer';
 import { ensureSurfaces } from './surfacesReducer';
 
-/** From the parsed autosave; null when it holds no valid project. */
-export function restoreState(raw: unknown): ProjectState | null {
+/** From the parsed autosave; null when it holds no valid project. `bound`: see `readSavedState`. */
+export function restoreState(raw: unknown, bound?: { id: string | null } | null): ProjectState | null {
   const result = parseProjectValue(raw, undefined, true);
   if (!result.ok) return null;
   const state: ProjectState = {
@@ -30,7 +30,7 @@ export function restoreState(raw: unknown): ProjectState | null {
     lastDeletion: null,
     deletionCount: 0,
     history: EMPTY_HISTORY,
-    ...readSavedState(raw),
+    ...readSavedState(raw, bound),
     ...(readAsNew(raw) && { createdWith: createdWith(result.project.cabling) }),
   };
   // Without a remembered save only an untouched new project counts as unchanged. A project of a file has one,

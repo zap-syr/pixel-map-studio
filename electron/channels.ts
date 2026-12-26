@@ -25,6 +25,9 @@ export const CHANNELS = {
   menuState: 'screenmap:menu-state',
   paste: 'screenmap:paste',
   documentState: 'screenmap:document-state',
+  boundDocument: 'screenmap:bound-document',
+  bindDocument: 'screenmap:bind-document',
+  autosaved: 'screenmap:autosaved',
   flush: 'screenmap:flush',
   flushed: 'screenmap:flushed',
 } as const;

@@ -15,12 +15,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fileQuestionText } from '../src/lib/questionTexts.ts';
+import { isLeftBehind } from '../src/lib/saveStep.ts';
 import type { DesktopSaveResult, FileAnswer, OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
 import { documentsStored, queueExternalProject, registerFiles } from './files.ts';
 
 const electron = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
+  listeners: new Map<string, (event: unknown, ...args: unknown[]) => void>(),
   userData: '',
   /** The answers of the next dialogs, and what was asked. */
   save: [] as (string | null)[],
@@ -35,6 +37,8 @@ vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, run: (event: unknown, ...args: unknown[]) => Promise<unknown>) =>
       electron.handlers.set(channel, run),
+    on: (channel: string, listener: (event: unknown, ...args: unknown[]) => void) =>
+      electron.listeners.set(channel, listener),
   },
   dialog: {
     showSaveDialog: async (_window: unknown, options: { defaultPath: string }) => {
@@ -85,6 +89,106 @@ beforeAll(() => {
 afterAll(async () => {
   await documentsStored();
   rmSync(folder, { recursive: true, force: true });
+});
+
+describe('an autosave that is older than the file the app was on', () => {
+  const bind = (id: string | null) => electron.listeners.get(CHANNELS.bindDocument)?.({}, id);
+  const boundDocument = () => {
+    const event = { returnValue: undefined as unknown };
+    electron.listeners.get(CHANNELS.boundDocument)?.(event);
+    return event.returnValue as { id: string | null } | null;
+  };
+  /** A start of the app after one that was killed: only what is on the disk is known. */
+  const restart = async () => {
+    await documentsStored();
+    registerFiles(() => true);
+  };
+  /** The page saves under a new name and takes note of the file, as ProjectProvider does. */
+  const saveAs = async (name: string, text: string) => {
+    electron.save.push(at(name));
+    const result = await save(null, text, true);
+    if (result.status !== 'saved') throw new Error(result.status);
+    bind(result.id);
+    return result;
+  };
+  /**
+   * Ctrl+S on the project restored from an autosave that was made while `file` was its file, with the revision it
+   * had then. A file left behind is marked as a repaired one is (see readSavedState): Save asks for a place.
+   */
+  const saveRestored = async (file: { id: string; revision: string }, text: string) => {
+    revisions.set(file.id, file.revision);
+    electron.asked.length = 0;
+    return save(file.id, text, isLeftBehind(file.id, boundDocument()));
+  };
+
+  it('trusts the autosave where nothing was noted', () => {
+    expect(boundDocument()).toBeNull();
+    expect(isLeftBehind('a', boundDocument())).toBe(false);
+  });
+
+  it('saves without a question where the file is still that of the app', async () => {
+    const tour = await saveAs('Kept.smstudio', 'one');
+    await restart();
+    expect(await saveRestored(tour, 'two')).toMatchObject({ status: 'saved', id: tour.id });
+    expect(electron.asked).toEqual([]);
+    expect(read('Kept.smstudio')).toBe('two');
+  });
+
+  it('asks as ever where the file itself has changed since the autosave', async () => {
+    const tour = await saveAs('Newer.smstudio', 'one');
+    await save(tour.id, 'two');
+    await restart();
+    electron.answers.push('cancel');
+    expect(await saveRestored(tour, 'old')).toEqual({ status: 'cancelled' });
+    expect(electron.asked).toEqual([expect.stringContaining('was changed outside this window')]);
+    expect(read('Newer.smstudio')).toBe('two');
+  });
+
+  it.each([
+    ['Save as', 'A.smstudio', async () => void (await saveAs('B.smstudio', 'b'))],
+    ['New', 'C.smstudio', async () => void bind(null)],
+  ])('asks for a place after %s, leaving the file of before as it is', async (_step, name, moveOn) => {
+    const before = await saveAs(name, 'kept');
+    await moveOn();
+    await restart();
+    // The dialog is left
+    electron.save.push(null);
+    expect(await saveRestored(before, 'older')).toEqual({ status: 'cancelled' });
+    expect(electron.asked).toEqual([`save as ${at(name)}`]);
+    expect(read(name)).toBe('kept');
+  });
+
+  it('asks for a place, too, where the file of before is gone', async () => {
+    const before = await saveAs('Gone.smstudio', 'one');
+    await saveAs('Now.smstudio', 'two');
+    rmSync(at('Gone.smstudio'));
+    await restart();
+    electron.save.push(null);
+    expect(await saveRestored(before, 'older')).toEqual({ status: 'cancelled' });
+    expect(electron.asked).toEqual([`save as ${at('Gone.smstudio')}`]);
+  });
+
+  it('leaves a project without a file as it is', async () => {
+    bind(null);
+    await restart();
+    expect(boundDocument()).toEqual({ id: null });
+    // Its Save asks for a place anyway
+    electron.save.push(null);
+    electron.asked.length = 0;
+    expect(await save(null, 'new')).toEqual({ status: 'cancelled' });
+    expect(electron.asked).toEqual([`save as ${at('Tour.smstudio')}`]);
+  });
+
+  it('notes only an id, and nothing for another page', async () => {
+    bind(null);
+    bind('C:/Windows/system.ini');
+    expect(boundDocument()).toEqual({ id: null });
+    registerFiles(() => false);
+    bind('0f8fad5b-d9cb-469f-a165-70867728950e');
+    expect(boundDocument()).toBeNull();
+    await restart();
+    expect(boundDocument()).toEqual({ id: null });
+  });
 });
 
 describe('saving a project', () => {

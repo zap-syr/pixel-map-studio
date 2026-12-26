@@ -94,6 +94,9 @@ const bridge: DesktopBridge = {
     if (handler) ipcRenderer.send(CHANNELS.commandsReady);
   },
   showDocumentState: (unsaved, fileId) => ipcRenderer.send(CHANNELS.documentState, unsaved, fileId),
+  boundDocument: () => ipcRenderer.sendSync(CHANNELS.boundDocument) as { id: string | null } | null,
+  bindDocument: (id) => ipcRenderer.send(CHANNELS.bindDocument, id),
+  autosaved: () => ipcRenderer.send(CHANNELS.autosaved),
   showMenuState: (state) => ipcRenderer.send(CHANNELS.menuState, state),
   paste: () => ipcRenderer.send(CHANNELS.paste),
   toggleFullScreen: () => ipcRenderer.send(CHANNELS.toggleFullScreen),

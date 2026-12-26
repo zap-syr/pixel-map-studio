@@ -89,6 +89,19 @@ describe('the file of the project in the autosave', () => {
     }
   });
 
+  it('asks for a place where the app was on another file, or on none, since the autosave', () => {
+    const autosave = write(plain, 'a');
+    const left = { ...ref('a'), repaired: true };
+    for (const bound of [{ id: 'b' }, { id: null }]) {
+      expect(readSavedState(autosave, bound)).toEqual({ savedKey: 'k', file: left, unchecked: left });
+    }
+    // The same file, and nothing noted (an older version, or a browser): no question
+    for (const bound of [{ id: 'a' }, null, undefined]) {
+      expect(readSavedState(autosave, bound).file).toEqual(ref('a'));
+    }
+    expect(readSavedState({ savedKey: null }, { id: 'b' }).file).toBeUndefined();
+  });
+
   it('stores no file where there is none, as in a browser', () => {
     const stored = JSON.stringify({ savedKey: 'k', ...bindAutosaveFile(newer, undefined) });
     expect(stored).toBe('{"savedKey":"k"}');

@@ -56,7 +56,10 @@ export interface DocumentRef {
    * read last, so a project restored from an older autosave cannot overwrite a newer file unasked.
    */
   revision: string;
-  /** The file was damaged and repaired on opening: the first Save asks for a place. */
+  /**
+   * The first Save asks for a place: the file was damaged and repaired on opening, or the project was restored
+   * from an autosave older than the file the app was on last.
+   */
   repaired?: boolean;
 }
 
@@ -162,6 +165,15 @@ export interface DesktopBridge {
   toggleFullScreen: () => void;
   /** Whether the project differs from its file, and which file that is: macOS shows both on the window. */
   showDocumentState: (unsaved: boolean, fileId: string | null) => void;
+  /**
+   * The id of the file of the project as last noted by `bindDocument`, null for none; null altogether where nothing
+   * was noted. It is kept apart from the autosave, which can be older after the app was killed.
+   */
+  boundDocument: () => { id: string | null } | null;
+  /** The project on screen was replaced or saved: this is its file now. */
+  bindDocument: (fileId: string | null) => void;
+  /** The autosave was written: Chromium is to put it on disk soon, not when it sees fit. */
+  autosaved: () => void;
   /** `handler` is called now and whenever the window enters or leaves full screen. */
   onFullScreen: (handler: (fullScreen: boolean) => void) => void;
   /** The window is about to close: `handler` stores what is still pending. */

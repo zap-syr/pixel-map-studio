@@ -1,6 +1,7 @@
 import type { DocumentRef } from '../types/desktop';
 import { BASE_FILE_VERSION, type ProjectData } from '../types/project';
 import { getProjectFileVersion } from './projectFile';
+import { isLeftBehind } from './saveStep';
 
 /** localStorage key of the autosaved project. It keeps the former name of the app, so no saved work is lost. */
 export const AUTOSAVE_KEY = 'pixelmap-studio:project';
@@ -27,8 +28,11 @@ export const readAsNew = (raw: unknown): boolean => hasProp(raw, 'asNew') && raw
  * the content key of the last save to a file (see lib/projectChanges.ts), null when there is none, as in an autosave
  * of 1.0.0. `file` is the file of the project (see bindAutosaveFile), which only the desktop app stores; it is
  * `unchecked` until it was read again, and `outdated` where it was found not to hold `savedKey` before.
+ *
+ * `bound` is what the desktop app noted apart from the autosave as the file of the project. Where the autosave
+ * names another one, it is older than a Save as, Open or New, and Save must not write that file unasked.
  */
-export function readSavedState(raw: unknown): {
+export function readSavedState(raw: unknown, bound?: { id: string | null } | null): {
   savedKey: string | null;
   file: DocumentRef | undefined;
   unchecked?: DocumentRef;
@@ -46,7 +50,7 @@ export function readSavedState(raw: unknown): {
   ) {
     return { savedKey, file: undefined };
   }
-  const repaired = hasProp(file, 'repaired') && file.repaired === true;
+  const repaired = isLeftBehind(file.id, bound) || (hasProp(file, 'repaired') && file.repaired === true);
   const ref = { id: file.id, name: file.name, revision: file.revision, ...(repaired && { repaired }) };
   const outdated = hasProp(raw, 'outdated') && raw.outdated === true;
   return { savedKey, file: ref, unchecked: ref, ...(outdated && { outdated: ref }) };

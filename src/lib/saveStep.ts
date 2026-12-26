@@ -25,6 +25,13 @@ export const isWritable = (path: string): boolean => endsWithOneOf(path, [PROJEC
 export const isProjectFile = (path: string): boolean => endsWithOneOf(path, PROJECT_EXTENSIONS);
 export const isOpenable = (path: string): boolean => endsWithOneOf(path, OPENABLE_EXTENSIONS);
 
+/**
+ * Whether the app has moved on from this file since the autosave that names it was written. `bound` is the file
+ * noted apart from the autosave, null where nothing was noted.
+ */
+export const isLeftBehind = (fileId: string, bound: { id: string | null } | null | undefined): boolean =>
+  Boolean(bound) && bound?.id !== fileId;
+
 export function saveStep(
   entry: { path: string; hash: string } | undefined,
   saveAs: boolean,
