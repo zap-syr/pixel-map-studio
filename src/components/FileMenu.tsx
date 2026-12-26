@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { FileDown, FileInput, FilePlus, FolderOpen, History, Save, Settings, X } from 'lucide-react';
 import { createArrivals } from '../lib/arrivals';
 import { AUTOSAVE_KEY, RESTORED_NOTICE } from '../lib/autosave';
@@ -232,7 +232,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     if (since !== undefined) dropArriving(since);
     replaceCount.current += 1;
     boundFile.current = from;
-    replaceProject(project, from, isNew);
+    // Every change of the project is rendered at once, here and below: a file that waits can be taken right after
+    // it, and has to be judged against the project as it then is, not as `latest` knew it at the last render
+    flushSync(() => replaceProject(project, from, isNew));
   };
 
   const closeImport = () => {
@@ -291,7 +293,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const finishImport = (file: PendingImport, mode: 'replace' | 'add', note = '') => {
     let cabling = '';
     if (mode === 'replace') replaceNow(file.project, file.file, undefined, file.since);
-    else cabling = describeAddedCabling(addProject(file.project), file.fileName);
+    else cabling = describeAddedCabling(flushSync(() => addProject(file.project)), file.fileName);
     const { patterns, canvases, surfaces, customPages } = file.project;
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
     // "Add" takes output maps only up to the limit, as it does custom pages
@@ -535,7 +537,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     writtenKey.current = contentKey(data);
     if (!replaced()) {
       boundFile.current = savedFile;
-      markSaved(data, savedFile);
+      flushSync(() => markSaved(data, savedFile));
     }
     const saved = downloaded ? `Download started: ${savedName}.` : `Project saved as ${savedName}.`;
     if (missing === 0) {
@@ -809,7 +811,8 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     entries,
   };
   const latest = useRef(handlers);
-  useEffect(() => {
+  // In the commit itself, so that `flushSync` leaves them up to date
+  useLayoutEffect(() => {
     latest.current = handlers;
     actions.current = desktopActions;
   });
