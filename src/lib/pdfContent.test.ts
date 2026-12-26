@@ -56,6 +56,7 @@ describe('selection', () => {
     const selection = (ids: Partial<ReturnType<typeof getInitialSelection>>) => ({
       screens: [],
       canvases: [],
+      cabling: [],
       outputs: [],
       surfaces: [],
       pages: [],
@@ -86,12 +87,24 @@ describe('selection', () => {
     const partly = getInitialSelection(rows, 'led');
     expect(summarizeContent(rows, partly)).toMatchObject({ selected: 2, indeterminate: true });
     const all = toggleContentKinds(rows, partly);
-    expect(toggleContentKinds(rows, all)).toEqual({ screens: [], canvases: [], outputs: [], surfaces: [], pages: [] });
+    expect(toggleContentKinds(rows, all)).toEqual(
+      { screens: [], canvases: [], cabling: [], outputs: [], surfaces: [], pages: [] },
+    );
   });
 
   it('toggles one section without touching the others', () => {
     const next = toggleContentKinds(rows, getInitialSelection(rows, 'led'), ['surfaces']);
-    expect(next).toEqual({ screens: ['p'], canvases: ['c1'], outputs: [], surfaces: ['s'], pages: [] });
+    expect(next).toEqual({ screens: ['p'], canvases: ['c1'], cabling: [], outputs: [], surfaces: ['s'], pages: [] });
+  });
+
+  it('lists the cabling plans with the screens of the LED domain', () => {
+    const plans = [{ id: 'p|data', screenId: 'p', mode: 'data' as const, label: 'A - data', meta: '9 ports' }];
+    const withPlans = getContentRows(patterns, canvases, surfaces, [], false, [], plans);
+    expect(withPlans.cabling).toEqual([{ id: 'p|data', label: 'A - data', meta: '9 ports', disabled: false }]);
+    expect(getInitialSelection(withPlans, 'led').cabling).toEqual(['p|data']);
+    expect(getInitialSelection(withPlans, 'projection').cabling).toEqual([]);
+    // The section is there without any plan
+    expect(summarizeContent(rows, getInitialSelection(rows, 'led'), ['cabling'])).toMatchObject({ total: 0 });
   });
 
   it('toggles one row', () => {

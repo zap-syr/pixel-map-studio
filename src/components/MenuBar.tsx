@@ -54,7 +54,8 @@ function editItems(platform: ReturnType<typeof getMenuPlatform>, onReturn: () =>
   const state = getEditState(focus);
   // In a text field "Delete" takes text, not screens
   const target = focus instanceof HTMLElement && isTextEntry(focus) ? null : getEditTarget(focus);
-  return editMenu(platform, { canvas: target?.canvas, output: target?.output, mac: isMacPlatform() }).map((entry) => {
+  const { canvas, output, chain, circuit } = target ?? {};
+  return editMenu(platform, { canvas, output, chain, circuit, mac: isMacPlatform() }).map((entry) => {
     if (entry.type === 'separator') return entry;
     const { id, label, shortcut } = entry;
     return {

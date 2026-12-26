@@ -1,4 +1,6 @@
+import { getCablingEntries } from '../lib/cabling/print';
 import { sanitizeFileNamePart } from '../lib/exportPng';
+import { formatIsoDate } from '../lib/isoDate';
 import { DEFAULT_PDF_NAME, fillTemplate } from '../lib/nameTemplate';
 import { CONTENT_REQUEST } from '../lib/pdfContent';
 import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
@@ -6,6 +8,7 @@ import { getProjectorName, getSurfaceMetrics, getThrowDistance } from '../lib/pr
 import { formatDecimal } from '../lib/projectionLayout';
 import { describeImageSize, getSeamParts } from '../lib/projectorText';
 import { formatMetersShort, formatPixelMm } from '../lib/surfaceText';
+import type { CablingMode, CablingSetup } from '../types/cabling';
 import type { CanvasProject } from '../types/canvas';
 import type { CustomPage } from '../types/customPage';
 import type { OutputMap } from '../types/outputMap';
@@ -33,14 +36,6 @@ export function getPageScale(paper: PdfPaperSize): number {
 
 export function getPrintImageSide(paper: PdfPaperSize): number {
   return PRINT_IMAGE_SIDE[paper];
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-export function formatIsoDate(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export const DEFAULT_NOTICE =
@@ -109,6 +104,7 @@ export type PdfPagePlan =
   | { kind: 'cover' }
   | { kind: 'screens'; screens: PatternConfig[] }
   | { kind: 'canvas'; canvas: CanvasProject }
+  | { kind: 'cabling'; screen: PatternConfig; mode: CablingMode }
   | { kind: 'outputs'; map: OutputMap }
   | { kind: 'surface'; surface: SurfaceConfig }
   | { kind: 'custom'; page: CustomPage }
@@ -130,6 +126,7 @@ type ContentOptions = Pick<
   | 'screensPerPage'
   | 'selectedScreenIds'
   | 'selectedCanvasIds'
+  | 'selectedCablingIds'
   | 'selectedOutputMapIds'
   | 'selectedSurfaceIds'
   | 'selectedPageIds'
@@ -137,8 +134,9 @@ type ContentOptions = Pick<
 
 /**
  * The pages of the selected content, in the order of the project lists: first the pages with screens (grouped
- * by the layout), then one per selected canvas, the pages of each selected output map, one per surface and custom
- * page. A custom page without a picture and a map without outputs are left out.
+ * by the layout), then one per selected canvas, the cabling plans, the pages of each selected output map, one per
+ * surface and custom page. A custom page without a picture, a map without outputs and a plan without chains are
+ * left out.
  */
 export function planContentPages(
   options: ContentOptions,
@@ -147,6 +145,7 @@ export function planContentPages(
   surfaces: readonly SurfaceConfig[],
   customPages: readonly CustomPage[] = [],
   outputMaps: readonly OutputMap[] = [],
+  cabling?: CablingSetup,
 ): PdfPagePlan[] {
   const pages: PdfPagePlan[] = [];
   const selectedScreens = new Set(options.selectedScreenIds);
@@ -156,6 +155,14 @@ export function planContentPages(
 
   const selectedCanvases = new Set(options.selectedCanvasIds);
   for (const canvas of canvases) if (selectedCanvases.has(canvas.id)) pages.push({ kind: 'canvas', canvas });
+
+  if (cabling && options.selectedCablingIds.length > 0) {
+    const selectedPlans = new Set(options.selectedCablingIds);
+    for (const { id, screenId, mode } of getCablingEntries(patterns, cabling)) {
+      const screen = patterns.find((p) => p.id === screenId);
+      if (screen && selectedPlans.has(id)) pages.push({ kind: 'cabling', screen, mode });
+    }
+  }
 
   const selectedMaps = new Set(options.selectedOutputMapIds);
   for (const map of outputMaps) {
@@ -180,8 +187,9 @@ export function planPdfPages(
   surfaces: readonly SurfaceConfig[],
   customPages: readonly CustomPage[] = [],
   outputMaps: readonly OutputMap[] = [],
+  cabling?: CablingSetup,
 ): PdfPagePlan[] {
-  const pages = planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps);
+  const pages = planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps, cabling);
   if (pages.length === 0) return pages;
   if (options.includeCover) pages.unshift({ kind: 'cover' });
   if (options.includeDeliverySpec) pages.push({ kind: 'spec' });
@@ -209,10 +217,11 @@ export function validatePdfOptions(
   surfaces: readonly SurfaceConfig[],
   customPages: readonly CustomPage[] = [],
   outputMaps: readonly OutputMap[] = [],
+  cabling?: CablingSetup,
 ): string[] {
   const errors: string[] = getMissingMetadata(options.metadata).map((key) => REQUIRED_METADATA[key]);
 
-  const content = planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps);
+  const content = planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps, cabling);
   if (content.length === 0) errors.push(`${CONTENT_REQUEST}.`);
   const printsPictures =
     content.some((page) => page.kind === 'custom') || (options.includeCover && options.coverPictures.length > 0);
@@ -306,7 +315,7 @@ export function getSurfaceSpec(s: SurfaceConfig): SurfaceSpec {
 export const LOGO_IMAGE_ID = 'logo';
 
 /** Key in the image map: a project file may give a surface the id of a screen or canvas. */
-export function getImageId(kind: 'screen' | 'canvas' | 'surface' | 'picture', id: string): string {
+export function getImageId(kind: 'screen' | 'canvas' | 'surface' | 'picture' | 'cabling', id: string): string {
   return `${kind}:${id}`;
 }
 

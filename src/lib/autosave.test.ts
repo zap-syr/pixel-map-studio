@@ -71,6 +71,12 @@ describe('the file of the project in the autosave', () => {
     expect(readSavedState(next)).toEqual({ savedKey: 'k', file: ref('b'), unchecked: ref('b') });
   });
 
+  it('keeps the file of a project with cabling there too, as that app would drop the cabling', () => {
+    const { cabling } = plain;
+    const wired = write({ ...plain, cabling: { ...cabling, supply: { ...cabling.supply, voltage: 120 } } }, 'b');
+    expect(Object.keys(wired)).toEqual(['savedKey', 'newerFile']);
+  });
+
   it('follows the version of the last write, back and forth and between tabs', () => {
     for (const writes of [
       [write(newer, 'a'), write(plain, 'a')],

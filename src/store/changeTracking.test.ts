@@ -1,6 +1,7 @@
 /** "Unsaved changes": what the reducer keeps as saved against the content of the state. */
 import { describe, expect, it } from 'vitest';
 import { readSavedState } from '../lib/autosave';
+import { createCablingSetup } from '../lib/cabling/defaults';
 import { createCustomPage, createPagePicture } from '../lib/customPages';
 import { EMPTY_HISTORY } from '../lib/history';
 import { createNewProject, isNewProject } from '../lib/newProject';
@@ -21,7 +22,7 @@ const empty: ProjectState = {
   selectedItemIds: [],
   surfaces: [],
   activeSurfaceId: '',
-  outputMaps: [],
+  outputMaps: [], cabling: createCablingSetup(),
   activeOutputMapId: '',
   selectedSliceIds: [],
   cover: createNewProject().cover,
@@ -124,7 +125,7 @@ describe('unsaved changes', () => {
       screenOrder: other.screenOrder,
       canvases: other.canvases,
       surfaces: [],
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       cover: other.cover,
       customPages: [],
     });

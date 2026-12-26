@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createCablingSetup } from '../lib/cabling/defaults';
 import { describeDeletion } from '../lib/deletion';
 import { createNewProject } from '../lib/newProject';
 import { MAX_MAP_SLICES, MAX_OUTPUT_MAPS, countSlices } from '../lib/outputMap/formats';
@@ -60,6 +61,7 @@ describe('output maps: the list', () => {
       canvases: [],
       surfaces: [],
       outputMaps: [{ ...overviewMap(), id: 'first' }, { ...overviewMap(), id: 'over' }],
+      cabling: createCablingSetup(),
       cover: createDefaultCover(),
       customPages: [],
     });
@@ -221,6 +223,7 @@ describe('output maps: added and replaced projects', () => {
         canvases: [],
         surfaces: [],
         outputMaps: [added],
+        cabling: createCablingSetup(),
         cover: createNewProject().cover,
         customPages: [],
       });

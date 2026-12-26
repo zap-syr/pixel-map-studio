@@ -1,0 +1,155 @@
+import {
+  BUILT_IN_PANEL_PRESETS, PRESET_STATUS_TEXT, connectorChoices, formatPresetPower, matchPanelPreset,
+} from '../../lib/cabling/panelPresets';
+import { formatPanelSummary } from '../../lib/cabling/text';
+import { formatDecimal } from '../../lib/projectionLayout';
+import type { PanelPower, PanelPowerPreset } from '../../types/cabling';
+import NumberField from '../NumberField';
+import TextField from '../TextField';
+import Select from '../ui/Select';
+import { labelClass } from '../ui/styles';
+import CablingSection from './CablingSection';
+import { PANEL_NUMBERS } from './choices';
+import { getScreenView } from './getScreenView';
+import type { CablingViewProps } from './types';
+
+const MANAGE = 'manage';
+
+export interface PanelPowerSectionProps extends CablingViewProps {
+  /** The user's own presets; they are made and edited in Settings. */
+  presets: readonly PanelPowerPreset[];
+  /** Opens Settings at the presets; without it the list has no such entry. */
+  onManagePresets?: () => void;
+}
+
+/** The power data of one panel of this screen: a copy of a preset, or entered here. */
+export default function PanelPowerSection(props: PanelPowerSectionProps) {
+  const { dispatch, ui, onUiChange, presets, onManagePresets } = props;
+  const { screen, own } = getScreenView(props);
+  const panel = own.panelPower;
+  const all = [...BUILT_IN_PANEL_PRESETS, ...presets];
+  const match = matchPanelPreset(panel, all);
+  const builtIn = BUILT_IN_PANEL_PRESETS.find((p) => p === match);
+
+  const change = (patch: Partial<Omit<PanelPower, 'preset'>>) =>
+    dispatch({ type: 'cabling/panelPower', id: screen.id, patch });
+  const optional = (key: 'maxW' | 'avgW' | 'weightKg' | 'makerChain230' | 'makerChain120', placeholder: string) => ({
+    value: panel[key] ?? 0,
+    optional: { empty: panel[key] === null, onClear: () => change({ [key]: null }), placeholder },
+  });
+
+  const group = (heading: string, list: readonly PanelPowerPreset[]) =>
+    list.map((preset) => ({
+      value: preset.id,
+      label: preset.name,
+      secondary: formatPresetPower(preset.power),
+      disabled: preset.power.maxW === null,
+      group: heading,
+    }));
+  // The own ones first, as in the list of Settings
+  const options = [
+    ...group('Your presets', presets),
+    ...group('Built-in', BUILT_IN_PANEL_PRESETS),
+    ...(onManagePresets ? [{ value: MANAGE, label: 'Manage presets...', group: '' }] : []),
+  ];
+  const connectors = connectorChoices(panel.connectorA);
+  const maxW = optional('maxW', 'Required');
+
+  return (
+    <CablingSection
+      id="panel"
+      title="Panel power"
+      summary={formatPanelSummary(panel)}
+      required={panel.maxW === null}
+      ui={ui}
+      onUiChange={onUiChange}
+    >
+      <div className="flex flex-col gap-1.5">
+        <span className={labelClass}>Preset</span>
+        <Select
+          aria-label="Preset"
+          placeholder={panel.preset || (panel.maxW === null ? 'Choose a panel' : 'Own values')}
+          value={match?.id ?? ''}
+          options={options}
+          onChange={(id) => {
+            if (id === MANAGE) {
+              onManagePresets?.();
+              return;
+            }
+            const preset = all.find((p) => p.id === id);
+            if (preset) dispatch({ type: 'cabling/panelPreset', id: screen.id, preset });
+          }}
+        />
+        {builtIn && (
+          <p className="text-caption text-fg-subtle">
+            {PRESET_STATUS_TEXT[builtIn.status]}
+            {builtIn.note && ` ${builtIn.note}`}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <NumberField
+          {...PANEL_NUMBERS.maxW}
+          value={maxW.value}
+          onChange={(value) => change({ maxW: value })}
+          optional={{ ...maxW.optional, warn: panel.maxW === null }}
+        />
+        {panel.maxW === null && (
+          <p className="text-caption text-warning">Required. Take the maximum from the data sheet.</p>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-field">
+        <NumberField
+          {...PANEL_NUMBERS.avgW}
+          onChange={(value) => change({ avgW: value })}
+          {...optional('avgW', 'Not given')}
+        />
+        <NumberField
+          {...PANEL_NUMBERS.weightKg}
+          onChange={(value) => change({ weightKg: value })}
+          {...optional('weightKg', 'Not given')}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className={labelClass}>{"Maker's panels per circuit (optional)"}</span>
+        <div className="grid grid-cols-2 gap-field">
+          <NumberField
+            {...PANEL_NUMBERS.makerChain230}
+            onChange={(value) => change({ makerChain230: value })}
+            {...optional('makerChain230', 'Not given')}
+          />
+          <NumberField
+            {...PANEL_NUMBERS.makerChain120}
+            onChange={(value) => change({ makerChain120: value })}
+            {...optional('makerChain120', 'Not given')}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-field">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className={labelClass}>Connector</span>
+          <Select
+            aria-label="Connector"
+            value={String(panel.connectorA)}
+            options={connectors.map((a) => ({ value: String(a), label: `${formatDecimal(a)} A` }))}
+            onChange={(value) => change({ connectorA: Number(value) })}
+          />
+        </div>
+        <NumberField
+          {...PANEL_NUMBERS.powerFactor}
+          value={panel.powerFactor}
+          onChange={(powerFactor) => change({ powerFactor })}
+        />
+      </div>
+      <TextField
+        label="Source, printed"
+        value={panel.source}
+        maxLength={100}
+        onChange={(source) => change({ source })}
+      />
+    </CablingSection>
+  );
+}

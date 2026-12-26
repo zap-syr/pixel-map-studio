@@ -5,6 +5,7 @@ import { AUTOSAVE_KEY } from '../lib/autosave';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
+import { cutFileName, describeAddedCabling } from '../lib/cabling/addedNotice';
 import { createCommandGate, fileMenu, matchFileShortcut, type FileCommandId } from '../lib/fileCommands';
 import { flushAll } from '../lib/flush';
 import { formatCount, joinList } from '../lib/names';
@@ -20,7 +21,7 @@ import { isWritable, OPENABLE_EXTENSIONS } from '../lib/saveStep';
 import { isStrayKey } from '../lib/strayInput';
 import { withHint } from '../lib/notices';
 import { within } from '../lib/within';
-import { appSettings } from '../store/appSettingsStore';
+import { appSettings, newProjectCabling } from '../store/appSettingsStore';
 import { onEditNotice } from '../store/editStore';
 import { viewStore } from '../store/viewStore';
 import { usePages } from '../store/usePages';
@@ -55,8 +56,8 @@ const confirming = createOneAtATime();
 /** Read in event handlers only; a function of its own, as the purity rule of the linter cannot tell. */
 const clock = () => performance.now();
 
-/** A new project, with what the settings give its screen. */
-const freshProject = () => createNewProject({}, appSettings.getState().screen);
+/** A new project, with what the settings give its screen and its cabling. */
+const freshProject = () => createNewProject({}, appSettings.getState().screen, newProjectCabling());
 
 const ICONS: Record<FileCommandId, ReactNode> = {
   new: <FilePlus size={16} aria-hidden />,
@@ -182,10 +183,10 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     triggerRef.current?.querySelector('button')?.focus();
   };
 
-  const replaceNow = (project: ProjectData, from?: DocumentRef) => {
+  const replaceNow = (project: ProjectData, from?: DocumentRef, isNew?: boolean) => {
     replaceCount.current += 1;
     boundFile.current = from;
-    replaceProject(project, from);
+    replaceProject(project, from, isNew);
   };
 
   const closeImport = () => {
@@ -242,8 +243,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   /** `note` is something to keep telling after the message of the import. */
   const finishImport = (file: PendingImport, mode: 'replace' | 'add', note = '') => {
+    let cabling = '';
     if (mode === 'replace') replaceNow(file.project, file.file);
-    else addProject(file.project);
+    else cabling = describeAddedCabling(addProject(file.project), file.fileName);
     const { patterns, canvases, surfaces, customPages } = file.project;
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
     // "Add" takes output maps only up to the limit, as it does custom pages
@@ -268,9 +270,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
           ? ' The cover of the current project was kept.'
           : ' The cover was taken from the file.'
         : '';
-    const text = `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${file.fileName}".${coverNote}${limitNote}`;
+    const done = `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${cutFileName(file.fileName)}".`;
+    const text = `${done}${cabling && ` ${cabling}`}${coverNote}${limitNote}`;
     setMessage({
-      kind: file.warnings.length > 0 || note || mapsOver > 0 ? 'warning' : 'info',
+      // What became of the cabling stays until it is read
+      kind: file.warnings.length > 0 || note || mapsOver > 0 || cabling ? 'warning' : 'info',
       text: note ? `${note} ${text}` : text,
       details: file.warnings,
     });
@@ -280,7 +284,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const replaceWith = (target: Question['target'], note = '') => {
     if (target !== 'new') finishImport(target, 'replace', note);
     else {
-      replaceNow(freshProject());
+      replaceNow(freshProject(), undefined, true);
       focusMenu();
     }
   };
@@ -415,7 +419,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     const fileName = projectFileName(data.name);
     const toText = () => {
       try {
-        return JSON.stringify(createProjectFile(data), null, 2);
+        return JSON.stringify(createProjectFile(data, new Date()), null, 2);
       } catch {
         // Longer than a string can be: only the pictures can take that much
         throw new ProjectTooLarge();
@@ -604,7 +608,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     } catch {
       // Without storage there is nothing to discard
     }
-    latest.current.replaceNow(back?.project ?? freshProject(), back?.file);
+    latest.current.replaceNow(back?.project ?? freshProject(), back?.file, !back);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await flushAll();
   };

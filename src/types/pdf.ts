@@ -56,6 +56,7 @@ export interface PdfExportOptions {
   screensPerPage?: number;       // Screens per page for multi_per_page (2, 3 or 4)
   selectedScreenIds: string[];   // Ids of the selected screens
   selectedCanvasIds: string[];   // Ids of the selected canvases
+  selectedCablingIds: string[];   // Selected cabling plans, "screen id|mode"
   selectedOutputMapIds: string[]; // Ids of the selected output maps
   selectedSurfaceIds: string[];  // Ids of the selected projection surfaces
   selectedPageIds: string[];     // Ids of the selected custom pages

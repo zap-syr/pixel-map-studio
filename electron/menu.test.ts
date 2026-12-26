@@ -13,6 +13,8 @@ const EDIT = {
   selectAll: true,
   canvas: false,
   output: false,
+  chain: false,
+  circuit: false,
 } as const;
 const PAGE = { density: 'comfortable', zoomable: true, zoomIn: true, zoomOut: true, shortcuts: true, edit: EDIT } as const;
 

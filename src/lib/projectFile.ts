@@ -12,6 +12,8 @@ import {
 } from '../types/project';
 import type { ScreenGroup, ScreenLayout, ScreenOrderEntry } from '../types/screenGroup';
 import type { BasedOn } from '../types/customPage';
+import { parseCabling, remapCabling, serializeCabling } from './cabling/file';
+import { holdsNoCabling } from './cabling/newProject';
 import { sanitizeCustomContent } from './customPageFile';
 import { createDefaultPattern } from './defaults';
 import { sanitizeFileNamePart } from './exportPng';
@@ -53,7 +55,11 @@ export function projectFileName(name: string): string {
  * project that holds such a part gets the newest version, which that app refuses. New parts are added here.
  */
 export function getProjectFileVersion(data: ProjectData): number {
-  return data.outputMaps.length > 0 ? PROJECT_FILE_VERSION : BASE_FILE_VERSION;
+  return data.outputMaps.length > 0 || holdsCabling(data) ? PROJECT_FILE_VERSION : BASE_FILE_VERSION;
+}
+
+function holdsCabling({ cabling, patterns }: ProjectData): boolean {
+  return !holdsNoCabling(serializeCabling(cabling, patterns));
 }
 
 /**
@@ -80,6 +86,7 @@ export function createProjectFile(data: ProjectData, now = new Date()): ProjectF
     activeSurfaceId: data.activeSurfaceId,
     outputMaps: data.outputMaps,
     activeOutputMapId: data.activeOutputMapId,
+    cabling: serializeCabling(data.cabling, data.patterns),
     cover: data.cover,
     customPages: data.customPages,
   };
@@ -326,6 +333,7 @@ export function parseProjectValue(
       activeSurfaceId: activeSurface?.id ?? '',
       outputMaps,
       activeOutputMapId: activeOutputMap?.id ?? '',
+      cabling: parseCabling(file.cabling, orderedPatterns, warnings),
       cover,
       customPages,
     },
@@ -348,10 +356,11 @@ export interface TakenIds {
 
 type MergeFields = Pick<
   ProjectData,
-  'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'outputMaps' | 'cover' | 'customPages'
+  | 'patterns' | 'screenGroups' | 'screenOrder' | 'canvases' | 'surfaces' | 'outputMaps' | 'cabling' | 'cover'
+  | 'customPages'
 >;
 
-export function getTakenIds(data: Omit<MergeFields, 'screenOrder'>): TakenIds {
+export function getTakenIds(data: Omit<MergeFields, 'screenOrder' | 'cabling'>): TakenIds {
   return {
     pageIds: new Set(data.customPages.map((p) => p.id)),
     pictures: collectPictures(data),
@@ -441,5 +450,7 @@ export function remapForMerge(
 
   const outputMaps = remapOutputMaps(incoming.outputMaps, taken.outputs, patternIdMap, newId);
 
-  return { patterns, screenGroups, screenOrder, canvases, surfaces, outputMaps, cover, customPages };
+  const cabling = { ...incoming.cabling, screens: remapCabling(incoming.cabling.screens, patternIdMap) };
+
+  return { patterns, screenGroups, screenOrder, canvases, surfaces, outputMaps, cabling, cover, customPages };
 }

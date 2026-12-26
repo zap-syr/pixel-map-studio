@@ -42,11 +42,13 @@ export function ownsEditKeys(target: EventTarget | null): boolean {
 }
 
 /**
- * Ctrl+A in a dialog, outside of a text field: the browser would highlight the whole app, the page behind included,
- * and that stays after the dialog is gone.
+ * Ctrl+A in a dialog or a popover, outside of a text field: the browser would highlight the whole app, the page
+ * behind included, and that stays after the dialog is gone.
  */
 export function selectsPageBehindDialog(target: EventTarget | null): boolean {
-  return isModalOpen() && !(target instanceof HTMLElement && isTextEntry(target));
+  const element = target instanceof HTMLElement ? target : null;
+  if (element && isTextEntry(element)) return false;
+  return isModalOpen() || Boolean(element?.closest('[role="dialog"]'));
 }
 
 /** A modal dialog is open: window-level keys of the page behind it must do nothing, wherever the focus is. */

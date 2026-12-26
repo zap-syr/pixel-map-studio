@@ -1,3 +1,4 @@
+import type { CablingSetup } from './cabling';
 import type { CanvasProject } from './canvas';
 import type { CustomPage, ProjectCover } from './customPage';
 import type { OutputMap } from './outputMap';
@@ -38,6 +39,8 @@ export interface ProjectData {
   /** Output maps; empty until one is made. */
   outputMaps: OutputMap[];
   activeOutputMapId: string;
+  /** Signal and power wiring of the screens. */
+  cabling: CablingSetup;
   /** Cover of the PDF. */
   cover: ProjectCover;
   /** Own pages of the PDF. */
@@ -48,8 +51,9 @@ export interface ProjectData {
  * Content of a `*.smstudio` file. `screenGroups` and `screenOrder` are absent in files saved before
  * screen groups existed, `surfaces` and `activeSurfaceId` in files saved before projection, `cover` and
  * `customPages` in files saved before those were part of the project, `outputMaps` and `activeOutputMapId` in
- * files saved before output maps (older files simply load without them). `version` is described at
- * `getProjectFileVersion`. Pictures are inline data URLs; only the autosave leaves them out.
+ * files saved before output maps and `cabling` in files saved before cabling (older files simply load without
+ * them). `version` is described at `getProjectFileVersion`. Pictures are inline data URLs; only the autosave
+ * leaves them out.
  */
 export interface ProjectFile {
   app: typeof PROJECT_APP_ID;
@@ -66,6 +70,7 @@ export interface ProjectFile {
   activeSurfaceId?: string;
   outputMaps?: OutputMap[];
   activeOutputMapId?: string;
+  cabling?: CablingSetup;
   cover?: ProjectCover;
   customPages?: CustomPage[];
 }

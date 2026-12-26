@@ -27,18 +27,18 @@ interface PdfPreviewState {
   error: string | null;
 }
 
-const hasNoContent = ({ options, patterns, canvases, surfaces, customPages, outputMaps }: PdfBuildInput) =>
-  planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps).length === 0;
+const hasNoContent = ({ options, patterns, canvases, surfaces, customPages, outputMaps, cabling }: PdfBuildInput) =>
+  planContentPages(options, patterns, canvases, surfaces, customPages, outputMaps, cabling).length === 0;
 
 /** Builds the PDF again after every change of the input; only the latest input counts. */
-export function usePdfPreview({ options, patterns, canvases, surfaces, customPages, outputMaps }: PdfBuildInput) {
+export function usePdfPreview({ options, patterns, canvases, surfaces, customPages, outputMaps, cabling }: PdfBuildInput) {
   const [state, setState] = useState<PdfPreviewState>({ file: null, settled: null, error: null });
   const runnerRef = useRef<LatestRunner<PdfBuildInput, PdfFile | null> | null>(null);
   const inputRef = useRef<PdfBuildInput | null>(null);
   const started = useRef(false);
   const input = useMemo(
-    () => ({ options, patterns, canvases, surfaces, customPages, outputMaps }),
-    [options, patterns, canvases, surfaces, customPages, outputMaps],
+    () => ({ options, patterns, canvases, surfaces, customPages, outputMaps, cabling }),
+    [options, patterns, canvases, surfaces, customPages, outputMaps, cabling],
   );
   const empty = hasNoContent(input);
 
@@ -57,6 +57,7 @@ export function usePdfPreview({ options, patterns, canvases, surfaces, customPag
             next.surfaces,
             next.customPages,
             next.outputMaps,
+            next.cabling,
           ),
         };
       },

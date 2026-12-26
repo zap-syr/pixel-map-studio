@@ -19,6 +19,7 @@ import Tooltip from './ui/Tooltip';
 const TITLES: Record<ContentKind, string> = {
   screens: 'Screens',
   canvases: 'Canvases',
+  cabling: 'Cabling',
   outputs: 'Output maps',
   surfaces: 'Surfaces',
   pages: 'Custom pages',

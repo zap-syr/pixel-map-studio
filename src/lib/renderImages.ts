@@ -5,6 +5,9 @@
 import type { CanvasProject } from '../types/canvas';
 import type { PatternConfig } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
+import type { StageScene } from './cabling/draw';
+import type { StageLayout } from './cabling/layout';
+import { drawCablingDrawing } from './cabling/printImage';
 import { getTotalResolution } from './calc';
 import { drawCanvasLayout, getCanvasExportSize } from './exportCanvas';
 import { drawPattern } from './drawPattern';
@@ -20,6 +23,9 @@ export interface RenderedImage {
   /** Native resolution of the screen, canvas or upload, in px. */
   width: number;
   height: number;
+  /** A drawing of cabling had no room for some labels or jumper lengths; its page says so. */
+  hiddenLabels?: boolean;
+  hiddenLengths?: boolean;
 }
 
 function createCanvas(width: number, height: number, options?: CanvasRenderingContext2DSettings) {
@@ -127,6 +133,21 @@ export async function renderSurfaceImage(s: SurfaceConfig, maxSide: number): Pro
   const { canvas, ctx } = createCanvas(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
   drawSurfacePicture(ctx, s, metrics, { scale });
   return finish(canvas, width, height);
+}
+
+/** A drawing of the cabling; its size is that of the drawing in pixels of the stage. */
+export async function renderCablingImage(
+  scene: StageScene,
+  layout: StageLayout,
+  scale: number,
+  maxSide: number,
+): Promise<RenderedImage> {
+  const { canvas, width, height, drawn } = drawCablingDrawing(scene, layout, scale, maxSide);
+  return {
+    ...(await finish(canvas, width, height)),
+    ...(drawn.hiddenLabels ? { hiddenLabels: true } : {}),
+    ...(drawn.hiddenLengths ? { hiddenLengths: true } : {}),
+  };
 }
 
 /** Renders the composed canvas at print size, with TL labels of `labelSize` canvas px. */

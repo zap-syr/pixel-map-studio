@@ -218,6 +218,7 @@ describe('output maps in the document plan', () => {
     layoutMode: 'single_per_page',
     selectedScreenIds: [],
     selectedCanvasIds: [],
+    selectedCablingIds: [],
     selectedOutputMapIds: [map.id],
     selectedSurfaceIds: [],
     selectedPageIds: [],
@@ -237,7 +238,7 @@ describe('output maps in the document plan', () => {
     expect(planPdfPages(all, SCREENS, [], [], [], [map, empty])).toEqual([{ kind: 'outputs', map }]);
     expect(planPdfPages({ ...options, selectedOutputMapIds: [] }, SCREENS, [], [], [], [map])).toEqual([]);
     expect(validatePdfOptions(options, SCREENS, [], [], [], [map])).toEqual([]);
-    const nothing = ['Select at least one screen, canvas, output map, surface or custom page.'];
+    const nothing = ['Select at least one screen, canvas, cabling plan, output map, surface or custom page.'];
     expect(validatePdfOptions({ ...options, selectedOutputMapIds: [] }, SCREENS, [], [], [], [map])).toEqual(nothing);
     // The list always has the section, so the maps are named without any too
     expect(validatePdfOptions({ ...options, selectedOutputMapIds: [] }, SCREENS, [], [])).toEqual(nothing);

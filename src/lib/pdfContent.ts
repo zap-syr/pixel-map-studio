@@ -3,6 +3,7 @@ import type { CanvasProject } from '../types/canvas';
 import type { CustomPage } from '../types/customPage';
 import type { PatternConfig } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
+import type { CablingEntry } from './cabling/print';
 import { getTotalResolution } from './calc';
 import { formatScreenCount } from './canvasLibrary';
 import { getPageLabel, getPageMeta } from './customPages';
@@ -11,11 +12,11 @@ import { formatCount } from './names';
 import { formatDecimal } from './projectionLayout';
 
 /** In the order of the pages. */
-export const CONTENT_KINDS = ['screens', 'canvases', 'outputs', 'surfaces', 'pages'] as const;
+export const CONTENT_KINDS = ['screens', 'canvases', 'cabling', 'outputs', 'surfaces', 'pages'] as const;
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
 /** What to do without content; the preview and the check before the export say it alike. */
-export const CONTENT_REQUEST = 'Select at least one screen, canvas, output map, surface or custom page';
+export const CONTENT_REQUEST = 'Select at least one screen, canvas, cabling plan, output map, surface or custom page';
 
 export interface ContentRow {
   id: string;
@@ -46,8 +47,10 @@ export function getContentRows(
   customPages: readonly CustomPage[],
   picturesLoading = false,
   outputMaps: readonly OutputMapEntry[] = [],
+  cabling: readonly CablingEntry[] = [],
 ): ContentRows {
   return {
+    cabling: cabling.map(({ id, label, meta }) => ({ id, label, meta, disabled: false })),
     outputs: outputMaps.map((m) => ({
       id: m.id,
       label: m.name || 'Untitled',
@@ -87,7 +90,7 @@ const enabledIds = (rows: readonly ContentRow[]) => rows.filter((r) => !r.disabl
 
 /** The sections selected for the domain the dialog is opened from; own pages were made for the document. */
 export function getDomainKinds(domain: DomainId): readonly ContentKind[] {
-  return domain === 'projection' ? ['surfaces', 'pages'] : ['screens', 'canvases', 'outputs', 'pages'];
+  return domain === 'projection' ? ['surfaces', 'pages'] : ['screens', 'canvases', 'cabling', 'outputs', 'pages'];
 }
 
 /**
@@ -100,6 +103,7 @@ export function getInitialSelection(rows: ContentRows, domain: DomainId): Conten
   return {
     screens: pick('screens'),
     canvases: pick('canvases'),
+    cabling: pick('cabling'),
     outputs: pick('outputs'),
     surfaces: pick('surfaces'),
     pages: pick('pages'),

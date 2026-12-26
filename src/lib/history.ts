@@ -61,7 +61,7 @@ interface OpenStep {
   /** The history before the open step. */
   start: Mark;
   /** And before the first step of its field, with the content of that time. */
-  sessionStart: Mark & { key: string };
+  sessionStart: Mark & { key: string; content: ProjectContent };
 }
 
 export interface History extends Mark {
@@ -115,7 +115,9 @@ export function recordStep(
   }
 
   const start: Mark = merges ? open.start : { past: history.past, future: history.future };
-  const sessionStart = sameSession ? open.sessionStart : { ...start, key: contentKey(before.content) };
+  const sessionStart = sameSession
+    ? open.sessionStart
+    : { ...start, key: contentKey(before.content), content: before.content };
   const merged = merges ? history.past[history.past.length - 1] : undefined;
   const from = merged?.before ?? before;
   // Back where the step began: nothing was done, and what could be redone still can be

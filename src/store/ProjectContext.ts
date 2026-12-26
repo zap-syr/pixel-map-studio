@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import type { AutosaveWarningText } from '../lib/autosave';
+import type { AddedCabling } from '../lib/cabling/addedNotice';
 import type { Deletion } from '../lib/deletion';
 import type { Step } from '../lib/history';
 import type { DocumentRef } from '../types/desktop';
@@ -36,9 +37,9 @@ export interface ProjectContextValue {
   /** Marks the project unsaved if its file no longer holds what it is based on, or cannot be read. */
   checkFile: (file: DocumentRef) => void;
   /** Replaces the whole project with an imported one, or a new one. */
-  replaceProject: (project: ProjectData, file?: DocumentRef) => void;
+  replaceProject: (project: ProjectData, file?: DocumentRef, isNew?: boolean) => void;
   /** Adds an imported project to the current one; conflicting ids are regenerated. */
-  addProject: (project: ProjectData) => void;
+  addProject: (project: ProjectData) => AddedCabling;
 }
 
 export const ProjectContext = createContext<ProjectContextValue | null>(null);

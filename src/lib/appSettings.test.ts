@@ -73,6 +73,18 @@ describe('screen defaults', () => {
   });
 });
 
+describe('cabling defaults', () => {
+  const read = (cabling: unknown) => parseSettings({ cabling }).cabling;
+
+  it('are read field by field, and what does not fit is the default', () => {
+    const own = { family: 'brompton', device: null, backup: true, supply: { voltage: 120, phases: 1 } };
+    expect(read(own)).toMatchObject({ family: 'brompton', backup: true, supply: { voltage: 120, phases: 1, breakerA: 16 } });
+    const bad = { family: 'nobody', backup: 'yes', supply: { voltage: -5, phases: 2, loadPercent: 400 } };
+    expect(read(bad)).toEqual(createDefaultSettings().cabling);
+    expect(read('x')).toEqual(createDefaultSettings().cabling);
+  });
+});
+
 it('turns snapping over while Alt is held', () => {
   expect(isSnapping(true, false)).toBe(true);
   expect(isSnapping(true, true)).toBe(false);

@@ -4,11 +4,10 @@
  */
 import { analyzeOutputMap, type OutputCheck } from '../../lib/outputMap/checks';
 import { getOutputTable, getUsedPercent, type TableRow } from '../../lib/outputMap/report';
-import { formatCount } from '../../lib/names';
 import type { MediaOutput, OutputMap } from '../../types/outputMap';
 import type { PatternConfig } from '../../types/pattern';
 import { getDrawingBounds, getOutputDrawing } from './outputDrawing';
-import { markItems, markWidth, noteItems, NOTE_LINE, statItems, titleItems, type Note } from './parts';
+import { checkMark, markItems, markWidth, noteItems, NOTE_LINE, statItems, titleItems, type Note } from './parts';
 import { AREA, COLORS, type Measure, type PageItem, type Sheet } from './sheet';
 import { continuedCaption, ROW_H, splitRows, tableItems } from './table';
 
@@ -59,14 +58,6 @@ function getOutputChecks(checks: readonly OutputCheck[], output: MediaOutput): O
   );
 }
 
-function getMark(checks: readonly OutputCheck[]): OutputPagePlan['mark'] {
-  const errors = checks.filter((c) => c.level === 'error').length;
-  const warnings = checks.length - errors;
-  const parts = [errors > 0 ? formatCount(errors, 'error') : '', warnings > 0 ? formatCount(warnings, 'warning') : ''];
-  const text = parts.filter(Boolean).join(', ').toUpperCase();
-  return text ? { text, color: errors > 0 ? COLORS.error : COLORS.text } : null;
-}
-
 /** One line per check, equal ones merged. */
 function getCheckLines(checks: readonly OutputCheck[]): Array<{ check: OutputCheck; count: number }> {
   const lines = new Map<string, { check: OutputCheck; count: number }>();
@@ -109,7 +100,8 @@ function planOutput(
   const notesH = noteLines * NOTE_LINE;
   const tableH = rows.length > 0 ? (rows.length + 1) * ROW_H : 0;
   const room = bottom - PICTURE_TOP - PICTURE_GAP - tableH - NOTE_GAP - notesH;
-  const base = { output, rows, notes, noteLines, mark: getMark(own) };
+  const errors = own.filter((c) => c.level === 'error').length;
+  const base = { output, rows, notes, noteLines, mark: checkMark(errors, own.length - errors) };
 
   if (room >= Math.min(AREA.h * PICTURE_MIN, tallest)) {
     return { ...base, pictureH: Math.min(tallest, room), fits: true, chunks: [rows.length] };

@@ -30,6 +30,7 @@ function options(patch: Partial<PdfExportOptions> = {}): PdfExportOptions {
     screensPerPage: 2,
     selectedScreenIds: patterns.map((p) => p.id),
     selectedCanvasIds: [],
+    selectedCablingIds: [],
     selectedOutputMapIds: [],
     selectedSurfaceIds: [],
     selectedPageIds: [],

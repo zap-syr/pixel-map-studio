@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createCablingSetup } from '../lib/cabling/defaults';
 import { createCustomPage, createDefaultCover, createPagePicture } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
 import { describeDeletion } from '../lib/deletion';
@@ -21,7 +22,7 @@ function setup(): ProjectState {
     selectedItemIds: [],
     surfaces: [],
     activeSurfaceId: '',
-    outputMaps: [],
+    outputMaps: [], cabling: createCablingSetup(),
     activeOutputMapId: '',
     selectedSliceIds: [],
     cover: createDefaultCover(),
@@ -120,7 +121,7 @@ describe('custom page actions', () => {
       screenOrder: [],
       canvases: [],
       surfaces: [],
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       cover: createDefaultCover(),
       customPages: ['m', 'n'].map(createCustomPage),
     });
@@ -149,7 +150,7 @@ describe('custom page actions', () => {
         screenOrder: [],
         canvases: [],
         surfaces: [],
-        outputMaps: [],
+        outputMaps: [], cabling: createCablingSetup(),
         cover: { enabled: true, kind: 'title', pictures: [coverPicture(id)] },
         customPages: [createCustomPage(id)],
       });

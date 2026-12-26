@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createCablingSetup } from '../lib/cabling/defaults';
 import { createDefaultCover } from '../lib/customPages';
 import { createDefaultPattern } from '../lib/defaults';
 import { EMPTY_HISTORY } from '../lib/history';
@@ -21,7 +22,7 @@ function setup(): { state: ProjectState; aId: string; bId: string } {
       selectedItemIds: [],
       surfaces: [],
       activeSurfaceId: '',
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       activeOutputMapId: '',
       selectedSliceIds: [],
       cover: createDefaultCover(),
@@ -90,7 +91,7 @@ describe('projectReducer: project import', () => {
         activeCanvasId: 'cx',
         surfaces: [],
         activeSurfaceId: '',
-        outputMaps: [],
+        outputMaps: [], cabling: createCablingSetup(),
         activeOutputMapId: '',
         cover: createDefaultCover(),
         customPages: [],
@@ -113,7 +114,7 @@ describe('projectReducer: project import', () => {
       screenOrder: [{ type: 'screen', id: 'x' }],
       canvases: [{ id: 'cx', name: 'CX', items: [] }],
       surfaces: [],
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       cover: createDefaultCover(),
       customPages: [],
     });
@@ -353,7 +354,7 @@ describe('projectReducer: screen groups and list order', () => {
       selectedItemIds: [],
       surfaces: [],
       activeSurfaceId: '',
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       activeOutputMapId: '',
       selectedSliceIds: [],
       cover: createDefaultCover(),
@@ -473,7 +474,7 @@ describe('projectReducer: screen groups and list order', () => {
         activeCanvasId: 'cx',
         surfaces: [],
         activeSurfaceId: '',
-        outputMaps: [],
+        outputMaps: [], cabling: createCablingSetup(),
         activeOutputMapId: '',
         cover: createDefaultCover(),
         customPages: [],
@@ -489,7 +490,7 @@ describe('projectReducer: screen groups and list order', () => {
       screenOrder: [{ type: 'group', id: 'gz' }],
       canvases: [],
       surfaces: [],
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       cover: createDefaultCover(),
       customPages: [],
     });
@@ -573,7 +574,7 @@ describe('projectReducer: undo of a deletion', () => {
       screenOrder: [],
       canvases: [{ id: 'c9', name: 'Nine', items: [] }],
       surfaces: [],
-      outputMaps: [],
+      outputMaps: [], cabling: createCablingSetup(),
       cover: createDefaultCover(),
       customPages: [],
     });
@@ -591,7 +592,7 @@ describe('projectReducer: undo of a deletion', () => {
         activeCanvasId: 'c1',
         surfaces: [],
         activeSurfaceId: '',
-        outputMaps: [],
+        outputMaps: [], cabling: createCablingSetup(),
         activeOutputMapId: '',
         cover: createDefaultCover(),
         customPages: [],

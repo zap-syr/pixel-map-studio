@@ -12,6 +12,7 @@ import {
   type ProjectorCrop,
   type SurfaceMetrics,
 } from './projection';
+import { formatDecimal } from './names';
 import { fitFontSize, fitImageBox, type Box } from './patternGeometry';
 
 /** Width of `text` in the bold pattern font of `size` px. */
@@ -32,10 +33,8 @@ export interface PlacedText {
   size: number;
 }
 
-/** Up to two decimals, with a point and without trailing zeros. */
-export function formatDecimal(value: number): string {
-  return String(+value.toFixed(2));
-}
+// Kept with the other words of the app: what needs only it on the first load must not take this module along
+export { formatDecimal };
 
 /** The image of one projector; line widths and text limits come from it, the same for all of a surface. */
 function outputSize(metrics: SurfaceMetrics): { width: number; height: number; side: number } {

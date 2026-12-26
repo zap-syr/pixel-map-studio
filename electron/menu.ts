@@ -17,7 +17,9 @@ export interface MacMenuState {
   page: MenuState | null;
 }
 
-const EDIT_FLAGS = ['text', 'typed', 'undo', 'redo', 'duplicate', 'delete', 'selectAll', 'canvas', 'output'] as const;
+const EDIT_FLAGS = [
+  'text', 'typed', 'undo', 'redo', 'duplicate', 'delete', 'selectAll', 'canvas', 'output', 'chain', 'circuit',
+] as const;
 
 function parseEditState(value: unknown): EditMenuState {
   const edit = value as Partial<EditMenuState> | null | undefined;
@@ -140,7 +142,7 @@ export function macMenu(state: MacMenuState, handlers: MacMenuHandlers): MenuIte
     // Not the role: macOS still adds Dictation and Emoji to a menu of this name
     {
       label: 'Edit',
-      submenu: editMenu('mac', { canvas: state.page?.edit.canvas, output: state.page?.edit.output }).map((entry) =>
+      submenu: editMenu('mac', state.page?.edit).map((entry) =>
         entry.type === 'separator' ? ({ type: 'separator' } as const) : editItem(entry, state, handlers),
       ),
     },

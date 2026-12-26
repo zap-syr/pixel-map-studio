@@ -5,11 +5,15 @@
  */
 import { useSyncExternalStore } from 'react';
 import { SETTINGS_VERSION, parseSettings, type AppSettings, type ScreenDefaults } from '../lib/appSettings';
+import { createNewCabling } from '../lib/cabling/newProject';
+import { reportSave } from '../lib/saveFailures';
+import type { CablingDefaults, CablingSetup, SupplySetup } from '../types/cabling';
 
 export const SETTINGS_KEY = 'screenmap-studio:settings';
 
-export interface SettingsPatch extends Partial<Omit<AppSettings, 'screen'>> {
+export interface SettingsPatch extends Partial<Omit<AppSettings, 'screen' | 'cabling'>> {
   screen?: Partial<ScreenDefaults>;
+  cabling?: Partial<Omit<CablingDefaults, 'supply'>> & { supply?: Partial<SupplySetup> };
 }
 
 export interface SettingsState extends AppSettings {
@@ -74,6 +78,7 @@ export function createSettingsStore(storage: () => SettingsStorage | undefined) 
         scroll: patch.scroll ?? base.scroll,
         snapping: patch.snapping ?? base.snapping,
         screen,
+        cabling: { ...base.cabling, ...patch.cabling, supply: { ...base.cabling.supply, ...patch.cabling?.supply } },
         pngName: patch.pngName ?? base.pngName,
         pdfName: patch.pdfName ?? base.pdfName,
       };
@@ -93,6 +98,8 @@ export function createSettingsStore(storage: () => SettingsStorage | undefined) 
           logoUnsaved = write({ ...next, screen: fallback });
         }
       }
+      // A logo that did not fit is said at the logo; with it left out, the rest is stored
+      reportSave('app', synced || logoUnsaved);
       set({ ...next, logoUnsaved });
     },
     /** Another tab or window has written: what is stored is newer. */
@@ -100,6 +107,7 @@ export function createSettingsStore(storage: () => SettingsStorage | undefined) 
       const stored = readStored();
       if (!stored) return;
       synced = true;
+      reportSave('app', true);
       set({ ...stored, logoUnsaved: false });
     },
   };
@@ -112,5 +120,8 @@ if (typeof window !== 'undefined') {
     if (e.key === SETTINGS_KEY) appSettings.reload();
   });
 }
+
+/** The cabling a new project gets now. */
+export const newProjectCabling = (): CablingSetup => createNewCabling(appSettings.getState().cabling);
 
 export const useAppSettings = (): SettingsState => useSyncExternalStore(appSettings.subscribe, appSettings.getState);

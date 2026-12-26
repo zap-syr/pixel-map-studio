@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import FloatingLayer from './FloatingLayer';
 import {
@@ -25,6 +25,8 @@ export interface SelectOption<T extends string = string> {
   disabled?: boolean;
   /** Text used for typeahead when it differs from the label. */
   typeaheadText?: string;
+  /** Header over the first option of each group; an empty one draws only a line. */
+  group?: string;
 }
 
 interface SelectProps<T extends string> {
@@ -243,9 +245,9 @@ export default function Select<T extends string>({
         >
           {options.map((o, i) => {
             const isSelected = i === selectedIndex;
-            return (
+            const header = o.group !== undefined && o.group !== options[i - 1]?.group ? o.group : null;
+            const row = (
               <div
-                key={o.value}
                 id={optionId(i)}
                 role="option"
                 aria-selected={isSelected}
@@ -267,6 +269,17 @@ export default function Select<T extends string>({
                   {isSelected && <Check size={16} aria-hidden />}
                 </span>
               </div>
+            );
+            return (
+              <Fragment key={o.value}>
+                {header === '' && <div role="presentation" className="my-1 h-px bg-line" />}
+                {header && (
+                  <div role="presentation" className="truncate px-2.5 pt-2 pb-1 text-caption font-medium text-fg-subtle">
+                    {header}
+                  </div>
+                )}
+                {row}
+              </Fragment>
             );
           })}
         </FloatingLayer>

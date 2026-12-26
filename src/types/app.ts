@@ -1,6 +1,7 @@
 import type { DomainId } from '../lib/domains';
+import type { CablingMode } from './cabling';
 
-export type AppMode = 'generator' | 'canvas' | 'outputs';
+export type AppMode = 'generator' | 'canvas' | 'cabling' | 'outputs';
 
 /** How tall the controls are (lib/density.ts). */
 export type Density = 'comfortable' | 'compact';
@@ -14,6 +15,8 @@ export interface AppPlace {
   /** The view of the LED Wall domain. */
   mode: AppMode;
   projectionView: ProjectionView;
+  /** Data or Power of the Cabling view. */
+  cablingMode: CablingMode;
   /** The PDF export dialog is open. */
   pdf: boolean;
   /** The custom page its editor shows; null for the main column of the dialog. */

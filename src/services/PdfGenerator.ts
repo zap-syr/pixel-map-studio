@@ -5,6 +5,7 @@
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { getBounds, getItemRects } from '../lib/canvasCalc';
 import type { RenderedImage } from '../lib/renderImages';
+import type { CablingSetup } from '../types/cabling';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
 import {
@@ -17,6 +18,7 @@ import {
   normalizeScreensPerPage,
   type PdfPagePlan,
 } from './pdfLayout';
+import { cablingSheets, planCablingPage } from './pdfPages/cabling';
 import { canvasSheets } from './pdfPages/canvas';
 import { coverImageKey, coverSheet } from './pdfPages/cover';
 import { customSheet } from './pdfPages/custom';
@@ -60,8 +62,9 @@ function contentSheets(
   patterns: readonly PatternConfig[],
   images: Images,
   measure: Measure,
+  cabling: CablingSetup | undefined,
 ): Sheet[] {
-  const perPage = options.layoutMode === 'single_per_page' ? 1 : normalizeScreensPerPage(options.screensPerPage);
+  const perPage =options.layoutMode === 'single_per_page' ? 1 : normalizeScreensPerPage(options.screensPerPage);
   const aspect = (key: string) => {
     const image = images.get(key);
     return image ? image.width / image.height : 1;
@@ -89,6 +92,10 @@ function contentSheets(
           rows: getCanvasRows(page.canvas, patterns),
         });
       }
+      case 'cabling':
+        return cabling
+          ? cablingSheets(measure, planCablingPage(patterns, cabling, page.screen, page.mode), images)
+          : [];
       case 'outputs':
         return outputSheets(measure, page.map, patterns);
       case 'surface': {
@@ -112,8 +119,9 @@ export function buildSheets(
   patterns: readonly PatternConfig[],
   images: Images,
   measure: Measure,
+  cabling?: CablingSetup,
 ): Sheet[] {
-  const sheets = contentSheets(options, plan, patterns, images, measure);
+  const sheets = contentSheets(options, plan, patterns, images, measure, cabling);
   const logoImage = images.get(LOGO_IMAGE_ID);
   const logo: FrameLogo | null = logoImage
     ? { key: LOGO_IMAGE_ID, aspect: logoImage.width / logoImage.height }
@@ -199,9 +207,10 @@ export function buildDocumentDefinition(
   font: PdfFont,
   /** Gets the finished pages, for what has to be known about them besides the document. */
   onSheets?: (sheets: readonly Sheet[]) => void,
+  cabling?: CablingSetup,
 ): TDocumentDefinitions {
   const s = getPageScale(options.paperSize);
-  const sheets = buildSheets(options, plan, patterns, images, font.measure);
+  const sheets = buildSheets(options, plan, patterns, images, font.measure, cabling);
   onSheets?.(sheets);
   const content = sheets.flatMap((sheet, i) => [
     ...(i > 0 ? [{ text: '', pageBreak: 'before' as const }] : []),

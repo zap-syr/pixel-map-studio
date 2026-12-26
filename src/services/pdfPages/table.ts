@@ -25,11 +25,26 @@ export function splitRows(total: number, firstCapacity: number, pageCapacity: nu
   return chunks;
 }
 
-/** "NAME - what (continued)" on one line, so that a continued page tells whose table it is; a long name is cut. */
-export function continuedCaption(measure: Measure, width: number, name: string, what: string): string {
-  const suffix = ` - ${what} (continued)`;
+/**
+ * "NAME - what (continued)" on one line, so that a continued page tells whose table it is; a long name is cut.
+ * `note` says something else about the table, such as where it goes on.
+ */
+export function continuedCaption(
+  measure: Measure,
+  width: number,
+  name: string,
+  what: string,
+  note = 'continued',
+): string {
+  const suffix = ` - ${what} (${note})`;
   const room = width - 10 - measure(suffix, 8.5, true);
   return `${fitText(measure, singleLine(name), room, 8.5, true).text}${suffix}`;
+}
+
+/** How a row that has to stand out is printed. */
+export interface RowStyle {
+  bold?: boolean;
+  color?: string;
 }
 
 /** A table with its top left corner at (x, y): an optional caption over all columns, the header and the rows. */
@@ -41,6 +56,8 @@ export function tableItems(
   head: readonly string[],
   rows: ReadonlyArray<readonly string[]>,
   caption?: string,
+  /** By the index of the row among `rows`. */
+  styles: ReadonlyArray<RowStyle | undefined> = [],
 ): PageItem[] {
   const total = widths.reduce((a, b) => a + b, 0);
   const all = [...(caption === undefined ? [] : [[caption]]), head, ...rows];
@@ -56,9 +73,11 @@ export function tableItems(
     let left = x;
     row.forEach((value, c) => {
       const width = row.length === 1 ? total : (widths[c] ?? 0);
+      const style = isHead ? undefined : styles[i - headCount];
       items.push(
         ...textItem(measure, left + 5, top + 12.5, value, isHead ? 8.5 : 10, {
-          bold: isHead,
+          bold: isHead || style?.bold,
+          color: style?.color,
           max: width - 10,
           min: isHead ? 7.5 : 8.5,
         }),

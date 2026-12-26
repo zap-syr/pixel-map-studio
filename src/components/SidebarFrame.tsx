@@ -11,6 +11,7 @@ const SEGMENTS: Record<DomainId, ReadonlyArray<Segment<View>>> = {
   led: [
     { value: 'generator', label: 'Screens', controls: WORKSPACE_PANEL_ID },
     { value: 'canvas', label: 'Canvas', controls: WORKSPACE_PANEL_ID },
+    { value: 'cabling', label: 'Cabling', controls: WORKSPACE_PANEL_ID },
     { value: 'outputs', label: 'Outputs', controls: WORKSPACE_PANEL_ID },
   ],
   projection: [
