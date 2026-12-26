@@ -134,12 +134,15 @@ function pageFaults(screens: PatternConfig[], cabling: CablingSetup, screen: Pat
     const title = said(sheet).find((t) => / - (Data|Power) cabling/.test(t))!;
     if (!firsts.has(title)) firsts.set(title, sheet);
   }
-  // A section marks every error that names its unit; the first one also those that name no unit of these pages
+  // A section marks every error that names its unit; the first one also those of the whole screen, which name no
+  // unit of these pages or the chains without a port
   const units = plan.sections.map(({ section }) => section.unit);
   const errors = plan.state.messages.filter((m) => m.tone === 'error');
   [...firsts].forEach(([title, sheet], at) => {
     const own = errors.filter(
-      (m) => m.units?.includes(units[at]!) || (at === 0 && !m.units?.some((u) => units.includes(u))),
+      (m) =>
+        m.units?.includes(units[at]!) ||
+        (at === 0 && (m.units?.includes(0) || !m.units?.some((u) => units.includes(u)))),
     ).length;
     const marked = Number(said(sheet).map((t) => /(\d+) ERRORS?/.exec(t)).find(Boolean)?.[1] ?? 0);
     if (marked !== own) faults.push(`${title}: marks ${marked} errors of ${own}`);
@@ -148,6 +151,17 @@ function pageFaults(screens: PatternConfig[], cabling: CablingSetup, screen: Pat
       faults.push(`${title}: a mark without a line`);
     }
   });
+  // Whoever reads the first sheet of the screen learns of panels without a cable and of the ports that are missing
+  if (sheets.length > 0) {
+    const opening = said(sheets[0]!).join(' ');
+    if (plan.state.unconnected.length > 0 && !/Not connected:|not connected/.test(opening)) {
+      faults.push('loose panels are not said on the first sheet');
+    }
+    const short = errors.find((m) => m.id.startsWith('no-ports'));
+    if (short && !opening.includes(short.text.slice(0, 20)) && !/errors?\b.*see the next page/.test(opening)) {
+      faults.push('the lack of ports is not said on the first sheet');
+    }
+  }
   // A drawing is on every first page and is never too small to read
   if (plan.sections.length > 0 && !sheets[0]!.items.some((i) => i.kind === 'image')) faults.push('no drawing first');
   for (const item of sheets.flatMap((s) => s.items)) {
@@ -295,6 +309,35 @@ function overloaded(errors: number, units: number, mode: CablingMode): { screen:
 const MODES = ['data', 'power'] as const;
 
 describe('the print of any screen', () => {
+  // More chains than one, two or eight controllers have ports, routed and drawn by hand
+  it.each([1, 2, 8])('says on the first sheet what has no port, units: %d', (units) => {
+    const failed: string[] = [];
+    let short = 0;
+    for (const [cols, rows] of [[32, 18], [50, 4], [64, 36], [90, 40], [120, 68]] as const) {
+      for (const [backup, hand] of [[false, false], [true, false], [true, true]] as const) {
+        const screen = makeScreen('WALL', cols, rows);
+        // By hand: every column a chain, every third one left out
+        const chains = Array.from({ length: cols }, (_, i) => ({ panels: columns(rows, [i + 1]), port: null }))
+          .filter((_, i) => i % 3 !== 2);
+        const cabling: CablingSetup = {
+          controller: createControllerSetup({ family: 'novastar-mx', backup, units }),
+          supply: createSupplySetup(),
+          screens: {
+            [screen.id]: createScreenCabling({
+              panelPower: RUBY, data: createDataRouting({ edited: hand, chains: hand ? chains : [] }),
+            }),
+          },
+        };
+        const { faults } = pageFaults([screen], cabling, screen, 'data');
+        if (faults.length > 0) failed.push(`${cols}x${rows} ${backup} ${hand}: ${[...new Set(faults)].join('; ')}`);
+        const state = getScreenCablingState([screen], cabling, screen, 'data');
+        if (state.messages.some((m) => m.id.startsWith('no-ports'))) short++;
+      }
+    }
+    expect(failed).toEqual([]);
+    expect(short).toBeGreaterThan(1);
+  }, 120_000);
+
   // Found by chance: two lines of alerts missed the room under the drawing by a hair and the first sheet had the
   // mark alone
   it('says how many alerts there are where the drawing leaves them no room', () => {

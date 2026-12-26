@@ -14,13 +14,13 @@ import {
 import { getScreenCablingState, type ScreenCablingState } from '../../lib/cabling/screenState';
 import {
   ALL_NAMES_NEXT, formatCalculatedNote, formatCircuit, formatControllerName, formatDataAssumptions, formatDataCables,
-  formatDrawingLegend, formatImbalance, formatInt, formatJumperLength, formatLimitAssumption, formatMoreAlerts,
-  formatNamesCut, formatNotCounted, formatScreenMessages, formatSpan,
+  formatDrawingLegend, formatImbalance, formatInt, formatJumperLength, formatLimitAssumption, formatLooseElsewhere,
+  formatMoreAlerts, formatNamesCut, formatNotCounted, formatScreenMessages, formatSpan,
   formatPanelAssumptions, formatPartOf, formatPowerCables, formatSupplyAssumptions, formatUnitCables,
   formatUnitLetters, formatUnverified, formatViewNote, getUnitLetter, NO_CONTROLLER_TEXT, NO_PORT_LIMIT_TEXT,
   NO_POWER_TEXT, PRINT_NOTICE, VOLTAGE_TEXT,
 } from '../../lib/cabling/text';
-import { formatKilowatts, formatLoadCell } from '../../lib/cabling/view';
+import { formatKilowatts, formatLoadCell, type ViewMessage } from '../../lib/cabling/view';
 import { formatCount } from '../../lib/names';
 import { countActivePanels } from '../../lib/panels';
 import { formatDecimal } from '../../lib/projectionLayout';
@@ -102,7 +102,8 @@ export function planCablingPage(
   const linesOf = (unit: number | undefined) =>
     groupMessages(state.messages.filter((m) => (unit === undefined ? !m.units : m.units?.includes(unit))))
       .reduce((sum, m) => sum + Math.ceil(m.text.length / CHARS_PER_LINE), 0);
-  // A section says the errors that name its unit, one of them also those of the whole screen
+  // A section says the errors that name its unit, one of them also those of the whole screen. The first one says
+  // more than this counts where chains have no port: what has no room then goes on, rather than shrink all drawings
   const homes = [...new Set(state.messages.flatMap((m) => m.units ?? []))];
   const long = linesOf(undefined) + Math.max(0, ...homes.map(linesOf));
   const alerts = Math.min(FIRST_ALERTS, long + (state.unconnected.length > 0 ? 1 : 0));
@@ -316,7 +317,7 @@ interface Alert extends Note, Pick<PrintMessage, 'count' | 'names' | 'body'> {
  */
 function alertNotes(
   messages: ScreenCablingState['messages'],
-  unconnected: readonly PanelKey[],
+  loose: Note | null,
   extra: readonly Note[],
 ): Alert[] {
   const grouped = groupMessages(messages);
@@ -329,13 +330,20 @@ function alertNotes(
     ...grouped.filter((m) => m.tone !== 'error'),
     ...extra.map(({ text }) => ({ text, count: 1 })),
   ].map(({ text, count }): Alert => ({ lead: 'Warning:', text, count, kind: 'warnings' }));
-  if (unconnected.length === 0) return [...errors, ...warnings];
+  return [...errors, ...(loose ? [{ ...loose, bold: true, count: 1, kind: 'loose' as const }] : []), ...warnings];
+}
+
+/** The panels that nothing feeds, the first of them by name. */
+function looseList(unconnected: readonly PanelKey[]): Note {
   const listed = unconnected.slice(0, MAX_LISTED_PANELS).join('  ');
   const more = unconnected.length - MAX_LISTED_PANELS;
   const text =
     `${formatCount(unconnected.length, 'panel')}, row,column: ${listed}${more > 0 ? ` and ${more} more` : ''}.`;
-  return [...errors, { lead: 'Not connected:', text, bold: true, count: 1, kind: 'loose' }, ...warnings];
+  return { lead: 'Not connected:', text };
 }
+
+/** About the screen as a whole: it names no unit, or the chains without a port. */
+const isScreenWide = ({ units }: ViewMessage) => !units || units.includes(0);
 
 /** A label always has a place in its panel; the length of a jumper may have none. */
 function hiddenNotes(images: readonly (RenderedImage | undefined)[]): Note[] {
@@ -662,15 +670,16 @@ export function cablingSheets(
   const foot = mode === 'power' ? noticeBox(measure) : { items: [], height: 0 };
 
   const units = plan.sections.map(({ section }) => section.unit);
-  // A message stands in the section of every unit it names, so that the sheets of one unit hold all about it. One
-  // that names none of them is about the whole screen: the first section says it, the others that there is one
+  // A message stands in the section of every unit it names, so that the sheets of one unit hold all about it. The
+  // first section also says what concerns the whole screen, the others only that there is something
   const places = state.messages.map((message) => {
     const named = (message.units ?? []).flatMap((unit) => (units.includes(unit) ? [units.indexOf(unit)] : []));
-    return { message, at: named.length > 0 ? named : [0], whole: named.length === 0 };
+    const shared = named.length === 0 || isScreenWide(message);
+    return { message, at: shared ? [0, ...named] : named, shared };
   });
-  const screenWide = places.filter((p) => p.whole).length;
-  // Panels that nothing feeds go with the chains without a port
+  // Panels that nothing feeds are listed with the chains without a port
   const looseAt = Math.max(0, units.indexOf(0));
+  const loose = state.unconnected.length;
 
   return plan.sections.flatMap(({ section, drawings }, at) => {
     const part =
@@ -679,10 +688,16 @@ export function cablingSheets(
     const notes = said.filter((note) => note.lead !== 'Warning:');
     const alerts = alertNotes(
       places.filter((p) => p.at.includes(at)).map((p) => p.message),
-      at === looseAt ? state.unconnected : [],
+      loose === 0 ? null
+      : at === looseAt ? looseList(state.unconnected)
+      : at === 0 ? { text: formatLooseElsewhere(loose) }
+      : null,
       said.filter((note) => note.lead === 'Warning:'),
     );
-    const tail: Note[] = at > 0 && screenWide > 0 ? [{ text: formatScreenMessages(screenWide), bold: true }] : [];
+    const elsewhere = places.filter((p) => p.shared && !p.at.includes(at)).length;
+    const unlisted = at === looseAt ? 0 : loose;
+    const tail: Note[] =
+      at > 0 && elsewhere + unlisted > 0 ? [{ text: formatScreenMessages(elsewhere, unlisted), bold: true }] : [];
 
     // The mark counts what the app counts, however few lines the pages say it in
     const count = (lead: string) => alerts.reduce((sum, a) => sum + (a.lead === lead ? a.count : 0), 0);

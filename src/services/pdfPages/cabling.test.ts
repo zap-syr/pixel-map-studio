@@ -151,7 +151,7 @@ describe('data cabling pages', () => {
     expect(second).not.toContain('1 ERROR');
   });
 
-  it('keeps what is not connected and the lack of ports with the chains that have no port', () => {
+  it('says on the first sheets what is not connected and why, and lists it with the chains without a port', () => {
     // 50 columns by hand on two units of 20 ports
     const wide = makeScreen('WALL', 50, 4);
     const chains = Array.from({ length: 50 }, (_, col) => ({
@@ -162,13 +162,18 @@ describe('data cabling pages', () => {
       [wide], createControllerSetup({ family: 'novastar-mx', units: 2 }), undefined,
       createDataRouting({ edited: true, chains }),
     );
-    const sections = sectionWords(sheetsOf(wide, setup, 'data').sheets);
-    expect(sections).toHaveLength(3);
-    for (const unit of sections.slice(0, 2)) expect(unit).not.toContain('Not connected:');
-    expect(sections[2]).toContain('WALL - Data cabling, no port');
-    expect(sections[2]).toContain('Not connected:');
-    expect(sections[2]).toContain('1 ERROR');
-    expect(sections[0]).not.toContain('1 ERROR');
+    const [first, second, loose, ...more] = sectionWords(sheetsOf(wide, setup, 'data').sheets);
+    expect(more).toEqual([]);
+    expect(first).toContain('40 panels are not connected, see the no port pages.');
+    expect(first).not.toContain('row,column');
+    expect(first).toContain('1 ERROR');
+    expect(second).toContain(
+      '1 more message for the whole screen and 40 panels not connected, see the first page of this screen.',
+    );
+    expect(second).not.toContain('1 ERROR');
+    expect(loose).toContain('WALL - Data cabling, no port');
+    expect(loose).toContain('Not connected:');
+    expect(loose).toContain('1 ERROR');
   });
 
   it('carries a long list on to further pages under a caption', () => {

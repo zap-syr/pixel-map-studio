@@ -57,9 +57,20 @@ export function formatMoreAlerts(
   return `${some ? 'and ' : ''}${joinList(parts)}, see the next page.`;
 }
 
+const formatLoosePanels = (panels: number) =>
+  `${formatCount(panels, 'panel')} ${panels === 1 ? 'is' : 'are'} not connected`;
+
+/** On the pages of the first unit, where the panels that nothing feeds are listed further on. */
+export const formatLooseElsewhere = (panels: number): string =>
+  `${formatLoosePanels(panels)}, see the no port pages.`;
+
 /** On the pages of a later unit: what is said about the screen as a whole stands with the first one. */
-export const formatScreenMessages = (count: number): string =>
-  `${formatCount(count, 'more message')} for the whole screen, see the first page of this screen.`;
+export function formatScreenMessages(messages: number, panels: number): string {
+  const loose = panels > 0 ? ` and ${formatCount(panels, 'panel')} not connected` : '';
+  const said =
+    messages > 0 ? `${formatCount(messages, 'more message')} for the whole screen${loose}` : formatLoosePanels(panels);
+  return `${said}, see the first page of this screen.`;
+}
 
 /** "C1, C4 to C9" from the names of chains, "A-P1, A-P2" keeping their prefixes. */
 export function formatNameRanges(names: readonly string[]): string {
