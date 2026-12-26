@@ -12,7 +12,9 @@ import type { PatternConfig } from '../types/pattern';
 import type { SurfaceConfig } from '../types/surface';
 import { getPhysicalSizeM, getTotalResolution } from './calc';
 import { getCanvasExportSize } from './exportCanvas';
+import { lengthCodec, roundedCodec, type NumberCodec } from './fieldCodecs';
 import { getSurfaceMetrics } from './projection';
+import { formatSize, M_PER_INCH, type Units } from './units';
 
 export const SHEET_TITLES: Record<Exclude<SheetTitleKind, 'own'>, string> = {
   pattern: 'Screen Pattern',
@@ -102,6 +104,13 @@ export interface SourceData {
 }
 
 const round = (value: number) => +value.toFixed(3);
+
+/** What is typed or stepped in feet is held to the millimeter, so that metric shows no conversion tail. */
+export const pageSizeCodec = (units: Units): NumberCodec =>
+  units === 'imperial' ? roundedCodec(lengthCodec(units), round) : lengthCodec(units);
+
+/** The smallest size the field takes; in feet the inch, the least it can show ("min 0" would answer a typed 0). */
+export const smallestPageSize = (units: Units, min: number): number => (units === 'imperial' ? M_PER_INCH : min);
 
 /** The value every screen of the list shares, else an empty pair. */
 function shared(pairs: ReadonlyArray<{ w: number; h: number }>): NumberPair {
@@ -243,12 +252,14 @@ export const isNameless = (field: { name: string; value: string }): boolean =>
   field.value.trim() !== '' && field.name.trim() === '';
 
 /** The resolution, the filled built-in fields and the own fields with a name and a value, in print order. */
-export function getPageBlocks(picture: PagePicture): PageBlock[] {
+export function getPageBlocks(picture: PagePicture, units: Units): PageBlock[] {
   const blocks: PageBlock[] = [['Resolution', formatPx(picture.width, picture.height)]];
   const pair = (label: string, { w, h }: NumberPair, unit: string) => {
     if (w !== null && h !== null) blocks.push([label, `${w} x ${h} ${unit}`]);
   };
-  pair('Size', picture.size, 'm');
+  const { w, h } = picture.size;
+  // The pair holds meters; in feet the marks are the unit
+  if (w !== null && h !== null) blocks.push(['Size', formatSize(w, h, units, String)]);
   const count = getPanelCount(picture);
   if ('panels' in count) blocks.push(['Panels (W x H)', count.panels]);
   pair('Panel size', picture.panelSize, 'mm');

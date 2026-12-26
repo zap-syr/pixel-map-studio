@@ -1,5 +1,6 @@
 /** A custom page: its own pictures, each with its own data (pure). */
 import { getPageBlocks, getSheetTitle } from '../../lib/customPages';
+import type { Units } from '../../lib/units';
 import type { CustomPage, PagePicture } from '../../types/customPage';
 import { getImageId } from '../pdfLayout';
 import { picturesSheet, type PictureEntry } from './screens';
@@ -12,13 +13,14 @@ export function customSheet(
   measure: Measure,
   page: CustomPage,
   hasImage: (key: string) => boolean,
+  units: Units,
   loading = false,
 ): Sheet {
   const entry = (picture: PagePicture): PictureEntry => {
     const key = getImageId('picture', picture.id);
     return {
       name: picture.name.trim() || 'Untitled',
-      stats: getPageBlocks(picture),
+      stats: getPageBlocks(picture, units),
       key,
       aspect: picture.width / picture.height,
       outline: true,

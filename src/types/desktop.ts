@@ -56,7 +56,10 @@ export interface DocumentRef {
    * read last, so a project restored from an older autosave cannot overwrite a newer file unasked.
    */
   revision: string;
-  /** The file was damaged and repaired on opening: the first Save asks for a place. */
+  /**
+   * The first Save asks for a place: the file was damaged and repaired on opening, or the project was restored
+   * from an autosave older than the file the app was on last.
+   */
   repaired?: boolean;
 }
 
@@ -64,7 +67,23 @@ export interface DocumentRef {
 export type OpenResult =
   | { status: 'opened'; id: string; fileName: string; data: Uint8Array; revision: string }
   | { status: 'none' }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string }
+  /** A recent file that is not where it was; `recent` names its entry of the list. */
+  | { status: 'missing'; recent: string; fileName: string; folder: string };
+
+/** One entry of the list of recent files, as the menu shows it. */
+export interface RecentFile {
+  /** Names the entry: the page asks for this, and the main process knows the file. */
+  id: string;
+  name: string;
+  /** What tells it from another file of the same name. */
+  folder?: string;
+  /** To be shown only. */
+  path: string;
+  missing: boolean;
+  /** The file of the project on screen. */
+  current: boolean;
+}
 
 export interface SaveProjectRequest {
   /** The file of the project, null when it has none. */
@@ -148,8 +167,16 @@ export interface DesktopBridge {
   answerSave: (token: string, answer: FileAnswer) => Promise<DesktopSaveResult>;
   /** The file the system asked to open, when there is one waiting. */
   takeExternalProject: () => Promise<OpenResult>;
-  /** `handler` is called now and whenever the system asks to open a file. */
-  onExternalProject: (handler: (() => void) | null) => void;
+  /** `handler` is called now and whenever the system asks to open a file; `name` names that file where known. */
+  onExternalProject: (handler: ((name?: string) => void) | null) => void;
+  /** `handler` is called with the recent files now and whenever they change. */
+  onRecentFiles: (handler: ((files: RecentFile[]) => void) | null) => void;
+  /** Looks again whether the files are there; what changes comes to that handler. */
+  checkRecentFiles: () => void;
+  openRecentFile: (id: string) => Promise<OpenResult>;
+  removeRecentFile: (id: string) => void;
+  /** Empties the list, and those of the system. */
+  clearRecentFiles: () => void;
   onClosing: (handlers: ClosingHandlers | null) => void;
   /** As the close button of the window does. */
   closeWindow: () => void;
@@ -162,6 +189,15 @@ export interface DesktopBridge {
   toggleFullScreen: () => void;
   /** Whether the project differs from its file, and which file that is: macOS shows both on the window. */
   showDocumentState: (unsaved: boolean, fileId: string | null) => void;
+  /**
+   * The id of the file of the project as last noted by `bindDocument`, null for none; null altogether where nothing
+   * was noted. It is kept apart from the autosave, which can be older after the app was killed.
+   */
+  boundDocument: () => { id: string | null } | null;
+  /** The project on screen was replaced or saved: this is its file now. */
+  bindDocument: (fileId: string | null) => void;
+  /** The autosave was written: Chromium is to put it on disk soon, not when it sees fit. */
+  autosaved: () => void;
   /** `handler` is called now and whenever the window enters or leaves full screen. */
   onFullScreen: (handler: (fullScreen: boolean) => void) => void;
   /** The window is about to close: `handler` stores what is still pending. */

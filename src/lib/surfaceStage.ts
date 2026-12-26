@@ -9,6 +9,7 @@ import { getProjectorColor, getProjectorName, hasSpill, type SurfaceMetrics } fr
 import { getGridAxes } from './projectionLayout';
 import { formatMetersShort } from './surfaceText';
 import { THEMES, lighten } from './themes';
+import { formatLength, type Units } from './units';
 import type { ViewTransform } from './viewZoom';
 
 interface Inset {
@@ -116,7 +117,9 @@ export function getSurfaceOverlay(
   size: Size,
   palette: StagePalette,
   measure: TextWidth,
+  units: Units,
 ): SurfaceOverlay {
+  const length = (meters: number) => formatLength(meters, units, formatMetersShort);
   const k = view.scale;
   const X = (x: number) => view.x + x * k;
   const Y = (y: number) => view.y + y * k;
@@ -149,7 +152,7 @@ export function getSurfaceOverlay(
     brackets.push({ axis, from, to, at, color, label: placeText(to - from, middle, texts, measure, outside, lane) });
   };
 
-  const imageWidth = `${formatMetersShort(metrics.outputWidthM)} m`;
+  const imageWidth = length(metrics.outputWidthM);
   for (let col = 0; col < across; col++) {
     const x1 = X(metrics.crops[col]?.x ?? 0);
     const x2 = x1 + output.width * k;
@@ -163,7 +166,7 @@ export function getSurfaceOverlay(
   if (down > 1) {
     for (let row = 0; row < down; row++) {
       const y1 = Y(metrics.crops[row * across]?.y ?? 0);
-      const height = `${formatMetersShort(metrics.outputHeightM)} m`;
+      const height = length(metrics.outputHeightM);
       add('y', y1, y1 + output.height * k, left - (row % 2 ? 44 : 20), palette.muted, [height]);
     }
   }
@@ -176,7 +179,7 @@ export function getSurfaceOverlay(
   // Room for a text next to a short bracket, without leaving the stage
   const space = (a: number, b: number, total: number) => 2 * Math.min((a + b) / 2, total - (a + b) / 2) - 12;
   if (spillX) {
-    const t = `${formatMetersShort(metrics.spillXM)} m`;
+    const t = length(metrics.spillXM);
     const at = bottom + (far.x ? 48 : 16);
     for (const [a, b] of [
       [left, surface.x],
@@ -186,7 +189,7 @@ export function getSurfaceOverlay(
     }
   }
   if (spillY) {
-    const t = `${formatMetersShort(metrics.spillYM)} m`;
+    const t = length(metrics.spillYM);
     const at = right + (far.y ? 48 : 16);
     for (const [a, b] of [
       [top, surface.y],
@@ -196,7 +199,7 @@ export function getSurfaceOverlay(
     }
   }
   if (overlapX) {
-    const t = `${formatMetersShort(overlapX * mPerPx)} m`;
+    const t = length(overlapX * mPerPx);
     const pitch = (output.width - overlapX) * k;
     for (let col = 1; col < across; col++) {
       const x1 = X(col * (output.width - overlapX));
@@ -204,7 +207,7 @@ export function getSurfaceOverlay(
     }
   }
   if (overlapY) {
-    const t = `${formatMetersShort(overlapY * mPerPx)} m`;
+    const t = length(overlapY * mPerPx);
     const pitch = (output.height - overlapY) * k;
     for (let row = 1; row < down; row++) {
       const y1 = Y(row * (output.height - overlapY));
@@ -221,18 +224,19 @@ export function getSurfaceOverlay(
   };
 }
 
-/** Meters from the grid origin under the pointer (screen px), or null outside the image. */
+/** Lengths from the grid origin under the pointer (screen px), or null outside the image. */
 export function getCursorHint(
   s: SurfaceConfig,
   metrics: SurfaceMetrics,
   view: ViewTransform,
   point: { x: number; y: number },
+  units: Units,
 ): string | null {
   if (!(view.scale > 0)) return null;
   const x = (point.x - view.x) / view.scale;
   const y = (point.y - view.y) / view.scale;
   if (x < 0 || y < 0 || x >= metrics.width || y >= metrics.height) return null;
   const axes = getGridAxes(s.origin, metrics.surface);
-  const meters = (px: number) => String(+(px * metrics.mPerPx).toFixed(2));
-  return `Cursor: x ${meters((x - axes.x) * axes.dx)} m, y ${meters((y - axes.y) * axes.dy)} m`;
+  const length = (px: number) => formatLength(px * metrics.mPerPx, units, (meters) => String(+meters.toFixed(2)));
+  return `Cursor: x ${length((x - axes.x) * axes.dx)}, y ${length((y - axes.y) * axes.dy)}`;
 }

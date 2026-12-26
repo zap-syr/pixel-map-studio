@@ -1,0 +1,123 @@
+/**
+ * The recent files, kept in recent-files.json: paths stay here, the page gets an id for each. Also feeds the lists
+ * of the system (jump list of Windows, Dock of macOS).
+ */
+import { randomUUID } from 'node:crypto';
+import { app } from 'electron';
+import type { RecentFile } from '../src/types/desktop.ts';
+import { isProjectFile, parseDocuments, type DocumentEntry } from './documents.ts';
+import { createDriveQueue, isShare, rootOf, troubleOf } from './driveQueue.ts';
+import { userFiles } from './fileCalls.ts';
+import { addRecent, MAX_RECENT, recentLabels, samePath } from './recentList.ts';
+import { createStoredFile } from './saving.ts';
+
+/** One for the looks of the menu and for opening, so that together they leave threads free. */
+export const askDrive = createDriveQueue();
+
+const file = createStoredFile('recent-files.json');
+let entries: DocumentEntry[] = [];
+let current: string | undefined;
+const missing = new Set<string>();
+let changed = () => {};
+let shown = '[]';
+
+const windows = () => process.platform === 'win32';
+/** The system has lists of its own only on these. */
+const hasSystemList = () => process.platform === 'win32' || process.platform === 'darwin';
+
+export function recentFiles(): RecentFile[] {
+  const labels = recentLabels(entries.map((entry) => entry.path), windows());
+  return entries.map(({ id, path }, index) => ({
+    id,
+    path,
+    ...labels[index]!,
+    missing: missing.has(id),
+    current: current !== undefined && samePath(path, current, windows()),
+  }));
+}
+
+function tell(): void {
+  const now = JSON.stringify(recentFiles());
+  if (now === shown) return;
+  shown = now;
+  changed();
+}
+
+/** `listener` hears of each change of what `recentFiles` gives. */
+export function watchRecent(listener: () => void): void {
+  changed = listener;
+}
+
+function keep(next: DocumentEntry[]): void {
+  entries = next;
+  file.write(JSON.stringify(entries));
+  tell();
+}
+
+export function loadRecent(): void {
+  entries = parseDocuments(file.read() ?? '').slice(0, MAX_RECENT);
+  missing.clear();
+  shown = JSON.stringify(recentFiles());
+}
+
+export const recentStored = (): Promise<void> => file.written();
+
+/** The file of this path was opened or saved as the project. */
+export function noteRecent(path: string): void {
+  const next = addRecent(entries, path, randomUUID, windows());
+  missing.delete(next[0]!.id);
+  // The jump list takes only the type that belongs to the app, and only such a file opens from the Dock
+  if (hasSystemList() && isProjectFile(path)) app.addRecentDocument(path);
+  keep(next);
+}
+
+export const recentEntry = (id: unknown): DocumentEntry | undefined => entries.find((entry) => entry.id === id);
+
+export function removeRecent(id: unknown): void {
+  if (recentEntry(id)) keep(entries.filter((entry) => entry.id !== id));
+}
+
+export function clearRecent(): void {
+  missing.clear();
+  // macOS only, where this empties the list of this app. On Windows Electron passes a null item to
+  // SHAddToRecentDocs, which empties the recent items of the whole account, those of every program. What the jump
+  // list holds of ours stays there until the user removes it
+  if (process.platform === 'darwin') app.clearRecentDocuments();
+  keep([]);
+}
+
+/** The file of the project on screen, which the menu checks. */
+export function setCurrentRecent(path: string | undefined): void {
+  current = path;
+  tell();
+}
+
+export function markRecent(id: string, gone: boolean): void {
+  if (gone) missing.add(id);
+  else missing.delete(id);
+  tell();
+}
+
+/**
+ * Looks whether the files are still there, without anyone waiting for it: until a file has answered it stays as it
+ * was, and a late answer counts as any other.
+ */
+export function checkRecent(): void {
+  // One look runs at a time: those at shares go last, so that one that does not answer holds up no other
+  const looks = entries.map(({ id, path }) => ({ id, path, root: rootOf(path, windows()) }));
+  looks.sort((a, b) => Number(isShare(a.root)) - Number(isShare(b.root)));
+  for (const { id, path, root } of looks) {
+    void askDrive({
+      key: `look ${path}`,
+      root,
+      check: true,
+      work: async () => {
+        const trouble = await userFiles.call('stat', path).then(() => undefined, troubleOf);
+        return { value: trouble !== undefined, lost: trouble === 'unreachable' };
+      },
+      lost: () => true,
+    }).then((gone) => {
+      if (recentEntry(id)) markRecent(id, gone);
+    });
+  }
+}

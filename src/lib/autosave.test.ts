@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectData } from '../types/project';
-import { bindAutosaveFile, describeAutosaveError, nextAutosaveWarning, readSavedState, tryAutosave } from './autosave';
+import {
+  bindAutosaveFile, describeAutosaveError, isNewlyLeftBehind, nextAutosaveWarning, readSavedState, tryAutosave,
+} from './autosave';
 import { createNewProject } from './newProject';
 import { overviewMap } from './outputMap/testFixtures';
 
@@ -87,6 +89,30 @@ describe('the file of the project in the autosave', () => {
       const last = writes[writes.length - 1]!;
       expect(readSavedState(last).file).toEqual(last.file ?? last.newerFile);
     }
+  });
+
+  it('asks for a place where the app was on another file, or on none, since the autosave', () => {
+    const autosave = write(plain, 'a');
+    const left = { ...ref('a'), repaired: true };
+    for (const bound of [{ id: 'b' }, { id: null }]) {
+      expect(readSavedState(autosave, bound)).toEqual({ savedKey: 'k', file: left, unchecked: left });
+    }
+    // The same file, and nothing noted (an older version, or a browser): no question
+    for (const bound of [{ id: 'a' }, null, undefined]) {
+      expect(readSavedState(autosave, bound).file).toEqual(ref('a'));
+    }
+    expect(readSavedState({ savedKey: null }, { id: 'b' }).file).toBeUndefined();
+  });
+
+  it('says once that an earlier state was restored', () => {
+    const autosave = write(plain, 'a');
+    expect(isNewlyLeftBehind(autosave, { id: 'b' })).toBe(true);
+    // A normal start: the same file, nothing noted, or no file at all
+    for (const bound of [{ id: 'a' }, null, undefined]) expect(isNewlyLeftBehind(autosave, bound)).toBe(false);
+    expect(isNewlyLeftBehind({ savedKey: null }, { id: 'b' })).toBe(false);
+    // What the restored project stores carries the mark: the start after it says nothing
+    const next = JSON.parse(JSON.stringify(bindAutosaveFile(plain, readSavedState(autosave, { id: 'b' }).file)));
+    expect(isNewlyLeftBehind(next, { id: 'b' })).toBe(false);
   });
 
   it('stores no file where there is none, as in a browser', () => {

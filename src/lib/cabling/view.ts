@@ -1,8 +1,10 @@
 // From the computed cabling to what the stage and the sidebar show of one screen. Pure.
+import type { StatusMetric } from '../../types/app';
 import type { PanelKey, SupplySetup } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import { formatCount } from '../names';
 import { formatDecimal } from '../projectionLayout';
+import { formatTotalWeight, type Units } from '../units';
 import { isError, type Finding } from './checks';
 import type { DataCabling, DataScreenResult } from './data';
 import type { LoadLevel } from './load';
@@ -12,7 +14,7 @@ import {
   formatBreakerAbove, formatChainChip, formatCircuit, formatCircuitFill, formatCircuitOverload, formatDuplicate,
   formatErrorCount, formatGapJumpers, formatMakerChosen, formatNearLimit, formatNoPorts, formatPanelCountOverload,
   formatPort, formatPortChanged, formatPortOverload, formatPortsChanged, formatRemovedPanels, formatStartUnit,
-  formatUnconnected, formatUnitOverload, formatInt, formatPortsUsed, formatGroupedCircuitOverload,
+  formatUnconnected, formatUnitOverload, formatPortsUsed, formatGroupedCircuitOverload,
   formatGroupedPortOverload, formatUnitsNearLimit,
 } from './text';
 
@@ -324,12 +326,15 @@ export const formatKilowatts = (watts: number): string => `${formatDecimal(Math.
 export const formatLoadCell = (load: Pick<CircuitLoad, 'reason' | 'panels' | 'maxPanels' | 'percent'> | null): string =>
   !load ? '-' : load.reason === 'maker' ? `${load.panels}/${load.maxPanels}` : `${load.percent}%`;
 
-/** "22.7 kW max, 11.3 kW average" and "875 kg" of one screen. */
-export function getPowerMetrics({ totals }: Pick<PowerResult, 'totals'>): string[] {
+/** "22.7 / 11.3 kW" (max and average, said in the tooltip) and "875 kg" of one screen: short for a narrow bar. */
+export function getPowerMetrics({ totals }: Pick<PowerResult, 'totals'>, units: Units): StatusMetric[] {
   if (!totals) return [];
-  const kw = formatKilowatts;
-  const load = [`${kw(totals.maxW)} max`, ...(totals.avgW === null ? [] : [`${kw(totals.avgW)} average`])].join(', ');
-  return totals.weightKg === null ? [load] : [load, `${formatInt(totals.weightKg)} kg`];
+  const max = formatKilowatts(totals.maxW);
+  const load: StatusMetric =
+    totals.avgW === null
+      ? `${max} max`
+      : { text: `${max.replace(' kW', '')} / ${formatKilowatts(totals.avgW)}`, tooltip: 'Max power / average power' };
+  return totals.weightKg === null ? [load] : [load, formatTotalWeight(totals.weightKg, units)];
 }
 
 export interface EmptyStage {

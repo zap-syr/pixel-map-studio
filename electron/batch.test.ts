@@ -12,7 +12,8 @@ const electron = vi.hoisted(() => ({
   folder: '',
 }));
 
-vi.mock('electron', () => ({
+vi.mock('electron', async () => ({
+  utilityProcess: { fork: (await import('./fakeFileProcess.ts')).fakeFileProcess },
   app: { getPath: () => electron.folder },
   BrowserWindow: { fromWebContents: () => ({ id: 1, isDestroyed: () => false, flashFrame: () => {} }) },
   ipcMain: {

@@ -1,6 +1,7 @@
 import { useSidebarScroll } from '../../hooks/useSidebarScroll';
 import { downloadCablingPng, getCablingExportPlan } from '../../lib/cabling/exportCabling';
 import { RENDERING, reportSaving, savingText } from '../../lib/exportProgress';
+import { useUnits } from '../../store/appSettingsStore';
 import { cablingExports } from '../../store/cablingExportStore';
 import { usePanelPresets } from '../../store/panelPresetStore';
 import { useCablingUi } from '../../store/useCablingUi';
@@ -22,6 +23,7 @@ const managePresets = () => viewStore.setSettingsOpen(true, 'cabling');
 /** The list of screens, then the sections of Data or of Power, over the export button. */
 export default function CablingSidebar() {
   const view = useCablingViewProps();
+  const units = useUnits();
   const presets = usePanelPresets();
   const { selectPattern: onSelectScreen } = usePatterns();
   const { getScroll, setScroll } = useCablingUi();
@@ -35,7 +37,7 @@ export default function CablingSidebar() {
   const exportPlans = () => {
     if (targets.length === 0) return;
     const save = (onProgress?: (done: number, total: number) => void) =>
-      downloadCablingPng(patterns, cabling, targets, ui.mode, ui.side, onProgress);
+      downloadCablingPng(patterns, cabling, targets, ui.mode, ui.side, units, onProgress);
     if (targets.length === 1) {
       void cablingExports.run(
         'single',

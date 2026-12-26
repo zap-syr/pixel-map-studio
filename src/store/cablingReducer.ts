@@ -34,6 +34,8 @@ export type CablingAction =
   | { type: 'cabling/supply'; patch: Partial<SupplySetup> }
   | { type: 'cabling/panelPower'; id: string; patch: Partial<Omit<PanelPower, 'preset'>> }
   | { type: 'cabling/panelPreset'; id: string; preset: PanelPowerPreset }
+  /** Escape in a field of the panel: the data as it was, the name of the preset included. */
+  | { type: 'cabling/panelRestore'; id: string; panelPower: PanelPower }
   | { type: 'cabling/makerFigure'; id: string; on: boolean }
   | { type: 'cabling/routing'; mode: CablingMode; id: string; patch: Partial<RouteSettings> }
   /** Draws all chains of the screen again; for data it also adds the units they need. */
@@ -227,6 +229,11 @@ export function cablingReducer<S extends CablingState>(state: S, action: Cabling
       const panelPower: PanelPower = { ...action.preset.power, preset: action.preset.name };
       return differs(own.panelPower, panelPower) ? setPowerScreen(state, id, { panelPower }) : state;
     }
+
+    case 'cabling/panelRestore':
+      return differs(own.panelPower, action.panelPower)
+        ? setPowerScreen(state, id, { panelPower: action.panelPower })
+        : state;
 
     case 'cabling/makerFigure':
       return own.useMakerFigure === action.on ? state : setPowerScreen(state, id, { useMakerFigure: action.on });

@@ -12,11 +12,15 @@ import {
   getPageMeta,
   getPanelCount,
   getSheetTitle,
+  pageSizeCodec,
   parseBasedOnValue,
+  smallestPageSize,
   withNewFile,
   type SourceProject,
 } from './customPages';
+import { PAIR_LIMITS } from './customPageFile';
 import { createDefaultPattern, createDefaultSurface } from './defaults';
+import { M_PER_INCH } from './units';
 
 const file = { id: 'f1', fileName: 'stage.mask.png', width: 1000, height: 500, dataUrl: 'data:x' };
 const picture = (patch: Partial<PagePicture> = {}): PagePicture => ({ ...createPagePicture(file), ...patch });
@@ -133,7 +137,7 @@ describe('printed data', () => {
   });
 
   it('prints the resolution first, then filled pairs and own fields with a value', () => {
-    expect(getPageBlocks(picture())).toEqual([['Resolution', '1000 x 500 px']]);
+    expect(getPageBlocks(picture(), 'metric')).toEqual([['Resolution', '1000 x 500 px']]);
     const full = picture({
       size: { w: 2.5, h: 1 },
       panelSize: { w: 500, h: null },
@@ -144,12 +148,38 @@ describe('printed data', () => {
         { id: '3', name: ' ', value: 'nameless' },
       ],
     });
-    expect(getPageBlocks(full)).toEqual([
+    expect(getPageBlocks({ ...full, size: { w: 8, h: 4 } }, 'imperial')).toContainEqual(['Size', '26\' 3" x 13\' 1"']);
+    expect(getPageBlocks(full, 'metric')).toEqual([
       ['Resolution', '1000 x 500 px'],
       ['Size', '2.5 x 1 m'],
       ['Panels (W x H)', '10 x 5'],
       ['Panel resolution', '100 x 100 px'],
       ['Pitch', '2.6 mm'],
     ]);
+  });
+});
+
+describe('the size fields', () => {
+  const rules = (units: 'metric' | 'imperial') => ({
+    ...PAIR_LIMITS.size,
+    min: smallestPageSize(units, PAIR_LIMITS.size.min),
+  });
+
+  it('holds what is typed or stepped in feet to the millimeter, and leaves a read value alone', () => {
+    const codec = pageSizeCodec('imperial');
+    // 1.23456 m reads 4' 1": typing that, or going up and down, is no new value, so the field puts it back
+    for (const next of [codec.check('4\' 1"', rules('imperial')), codec.check('4.083', rules('imperial'))]) {
+      expect(next.kind === 'ok' && codec.same(next.value, 1.23456)).toBe(true);
+    }
+    expect(codec.keepsOriginal).toBe(true);
+    expect(codec.check('4\' 2"', rules('imperial'))).toEqual({ kind: 'ok', value: 1.27 });
+    expect(pageSizeCodec('metric').check('1.23456', rules('metric'))).toEqual({ kind: 'ok', value: 1.23456 });
+  });
+
+  it('names an inch as the smallest size in feet', () => {
+    const codec = pageSizeCodec('imperial');
+    expect(codec.check('0', rules('imperial'))).toEqual({ kind: 'error', message: 'min 1"' });
+    expect(codec.step(M_PER_INCH, -1, rules('imperial'))).toBe(0.025);
+    expect(pageSizeCodec('metric').check('0', rules('metric'))).toEqual({ kind: 'error', message: 'min 0.001' });
   });
 });

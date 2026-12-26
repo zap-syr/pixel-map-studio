@@ -5,11 +5,11 @@ import { resolveDataCabling } from './data';
 import {
   createControllerSetup, createDataRouting, createPowerRouting, createScreenCabling, createSupplySetup,
 } from './defaults';
-import { balanceProject, LINE_NAMES, resolvePower } from './power';
+import { balanceProject, LINE_NAMES, resolvePower, type PowerResult } from './power';
 import { CENTER, columns, MAIN, makeScreen, MX40, routed, RUBY } from './testScreens';
 import { formatNearLimit, formatPortsChanged } from './text';
 import {
-  getDataMessages, getEmptyStage, getPowerChains, getPowerChip, getPowerMessages, getStageNotices,
+  getDataMessages, getEmptyStage, getPowerChains, getPowerChip, getPowerMessages, getPowerMetrics, getStageNotices,
 } from './view';
 
 describe('the message of an empty stage', () => {
@@ -22,6 +22,20 @@ describe('the message of an empty stage', () => {
 
   it('is gone once there is a chain', () => {
     expect(getEmptyStage('data', { problem: null }, null, 1)).toBeNull();
+  });
+});
+
+describe('the power facts of the status bar', () => {
+  const totals = { maxW: 17_640, avgW: 8_820 as number | null, weightKg: 680 as number | null };
+  const metrics = (patch: Partial<typeof totals> = {}) =>
+    getPowerMetrics({ totals: { ...totals, ...patch } as NonNullable<PowerResult['totals']> }, 'metric');
+
+  it('writes max and average short, and says which is which in a tooltip', () => {
+    expect(metrics()).toEqual([{ text: '17.6 / 8.8 kW', tooltip: 'Max power / average power' }, '680 kg']);
+  });
+
+  it('says what a single figure is', () => {
+    expect(metrics({ avgW: null, weightKg: null })).toEqual(['17.6 kW max']);
   });
 });
 

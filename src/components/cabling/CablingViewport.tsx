@@ -16,6 +16,7 @@ import { getScreenMetrics } from '../../lib/screenLabels';
 import {
   BUTTON_ZOOM_STEP, applyViewGesture, setViewScaleAround, zoomViewAround, type ViewTransform,
 } from '../../lib/viewZoom';
+import { useUnits } from '../../store/appSettingsStore';
 import { useCablingUi } from '../../store/useCablingUi';
 import type { CablingMode, CablingSetup } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
@@ -53,6 +54,7 @@ interface NoteAt {
 /** The stage of the Cabling view with its controls and the status bar. */
 export default function CablingViewport() {
   const props = useCablingViewProps();
+  const unitSystem = useUnits();
   const { patterns, cabling, dispatch, ui, onUiChange } = props;
   const view = getScreenView(props);
   const { screen, chains, picked } = view;
@@ -158,11 +160,12 @@ export default function CablingViewport() {
     unitLines: getUnitGroups(layout, chains) !== null,
     rear,
   });
+  const screenMetrics = getScreenMetrics(screen, unitSystem);
   const metrics = [
-    ...getScreenMetrics(screen),
+    ...screenMetrics,
     ...(isData
       ? [getPortsMetric(view.data.result, cabling.controller.backup)].filter((m): m is string => m !== null)
-      : getPowerMetrics(view.powerResult)),
+      : getPowerMetrics(view.powerResult, unitSystem)),
   ];
   const hint = status.drawing
     ? ''
@@ -276,6 +279,8 @@ export default function CablingViewport() {
       </div>
       <ViewportStatusBar
         metrics={metrics}
+        // Resolution, size and panel count stay whole beside the warnings
+        keptMetrics={screenMetrics.length}
         notices={view.notices}
         noticesFirst
         hint={hint}

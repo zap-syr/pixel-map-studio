@@ -14,7 +14,7 @@ const picture = (id: string, width: number, height: number, fields = 0, name = '
 const texts = (items: readonly PageItem[]) => items.flatMap((i) => (i.kind === 'text' ? [i.text] : []));
 
 const sheetOf = (pictures: PagePicture[], found = true, loading = false) =>
-  customSheet(measure, { ...createCustomPage('page'), titleKind: 'mask', pictures }, () => found, loading);
+  customSheet(measure, { ...createCustomPage('page'), titleKind: 'mask', pictures }, () => found, 'metric', loading);
 
 describe('customSheet', () => {
   it('titles the page and prints the data of every picture, also when two are equal', () => {

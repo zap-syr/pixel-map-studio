@@ -5,6 +5,7 @@
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { getBounds, getItemRects } from '../lib/canvasCalc';
 import type { RenderedImage } from '../lib/renderImages';
+import type { Units } from '../lib/units';
 import type { CablingSetup } from '../types/cabling';
 import type { PatternConfig } from '../types/pattern';
 import type { PdfExportOptions } from '../types/pdf';
@@ -41,13 +42,14 @@ type Images = ReadonlyMap<string, RenderedImage>;
 function getCanvasRows(
   canvas: Extract<PdfPagePlan, { kind: 'canvas' }>['canvas'],
   patterns: readonly PatternConfig[],
+  units: Units,
 ): string[][] {
   const itemRects = getItemRects(canvas.items, patterns);
   const bounds = getBounds(itemRects.map((r) => r.rect));
   return itemRects.flatMap(({ item, rect }) => {
     const p = patterns.find((x) => x.id === item.patternId);
     if (!p || !bounds) return [];
-    const spec = getScreenSpec(p);
+    const spec = getScreenSpec(p, units);
     const position = `${Math.round(rect.x - bounds.minX)}, ${Math.round(rect.y - bounds.minY)}`;
     return [
       [spec.name, position, spec.resolution, spec.size, spec.configuration, spec.panelSize, spec.panelResolution],
@@ -77,7 +79,7 @@ function contentSheets(
       case 'screens': {
         const screens = page.screens.map((p) => {
           const key = getImageId('screen', p.id);
-          return { spec: getScreenSpec(p), key, aspect: aspect(key) };
+          return { spec: getScreenSpec(p, options.units), key, aspect: aspect(key) };
         });
         return [screensSheet(measure, screens, perPage)];
       }
@@ -89,21 +91,21 @@ function contentSheets(
           key,
           width: image?.width ?? 1,
           height: image?.height ?? 1,
-          rows: getCanvasRows(page.canvas, patterns),
+          rows: getCanvasRows(page.canvas, patterns, options.units),
         });
       }
       case 'cabling':
         return cabling
-          ? cablingSheets(measure, planCablingPage(patterns, cabling, page.screen, page.mode), images)
+          ? cablingSheets(measure, planCablingPage(patterns, cabling, page.screen, page.mode, options.units), images)
           : [];
       case 'outputs':
         return outputSheets(measure, page.map, patterns);
       case 'surface': {
         const key = getImageId('surface', page.surface.id);
-        return surfaceSheets(measure, { spec: getSurfaceSpec(page.surface), key, aspect: aspect(key) });
+        return surfaceSheets(measure, { spec: getSurfaceSpec(page.surface, options.units), key, aspect: aspect(key) });
       }
       case 'custom':
-        return [customSheet(measure, page.page, (key) => images.has(key), options.picturesLoading)];
+        return [customSheet(measure, page.page, (key) => images.has(key), options.units, options.picturesLoading)];
       case 'spec':
         return options.deliverySpec
           ? specSheets(measure, options.deliverySpec, options.linkText, options.linkUrl)

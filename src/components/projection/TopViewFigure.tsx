@@ -4,6 +4,8 @@ import { shortName } from '../../lib/projectorText';
 import { formatMetersShort } from '../../lib/surfaceText';
 import { THEMES, lighten } from '../../lib/themes';
 import { TOP_VIEW, getTopView } from '../../lib/topView';
+import { formatLength } from '../../lib/units';
+import { useUnits } from '../../store/appSettingsStore';
 import type { SurfaceConfig } from '../../types/surface';
 
 interface TopViewFigureProps {
@@ -18,6 +20,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 /** Top view: the wall, the projectors of the chosen row and their beams, to scale. */
 export default function TopViewFigure({ surface: s, metrics, selected }: TopViewFigureProps) {
   const svgClass = 'h-auto w-full max-w-[420px] overflow-visible text-caption tabular';
+  const units = useUnits();
   if (metrics.simple) {
     return (
       <svg
@@ -41,7 +44,7 @@ export default function TopViewFigure({ surface: s, metrics, selected }: TopView
   const { lensY, distanceX: dx } = view;
   const midY = (wallY + lensY) / 2;
   // The role hides the texts inside, so the name has to say what they show
-  const label = `Top view: ${formatCount(view.beams.length, 'projector')}, ${formatMetersShort(getThrowDistance(s, metrics))} m from the wall`;
+  const label = `Top view: ${formatCount(view.beams.length, 'projector')}, ${formatLength(getThrowDistance(s, metrics), units, formatMetersShort)} from the wall`;
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} className={svgClass}>

@@ -1,4 +1,6 @@
+import { lengthCodec } from '../../lib/fieldCodecs';
 import { SURFACE_LIMITS, getSurfaceMetrics, getThrowDistance, throwRatioFor } from '../../lib/projection';
+import { useUnits } from '../../store/appSettingsStore';
 import { getSelectedProjector } from '../../lib/projectorKeys';
 import { describeImageSize } from '../../lib/projectorText';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
@@ -18,6 +20,7 @@ export default function LensSection() {
   const update = (patch: Partial<SurfaceConfig>) => updateSurface(s.id, patch);
   const edit = useRevertibleEdit(s, update);
   const metrics = getSurfaceMetrics(s);
+  const units = useUnits();
   const whole = metrics.simple;
   const { min, max } = SURFACE_LIMITS.throwRatio;
 
@@ -32,7 +35,7 @@ export default function LensSection() {
         <div id={BODY_ID} className="flex flex-col gap-field">
           <dl className="flex items-baseline justify-between gap-2 whitespace-nowrap">
             <dt className="text-caption font-medium text-fg-muted">Image per projector</dt>
-            <dd className="tabular">{describeImageSize(metrics)}</dd>
+            <dd className="tabular">{describeImageSize(metrics, units)}</dd>
           </dl>
           <div className="grid grid-cols-2 gap-x-2">
             <NumberField
@@ -52,10 +55,8 @@ export default function LensSection() {
             <NumberField
               label="Distance to the wall"
               hint="Measured from the lens. Type it to get the throw ratio you need."
-              suffix="m"
+              codec={lengthCodec(units, 2, 0.1)}
               integer={false}
-              digits={2}
-              step={0.1}
               // The distances of the shortest and the longest lens, at the precision of the field
               min={Math.ceil(min * metrics.outputWidthM * 100) / 100}
               max={Math.floor(max * metrics.outputWidthM * 100) / 100}

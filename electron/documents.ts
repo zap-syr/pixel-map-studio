@@ -34,6 +34,21 @@ export function parseDocuments(text: string): DocumentEntry[] {
   }
 }
 
+/**
+ * The file the project on screen belongs to, as current-document.json holds it: its id, or null for a project
+ * without one. Undefined where nothing was noted yet.
+ */
+export function parseBound(text: string): { id: string | null } | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (typeof value !== 'object' || value === null) return undefined;
+    const { id } = value as { id?: unknown };
+    return id === null || isDocumentId(id) ? { id } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createRegistry(initial: readonly DocumentEntry[] = [], max = MAX_DOCUMENTS) {
   const entries = new Map(initial.slice(-max).map((entry) => [entry.id, entry]));
   return {

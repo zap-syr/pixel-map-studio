@@ -3,16 +3,17 @@
  * files of a batch into the one folder the user has just chosen.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { open, readlink, realpath, rename, rm, stat } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { fileReason } from '../src/lib/fileErrors.ts';
 import type { BatchStartResult, FolderKind, SaveResult } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
 import { openDialog, saveDialog } from './dialogs.ts';
+import { userFiles } from './fileCalls.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
 import { createFolderSettings, parseFolders, type FolderSettings } from './folderSettings.ts';
+import { writeSafely } from './writeSafely.ts';
 
 /** Every output of every map a project can hold: 128 maps of 64 outputs. */
 const MAX_BATCH = 8192;
@@ -67,8 +68,8 @@ function folders(): FolderSettings {
       foldersStored = foldersStored.then(() => writeSafely(foldersFile(), data)).catch(() => {});
     },
     isDirectory: (path) =>
-      stat(path).then(
-        (info) => info.isDirectory(),
+      userFiles.call('stat', path).then(
+        (info) => info.isDirectory,
         () => false,
       ),
     fallbacks: fallbackFolders,
@@ -82,63 +83,41 @@ export const startFolder = (kind: FolderKind): Promise<string> => folders().star
 /** Why a file operation failed, for the end of a message. */
 export const codeOf = (err: unknown): string => fileReason((err as NodeJS.ErrnoException).code);
 
-/** The file a path stands for: a link stays a link, what it points to is written, also when that is gone. */
-async function targetOf(path: string): Promise<string> {
-  try {
-    return await realpath(path);
-  } catch {
-    try {
-      return resolve(dirname(path), await readlink(path));
-    } catch {
-      return path;
-    }
-  }
-}
-
-async function modeOf(path: string): Promise<number | null> {
-  try {
-    return (await stat(path)).mode & 0o777;
-  } catch {
-    return null;
-  }
-}
-
-/** Network shares, exFAT and the like may not have permissions or a flush; a full or failing disk still counts. */
-const UNSUPPORTED = new Set(['EINVAL', 'ENOTSUP', 'ENOSYS', 'EPERM']);
-const whereSupported = (step: Promise<void>) =>
-  step.catch((err: NodeJS.ErrnoException) => {
-    if (!UNSUPPORTED.has(err.code ?? '')) throw err;
-  });
-
-/**
- * Written next to the target first and flushed to the disk, so neither a failure nor a power cut leaves half a file
- * in place of a good one. A file keeps its mode; a read-only one is refused, as a rename would silently replace it.
- */
-export async function writeSafely(path: string, data: Uint8Array): Promise<void> {
-  const target = await targetOf(path);
-  const mode = await modeOf(target);
-  if (mode !== null && (mode & 0o200) === 0) throw Object.assign(new Error('The file is read-only'), { code: 'EACCES' });
-  const temp = join(dirname(target), `.${randomUUID()}.tmp`);
-  try {
-    const file = await open(temp, 'wx');
-    try {
-      await file.writeFile(data);
-      // Set on the open file: the one given to `open` is reduced by the umask
-      if (mode !== null) await whereSupported(file.chmod(mode));
-      await whereSupported(file.sync());
-    } finally {
-      await file.close();
-    }
-    await rename(temp, target);
-  } finally {
-    await rm(temp, { force: true });
-  }
+/** A small file of the app in the folder of its data, written as safely as those of the user. */
+export function createStoredFile(name: string) {
+  const path = () => join(app.getPath('userData'), name);
+  /** What the file holds. A write that fails leaves it, so the next write of the same text tries again. */
+  let held: string | undefined;
+  let writing: Promise<void> = Promise.resolve();
+  return {
+    /** Undefined where there is no file or it cannot be read. */
+    read(): string | undefined {
+      try {
+        held = readFileSync(path(), 'utf8');
+      } catch {
+        held = undefined;
+      }
+      return held;
+    },
+    /** One write after the other. A failure costs what was to be remembered, never a file of the user. */
+    write(text: string): void {
+      writing = writing
+        .then(async () => {
+          if (text === held) return;
+          await writeSafely(path(), Buffer.from(text));
+          held = text;
+        })
+        .catch(() => {});
+    },
+    /** Resolves once everything so far is written. */
+    written: (): Promise<void> => writing,
+  };
 }
 
 async function write(path: string, data: unknown): Promise<SaveResult> {
   if (!(data instanceof Uint8Array)) return { status: 'error', message: 'There is nothing to write' };
   try {
-    await writeSafely(path, data);
+    await userFiles.call('write', path, data);
     return { status: 'saved', fileName: basename(path) };
   } catch (err) {
     return { status: 'error', message: `"${basename(path)}" could not be written${codeOf(err)}.` };
@@ -161,9 +140,15 @@ async function saveFile(window: BrowserWindow, name: unknown, data: unknown): Pr
 }
 
 /** Ready to write, unless the folder has a file that was not agreed to be replaced. */
-function startBatch(window: BrowserWindow, batch: Omit<AskedBatch, 'token'>): BatchStartResult {
+async function startBatch(window: BrowserWindow, batch: Omit<AskedBatch, 'token'>): Promise<BatchStartResult> {
   const { folder, names, cleaned } = batch;
-  const existing = cleaned.filter((name) => existsSync(join(folder, name)));
+  // A process of the calls that has ended says nothing about the folder: nothing must be written over unasked
+  let existing: string[];
+  try {
+    existing = await userFiles.call('existing', folder, cleaned);
+  } catch {
+    return { status: 'error', message: 'The folder could not be read' };
+  }
   if (existing.some((name) => !batch.existing.has(name))) {
     const token = randomUUID();
     askedBatches.set(window.id, { token, folder, names, cleaned, existing: new Set(existing) });
@@ -178,7 +163,7 @@ function startBatch(window: BrowserWindow, batch: Omit<AskedBatch, 'token'>): Ba
 }
 
 /** Anything but a yes to the question that is open cancels, and a question is answered once. */
-function answerBatch(window: BrowserWindow, token: unknown, replace: unknown): BatchStartResult {
+async function answerBatch(window: BrowserWindow, token: unknown, replace: unknown): Promise<BatchStartResult> {
   const asked = askedBatches.get(window.id);
   if (!asked || asked.token !== token) return { status: 'cancelled' };
   askedBatches.delete(window.id);
@@ -244,7 +229,7 @@ export function registerSaving(isTrusted: (event: IpcMainInvokeEvent) => boolean
     handleTrusted(isTrusted, channel, run);
   handle(CHANNELS.saveFile, (window, name, data) => saveFile(window, name, data));
   handle(CHANNELS.beginBatch, (window, names) => beginBatch(window, names));
-  handle(CHANNELS.answerBatch, async (window, token, replace) => answerBatch(window, token, replace));
+  handle(CHANNELS.answerBatch, (window, token, replace) => answerBatch(window, token, replace));
   handle(CHANNELS.writeBatchFile, (window, id, name, data) => writeBatchFile(window, id, name, data));
   handle(CHANNELS.folders, (window, request) => folders().request(request, (start) => chooseFolder(window, start)));
 }

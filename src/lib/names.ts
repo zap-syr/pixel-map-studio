@@ -3,6 +3,11 @@ export function formatCount(count: number, singular: string, plural = `${singula
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+/** "9,000,000": the same separators on every computer. */
+export function formatInt(value: number): string {
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 /** Up to two decimals, with a point and without trailing zeros. */
 export function formatDecimal(value: number): string {
   return String(+value.toFixed(2));

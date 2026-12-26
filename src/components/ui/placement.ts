@@ -12,7 +12,8 @@ export interface Size {
   height: number;
 }
 
-export type Side = 'top' | 'bottom';
+/** `right` is for a list beside its item: it goes to the left only where the right has no room. */
+export type Side = 'top' | 'bottom' | 'right';
 export type Align = 'start' | 'center' | 'end';
 
 export interface PlacementInput {
@@ -35,6 +36,8 @@ export interface PlacementInput {
    * long lists pass a smaller value (for example 240) so they only flip when the room is really short.
    */
   flipThreshold?: number;
+  /** For `right`: moves the element down from the top of the trigger. */
+  shift?: number;
 }
 
 export interface Placement {
@@ -50,6 +53,16 @@ const clamp = (value: number, min: number, max: number): number => Math.min(Math
 export function computePlacement(input: PlacementInput): Placement {
   const { anchor, size, viewport, align, offset, margin } = input;
   const cap = input.maxHeight ?? Number.POSITIVE_INFINITY;
+
+  if (input.side === 'right') {
+    const right = anchor.x + anchor.width + offset;
+    const fits = right + size.width <= viewport.width - margin;
+    const x = clamp(fits ? right : anchor.x - offset - size.width, margin, viewport.width - margin - size.width);
+    const maxHeight = Math.max(0, Math.min(cap, viewport.height - 2 * margin));
+    const height = Math.min(size.height, maxHeight);
+    const y = clamp(anchor.y + (input.shift ?? 0), margin, viewport.height - margin - height);
+    return { x, y, side: 'right', maxHeight };
+  }
 
   const spaceBelow = viewport.height - margin - (anchor.y + anchor.height) - offset;
   const spaceAbove = anchor.y - margin - offset;

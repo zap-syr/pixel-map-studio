@@ -14,8 +14,10 @@ import {
   getPanelCount,
   isHalfFilled,
   isNameless,
+  pageSizeCodec,
   parseBasedOnValue,
   SHEET_TITLES,
+  smallestPageSize,
   withNewFile,
   type SourceProject,
 } from '../../lib/customPages';
@@ -23,6 +25,7 @@ import { MAX_NAME_LENGTH } from '../../lib/fileFields';
 import { randomId } from '../../lib/id';
 import { formatCount } from '../../lib/names';
 import { hiddenKey } from '../../services/pdfPages/custom';
+import { useUnits } from '../../store/appSettingsStore';
 import { usePages } from '../../store/usePages';
 import {
   MAX_PAGE_PICTURES,
@@ -73,6 +76,7 @@ interface PdfPageEditorProps {
 export default function PdfPageEditor(props: PdfPageEditorProps) {
   const { page, project, onBack, onFirstPicture, className, hiddenBlocks } = props;
   const { picturesLoading, dispatch } = usePages();
+  const units = useUnits();
   // Set once a new field would be out of view: room below "Own fields" keeps its header at the top
   const [fieldsRoom, setFieldsRoom] = useState<number>();
   const fieldsRef = useRef<HTMLElement | null>(null);
@@ -165,10 +169,12 @@ export default function PdfPageEditor(props: PdfPageEditorProps) {
         labelHidden
         label={`${label} ${half === 'w' ? 'width' : 'height'}`}
         value={value ?? min}
-        min={min}
+        min={key === 'size' ? smallestPageSize(units, min) : min}
         max={max}
         integer={integer}
         suffix={unit}
+        // The pair of the size holds meters and reads in the units of the setting
+        codec={key === 'size' ? pageSizeCodec(units) : undefined}
         disabled={!picture}
         onChange={(next) => setPair(key, half, next)}
         optional={{

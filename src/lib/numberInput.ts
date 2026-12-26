@@ -26,15 +26,6 @@ const NUMBER_TEXT = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)(e[+-]?\d+)?$/i;
 const COMMA_THOUSANDS = /,000(?!\d)/;
 
 /**
- * Whether a text looks like one number written with group separators: "1,000", "1,000.5", "1 000". Typed key by
- * key, its first digits have been committed already, so the whole edit has to be undone.
- */
-export function isGroupedText(text: string): boolean {
-  const trimmed = text.trim();
-  return COMMA_THOUSANDS.test(trimmed) || /\d[\s.,']\d+[\s.,']\d|\d\s+\d|\d'\d/.test(trimmed);
-}
-
-/**
  * The number a field text means: one comma or point is the decimal separator, whatever the locale of the browser.
  * NaN for anything else, so that "25,000" or "1 000" can never become a different number silently.
  */
@@ -94,6 +85,15 @@ export function stepNumber(base: number, delta: number, rules: NumberRules): num
  */
 export function fitsBesideStepper(message: string): boolean {
   return message.length <= 8;
+}
+
+/**
+ * What a field writes in place of a clamped entry that was left as typed, or null. `pending` is the text of the
+ * clamped value, null once the field was left or entered again; `shown` is what the value reads now, so a change of
+ * the value or of the unit meanwhile drops the write.
+ */
+export function getDueWrite(pending: string | null, shown: string, typed: string): string | null {
+  return pending !== null && pending === shown && pending !== typed ? pending : null;
 }
 
 /** Step of Shift + arrow key and Shift + click. */

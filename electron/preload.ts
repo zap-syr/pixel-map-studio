@@ -8,14 +8,16 @@ import type {
   DesktopSaveResult,
   FoldersState,
   OpenResult,
+  RecentFile,
   SaveResult,
 } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
 
 let flushHandler: (() => Promise<void>) | null = null;
 let closingHandlers: ClosingHandlers | null = null;
-let externalHandler: (() => void) | null = null;
+let externalHandler: ((name?: string) => void) | null = null;
 let commandHandler: ((id: CommandId) => void) | null = null;
+let recentHandler: ((files: RecentFile[]) => void) | null = null;
 /** Kept here: it can be told before the page asks. */
 let fullScreen = false;
 let fullScreenHandler: ((fullScreen: boolean) => void) | null = null;
@@ -46,8 +48,9 @@ ipcRenderer.on(CHANNELS.closeStep, (_event, step: keyof ClosingHandlers) => {
 
 // A page that hangs cannot answer this
 ipcRenderer.on(CHANNELS.ping, () => ipcRenderer.send(CHANNELS.pong));
-ipcRenderer.on(CHANNELS.externalProject, () => externalHandler?.());
+ipcRenderer.on(CHANNELS.externalProject, (_event, name?: string) => externalHandler?.(name));
 ipcRenderer.on(CHANNELS.command, (_event, id: CommandId) => commandHandler?.(id));
+ipcRenderer.on(CHANNELS.recentFiles, (_event, files: RecentFile[]) => recentHandler?.(files));
 ipcRenderer.on(CHANNELS.fullScreen, (_event, full: boolean) => {
   fullScreen = full;
   fullScreenHandler?.(full);
@@ -78,6 +81,14 @@ const bridge: DesktopBridge = {
     // A file that came before the page was ready is waiting
     handler?.();
   },
+  onRecentFiles: (handler) => {
+    recentHandler = handler;
+    if (handler) ipcRenderer.send(CHANNELS.listRecent);
+  },
+  checkRecentFiles: () => ipcRenderer.send(CHANNELS.checkRecent),
+  openRecentFile: (id) => open(CHANNELS.openRecent, id),
+  removeRecentFile: (id) => ipcRenderer.send(CHANNELS.removeRecent, id),
+  clearRecentFiles: () => ipcRenderer.send(CHANNELS.clearRecent),
   onClosing: (handlers) => {
     closingHandlers = handlers;
     if (handlers) return;
@@ -94,6 +105,9 @@ const bridge: DesktopBridge = {
     if (handler) ipcRenderer.send(CHANNELS.commandsReady);
   },
   showDocumentState: (unsaved, fileId) => ipcRenderer.send(CHANNELS.documentState, unsaved, fileId),
+  boundDocument: () => ipcRenderer.sendSync(CHANNELS.boundDocument) as { id: string | null } | null,
+  bindDocument: (id) => ipcRenderer.send(CHANNELS.bindDocument, id),
+  autosaved: () => ipcRenderer.send(CHANNELS.autosaved),
   showMenuState: (state) => ipcRenderer.send(CHANNELS.menuState, state),
   paste: () => ipcRenderer.send(CHANNELS.paste),
   toggleFullScreen: () => ipcRenderer.send(CHANNELS.toggleFullScreen),

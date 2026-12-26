@@ -152,7 +152,7 @@ describe('drawStage', () => {
     const data = resolveDataCabling([screen], routed([screen], MX40));
     const chains = getDataChains(data.screens[0]!, 1);
     const { ctx, texts } = recorder();
-    const scene = { screen, chains, unconnected: ['1,1'], picked: 0, drawing: ['2,1'] };
+    const scene = { screen, chains, unconnected: ['1,1'], picked: 0, drawing: ['2,1'], unitSystem: 'metric' as const };
     const view = { x: 20, y: 40, scale };
     const drawn = drawStage(ctx, scene, getStageLayout(screen, false), view, size, FALLBACK_CABLING_COLORS);
     return { ...drawn, texts, chains };

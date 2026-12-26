@@ -4,6 +4,7 @@ import {
   AUTOSAVE_KEY,
   PICTURE_WARNING,
   bindAutosaveFile,
+  isNewlyLeftBehind,
   nextAutosaveWarning,
   tryAutosave,
 } from '../lib/autosave';
@@ -81,19 +82,25 @@ interface InitialState {
   state: ProjectState;
   /** The state is the autosaved project (only then are unused pictures deleted). */
   restored: boolean;
+  /** It was found just now to be older than the file the app was on: said once. */
+  leftBehind?: boolean;
 }
 
 function createInitialState(): InitialState {
   // Restore the autosaved project when there is a valid one
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
-    const state = saved ? restoreState(JSON.parse(saved)) : null;
-    if (state) return { state, restored: true };
+    if (saved) {
+      const raw: unknown = JSON.parse(saved);
+      const bound = getDesktop()?.boundDocument();
+      const state = restoreState(raw, bound);
+      if (state) return { state, restored: true, leftBehind: isNewlyLeftBehind(raw, bound) };
+    }
   } catch {
     // Storage can be unavailable (private window, blocked site data): start with an empty project
   }
 
-  const project = createNewProject({}, {}, newProjectCabling());
+  const project = createNewProject({}, {}, newProjectCabling(), appSettings.getState().units);
   const state: ProjectState = {
     projectName: project.name,
     patterns: project.patterns,
@@ -257,6 +264,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         );
         const reason = nextAutosaveWarning(result);
         const warning = reason ? { reason, hint: AUTOSAVE_HINT } : null;
+        if (result.ok) getDesktop()?.autosaved();
         // The same warning again keeps its object, so nothing renders for it
         setProjectWarning((current) => (current?.reason === warning?.reason ? current : warning));
       });
@@ -311,7 +319,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     return {
       surfaces: state.surfaces,
       activeSurface,
-      addSurface: () => dispatch({ type: 'surfaces/add', surface: createDefaultSurface(), autoName: true }),
+      addSurface: () =>
+        dispatch({ type: 'surfaces/add', surface: createDefaultSurface({}, appSettings.getState().units), autoName: true }),
       duplicateSurfaces: (ids) => {
         const copies = ids
           .filter((id) => state.surfaces.some((s) => s.id === id))
@@ -454,7 +463,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       unsaved,
       file: state.file,
       unchecked: state.unchecked !== undefined && state.unchecked === state.file,
-      markSaved: (saved, file) => dispatch({ type: 'project/saved', key: contentKey(saved), file }),
+      restoredEarlier: initial.leftBehind === true,
+      markSaved: (saved, file) => {
+        if (file) getDesktop()?.bindDocument(file.id);
+        dispatch({ type: 'project/saved', key: contentKey(saved), file });
+      },
       checkFile,
       projectEpoch,
       autosaveWarning,
@@ -482,6 +495,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         customPages: state.customPages,
       }),
       replaceProject: (project, file, isNew) => {
+        // Before the autosave of the new project, so the old one is never taken for the file left behind
+        getDesktop()?.bindDocument(file?.id ?? null);
         setProjectEpoch((n) => n + 1);
         dispatch({ type: 'project/replace', project, file, isNew });
       },
@@ -503,7 +518,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         return judgeAdded(state.cabling, merged.cabling, isAsCreated(state));
       },
     }),
-    [state, unsaved, autosaveWarning, projectEpoch, checkFile, dispatch],
+    [state, initial, unsaved, autosaveWarning, projectEpoch, checkFile, dispatch],
   );
 
   if (picturesLoading && !waited) return <StartupNotice />;

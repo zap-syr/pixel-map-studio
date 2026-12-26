@@ -2,6 +2,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { accelerator, macMenu, menuItemId, parseMenuState, type MacMenuState } from './menu.ts';
 import type { CommandId } from '../src/lib/appCommands.ts';
+import type { RecentFile } from '../src/types/desktop.ts';
 
 const EDIT = {
   text: false,
@@ -19,8 +20,15 @@ const EDIT = {
 const PAGE = { density: 'comfortable', zoomable: true, zoomIn: true, zoomOut: true, shortcuts: true, edit: EDIT } as const;
 
 function menu(state: Partial<MacMenuState> = {}) {
-  const handlers = { run: vi.fn(), toggleFullScreen: vi.fn(), openLink: vi.fn() };
-  const template = macMenu({ hasWindow: true, fullScreen: false, systemDialog: false, page: PAGE, ...state }, handlers);
+  const handlers = {
+    run: vi.fn(),
+    toggleFullScreen: vi.fn(),
+    openLink: vi.fn(),
+    openRecent: vi.fn(),
+    clearRecent: vi.fn(),
+  };
+  const shown = { hasWindow: true, fullScreen: false, systemDialog: false, page: PAGE, recent: [], ...state };
+  const template = macMenu(shown, handlers);
   const submenu = (index: number) => template[index]?.submenu as MenuItemConstructorOptions[];
   const all = template.flatMap((top) => (Array.isArray(top.submenu) ? top.submenu : []));
   const item = (id: CommandId) => all.find((entry) => entry.id === menuItemId(id));
@@ -71,6 +79,7 @@ describe('macOS menu', () => {
     expect(listed(submenu(1))).toEqual([
       'New Project CmdOrCtrl+N',
       'Open... CmdOrCtrl+O',
+      'Open Recent',
       'Add from File...',
       '|',
       'Close Window CmdOrCtrl+W',
@@ -91,6 +100,50 @@ describe('macOS menu', () => {
       'Enter Full Screen Control+Command+F',
     ]);
     expect(listed(submenu(5))).toEqual(['Keyboard Shortcuts', '|', 'Release Notes', 'Report a Problem']);
+  });
+
+  const recentFile = (id: string, name: string, over: Partial<RecentFile> = {}): RecentFile => ({
+    id,
+    name,
+    path: `/shows/${name}.smstudio`,
+    missing: false,
+    current: false,
+    ...over,
+  });
+  const recentOf = (shown: ReturnType<typeof menu>) => shown.item('openRecent')!.submenu as MenuItemConstructorOptions[];
+
+  it('lists the recent files, checks the open one and opens the others by their id', () => {
+    const shown = menu({
+      recent: [
+        recentFile('1', 'Arena tour', { current: true }),
+        recentFile('2', 'Show', { folder: 'Berlin' }),
+        recentFile('3', 'Stadium North Stand - Ribbon, Main Wall and Side Screens 2027'),
+        recentFile('4', 'Festival main stage', { missing: true }),
+      ],
+    });
+    const items = recentOf(shown);
+    expect(listed(items)).toEqual([
+      'Arena tour',
+      'Show - Berlin',
+      'Stadium North Stand - Ribbon...',
+      'Festival main stage',
+      '|',
+      'Clear Menu',
+    ]);
+    expect(items[0]).toMatchObject({ type: 'checkbox', checked: true, enabled: false });
+    // A system menu cannot mark a missing file: choosing it says that it is gone
+    for (const index of [1, 2, 3]) (items[index]!.click as () => void)();
+    expect(shown.handlers.openRecent.mock.calls).toEqual([['2'], ['3'], ['4']]);
+    (items[5]!.click as () => void)();
+    expect(shown.handlers.clearRecent).toHaveBeenCalledOnce();
+  });
+
+  it('says that there are no recent files, also with no window', () => {
+    for (const state of [{}, { hasWindow: false, page: null }]) {
+      const items = recentOf(menu(state));
+      expect(listed(items)).toEqual(['No recent files', '|', 'Clear Menu']);
+      expect([items[0]?.enabled, items[2]?.enabled]).toEqual([false, false]);
+    }
   });
 
   it('has Edit with its own commands outside a text field', () => {

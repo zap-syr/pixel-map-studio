@@ -107,11 +107,11 @@ export function createPdfBuilder(): PdfBuilder {
         );
       } else if (page.kind === 'surface') {
         const { surface } = page;
-        await add(getImageId('surface', surface.id), surfaceImageKey(surface, maxSide), () =>
-          renderSurfaceImage(surface, maxSide),
+        await add(getImageId('surface', surface.id), surfaceImageKey(surface, maxSide, options.units), () =>
+          renderSurfaceImage(surface, maxSide, options.units),
         );
       } else if (page.kind === 'cabling' && cabling) {
-        const { sections } = planCablingPage(patterns, cabling, page.screen, page.mode);
+        const { sections } = planCablingPage(patterns, cabling, page.screen, page.mode, options.units);
         for (const { id, scene, layout, scale } of sections.flatMap((s) => s.drawings)) {
           await add(id, cablingDrawingKey(scene, layout, scale, maxSide), () =>
             renderCablingImage(scene, layout, scale, maxSide),

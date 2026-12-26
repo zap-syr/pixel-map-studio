@@ -3,6 +3,7 @@ import { getSurfaceMetrics } from '../../lib/projection';
 import { getSurfaceRaster } from '../../lib/projectionRaster';
 import { getOutputLayout, getSlideFrame, getStageViewKey, toScreen } from '../../lib/projectorStage';
 import { getStageFit } from '../../lib/surfaceStage';
+import { useUnits } from '../../store/appSettingsStore';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
 import { useSurfacesUi } from '../../store/useSurfacesUi';
 import type { ProjectionView } from '../../types/app';
@@ -30,13 +31,14 @@ export default function StageSlide({ from, surface, onDone }: StageSlideProps) {
   useEffect(() => {
     done.current = onDone;
   });
+  const units = useUnits();
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const size = { width: canvas.clientWidth, height: canvas.clientHeight };
     const metrics = getSurfaceMetrics(surface);
-    const raster = getSurfaceRaster(surface);
+    const raster = getSurfaceRaster(surface, units);
     const background = getComputedStyle(canvas).getPropertyValue('--bg-app').trim();
 
     // Where each view has the images: at the zoom the user left it, else fitted
@@ -89,7 +91,7 @@ export default function StageSlide({ from, surface, onDone }: StageSlideProps) {
       handle = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(handle);
-  }, [from, surface, getSurfaceView, getOutputView]);
+  }, [from, surface, units, getSurfaceView, getOutputView]);
 
   return <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />;
 }

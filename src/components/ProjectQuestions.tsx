@@ -43,6 +43,34 @@ export function SaveChangesDialog({ name, lost, saving, onTop, onSave, onDontSav
   );
 }
 
+interface MissingFileDialogProps {
+  fileName: string;
+  folder: string;
+  onRemove: () => void;
+  onKeep: () => void;
+}
+
+/** A recent file that is not where it was. Keeping it is the safe answer: a drive is often only unplugged. */
+export function MissingFileDialog({ fileName, folder, onRemove, onKeep }: MissingFileDialogProps) {
+  const keepRef = useRef<HTMLButtonElement | null>(null);
+  return (
+    <Dialog
+      title="File not found"
+      description={`"${fileName}" is not in ${folder}. It was moved, renamed or deleted, or its drive is not connected.`}
+      onEnter={onKeep}
+      onCancel={onKeep}
+      initialFocusRef={keepRef}
+    >
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button onClick={onRemove}>Remove from list</Button>
+        <Button ref={keepRef} variant="primary" onClick={onKeep}>
+          Keep in list
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
 interface FileQuestionDialogProps {
   question: FileQuestion;
   onTop?: boolean;

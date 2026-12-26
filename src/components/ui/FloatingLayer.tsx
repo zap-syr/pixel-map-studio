@@ -14,6 +14,8 @@ interface FloatingLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'style
   /** Upper bound for the height; the content scrolls inside it. */
   maxHeight?: number;
   flipThreshold?: number;
+  /** For side `right`: moves the layer down from the top of the anchor. */
+  shift?: number;
   ref?: Ref<HTMLDivElement>;
 }
 
@@ -34,6 +36,7 @@ export default function FloatingLayer({
   maxWidth,
   maxHeight,
   flipThreshold,
+  shift,
   ref,
   className = '',
   ...rest
@@ -70,6 +73,7 @@ export default function FloatingLayer({
       margin: VIEWPORT_MARGIN,
       maxHeight,
       flipThreshold,
+      shift,
     });
     setPosition((prev) =>
       prev &&
@@ -81,7 +85,7 @@ export default function FloatingLayer({
         ? prev
         : { ...placement, minWidth: matchAnchorWidth ? a.width : undefined },
     );
-  }, [anchorRef, side, align, offset, matchAnchorWidth, maxHeight, flipThreshold]);
+  }, [anchorRef, side, align, offset, matchAnchorWidth, maxHeight, flipThreshold, shift]);
 
   // Measure after every render of the content (its size can change), before the browser paints
   useLayoutEffect(() => {
@@ -108,7 +112,7 @@ export default function FloatingLayer({
   }, [placed]);
 
   const actualSide = position?.side ?? side;
-  const hiddenOffset = actualSide === 'bottom' ? '-translate-y-1' : 'translate-y-1';
+  const hiddenOffset = { bottom: '-translate-y-1', top: 'translate-y-1', right: '-translate-x-1' }[actualSide];
 
   return createPortal(
     <div

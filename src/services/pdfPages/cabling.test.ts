@@ -11,6 +11,7 @@ import { formatInt, PRINT_NOTICE } from '../../lib/cabling/text';
 import { formatKilowatts, formatLoadCell } from '../../lib/cabling/view';
 import type { RenderedImage } from '../../lib/renderImages';
 import { getScreenMetrics } from '../../lib/screenLabels';
+import type { Units } from '../../lib/units';
 import type { CablingMode, CablingSetup } from '../../types/cabling';
 import type { PatternConfig } from '../../types/pattern';
 import type { PdfExportOptions } from '../../types/pdf';
@@ -28,8 +29,14 @@ const measure = (text: string, size: number) => text.length * size * 0.5;
 /** About the size of a drawing of a small screen that shares its page with the list. */
 const image: RenderedImage = { dataUrl: 'data:x', width: 640, height: 260 };
 
-function sheetsOf(screen: PatternConfig, cabling: CablingSetup, mode: CablingMode, screens = [screen]) {
-  const plan = planCablingPage(screens, cabling, screen, mode);
+function sheetsOf(
+  screen: PatternConfig,
+  cabling: CablingSetup,
+  mode: CablingMode,
+  screens = [screen],
+  units: Units = 'metric',
+) {
+  const plan = planCablingPage(screens, cabling, screen, mode, units);
   const images = new Map(plan.sections.flatMap((s) => s.drawings.map((d) => [d.id, image] as const)));
   return { plan, sheets: cablingSheets(measure, plan, images) };
 }
@@ -77,7 +84,7 @@ describe('data cabling pages', () => {
   });
 
   it('shows the figures of the sidebar and says that it is seen from behind', () => {
-    const [resolution, size] = getScreenMetrics(CENTER);
+    const [resolution, size] = getScreenMetrics(CENTER, 'metric');
     for (const text of ['CENTER - Data cabling', 'REAR VIEW', resolution!, size!, '18 x 6', '9 main, 9 backup']) {
       expect(allTexts(sheets)).toContain(text);
     }
@@ -96,7 +103,10 @@ describe('data cabling pages', () => {
 
   it('counts the jumpers over removed panels and says how long', () => {
     const holes = sheetsOf(CENTER_HOLES, routed([CENTER_HOLES], MX40), 'data');
-    expect(words(holes.sheets)).toContain('removed panels');
+    // The count before the length, so that it cannot read as a size
+    expect(words(holes.sheets)).toMatch(/removed panels \(\d+ x [\d.]+ m/);
+    const feet = sheetsOf(CENTER_HOLES, routed([CENTER_HOLES], MX40), 'data', undefined, 'imperial');
+    expect(words(feet.sheets)).toMatch(/removed panels \(\d+ x \d+'/);
     expect(words(sheets)).not.toContain('removed panels (');
   });
 
@@ -208,6 +218,26 @@ describe('power cabling pages', () => {
     expect(allTexts(sheets)).toContain(formatKilowatts(totals.avgW!));
     expect(allTexts(sheets)).toContain(`${formatInt(totals.btuPerHour)} BTU/h`);
     expect(allTexts(sheets)).toContain(`${formatInt(totals.weightKg!)} kg`);
+  });
+
+  it('prints pounds and feet for this computer set so, and no kg or meters', () => {
+    const power = words(sheetsOf(MAIN, cabling, 'power', PROJECT, 'imperial').sheets);
+    expect(power).toContain(`${formatInt(state.powerResult.totals!.weightKg! / 0.45359237)} lb`);
+    expect(power).toContain('17.9 lb');
+    const data = words(sheetsOf(CENTER_HOLES, routed([CENTER_HOLES], MX40), 'data', [CENTER_HOLES], 'imperial').sheets);
+    expect(data).toContain('4\' 11"');
+    for (const text of [power, data]) expect(text).not.toMatch(/\d (kg|m)\b/);
+  });
+
+  it('says that values of their own name no manufacturer source', () => {
+    const note = 'No manufacturer source is named for the panel figures.';
+    expect(words(sheets)).not.toContain(note);
+    const own = Object.fromEntries(
+      Object.entries(cabling.screens).map(([id, s]) => [id, { ...s, panelPower: { ...s.panelPower, preset: '', source: '' } }]),
+    );
+    const printed = words(sheetsOf(MAIN, { ...cabling, screens: own }, 'power', PROJECT).sheets);
+    expect(printed).toContain('Not confirmed:');
+    expect(printed.replace(/\s+/g, ' ')).toContain(note);
   });
 
   it('boxes the planning notice on every page and states what the figures assume', () => {
@@ -325,6 +355,7 @@ describe('cabling plans in the document', () => {
     linkText: '',
     linkUrl: '',
     metadata: { ...createDefaultPdfMetadata('Arena'), drawnBy: 'Me' },
+    units: 'metric',
   };
 
   it('takes the selected plans, data before power for every screen', () => {
@@ -340,7 +371,7 @@ describe('cabling plans in the document', () => {
     const none = { ...cabling, screens: {} };
     expect(getCablingEntries(screens, none)).toEqual([]);
     expect(planPdfPages(options, screens, [], [], [], [], none)).toEqual([]);
-    expect(planCablingPage(screens, none, CENTER, 'data').sections.length).toBeLessThanOrEqual(1);
+    expect(planCablingPage(screens, none, CENTER, 'data', 'metric').sections.length).toBeLessThanOrEqual(1);
   });
 
   it('keeps the figures of a panel without power out of the power list', () => {

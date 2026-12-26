@@ -71,6 +71,30 @@ export const BUILT_IN_PANEL_PRESETS: readonly BuiltInPanelPreset[] = [
 
 const VALUES = Object.keys(createPanelPower()).filter((key) => key !== 'preset') as (keyof PanelPowerPreset['power'])[];
 
+/** Said under the preset once the values are no preset's. */
+export const OWN_VALUES_TEXT = 'Your own values. Check them against the data sheet of your panel.';
+/** Under a preset that the user has saved. */
+export const OWN_PRESET_TEXT = 'Your own preset. Check its values against the data sheet of your panel.';
+
+/** The figures printed beside the source. The connector and the power factor are not figures of a source. */
+const SOURCED = ['maxW', 'avgW', 'weightKg', 'makerChain230', 'makerChain120'] as const;
+
+type PanelPatch = Partial<Omit<PanelPower, 'preset'>>;
+
+/**
+ * A change of the panel data as it is to be stored. The source of a preset speaks of its figures, so it goes with
+ * the change of one of them; a typed source stays.
+ */
+export function dropPresetSource(
+  panel: PanelPower,
+  patch: PanelPatch,
+  presets: readonly PanelPowerPreset[],
+): PanelPatch {
+  const changed = SOURCED.some((key) => key in patch && patch[key] !== panel[key]);
+  const fromPreset = panel.source !== '' && presets.some((p) => p.power.source === panel.source);
+  return changed && fromPreset ? { ...patch, source: '' } : patch;
+}
+
 /** The preset the values of a screen are still a copy of, null when they are its own. */
 export function matchPanelPreset<P extends PanelPowerPreset>(panel: PanelPower, presets: readonly P[]): P | null {
   return presets.find((p) => p.name === panel.preset && VALUES.every((key) => p.power[key] === panel[key])) ?? null;

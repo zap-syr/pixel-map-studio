@@ -8,20 +8,22 @@ import { createDefaultCover } from './customPages';
 import { createDefaultPattern, createDefaultSurface } from './defaults';
 import { randomId } from './id';
 import { contentKey, type ProjectContent } from './projectChanges';
+import { DEFAULT_UNITS, type Units } from './units';
 
 export function createCanvas(index: number, id: string = randomId()): CanvasProject {
   return { id, name: `Canvas ${index}`, items: [] };
 }
 
-/** `screen` and `cabling`: what the settings give the screen and the cabling of a new project. */
+/** `screen`, `cabling` and `units`: what the settings give the screen, the cabling and the surface of a new project. */
 export function createNewProject(
   ids: { pattern?: string; canvas?: string; surface?: string } = {},
   screen: Partial<PatternConfig> = {},
   cabling: CablingSetup = createCablingSetup(),
+  units: Units = DEFAULT_UNITS,
 ): ProjectData {
   const pattern = createDefaultPattern(ids.pattern ? { ...screen, id: ids.pattern } : screen);
   const canvas = createCanvas(1, ids.canvas);
-  const surface = createDefaultSurface(ids.surface ? { id: ids.surface } : {});
+  const surface = createDefaultSurface(ids.surface ? { id: ids.surface } : {}, units);
   return {
     name: DEFAULT_PROJECT_NAME,
     patterns: [pattern],
@@ -47,5 +49,9 @@ export function isNewProject(content: ProjectContent): boolean {
     canvas: content.canvases[0]?.id,
     surface: content.surfaces[0]?.id,
   };
-  return contentKey(createNewProject(ids)) === contentKey(content);
+  // The units in use when it was created may have changed since
+  const key = contentKey(content);
+  return (['metric', 'imperial'] as const).some(
+    (units) => contentKey(createNewProject(ids, {}, createCablingSetup(), units)) === key,
+  );
 }

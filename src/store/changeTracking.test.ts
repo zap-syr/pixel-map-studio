@@ -259,4 +259,11 @@ describe('new project', () => {
     expect(isNewProject({ ...project, patterns: [{ ...project.patterns[0]!, rows: 3 }] })).toBe(false);
     expect(isNewProject(richProject())).toBe(false);
   });
+
+  it('is recognized when its surface was made in feet, whatever the units are now', () => {
+    const project = createNewProject({}, {}, undefined, 'imperial');
+    expect(project.surfaces[0]).toMatchObject({ widthM: 9.144, heightM: 3.6576, cellM: 0.9144 });
+    expect(isNewProject(project)).toBe(true);
+    expect(isNewProject({ ...project, surfaces: [{ ...project.surfaces[0]!, widthM: 9 }] })).toBe(false);
+  });
 });

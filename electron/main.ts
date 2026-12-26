@@ -13,9 +13,18 @@ import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
 import { contextMenuTemplate } from './contextMenu.ts';
 import { bringForward, dialogOpen, watchDialogs } from './dialogs.ts';
 import { isProjectFile } from './documents.ts';
-import { documentsStored, hasExternalProject, queueExternalProject, registerFiles } from './files.ts';
+import { userFiles } from './fileCalls.ts';
+import {
+  documentsStored,
+  externalName,
+  hasExternalProject,
+  queueExternalProject,
+  registerFiles,
+  type ExternalProject,
+} from './files.ts';
 import { macMenu, parseMenuState } from './menu.ts';
 import { projectFromArgv } from './openRequest.ts';
+import { clearRecent, recentFiles, setCurrentRecent, watchRecent } from './recentFiles.ts';
 import { registerSaving } from './saving.ts';
 import { boundsToSave, MIN_WINDOW, parseWindowState, placeWindow, type WindowState } from './windowBounds.ts';
 
@@ -32,8 +41,12 @@ const TITLE_SYMBOLS = '#a0a0ab';
 const TITLE_BAR_HEIGHT = 43;
 /** How long Windows logging off waits for the page to store what it holds. */
 const FLUSH_TIMEOUT_MS = 5000;
+/** The autosave reaches the storage by another way than the message about it: it is given this long to arrive. */
+const AUTOSAVE_FLUSH_MS = 200;
 /** macOS reports each file of a multiple selection by itself: only the first one is opened. */
 const SAME_SELECTION_MS = 500;
+/** How long a quit waits for a file that is being written: longer than a share that is off takes to fail. */
+const WRITE_LIMIT_MS = 30_000;
 
 let mainWindow: BrowserWindow | null = null;
 let quitting = false;
@@ -78,13 +91,13 @@ function writeWindowState(bounds: WindowState['bounds'], maximized: boolean): vo
 
 /** Tells the page that a file waits; it takes it once it is ready. */
 function announceExternal(): void {
-  if (mainWindow && !closing) mainWindow.webContents.send(CHANNELS.externalProject);
+  if (mainWindow && !closing) mainWindow.webContents.send(CHANNELS.externalProject, externalName());
 }
 
 /** A project file the system asks to open. */
-function openExternalProject(path: string | null): void {
-  if (path) {
-    queueExternalProject(path);
+function openExternalProject(file: ExternalProject | null): void {
+  if (file) {
+    queueExternalProject(file);
     commands.fileFromSystem();
   }
   if (!started) return;
@@ -95,7 +108,7 @@ function openExternalProject(path: string | null): void {
   // "Don't save" has hidden the window: it must not flash up, and it opens the file once that is done
   // A minimized window is not visible either, and comes up
   if (!closing || mainWindow.isVisible() || mainWindow.isMinimized()) bringForward(mainWindow);
-  if (path) announceExternal();
+  if (file) announceExternal();
 }
 
 /** What the page of the window has said for the system menu of macOS. */
@@ -115,7 +128,8 @@ function updateMenu(): void {
     Menu.setApplicationMenu(null);
     return;
   }
-  const state = { hasWindow: mainWindow !== null, fullScreen, systemDialog: dialogOpen(), page: pageMenuState };
+  const hasWindow = mainWindow !== null;
+  const state = { hasWindow, fullScreen, systemDialog: dialogOpen(), page: pageMenuState, recent: recentFiles() };
   const key = JSON.stringify(state);
   if (key === shownMenu) return;
   shownMenu = key;
@@ -130,6 +144,9 @@ function updateMenu(): void {
     },
     toggleFullScreen: () => toggleFullScreen(mainWindow),
     openLink: openExternal,
+    // As a file from the Dock: also without a window, and asks about unsaved changes as Open does
+    openRecent: (id) => openExternalProject({ recent: id }),
+    clearRecent,
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -236,6 +253,8 @@ function createWindow(): void {
     },
   });
   mainWindow = window;
+  // A window made while a quit waits for a write (see will-quit) calls the quit off
+  quitting = false;
   // The constructor reads the size back and sets it again several times, and at a scaling such as 125% each round
   // makes it larger (boundsToSave in windowBounds.ts). Set once from our own numbers it is off by 2 px at most
   window.setBounds(place);
@@ -322,6 +341,7 @@ function createWindow(): void {
     commands.windowClosed();
     pageMenuState = null;
     fullScreen = false;
+    setCurrentRecent(undefined);
     updateMenu();
   });
   updateMenu();
@@ -407,6 +427,11 @@ function start(): void {
     pageMenuState = parseMenuState(state);
     updateMenu();
   });
+  // Chromium holds localStorage back for seconds, longer after many writes: a killed app would lose that
+  ipcMain.on(CHANNELS.autosaved, (event) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    setTimeout(() => session.defaultSession.flushStorageData(), AUTOSAVE_FLUSH_MS);
+  });
   // Edit > Paste into a text field: the page is refused the clipboard (see the permission handlers below)
   ipcMain.on(CHANNELS.paste, (event) => {
     if (event.sender === mainWindow?.webContents) event.sender.paste();
@@ -419,6 +444,20 @@ function start(): void {
   });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+  });
+  app.on('will-quit', (event) => {
+    // Nothing is waited for but a write: a look or an open that hangs on a share ends with its process
+    if (!userFiles.writing()) {
+      userFiles.stop();
+      return;
+    }
+    // Until the quit goes on this is a whole instance: a second start is handed to it and gets a window
+    event.preventDefault();
+    void userFiles.written(WRITE_LIMIT_MS).then(() => {
+      if (BrowserWindow.getAllWindows().length > 0) return;
+      userFiles.stop();
+      app.quit();
+    });
   });
 
   app.on('web-contents-created', (_event, contents) => {
@@ -445,6 +484,10 @@ function start(): void {
     registerFiles(isTrusted);
     if (process.platform === 'darwin') setUpMac();
     watchDialogs(updateMenu);
+    watchRecent(() => {
+      mainWindow?.webContents.send(CHANNELS.recentFiles, recentFiles());
+      updateMenu();
+    });
     updateMenu();
     createWindow();
     started = true;

@@ -16,7 +16,9 @@ import { getProjectorKey, getSelectedProjector } from '../../lib/projectorKeys';
 import { getOutputLayout, getStageViewKey, hitOutput, toScreen, type Gap } from '../../lib/projectorStage';
 import { describeOutputs, describeSeam, ellipsize, getProjectorStatus } from '../../lib/projectorText';
 import { describeSurfaceNotice } from '../../lib/surfaceText';
+import type { Units } from '../../lib/units';
 import type { ViewTransform } from '../../lib/viewZoom';
+import { useUnits } from '../../store/appSettingsStore';
 import { useProjectorsUi } from '../../store/useProjectorsUi';
 import { useSurfaces } from '../../store/useSurfaces';
 import type { Size } from '../../types/canvas';
@@ -40,6 +42,7 @@ interface Scene {
   /** The selected projector on its own; used when its key is `sharpKey`. */
   sharp: RefObject<SharpOutput | null>;
   sharpKey: string;
+  units: Units;
 }
 
 /** Every output as its PNG, with its name and blended edges above it. */
@@ -52,7 +55,7 @@ function paintStage(canvas: HTMLCanvasElement, scene: Scene): void {
   const style = getComputedStyle(canvas);
   const color = (name: string) => style.getPropertyValue(name).trim();
 
-  const raster = getSurfaceRaster(s);
+  const raster = getSurfaceRaster(s, scene.units);
   ctx.imageSmoothingQuality = 'high';
   const own = scene.sharp.current?.key === scene.sharpKey ? scene.sharp.current : null;
   const rects = getOutputLayout(size, metrics, gap).rects;
@@ -139,6 +142,7 @@ export default function ProjectorStage({ slide }: { slide: ReactNode }) {
   const metrics = useMemo(() => getSurfaceMetrics(surface), [surface]);
   const logoVersion = useLogoImagesVersion();
   const fontsLoaded = useFontsLoaded();
+  const units = useUnits();
   const [hover, setHover] = useState<{ surfaceId: string; text: string } | null>(null);
 
   const split = !metrics.simple;
@@ -171,10 +175,10 @@ export default function ProjectorStage({ slide }: { slide: ReactNode }) {
 
   useStagePainter(
     canvasRef,
-    { surface, metrics, view, size, gap: layout.gap, selected, sharp, sharpKey },
+    { surface, metrics, view, size, gap: layout.gap, selected, sharp, sharpKey, units },
     paintStage,
     surface,
-    `${view.x}|${view.y}|${view.scale}|${size.width}x${size.height}|${selected}|${logoVersion}|${fontsLoaded}|${version}`,
+    `${view.x}|${view.y}|${view.scale}|${size.width}x${size.height}|${selected}|${logoVersion}|${fontsLoaded}|${version}|${units}`,
   );
 
   const hitAt = (e: MouseEvent<HTMLDivElement>) => {
@@ -213,7 +217,7 @@ export default function ProjectorStage({ slide }: { slide: ReactNode }) {
       toolbar={{ ...toolbar, disabled: !split }}
       status={{
         metrics: getProjectorStatus(metrics),
-        notices: split ? getSurfaceNotices(surface, metrics).map(describeSurfaceNotice) : [],
+        notices: split ? getSurfaceNotices(surface, metrics).map((notice) => describeSurfaceNotice(notice, units)) : [],
         hint: split && hover?.surfaceId === surface.id ? hover.text : undefined,
         shortcutsTitle: 'Projectors shortcuts',
         shortcuts: PROJECTORS_SHORTCUTS,

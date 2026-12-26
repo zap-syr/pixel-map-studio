@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef } from 'react';
 import { useSurfaceSelection } from '../../hooks/useSurfaceSelection';
+import { densityCodec, lengthCodec } from '../../lib/fieldCodecs';
+import type { Units } from '../../lib/units';
+import { useUnits } from '../../store/appSettingsStore';
 import {
   PROJECTOR_RESOLUTIONS,
   SURFACE_LIMITS,
@@ -30,10 +33,13 @@ import Tooltip from '../ui/Tooltip';
 import SurfaceChip from './SurfaceChip';
 import { useRevertibleEdit } from './useRevertibleEdit';
 
-const CHOICES: ReadonlyArray<Segment<ResolutionChoice>> = [
+const DENSITY_LABELS: Record<Units, string> = { metric: 'px/m', imperial: 'px/ft' };
+
+const getChoices = (units: Units): ReadonlyArray<Segment<ResolutionChoice>> => [
   { value: 'width', label: 'Width' },
   { value: 'height', label: 'Height' },
-  { value: 'density', label: 'px/m' },
+  // The segment has the width of the longer of its two labels, so the units never move the others
+  { value: 'density', label: DENSITY_LABELS[units], reserve: DENSITY_LABELS[units === 'metric' ? 'imperial' : 'metric'] },
   { value: 'projectors', label: 'Projectors' },
 ];
 
@@ -107,6 +113,8 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
           disabled={single}
           value={metrics.overlap * 100}
           {...edit.field}
+          // Typing the automatic value is how it is taken over as a manual one
+          retypeWrites
           onChange={(percent) => edit.change(manualOverlapPatch(percent / 100))}
         />
         <NumberField
@@ -118,6 +126,7 @@ function OverlapFields({ surface, metrics, update }: SectionProps & { metrics: S
           disabled={single}
           value={Math.round(metrics.overlap * base)}
           {...edit.field}
+          retypeWrites
           onChange={(px) => edit.change(manualOverlapPatch(px / base))}
         />
       </div>
@@ -191,12 +200,13 @@ function ProjectorFields({ surface: s, metrics, update }: SectionProps & { metri
   );
 }
 
-/** Size of the surface in meters and how its resolution is fitted. */
+/** Size of the surface and how its resolution is fitted. */
 export default function SurfaceForm() {
   const { activeSurface: s, updateSurface } = useSurfaces();
   const { selectedIds } = useSurfaceSelection();
   const { collapsed, toggleSection } = useSurfacesUi();
   const fitLabelId = useId();
+  const units = useUnits();
   const metrics = getSurfaceMetrics(s);
   const update = (patch: Partial<SurfaceConfig>) => updateSurface(s.id, patch);
   const edit = useRevertibleEdit(s, update);
@@ -208,7 +218,7 @@ export default function SurfaceForm() {
   const sideField = (side: 'width' | 'height') => (
     <NumberField
       label={`Image ${side}`}
-      hint={`Stays when the size in meters changes; the ${side === 'width' ? 'height' : 'width'} follows.`}
+      hint={`Stays when the size in ${units === 'metric' ? 'meters' : 'feet'} changes; the ${side === 'width' ? 'height' : 'width'} follows.`}
       suffix="px"
       max={SURFACE_LIMITS.sidePx.max}
       value={getFittedPx(s, side)}
@@ -220,10 +230,8 @@ export default function SurfaceForm() {
   const sizeField = (label: string, key: 'widthM' | 'heightM') => (
     <NumberField
       label={label}
-      suffix="m"
+      codec={lengthCodec(units, 2, 0.1)}
       integer={false}
-      digits={2}
-      step={0.1}
       min={SURFACE_LIMITS.sizeM.min}
       max={SURFACE_LIMITS.sizeM.max}
       value={s[key]}
@@ -262,7 +270,7 @@ export default function SurfaceForm() {
               natural
               aria-labelledby={fitLabelId}
               value={choice}
-              options={CHOICES}
+              options={getChoices(units)}
               onChange={(next) => update(modePatch(s, next))}
             />
           </div>
@@ -271,10 +279,9 @@ export default function SurfaceForm() {
           {choice === 'height' && sideField('height')}
           {choice === 'density' && (
             <NumberField
-              label="Pixels per meter"
-              suffix="px/m"
+              label={units === 'metric' ? 'Pixels per meter' : 'Pixels per foot'}
+              codec={densityCodec(units)}
               integer={false}
-              digits={2}
               min={SURFACE_LIMITS.pxPerM.min}
               max={SURFACE_LIMITS.pxPerM.max}
               value={s.pxPerM}

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createLayerCanvas, drawProjectorOutput, getContext, releaseCanvas } from '../../lib/drawProjection';
 import type { SurfaceMetrics } from '../../lib/projection';
 import { getRasterScale, getSurfaceRasterKey } from '../../lib/projectionRaster';
+import type { Units } from '../../lib/units';
+import { useUnits } from '../../store/appSettingsStore';
 import type { SurfaceConfig } from '../../types/surface';
 
 /** Waits out typing, wheel zooming and the slide between the views before the heavy drawing. */
@@ -16,8 +18,8 @@ export interface SharpOutput {
 }
 
 /** Changes with everything that changes the picture of one projector. */
-function getSharpKey(s: SurfaceConfig, index: number, contentStamp: string): string {
-  return `${getSurfaceRasterKey(s)}|${index}|${contentStamp}`;
+function getSharpKey(s: SurfaceConfig, units: Units, index: number, contentStamp: string): string {
+  return `${getSurfaceRasterKey(s, units)}|${index}|${contentStamp}`;
 }
 
 /**
@@ -36,14 +38,15 @@ export function useSharpOutput(
 ): { sharp: RefObject<SharpOutput | null>; key: string; version: number } {
   const sharp = useRef<SharpOutput | null>(null);
   const [version, setVersion] = useState(0);
-  const key = getSharpKey(s, index, contentStamp);
+  const units = useUnits();
+  const key = getSharpKey(s, units, index, contentStamp);
   // The shared raster is sharp enough up to its own scale, and at native resolution as sharp as it gets
   const raster = metrics.simple ? 1 : getRasterScale(metrics);
   const scale = raster < 1 && need > raster ? Math.min(1, +need.toFixed(4)) : 0;
 
-  const latest = useRef({ s, metrics });
+  const latest = useRef({ s, metrics, units });
   useEffect(() => {
-    latest.current = { s, metrics };
+    latest.current = { s, metrics, units };
   });
 
   useEffect(() => {
@@ -55,11 +58,11 @@ export function useSharpOutput(
     }
     if (!scale || sharp.current?.scale === scale) return;
     const timer = window.setTimeout(() => {
-      const { s: surface, metrics: m } = latest.current;
+      const { s: surface, metrics: m, units: shown } = latest.current;
       const crop = m.crops[index];
       if (!crop) return;
       const canvas = createLayerCanvas(crop.width * scale, crop.height * scale);
-      drawProjectorOutput(getContext(canvas), surface, m, index, { scale });
+      drawProjectorOutput(getContext(canvas), surface, m, index, { units: shown, scale });
       if (sharp.current) releaseCanvas(sharp.current.canvas);
       sharp.current = { key, scale, canvas };
       setVersion((v) => v + 1);

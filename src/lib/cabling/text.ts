@@ -1,7 +1,8 @@
 // Labels, summaries, reasons and warnings of the Cabling section, worded as on the approved boards. Pure.
 import type { CablingMode, ControllerSetup, PanelPower, PortRef, RouteSettings, SupplySetup } from '../../types/cabling';
-import { formatCount, joinList } from '../names';
+import { formatCount, formatInt, joinList } from '../names';
 import { formatDecimal } from '../projectionLayout';
+import { formatLength, formatWeight, type Units } from '../units';
 import { isImbalanced, type Finding } from './checks';
 import { CONTROLLER_FAMILIES, getDevice, type PortCapacity, type PortProblem } from './controllers';
 import type { PanelPitch } from './grid';
@@ -126,10 +127,7 @@ export function formatGroupedCircuitOverload(
   return `${over} ${moveEach(excess, 'circuit')}`;
 }
 
-/** "9,000,000": the same separators on every computer. */
-export function formatInt(value: number): string {
-  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-}
+export { formatInt };
 
 /** A, B, ... Z, AA, AB, ... */
 export function getUnitLetter(unit: number): string {
@@ -503,9 +501,9 @@ export function formatRemovedPanels(panels: number): string {
 /** Screens whose panels the loads of the project do not all include. */
 export const formatNotCounted = (names: readonly string[]): string => `Not all panels of ${joinList(names)} are counted.`;
 
-/** "1.5 m", the distance between the panel centers. */
-export function formatJumperLength(lengthMm: number): string {
-  return `${formatDecimal(lengthMm / 1000)} m`;
+/** "1.5 m" or "4' 11\"", the distance between the panel centers. */
+export function formatJumperLength(lengthMm: number, units: Units): string {
+  return formatLength(lengthMm / 1000, units);
 }
 
 /** "imbalance 43%, over 15%" */
@@ -627,10 +625,10 @@ export function formatSupplyAssumptions(supply: SupplySetup, panel: PanelPower):
 }
 
 /** "ROE Ruby RB2.6F, 210 W max, 105 W average, 8.1 kg (ROE brochure, Sep 2025)." */
-export function formatPanelAssumptions(panel: PanelPower): string {
+export function formatPanelAssumptions(panel: PanelPower, units: Units): string {
   const parts = [formatPanelSummary(panel)];
   if (panel.avgW !== null) parts.push(`${formatDecimal(panel.avgW)} W average`);
-  if (panel.weightKg !== null) parts.push(`${formatDecimal(panel.weightKg)} kg`);
+  if (panel.weightKg !== null) parts.push(formatWeight(panel.weightKg, units));
   const source = panel.source ? ` (${panel.source})` : '';
   return `${parts.filter(Boolean).join(', ')}${source}.`;
 }
@@ -647,6 +645,7 @@ export function formatPowerAssumptionLines(
   panel: PanelPower,
   limit: CircuitLimit | null,
   findings: readonly Finding[],
+  units: Units,
 ): string[] {
   if (!limit) return [];
   const warnings = findings.flatMap((finding) =>
@@ -654,7 +653,7 @@ export function formatPowerAssumptionLines(
   );
   return [
     formatSupplyAssumptions(supply, panel),
-    formatPanelAssumptions(panel),
+    formatPanelAssumptions(panel, units),
     formatLimitAssumption(limit),
     ...warnings,
     ...formatUnverified(limit.unverified),

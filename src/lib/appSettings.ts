@@ -10,6 +10,7 @@ import { createDefaultPattern } from './defaults';
 import { isObject, isThemeKey, readCustomLogo, readNumber, type Json } from './fileFields';
 import { DEFAULT_PDF_NAME, DEFAULT_PNG_NAME, PDF_FIELDS, PNG_FIELDS, templateError } from './nameTemplate';
 import { MAX_GRID, MAX_PANEL_MM, MAX_PANEL_RES } from './projectFile';
+import { DEFAULT_UNITS, type Units } from './units';
 
 export const SETTINGS_VERSION = 1;
 
@@ -23,6 +24,8 @@ export interface AppSettings {
   scroll: ScrollMode;
   /** Whether screens snap while dragged; Alt does the opposite. */
   snapping: boolean;
+  /** How lengths and weights are shown, typed and printed on this computer; projects stay metric. */
+  units: Units;
   screen: ScreenDefaults;
   /** For new projects only: a file keeps its own, and nothing that is read falls back to these. */
   cabling: CablingDefaults;
@@ -64,6 +67,7 @@ export function createDefaultSettings(): AppSettings {
   return {
     scroll: 'auto',
     snapping: true,
+    units: DEFAULT_UNITS,
     screen: factoryScreenDefaults(),
     cabling: factoryCablingDefaults(),
     pngName: DEFAULT_PNG_NAME,
@@ -108,6 +112,7 @@ export function parseSettings(raw: unknown): AppSettings {
   return {
     scroll: stored.scroll === 'zoom' || stored.scroll === 'pan' ? stored.scroll : base.scroll,
     snapping: typeof stored.snapping === 'boolean' ? stored.snapping : base.snapping,
+    units: stored.units === 'imperial' ? 'imperial' : base.units,
     screen: parseScreen(stored.screen),
     cabling: parseCablingDefaults(stored.cabling),
     pngName: readTemplate(stored.pngName, PNG_FIELDS, base.pngName),

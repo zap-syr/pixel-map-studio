@@ -74,6 +74,47 @@ describe('fillTemplate', () => {
     expect(fillTemplate('{name}', { name: 'CON' })).toBe('_CON');
   });
 
+  it('leaves of the separators around an empty value one, and none at an end', () => {
+    const fill = (template: string) => fillTemplate(template, { a: 'A', b: 'B_b', no: '', version: '' });
+    expect(fill('{a}-{no}-{b}')).toBe('A-B_b');
+    expect(fill('{no}_{a}')).toBe('A');
+    expect(fill('{a} - {no}')).toBe('A');
+    expect(fill('{a}{no} {b}')).toBe('A B_b');
+    expect(fill('{a}, {no}{no}, {b}')).toBe('A, B_b');
+    expect(fill('{a}-{no}x{b}')).toBe('A-xB_b');
+    expect(fill('[{no}] {a} ({no} - {no})')).toBe('A');
+    expect(fill('({no} {a})')).toBe('(A)');
+    // The "v" is the label of the version, a word ending in it is not
+    expect(fill('v{version}-{a}')).toBe('A');
+    expect(fill('{a} V{version} {b}')).toBe('A B_b');
+    expect(fill('rev{version}')).toBe('rev');
+    // What the user wrote stays where nothing is empty
+    expect(fill('-{a}--{b}')).toBe('-A--B_b');
+  });
+
+  it('drops the label of an empty version with its brackets, but never a value', () => {
+    const fill = (template: string, name = 'Alpha', version = '') =>
+      fillTemplate(template, { name, version, no: '' });
+    for (const template of [
+      '{name} (v{version})', '{name}[v{version}]', '{name} ({no} v{version})', '{name} v {version}',
+      '{name}_v.{version}', '{name} [({no}) v{version}]', '(v{version}) {name}',
+    ]) {
+      expect(fill(template)).toBe('Alpha');
+    }
+    expect(fill('{name} (v{version})', 'Alpha', '2')).toBe('Alpha (v2)');
+    expect(fill('{name} v {version}', 'Alpha', '2')).toBe('Alpha v 2');
+    // A "v" or a separator that is a value stays
+    expect(fill('{name}-{version}', 'v')).toBe('v');
+    expect(fill('{name} {version}', '_')).toBe('_');
+    expect(fill('{name}v{version}', 'Alpha')).toBe('Alpha');
+    // A word that ends in "v" is not the label
+    expect(fill('TV {version}')).toBe('TV');
+  });
+
+  it('is "file" where nothing is left', () => {
+    expect(fillTemplate('{a} - {b}', { a: '', b: '' })).toBe('file');
+  });
+
   it('cuts a very long name without splitting a character', () => {
     const name = fillTemplate('{name}{name}', { name: '\u{1F600}'.repeat(150) });
     expect(Array.from(name)).toHaveLength(200);
