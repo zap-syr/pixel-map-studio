@@ -32,14 +32,15 @@ const MIN_FIRST_ROWS = 4;
 const EXPLANATION =
   "Source is in the screen's own pixels, destination in the pixels of the output, both from the top-left corner. " +
   'Pixel for pixel, no scaling. Hatched: not used by any screen.';
-/** Under the explanation when the drawing has a thick edge without its words. */
+// The line under the explanation, when the drawing left something out
 const EDGE_NOTE = 'Thick edge: top of the screen.';
+const NUMBER_NOTE = 'Slices without a number: see the table.';
 
 export interface OutputPagePlan {
   output: MediaOutput;
   rows: TableRow[];
   notes: Note[];
-  /** Lines the layout keeps for the notes: the edge note counts, whether the drawing turns out to need it or not. */
+  /** Lines the layout keeps for the notes: the one about what the drawing leaves out counts, needed or not. */
   noteLines: number;
   /** Words of the boxed mark; null when the output has no errors or warnings. */
   mark: { text: string; color: string } | null;
@@ -162,8 +163,11 @@ export function outputSheets(
     const noteY = fits
       ? tableY + (cells.length > 0 ? (cells.length + 1) * ROW_H : 0) + NOTE_GAP - 4
       : under + NOTE_GAP;
+    const left = [drawing.wordsDropped ? EDGE_NOTE : '', drawing.numbersDropped ? NUMBER_NOTE : '']
+      .filter(Boolean)
+      .join(' ');
     // An output with a slice has no line before the explanation
-    const printed = drawing.wordsDropped ? [...notes.slice(0, 1), { text: EDGE_NOTE }, ...notes.slice(1)] : notes;
+    const printed = left ? [...notes.slice(0, 1), { text: left }, ...notes.slice(1)] : notes;
     items.push(...noteItems(measure, noteY, printed));
 
     let start = 0;

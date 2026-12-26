@@ -133,11 +133,18 @@ describe('outputSheets', () => {
     expect(measure(title, 22, true)).toBeLessThanOrEqual(AREA.w);
   });
 
-  it('says what the thick edge is where the words are left out', () => {
+  it('says in one line what the drawing leaves out', () => {
     const note = 'Thick edge: top of the screen.';
-    expect(textsOf(sheets[0])).not.toContain(note);
+    expect(textsOf(sheets[0]).some((t) => t.includes(note))).toBe(false);
     const [page] = outputSheets(measure, manySlices(2), SCREENS);
     expect(textsOf(page)).toContain(note);
+    // Panels too close together for a number each
+    const dots = screen('d', 20, 20, 16);
+    const block = Array.from({ length: 36 }, (_, i) =>
+      slice(`b${i}`, dots, { col: (i % 6) + 1, row: Math.floor(i / 6) + 1, cols: 1, rows: 1, x: 500 + (i % 6) * 16, y: 500 + Math.floor(i / 6) * 16 }),
+    );
+    const [crowded] = outputSheets(measure, mapOf(uhd(1, block)), [dots]);
+    expect(textsOf(crowded)).toContain(`${note} Slices without a number: see the table.`);
   });
 });
 
@@ -176,15 +183,11 @@ describe('output drawing', () => {
   };
   const namePart = /A long|A l/;
 
-  it('gives up the name, then the words, where the label would cover them', () => {
+  it('keeps the words along a side, and drops them where there is no room', () => {
     const wide = turned(200);
     expect(wide.svg).toContain('screen top');
     expect(wide.svg).toMatch(namePart);
-
-    const tight = turned(70);
-    expect(tight.svg).toContain('screen top');
-    expect(tight.svg).not.toMatch(namePart);
-    expect(tight.wordsDropped).toBe(false);
+    expect(wide.wordsDropped).toBe(false);
 
     const none = turned(40);
     expect(none.svg).not.toContain('screen top');
@@ -194,11 +197,12 @@ describe('output drawing', () => {
 
   it('puts the number of a tiny slice beside it and keeps its edge', () => {
     const dot = screen('d', 1, 1, 16);
-    const { svg, wordsDropped } = getOutputDrawing(measure, fhd(1, [slice('a', dot, { x: 100, y: 100 })]), [dot], slot);
+    const drawn = getOutputDrawing(measure, fhd(1, [slice('a', dot, { x: 100, y: 100 })]), [dot], slot);
     // The slice is 4 pt wide at 25, 25; the number stands to its right
-    expect(svg).toContain('<text x="34" y="30"');
-    expect(svg).toContain('stroke-width="2"');
-    expect(wordsDropped).toBe(true);
+    expect(drawn.svg).toContain('<text x="33.5" y="30"');
+    expect(drawn.svg).toContain('stroke-width="2"');
+    expect(drawn.wordsDropped).toBe(true);
+    expect(drawn.numbersDropped).toBe(false);
   });
 
   it('hatches an overlap the other way', () => {
