@@ -1,13 +1,16 @@
-// What the notice of "Add to current" says about controller and supply, which all screens share: whose are in use
-// now, where the two projects differ. Pure.
-import type { CablingSetup, ScreenCabling } from '../../types/cabling';
+// What the notice of "Add to current" says about the cabling: whose controller and supply, which all screens
+// share, are in use now where the two projects differ, and what the added plans lose. Pure.
+import type { CablingSetup } from '../../types/cabling';
 import { formatCount } from '../names';
 import { formatDecimal } from '../projectionLayout';
 import { getDevice } from './controllers';
+import { holdsNoCabling } from './newProject';
 
 export interface AddedCabling {
   /** The project got the controller and supply of the file; else it kept its own. */
   taken: boolean;
+  /** The added plans do not keep the ports and phases of the file. */
+  reassigned: boolean;
   own: CablingSetup;
   file: CablingSetup;
 }
@@ -52,32 +55,34 @@ const PARTS: Part[] = [
 export const cutFileName = (name: string): string =>
   name.length > 40 ? `${name.slice(0, 22)}...${name.slice(-15)}` : name;
 
-/** '' when controller and supply of the two are the same. */
-export function describeAddedCabling({ taken, own, file }: AddedCabling, fileName: string): string {
+/** '' when there is nothing to say, also for a file that has no cabling at all. */
+export function describeAddedCabling({ taken, reassigned, own, file }: AddedCabling, fileName: string): string {
+  if (holdsNoCabling(file)) return '';
   const differing = PARTS.filter((part) => part.key(own) !== part.key(file));
-  if (differing.length === 0) return '';
+  const lost = reassigned ? describeReassigned(own, file, differing) : '';
+  if (differing.length === 0) return lost;
   const say = (setup: Setup, isFile: boolean) => differing.map((part) => part.text(setup, isFile)).join(', ');
   const name = cutFileName(fileName);
   if (taken) return `Controller and supply taken from ${name}: ${say(file, true)}.`;
   const kept = `Kept: ${say(own, false)}. ${name} had ${say(file, true)}.`;
-  const lost = describeReassigned(file, differing);
   return lost ? `${kept} ${lost}` : kept;
 }
 
 /**
- * The added plans lose their ports and phases where they are kept out of the file's controller and supply, and
- * automatic ones are planned anew with the values of the project.
+ * What of the added plans is assigned again: ports and phases chosen by hand, and those of automatic plans where
+ * other values or the plans of the project move them.
  */
-function describeReassigned(file: CablingSetup, differing: readonly Part[]): string {
-  const screens: ScreenCabling[] = Object.values(file.screens);
+function describeReassigned(own: CablingSetup, file: CablingSetup, differing: readonly Part[]): string {
+  const added = Object.values(file.screens);
   const differs = (of: Part['of']) => differing.some((part) => part.of === of);
+  const planned = (mode: 'data' | 'power') => Object.values(own.screens).some((s) => s[mode]);
   const ports =
-    screens.some((s) => s.data?.chains.some((chain) => chain.port !== null)) ||
-    (differs('controller') && screens.some((s) => s.data));
-  const circuits = differs('supply') && screens.some((s) => s.power);
-  const phases = screens.some((s) => s.power?.chains.some((chain) => chain.phase !== null));
-  const power = circuits ? 'circuits' : phases ? 'phases' : null;
-  if (!ports && !power) return '';
-  const what = ports && power ? `Ports and ${power}` : ports ? 'Ports' : circuits ? 'Circuits' : 'Phases';
-  return `${what} of the added plans were assigned again.`;
+    added.some((s) => s.data?.chains.some((chain) => chain.port !== null)) ||
+    (added.some((s) => s.data) && (differs('controller') || planned('data')));
+  const powered = added.some((s) => s.power);
+  const phases = added.some((s) => s.power?.chains.some((chain) => chain.phase !== null));
+  const power =
+    powered && differs('supply') ? 'circuits' : phases ? 'phases' : powered && planned('power') ? 'circuits' : null;
+  const what = [ports && 'ports', power].filter(Boolean).join(' and ');
+  return what ? `${what.charAt(0).toUpperCase()}${what.slice(1)} of the added plans were assigned again.` : '';
 }

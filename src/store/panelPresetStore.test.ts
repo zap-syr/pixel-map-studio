@@ -4,6 +4,7 @@ import {
   parsePresets, serializePresets,
 } from '../lib/cabling/panelPresets';
 import { RUBY } from '../lib/cabling/testScreens';
+import { hasSaveFailure } from '../lib/saveFailures';
 import { PANEL_PRESETS_KEY, createPanelPresetStore } from './panelPresetStore';
 
 const { preset: _, ...power } = RUBY;
@@ -242,9 +243,12 @@ describe('panel preset store', () => {
     const text = serializePresets([{ id: 'a', name: 'A', power }]);
     expect(store.importText(text)).toMatchObject({ added: 1, unsaved: true });
     expect(store.unsaved()).toBe(true);
+    // The header of the settings says it too
+    expect(hasSaveFailure()).toBe(true);
     full = false;
     store.add('B', power);
     expect(store.unsaved()).toBe(false);
+    expect(hasSaveFailure()).toBe(false);
   });
 
   it('starts empty on a broken or blocked storage, and keeps presets for the page', () => {

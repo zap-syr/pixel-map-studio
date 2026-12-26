@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { isNameOrCopy } from '../lib/copyName';
 import { randomId } from '../lib/id';
+import { reportSave } from '../lib/saveFailures';
 import {
   BUILT_IN_PANEL_PRESETS, MAX_PRESETS, parsePresets, serializePresets, uniquePresetName,
 } from '../lib/cabling/panelPresets';
@@ -47,6 +48,7 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
     } catch {
       unsaved = true;
     }
+    reportSave('presets', !unsaved);
     listeners.forEach((listener) => listener());
   };
 
@@ -67,6 +69,7 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
     reload(): void {
       presets = load();
       unsaved = false;
+      reportSave('presets', true);
       listeners.forEach((listener) => listener());
     },
     /** Returns the id of the new preset. A name that is taken gets a copy number. */

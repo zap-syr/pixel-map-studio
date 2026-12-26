@@ -30,7 +30,7 @@ import { PagesContext, type PagesContextValue } from './PagesContext';
 import { PatternsContext, type PatternsContextValue } from './PatternsContext';
 import { ProjectContext, type ProjectContextValue } from './ProjectContext';
 import { appSettings, newProjectCabling } from './appSettingsStore';
-import { takesFileCabling } from './cablingReducer';
+import { judgeAdded } from './cablingReducer';
 import { currentStamp } from './historyStamp';
 import {
   createdWith, getContent, isAsCreated, projectReducer, savedKeyOf, type ProjectAction, type ProjectState,
@@ -499,9 +499,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
           cover: merged.cover,
           customPages: merged.customPages,
         });
-        // For the notice: what the reducer does with controller and supply
-        const taken = takesFileCabling(state.cabling, merged.cabling, isAsCreated(state));
-        return { taken, own: state.cabling, file: merged.cabling };
+        // For the notice: what the reducer does with the cabling
+        return judgeAdded(state.cabling, merged.cabling, isAsCreated(state));
       },
     }),
     [state, unsaved, autosaveWarning, projectEpoch, checkFile, dispatch],

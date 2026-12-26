@@ -13,7 +13,7 @@ import { createAutosaveFile, getTakenIds, remapForMerge } from '../lib/projectFi
 import type { CablingDefaults, CablingSetup } from '../types/cabling';
 import type { ProjectData } from '../types/project';
 import { appSettings } from './appSettingsStore';
-import { takesFileCabling } from './cablingReducer';
+import { appendCabling, judgeAdded, takesFileCabling } from './cablingReducer';
 import { getContent, isAsCreated, projectReducer, type ProjectAction, type ProjectState } from './projectReducer';
 import { restoreState } from './restoreState';
 
@@ -71,8 +71,7 @@ const change = ({ controller, supply }: Shared): ProjectAction[] => [
 /** As ProjectProvider adds a project and FileMenu words it. */
 function add(into: ProjectState, file: ProjectData) {
   const merged = remapForMerge(file, getTakenIds(getContent(into)));
-  const taken = takesFileCabling(into.cabling, merged.cabling, isAsCreated(into));
-  const notice = describeAddedCabling({ taken, own: into.cabling, file: merged.cabling }, 'Q.smstudio');
+  const notice = describeAddedCabling(judgeAdded(into.cabling, merged.cabling, isAsCreated(into)), 'Q.smstudio');
   return { after: run(into, { type: 'project/append', ...merged }), notice };
 }
 
@@ -104,7 +103,7 @@ const NOTICES = {
   },
   own: {
     'with cabling': `Kept: MX40 Pro, 120 V. Q.smstudio had S8, 208 V.${AGAIN}`,
-    'without cabling': 'Kept: MX40 Pro, 120 V. Q.smstudio had no controller, 230 V.',
+    'without cabling': '',
   },
 };
 
@@ -176,8 +175,9 @@ describe('a new project', () => {
 });
 
 describe('the notice', () => {
-  const say = (own: Shared, file: CablingSetup, taken = false) =>
-    describeAddedCabling({ taken, own: { ...own, screens: {} }, file }, 'Q.smstudio');
+  const say = (own: Shared, file: CablingSetup, asCreated = false) =>
+    describeAddedCabling(judgeAdded({ ...own, screens: {} }, file, asCreated), 'Q.smstudio');
+  const routed: CablingSetup = { ...OWN, screens: { a: routedScreen() } };
 
   it('names only what differs, settings of the controller too', () => {
     const file: CablingSetup = {
@@ -195,13 +195,51 @@ describe('the notice', () => {
     );
   });
 
-  it('says what hand-made plans lose, and nothing when the two sides are the same', () => {
-    const chain = { panels: columns(3, [1]), port: { unit: 1, port: 1 } };
-    const screens = { a: createScreenCabling({ data: createDataRouting({ edited: true, chains: [chain] }) }) };
-    expect(say(OWN, { ...OWN, supply: createSupplySetup({ voltage: 230 }), screens })).toBe(
-      'Kept: 120 V. Q.smstudio had 230 V. Ports of the added plans were assigned again.',
+  // People label cables by these
+  const chain = { panels: columns(3, [1]), port: { unit: 1, port: 5 } };
+  const lead = { panels: columns(3, [1]), circuit: 1, phase: 2 };
+  const handMade: CablingSetup = {
+    ...OWN,
+    screens: {
+      added: createScreenCabling({
+        data: createDataRouting({ edited: true, chains: [chain] }),
+        power: createPowerRouting({ edited: true, chains: [lead] }),
+      }),
+    },
+  };
+  const wiring = (screens: CablingSetup['screens']) =>
+    [screens.added!.data!.chains[0]!.port, screens.added!.power!.chains[0]!.phase];
+
+  it('keeps hand-made ports and phases where values are the same and no plan could clash', () => {
+    const own = { ...OWN, screens: { first: createScreenCabling({ panelPower: RUBY }) } };
+    const { setup, added } = appendCabling(own, handMade, false);
+    expect(wiring(added)).toEqual([{ unit: 1, port: 5 }, 2]);
+    expect(setup).toBe(own);
+    expect(say(OWN, handMade)).toBe('');
+  });
+
+  it('says so where the same values meet plans of the project', () => {
+    const say = (own: CablingSetup, file: CablingSetup) =>
+      describeAddedCabling(judgeAdded(own, file, false), 'Q.smstudio');
+    for (const mode of ['data', 'power'] as const) {
+      const own = { ...OWN, screens: { first: createScreenCabling({ [mode]: routed.screens.a![mode] }) } };
+      expect(wiring(appendCabling(own, handMade, false).added)).toEqual([null, null]);
+      expect(say(own, handMade)).toBe('Ports and phases of the added plans were assigned again.');
+    }
+    // Automatic plans move too
+    const both = { ...OWN, screens: { first: routedScreen() } };
+    expect(say(both, routed)).toBe('Ports and circuits of the added plans were assigned again.');
+  });
+
+  it('names what of the plans other values assign again', () => {
+    const supply = createSupplySetup({ voltage: 230 });
+    expect(say(OWN, { ...handMade, supply }, true)).toBe('Controller and supply taken from Q.smstudio: 230 V.');
+    expect(say(OWN, { ...handMade, supply })).toBe(
+      'Kept: 120 V. Q.smstudio had 230 V. Ports and circuits of the added plans were assigned again.',
     );
-    expect(say(OWN, { ...OWN, screens })).toBe('');
+    expect(say(OWN, { ...routed, supply })).toBe(
+      'Kept: 120 V. Q.smstudio had 230 V. Circuits of the added plans were assigned again.',
+    );
   });
 
   it('cuts a long file name in the middle', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DEFAULT_NOTICE } from '../../services/pdfLayout';
 import { loadPdfSettings, savePdfSettings, watchPdfSettings, type PdfSettings } from '../../services/pdfSettings';
 import type { PdfProjectMetadata } from '../../types/pdf';
@@ -16,21 +16,12 @@ import SectionFrame from './SectionFrame';
  */
 export default function PdfSettingsSection() {
   const [settings, setSettings] = useState(() => loadPdfSettings());
-  const stored = useRef(true);
-  useEffect(
-    () =>
-      watchPdfSettings(() => {
-        stored.current = true;
-        setSettings(loadPdfSettings());
-      }),
-    [],
-  );
+  useEffect(() => watchPdfSettings(() => setSettings(loadPdfSettings())), []);
 
   const change = (patch: Partial<PdfSettings>, meta?: Partial<PdfProjectMetadata>) => {
-    // What could not be stored is only here
-    const base = stored.current ? loadPdfSettings() : settings;
+    const base = loadPdfSettings();
     const next = { ...base, ...patch, metadata: { ...base.metadata, ...meta } };
-    stored.current = savePdfSettings(next);
+    savePdfSettings(next);
     setSettings(next);
   };
   const setMeta = (meta: Partial<PdfProjectMetadata>) => change({}, meta);

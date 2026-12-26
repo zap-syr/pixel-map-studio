@@ -4,7 +4,7 @@ const failed = new Set<string>();
 const listeners = new Set<() => void>();
 
 /** Called by each writer of settings, under a key of its own, with the outcome of every write. */
-export function reportSave(key: 'app' | 'density' | 'pdf', saved: boolean): void {
+export function reportSave(key: 'app' | 'density' | 'pdf' | 'presets', saved: boolean): void {
   if (saved === !failed.has(key)) return;
   if (saved) failed.delete(key);
   else failed.add(key);

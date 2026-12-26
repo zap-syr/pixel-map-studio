@@ -26,11 +26,16 @@ export function holdsNoPlans({ screens }: CablingSetup): boolean {
   return Object.values(screens).every((screen) => stableJson(screen) === untouched);
 }
 
+/** Controller and supply, which all screens share, are the same in both. */
+export function sameShared(a: CablingSetup, b: CablingSetup): boolean {
+  const shared = ({ controller, supply }: CablingSetup) => stableJson({ controller, supply });
+  return shared(a) === shared(b);
+}
+
 /**
  * All is as the app comes, so nothing could be lost. The defaults of the settings are values like any others: a
  * file that holds them needs the version of an app that knows cabling.
  */
 export function holdsNoCabling(setup: CablingSetup): boolean {
-  const shared = ({ controller, supply }: CablingSetup) => stableJson({ controller, supply });
-  return shared(setup) === shared(createCablingSetup()) && holdsNoPlans(setup);
+  return sameShared(setup, createCablingSetup()) && holdsNoPlans(setup);
 }
