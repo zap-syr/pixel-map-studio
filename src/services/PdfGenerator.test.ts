@@ -21,6 +21,7 @@ function setup(patch: Partial<PdfExportOptions> = {}) {
     layoutMode: 'single_per_page',
     selectedScreenIds: ['a', 'b'],
     selectedCanvasIds: [],
+    selectedOutputMapIds: [],
     selectedSurfaceIds: [],
     selectedPageIds: [],
     includeCover: false,

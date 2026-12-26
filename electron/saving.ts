@@ -14,7 +14,8 @@ import { openDialog, saveDialog } from './dialogs.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
 import { createFolderSettings, parseFolders, type FolderSettings } from './folderSettings.ts';
 
-const MAX_BATCH = 1000;
+/** Every output of every map a project can hold: 128 maps of 64 outputs. */
+const MAX_BATCH = 8192;
 /** How many of the files that would be replaced are named in the question. */
 const LISTED = 10;
 
@@ -186,8 +187,9 @@ function answerBatch(window: BrowserWindow, token: unknown, replace: unknown): B
 
 async function beginBatch(window: BrowserWindow, names: unknown): Promise<BatchStartResult> {
   askedBatches.delete(window.id);
-  if (!Array.isArray(names) || names.length === 0 || names.length > MAX_BATCH) {
-    return { status: 'error', message: 'There is nothing to save' };
+  if (!Array.isArray(names) || names.length === 0) return { status: 'error', message: 'There is nothing to save' };
+  if (names.length > MAX_BATCH) {
+    return { status: 'error', message: `One export writes up to ${MAX_BATCH} files. Export fewer at a time.` };
   }
   const cleaned = names.map(cleanFileName);
   if (cleaned.includes(null)) return { status: 'error', message: 'This kind of file cannot be saved' };

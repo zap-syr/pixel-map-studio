@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { CONTENT_REQUEST } from '../lib/pdfContent';
 import { MAX_PDF_ZOOM, MIN_PDF_ZOOM } from '../lib/pdfView';
 import { BUTTON_ZOOM_STEP } from '../lib/viewZoom';
 import { getZoomShortcut } from '../lib/zoomShortcuts';
@@ -186,7 +187,7 @@ export default function PdfPreview({ file, building, error, empty, focusPage }: 
         </div>
         {(empty || (!hasPages && !message)) && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-app p-6 text-center text-body text-fg-subtle">
-            {empty ? 'Select at least one screen, canvas, surface or custom page to see the document.' : 'Building the preview...'}
+            {empty ? `${CONTENT_REQUEST} to see the document.` : 'Building the preview...'}
           </div>
         )}
         {message && !empty && (
