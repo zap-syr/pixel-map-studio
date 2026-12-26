@@ -1,4 +1,4 @@
-// Bundles the main process and the preload into dist-electron/ with the Vite that builds the web app.
+// Bundles the scripts of the desktop app into dist-electron/ with the Vite that builds the web app.
 import { builtinModules } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -8,8 +8,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const external = ['electron', ...builtinModules, ...builtinModules.map((name) => `node:${name}`)];
 
 export async function buildElectron() {
-  // Two builds: a sandboxed preload cannot require a chunk shared with the main process
-  for (const [index, name] of ['main', 'preload'].entries()) {
+  // A build each: a sandboxed preload cannot require a chunk shared with the main process. fileWorker is the script
+  // of the utility process that makes the file calls
+  for (const [index, name] of ['main', 'preload', 'fileWorker'].entries()) {
     await build({
       root,
       configFile: false,

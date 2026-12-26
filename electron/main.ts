@@ -13,6 +13,7 @@ import { createCommandQueue, worksWithoutWindow } from './commandQueue.ts';
 import { contextMenuTemplate } from './contextMenu.ts';
 import { bringForward, dialogOpen, watchDialogs } from './dialogs.ts';
 import { isProjectFile } from './documents.ts';
+import { userFiles } from './fileCalls.ts';
 import {
   documentsStored,
   externalName,
@@ -44,6 +45,8 @@ const FLUSH_TIMEOUT_MS = 5000;
 const AUTOSAVE_FLUSH_MS = 200;
 /** macOS reports each file of a multiple selection by itself: only the first one is opened. */
 const SAME_SELECTION_MS = 500;
+/** How long a quit waits for a file that is being written: longer than a share that is off takes to fail. */
+const WRITE_LIMIT_MS = 30_000;
 
 let mainWindow: BrowserWindow | null = null;
 let quitting = false;
@@ -250,6 +253,8 @@ function createWindow(): void {
     },
   });
   mainWindow = window;
+  // A window made while a quit waits for a write (see will-quit) calls the quit off
+  quitting = false;
   // The constructor reads the size back and sets it again several times, and at a scaling such as 125% each round
   // makes it larger (boundsToSave in windowBounds.ts). Set once from our own numbers it is off by 2 px at most
   window.setBounds(place);
@@ -439,6 +444,20 @@ function start(): void {
   });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+  });
+  app.on('will-quit', (event) => {
+    // Nothing is waited for but a write: a look or an open that hangs on a share ends with its process
+    if (!userFiles.writing()) {
+      userFiles.stop();
+      return;
+    }
+    // Until the quit goes on this is a whole instance: a second start is handed to it and gets a window
+    event.preventDefault();
+    void userFiles.written(WRITE_LIMIT_MS).then(() => {
+      if (BrowserWindow.getAllWindows().length > 0) return;
+      userFiles.stop();
+      app.quit();
+    });
   });
 
   app.on('web-contents-created', (_event, contents) => {

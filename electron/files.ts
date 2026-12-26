@@ -3,7 +3,6 @@
  * name, the paths stay here and are kept in documents.json over restarts.
  */
 import { randomUUID } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { DesktopSaveResult, FileQuestion, OpenResult, SaveProjectResult } from '../src/types/desktop.ts';
@@ -26,6 +25,7 @@ import {
 } from './documents.ts';
 import { cleanFileName, extensionOf, SAVE_TYPES } from './fileNames.ts';
 import { rootOf, troubleOf } from './driveQueue.ts';
+import { userFiles } from './fileCalls.ts';
 import {
   askDrive,
   checkRecent,
@@ -40,7 +40,7 @@ import {
   setCurrentRecent,
 } from './recentFiles.ts';
 import { recentLabels } from './recentList.ts';
-import { codeOf, createStoredFile, handleTrusted, rememberFolder, startFolder, writeSafely } from './saving.ts';
+import { codeOf, createStoredFile, handleTrusted, rememberFolder, startFolder } from './saving.ts';
 
 /** The extension as the dialogs of Electron take it, without the dot. */
 const EXTENSION = PROJECT_FILE_EXTENSION.slice(1);
@@ -92,12 +92,12 @@ async function readProjectFile(
 ): Promise<OpenResult> {
   const name = basename(path);
   try {
-    const info = await stat(path);
-    if (!info.isFile()) return { status: 'error', message: `"${name}" is not a file.` };
+    const info = await userFiles.call('stat', path);
+    if (!info.isFile) return { status: 'error', message: `"${name}" is not a file.` };
     if (info.size > MAX_PROJECT_BYTES) {
       return { status: 'error', message: `"${name}" is too large to be a project file.` };
     }
-    const data = await readFile(path);
+    const data = await userFiles.call('read', path);
     remember({ id, path });
     return { status: 'opened', id, fileName: name, data, revision: hashOf(data) };
   } catch (err) {
@@ -146,7 +146,7 @@ async function openRecent(id: unknown): Promise<OpenResult> {
         lost = trouble === 'unreachable';
         return trouble && missing();
       };
-      const absent = await stat(path).then(() => undefined, troubled);
+      const absent = await userFiles.call('stat', path).then(() => undefined, troubled);
       const value = absent ?? (await readProjectFile(path, randomUUID(), troubled));
       return { value, lost };
     },
@@ -166,7 +166,7 @@ async function readProject(id: unknown): Promise<OpenResult> {
 
 async function diskState(path: string): Promise<DiskState> {
   try {
-    return { hash: hashOf(await readFile(path)) };
+    return { hash: hashOf(await userFiles.call('read', path)) };
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
   }
@@ -174,7 +174,7 @@ async function diskState(path: string): Promise<DiskState> {
 
 async function writeProject(id: string, path: string, data: Uint8Array): Promise<SaveProjectResult> {
   try {
-    await writeSafely(path, data);
+    await userFiles.call('write', path, data);
   } catch (err) {
     return { status: 'error', message: `"${basename(path)}" could not be written${codeOf(err)}.` };
   }

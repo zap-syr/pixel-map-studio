@@ -4,12 +4,11 @@ import type * as FsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { writeSafely } from './saving.ts';
+import { writeSafely } from './writeSafely.ts';
 
 /** The codes the next flush and change of permissions fail with. */
 const fail = vi.hoisted(() => ({ sync: '', chmod: '' }));
 
-vi.mock('electron', () => ({ app: {}, BrowserWindow: {}, dialog: {}, ipcMain: {} }));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>();
   const rejected = (code: string) => Promise.reject(Object.assign(new Error(code), { code }));

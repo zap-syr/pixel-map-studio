@@ -31,7 +31,8 @@ const electron = vi.hoisted(() => ({
   asked: [] as string[],
 }));
 
-vi.mock('electron', () => ({
+vi.mock('electron', async () => ({
+  utilityProcess: { fork: (await import('./fakeFileProcess.ts')).fakeFileProcess },
   app: { getPath: () => electron.userData, addRecentDocument: () => {}, clearRecentDocuments: () => {} },
   BrowserWindow: { fromWebContents: () => ({ id: 1, isDestroyed: () => false, flashFrame: () => {} }) },
   ipcMain: {

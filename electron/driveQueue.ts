@@ -1,6 +1,7 @@
 /**
  * Calls on drives and shares that may not answer (pure). Such a call holds one of the four threads of the file
- * system until the system gives up, after 20 s or more: saving and closing must never wait for one.
+ * system (in the process of the file calls, see fileCalls.ts) until the system gives up, after 20 s or more:
+ * saving must never wait for one.
  */
 import { posix, win32 } from 'node:path';
 

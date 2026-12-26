@@ -3,11 +3,11 @@
  * of the system (jump list of Windows, Dock of macOS).
  */
 import { randomUUID } from 'node:crypto';
-import { stat } from 'node:fs/promises';
 import { app } from 'electron';
 import type { RecentFile } from '../src/types/desktop.ts';
 import { isProjectFile, parseDocuments, type DocumentEntry } from './documents.ts';
 import { createDriveQueue, isShare, rootOf, troubleOf } from './driveQueue.ts';
+import { userFiles } from './fileCalls.ts';
 import { addRecent, MAX_RECENT, recentLabels, samePath } from './recentList.ts';
 import { createStoredFile } from './saving.ts';
 
@@ -109,7 +109,7 @@ export function checkRecent(): void {
       root,
       check: true,
       work: async () => {
-        const trouble = await stat(path).then(() => undefined, troubleOf);
+        const trouble = await userFiles.call('stat', path).then(() => undefined, troubleOf);
         return { value: trouble !== undefined, lost: trouble === 'unreachable' };
       },
       lost: () => true,

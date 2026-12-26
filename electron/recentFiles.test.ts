@@ -24,7 +24,8 @@ const electron = vi.hoisted(() => ({
   sent: [] as unknown[],
 }));
 
-vi.mock('electron', () => ({
+vi.mock('electron', async () => ({
+  utilityProcess: { fork: (await import('./fakeFileProcess.ts')).fakeFileProcess },
   app: {
     getPath: () => electron.userData,
     addRecentDocument: (path: string) => electron.system.push(path),
