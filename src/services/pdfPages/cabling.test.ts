@@ -25,7 +25,8 @@ function powered(setup: CablingSetup): CablingSetup {
 }
 
 const measure = (text: string, size: number) => text.length * size * 0.5;
-const image: RenderedImage = { dataUrl: 'data:x', width: 2000, height: 700 };
+/** About the size of a drawing of a small screen that shares its page with the list. */
+const image: RenderedImage = { dataUrl: 'data:x', width: 640, height: 260 };
 
 function sheetsOf(screen: PatternConfig, cabling: CablingSetup, mode: CablingMode, screens = [screen]) {
   const plan = planCablingPage(screens, cabling, screen, mode);

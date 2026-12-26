@@ -26,10 +26,33 @@ export function getBadgeLines(label: string, brief: boolean): string[] {
   return brief ? words.filter((word, i) => i === 0 || word === 'OVER') : words;
 }
 
+/**
+ * The longest line and the most lines that the badges of any one panel of these chains take, on a drawing that shows
+ * the panels `inPart`.
+ */
+export function getBadgeStack<Key>(
+  chains: readonly { label: string; endLabel: string | null; level: string; panels: readonly Key[] }[],
+  brief: boolean,
+  inPart: (key: Key) => boolean = () => true,
+): { chars: number; lines: number } {
+  let chars = 0;
+  let lines = 0;
+  for (const { label, endLabel, level, panels } of chains) {
+    const start = getBadgeLines(level === 'over' ? `${label} OVER` : label, brief);
+    const end = endLabel === null ? [] : getBadgeLines(endLabel, brief);
+    chars = Math.max(chars, ...[...start, ...end].map((line) => line.length));
+    // Both labels are in one panel for a chain of one, and where a drawing shows no panel of it but the last
+    const together = panels.length === 1 || panels.find(inPart) === panels[panels.length - 1];
+    lines = Math.max(lines, start.length + (together ? end.length : 0), end.length);
+  }
+  return { chars, lines };
+}
+
 /** The smallest panel, in pixels of the stage, that takes badges of this many lines readably. */
 export function getBadgeRoom(chars: number, lines: number): { width: number; height: number } {
   const font = LABEL_FONT_PX * MIN_SCALE;
-  return { width: Math.ceil(chars * CHAR_WIDTH * font) + 4, height: Math.ceil(lines * font) + 4 };
+  // Six pixels of the height go to the edges of the badges and the gap between two
+  return { width: Math.ceil(chars * CHAR_WIDTH * font) + 4, height: Math.ceil(lines * font) + 6 };
 }
 
 /**

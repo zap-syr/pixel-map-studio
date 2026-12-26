@@ -8,8 +8,8 @@ import {
   findJumpers, getExtent, getGridKeys, getPresentMask, mirrorColumn, type PanelPitch, type ScreenGrid,
 } from './grid';
 import {
-  LABEL_FONT_PX, LABEL_HEIGHT, getBadgeLines, placeBadges, placeLabels, sizeLabels, type LabelRequest, type Obstacle,
-  type Rect,
+  LABEL_FONT_PX, LABEL_HEIGHT, getBadgeLines, getBadgeRoom, getBadgeStack, placeBadges, placeLabels, sizeLabels,
+  type LabelRequest, type Obstacle, type Rect,
 } from './labels';
 import {
   getBlockRuns, getCellOrigin, getChainPoint, getChainShape, getFullWindow, getUnitGroups, isInWindow,
@@ -60,6 +60,8 @@ export const hasPanelLabels = (layout: StageLayout, scale: number) =>
   layout.cellWidth * scale >= 40 && layout.cellHeight * scale >= 16;
 
 const ARROW_MIN_PX = 16;
+/** The name on panels of another page. */
+const CAPTION_H = 16;
 const FONT = '"Inter Variable", "Segoe UI", system-ui, sans-serif';
 /** A label outside the grid may move this many places further out to get out of the way of another. */
 const LEVELS = [0, 1, 2];
@@ -129,11 +131,19 @@ export function drawStage(
   const toColumn = Math.min(window.toCol, Math.ceil((size.width - view.x) / cellW));
   const fromRow = Math.max(window.fromRow - 1, Math.floor(-view.y / cellH));
   const toRow = Math.min(window.toRow, Math.ceil((size.height - view.y) / cellH));
-  const labelled = hasPanelLabels(layout, scale);
   const labelSize = 11 * clampScale(scale, 0.9, 1.4);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.font = `400 ${labelSize}px ${FONT}`;
+  // The top of a panel that its number takes. On paper the number stays whole, above the lines and clear of the
+  // labels; where a panel is too small for both, the numbers go to the edges
+  const strip = labelSize + 5;
+  const labelled =
+    hasPanelLabels(layout, scale) &&
+    (!scene.paper ||
+      (cellW >= ctx.measureText(`${layout.rows},${layout.cols}`).width + 10 && cellH >= strip + roomUnderNumber()));
+  // What the labels and captions on paper keep off
+  const numbers: (Obstacle & { key: PanelKey })[] = [];
 
   for (let row = fromRow; row < toRow; row++) {
     for (let column = fromColumn; column < toColumn; column++) {
@@ -148,9 +158,14 @@ export function drawStage(
       ctx.strokeStyle = colors.panelLine;
       ctx.lineWidth = 1;
       if (cellW >= 4) ctx.strokeRect(x, y, cellW, cellH);
-      if (present && labelled) {
+      if (!present || !labelled) continue;
+      const key = keys[index]!;
+      if (scene.paper) {
+        const rect = { x: x + 3, y: y + 2, width: ctx.measureText(key).width + 4, height: labelSize + 3 };
+        numbers.push({ owner: -1, rect, key });
+      } else {
         ctx.fillStyle = colors.label;
-        ctx.fillText(keys[index]!, x + 5, y + labelSize + 3);
+        ctx.fillText(key, x + 5, y + labelSize + 3);
       }
     }
   }
@@ -211,6 +226,7 @@ export function drawStage(
   // The picked chain goes last, on top; its labels get their places first
   const order = shapes.map((_, i) => i).sort((a, b) => Number(a === scene.picked) - Number(b === scene.picked));
   const priority = shapes.map((_, i) => i).sort((a, b) => Number(b === scene.picked) - Number(a === scene.picked));
+  const captions = getCaptions();
   let placed = placeAll(false);
   const isCut = ({ x, y, width, height }: Rect) => x < 0 || y < 0 || x + width > size.width || y + height > size.height;
   // On paper no label may be left out or cut: every one then stands in its own panel
@@ -245,7 +261,6 @@ export function drawStage(
     else reach.right = beyond.right + 6;
   }
   if (scene.window) drawCuts();
-  for (const other of scene.elsewhere ?? []) drawElsewhere(other);
 
   // ---------- Chains ----------
   clipToPart();
@@ -287,6 +302,9 @@ export function drawStage(
       ctx.stroke();
     }
   }
+  ctx.globalAlpha = 1;
+  drawNumbersOnTop();
+  drawCaptions();
   if (scene.window) ctx.restore();
   // Figures and labels above all lines
   for (const { gap, rect } of gaps) {
@@ -347,21 +365,53 @@ export function drawStage(
     ctx.setLineDash([]);
   }
 
+  /** The height a panel needs under its number for the badges of a chain, or for the name of who feeds it. */
+  function roomUnderNumber(): number {
+    const { lines } = getBadgeStack(scene.chains, scene.paper!.brief, inWindow);
+    return Math.max(getBadgeRoom(0, lines).height, scene.elsewhere?.length ? CAPTION_H : 0);
+  }
+
   /** The name of who feeds panels that another page shows: one on each connected block of them. */
-  function drawElsewhere({ label, short, panels }: { label: string; short: string; panels: readonly PanelKey[] }) {
+  function getCaptions(): { text: string; rect: Rect }[] {
+    ctx.font = `600 12px ${FONT}`;
+    return (scene.elsewhere ?? []).flatMap(({ label, short, panels }) =>
+      getBlockRuns(layout, panels.filter(inWindow)).map(({ row, from, to }) => {
+        const room = (to - from + 1) * cellW;
+        const text = ctx.measureText(label).width + 10 <= room ? label : short;
+        const width = Math.min(room, ctx.measureText(text).width + 10);
+        const top = view.y + (row - 1) * cellH;
+        // In the middle of the panel, but under its number
+        const middle = Math.max(cellH / 2, numbers.length > 0 ? strip + CAPTION_H / 2 : 0);
+        const x = view.x + ((from - 1 + to) / 2) * cellW - width / 2;
+        return { text, rect: { x, y: top + middle - CAPTION_H / 2, width, height: CAPTION_H } };
+      }),
+    );
+  }
+
+  function drawCaptions() {
     ctx.font = `600 12px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const { row, from, to } of getBlockRuns(layout, panels.filter(inWindow))) {
-      const room = (to - from + 1) * cellW;
-      const text = ctx.measureText(label).width + 10 <= room ? label : short;
-      const width = Math.min(room, ctx.measureText(text).width + 10);
-      const x = view.x + ((from - 1 + to) / 2) * cellW;
-      const y = view.y + (row - 0.5) * cellH;
+    for (const { text, rect } of captions) {
       ctx.fillStyle = colors.background;
-      ctx.fillRect(x - width / 2, y - 8, width, 16);
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
       ctx.fillStyle = colors.text;
-      ctx.fillText(text, x, y + 1);
+      ctx.fillText(text, rect.x + rect.width / 2, rect.y + rect.height / 2 + 1);
+    }
+  }
+
+  /** The panel numbers of a print, over the lines on an edge of white. */
+  function drawNumbersOnTop() {
+    ctx.font = `400 ${labelSize}px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = colors.background;
+    ctx.fillStyle = colors.label;
+    for (const { key, rect } of numbers) {
+      ctx.strokeText(key, rect.x + 2, rect.y + labelSize + 1);
+      ctx.fillText(key, rect.x + 2, rect.y + labelSize + 1);
     }
   }
 
@@ -374,7 +424,8 @@ export function drawStage(
   /** What the label at the start of a chain says. */
   function startText({ label, loose, level }: StageChain): string {
     if (!scene.paper) return loose ? NO_PORT : label;
-    return level === 'over' ? `${label} OVER` : label;
+    const text = level === 'over' ? `${label} OVER` : label;
+    return scene.paper.brief ? shortText(text) : text;
   }
 
   /**
@@ -395,6 +446,8 @@ export function drawStage(
     const inPanels = new Map<PanelKey, { chain: number; end: boolean; lines: string[]; width: number }[]>();
     const around = (owner: number, { x, y }: Point, side: number) =>
       ends.push({ owner, rect: { x: x - side / 2, y: y - side / 2, width: side, height: side } });
+    // No label or figure over a panel number or a caption
+    ends.push(...numbers, ...captions.map(({ rect }) => ({ owner: -1, rect })));
 
     for (const i of priority) {
       const shape = shapes[i];
@@ -406,8 +459,8 @@ export function drawStage(
         { anchor: shape.start, text: startText(chain), key: chain.panels[0]!, end: false },
         { anchor: shape.end, text: chain.endLabel, key: chain.panels[chain.panels.length - 1]!, end: true },
       ].filter(({ key }) => inWindow(key));
-      // A chain that only passes through a part is named where it enters it
-      if (scene.window && !sought.some(({ anchor, text }) => anchor && text !== null)) {
+      // A chain that starts on another part is named where it enters this one, also when its end is here
+      if (scene.window && !sought.some(({ end }) => !end)) {
         const key = chain.panels.find(inWindow);
         if (key !== undefined) {
           const { x, y } = getChainPoint(layout, key);
@@ -447,7 +500,8 @@ export function drawStage(
     const set = [...inPanels].flatMap(([key, wantedHere]) => {
       const { x, y, w, h } = panelRect(key);
       const sizes = wantedHere.map(({ lines, width }) => ({ lines: lines.length, width }));
-      return placeBadges({ x, y, width: w, height: h }, sizes).map(({ rect, scale: k }, n) => {
+      const top = numbers.length > 0 ? strip : 0;
+      return placeBadges({ x, y: y + top, width: w, height: h - top }, sizes).map(({ rect, scale: k }, n) => {
         const { chain, end, lines } = wantedHere[n]!;
         const label: Label = {
           chain, end, side: 'inside', text: lines.join('\n'), scale: k, upright: false, badge: true,

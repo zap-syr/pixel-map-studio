@@ -12,7 +12,8 @@ import {
   formatBreakerAbove, formatChainChip, formatCircuit, formatCircuitFill, formatCircuitOverload, formatDuplicate,
   formatErrorCount, formatGapJumpers, formatMakerChosen, formatNearLimit, formatNoPorts, formatPanelCountOverload,
   formatPort, formatPortChanged, formatPortOverload, formatPortsChanged, formatRemovedPanels, formatStartUnit,
-  formatUnconnected, formatUnitOverload, formatInt, formatPortsUsed,
+  formatUnconnected, formatUnitOverload, formatInt, formatPortsUsed, formatGroupedCircuitOverload,
+  formatGroupedPortOverload, formatUnitsNearLimit,
 } from './text';
 
 /** What decides how the phase of a circuit is named. */
@@ -87,6 +88,8 @@ export interface ViewMessage {
   actions: MessageAction[];
   /** The units that would take all chains, with `add-units`. */
   addUnits?: number;
+  /** An error of one chain, so that paper can say it once for all chains that share it. */
+  group?: { name: string; body: string };
 }
 
 const message = (finding: Finding, id: string, text: string, actions: MessageAction[] = []): ViewMessage => ({
@@ -137,14 +140,23 @@ export function getDataMessages(
       case 'overload': {
         const { label } = chains[finding.chain]!;
         if (finding.level !== 'over') return nearLimit(findings, finding, id, chains);
-        const text =
-          finding.reason === 'panels' && finding.maxPanels !== null
-            ? formatPanelCountOverload(label, finding.maxPanels, finding.excess)
-            : formatPortOverload(label, cabling.capacity?.portPx ?? 0, finding.excess, finding.narrow);
-        return message(finding, id, text);
+        const { excess, narrow, maxPanels } = finding;
+        const portPx = cabling.capacity?.portPx ?? 0;
+        const byPanels = finding.reason === 'panels' && maxPanels !== null;
+        const text = byPanels
+          ? formatPanelCountOverload(label, maxPanels, excess)
+          : formatPortOverload(label, portPx, excess, narrow);
+        const body = byPanels
+          ? formatGroupedPortOverload({ maxPanels }, excess)
+          : formatGroupedPortOverload({ portPx }, excess, narrow);
+        return { ...message(finding, id, text), group: { name: label, body } };
       }
-      case 'unit-overload':
-        return message(finding, id, formatUnitOverload(finding));
+      case 'unit-overload': {
+        if (finding.chainsToMove > 0) return message(finding, id, formatUnitOverload(finding));
+        // Units that are only close to their limit: one warning, where the first one stood
+        const near = findings.flatMap((o) => (o.kind === 'unit-overload' && o.chainsToMove === 0 ? [o] : []));
+        return near[0] === finding ? message(finding, id, formatUnitsNearLimit(near.map((o) => o.unit))) : null;
+      }
       case 'no-ports':
         return message(finding, id, formatNoPorts(screen.screenName, finding, backup), [
           'add-units',
@@ -182,9 +194,14 @@ export function getPowerMessages(
     const id = `${finding.kind}-${i}`;
     switch (finding.kind) {
       case 'overload':
-        return finding.level === 'over'
-          ? message(finding, id, formatCircuitOverload(chains[finding.chain]!.label, finding))
-          : nearLimit(findings, finding, id, chains);
+        if (finding.level !== 'over') return nearLimit(findings, finding, id, chains);
+        return {
+          ...message(finding, id, formatCircuitOverload(chains[finding.chain]!.label, finding)),
+          group: {
+            name: formatCircuit(result.chains[finding.chain]!.circuit),
+            body: formatGroupedCircuitOverload(finding),
+          },
+        };
       case 'breaker-above':
         return message(finding, id, formatBreakerAbove(finding.breakerA, finding.part, finding.ratingA));
       case 'maker-chosen':

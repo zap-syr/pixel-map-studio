@@ -99,7 +99,7 @@ describe('what can be exported', () => {
     expect(getCablingEntries(PROJECT, cabling).map((e) => [e.id, e.label, e.meta])).toEqual([
       ['CENTER|data', 'CENTER - data', '9 ports'],
       // The controller of ten port pairs is full: the second chain of this screen is left without one
-      ['IMAG L|data', 'IMAG L - data', '2 ports, 1 without a port'],
+      ['IMAG L|data', 'IMAG L - data', '1 port, 1 without a port'],
     ]);
   });
 

@@ -85,6 +85,7 @@ export function cablingDrawingKey(scene: StageScene, layout: StageLayout, scale:
     layout.rear,
     [cols, rows, physicalWidthMm, physicalHeightMm, removedPanels],
     scene.window ?? null,
+    scene.paper,
     scene.chains,
     scene.unconnected,
     scene.elsewhere,

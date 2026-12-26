@@ -12,7 +12,7 @@ import {
 import { getExportTargets } from '../exportTargets';
 import { cutToBytes, formatCount } from '../names';
 import { getFullWindow, getStageLayout } from './layout';
-import { getDrawingMarks, getLargestScale, getMinCell, getPrintScene } from './print';
+import { getDrawingMarks, getLargestScale, getMinCell, getPrintScene, groupMessages } from './print';
 import { drawCablingDrawing } from './printImage';
 import { getScreenCablingState, type ScreenCablingState } from './screenState';
 import { formatDrawingLegend, formatViewNote, PRINT_NOTICE } from './text';
@@ -76,8 +76,8 @@ export interface CablingPngText {
 /** The picture of a screen: the whole of it in one piece, since a picture can be zoomed; nothing is split. */
 export function getCablingPngScene(state: ScreenCablingState, side: StageSide) {
   const layout = getStageLayout(state.screen, side === 'rear');
-  const all = { chains: state.chains.map((_, i) => i) };
-  const scene = getPrintScene(state, layout, all, getFullWindow(layout), false);
+  const all = { chains: state.chains.map((_, i) => i), brief: false };
+  const scene = getPrintScene(state, layout, all, getFullWindow(layout));
   // No list goes with the picture: the panels are drawn large enough for all that the labels say
   const cell = getMinCell(state.chains, false);
   const scale = getLargestScale(layout.cellHeight, { ...cell, height: Math.max(cell.height, PNG_CELL_HEIGHT) });
@@ -89,9 +89,10 @@ export function getCablingPngText(state: ScreenCablingState, mode: CablingMode, 
   const { screen, messages, unconnected } = state;
   const { layout, scene } = getCablingPngScene(state, side);
   const legend = formatDrawingLegend(mode, getDrawingMarks(scene, layout));
-  // Errors first, so that they are read before the words about the drawing
+  const grouped = groupMessages(messages);
+  // Errors first, then warnings, so that they are read before the words about the drawing
   const errors = [
-    ...messages.filter((m) => m.tone === 'error').map((m) => `Error: ${m.text}`),
+    ...grouped.filter((m) => m.tone === 'error').map((m) => `Error: ${m.text}`),
     ...(unconnected.length > 0 ? [`Not connected: ${formatCount(unconnected.length, 'panel')}.`] : []),
   ];
   return {
@@ -99,9 +100,9 @@ export function getCablingPngText(state: ScreenCablingState, mode: CablingMode, 
     view: side === 'rear' ? 'REAR VIEW' : 'FRONT VIEW',
     lines: [
       ...errors.map((text) => ({ text, bold: true })),
+      ...grouped.filter((m) => m.tone !== 'error').map((m) => ({ text: `Warning: ${m.text}` })),
       { text: formatViewNote(side === 'rear') },
       { text: legend },
-      ...messages.filter((m) => m.tone !== 'error').map((m) => ({ text: `Warning: ${m.text}` })),
       ...(mode === 'power' ? [{ text: PRINT_NOTICE, bold: true }] : []),
     ],
   };

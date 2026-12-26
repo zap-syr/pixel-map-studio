@@ -25,9 +25,18 @@ export function splitRows(total: number, firstCapacity: number, pageCapacity: nu
   return chunks;
 }
 
-/** "NAME - what (continued)" on one line, so that a continued page tells whose table it is; a long name is cut. */
-export function continuedCaption(measure: Measure, width: number, name: string, what: string): string {
-  const suffix = ` - ${what} (continued)`;
+/**
+ * "NAME - what (continued)" on one line, so that a continued page tells whose table it is; a long name is cut.
+ * `note` says something else about the table, such as where it goes on.
+ */
+export function continuedCaption(
+  measure: Measure,
+  width: number,
+  name: string,
+  what: string,
+  note = 'continued',
+): string {
+  const suffix = ` - ${what} (${note})`;
   const room = width - 10 - measure(suffix, 8.5, true);
   return `${fitText(measure, singleLine(name), room, 8.5, true).text}${suffix}`;
 }

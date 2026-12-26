@@ -6,11 +6,11 @@ import { formatCount } from '../names';
 import type { CablingColors } from './colors';
 import type { StageScene } from './draw';
 import { findJumpers } from './grid';
-import { getBadgeLines, getBadgeRoom } from './labels';
+import { getBadgeRoom, getBadgeStack } from './labels';
 import { CELL_WIDTH, getFullWindow, getViewExtent, isInWindow, type PanelWindow, type StageLayout } from './layout';
 import { getScreenCablingState, type ScreenCablingState } from './screenState';
-import { getUnitLetter } from './text';
-import type { StageChain } from './view';
+import { formatNameRanges, getUnitLetter } from './text';
+import type { StageChain, ViewMessage } from './view';
 
 /** Black on white, readable in a black and white print too. */
 export const PRINT_COLORS: CablingColors = {
@@ -60,16 +60,12 @@ const MIN_CELL: CellSize = { width: 18, height: 16 };
  * The smallest panel of a drawing, in pixels of the stage: each one can take the labels of any of these chains
  * inside it, so that no label is ever left out.
  */
-export function getMinCell(chains: readonly StageChain[], brief: boolean): CellSize {
-  let chars = 0;
-  let lines = 0;
-  for (const { label, endLabel, level, panels } of chains) {
-    const start = getBadgeLines(level === 'over' ? `${label} OVER` : label, brief);
-    const end = endLabel === null ? [] : getBadgeLines(endLabel, brief);
-    chars = Math.max(chars, ...[...start, ...end].map((line) => line.length));
-    // A chain of one panel has both labels in it
-    lines = Math.max(lines, start.length + (panels.length === 1 ? end.length : 0), end.length);
-  }
+export function getMinCell(
+  chains: readonly StageChain[],
+  brief: boolean,
+  inPart?: (key: PanelKey) => boolean,
+): CellSize {
+  const { chars, lines } = getBadgeStack(chains, brief, inPart);
   const badge = getBadgeRoom(chars, lines);
   return { width: Math.max(MIN_CELL.width, badge.width), height: Math.max(MIN_CELL.height, badge.height) };
 }
@@ -97,10 +93,15 @@ export function isReadable(window: PanelWindow, cellHeight: number, height: numb
 }
 
 /** Equal parts, each large enough to be read on a page of its own; row by row as they are seen. */
-export function splitWindow(window: PanelWindow, cellHeight: number, cell = MIN_CELL): PanelWindow[] {
+export function splitWindow(
+  window: PanelWindow,
+  cellHeight: number,
+  cell = MIN_CELL,
+  pageHeight = PAGE_DRAWING_HEIGHT,
+): PanelWindow[] {
   const scale = Math.max(cell.width / CELL_WIDTH, cell.height / cellHeight);
   const maxCols = Math.max(1, Math.floor((DRAWING_WIDTH / PRINT_UNIT - SIDES) / (CELL_WIDTH * scale)));
-  const maxRows = Math.max(1, Math.floor((PAGE_DRAWING_HEIGHT / PRINT_UNIT - ENDS) / (cellHeight * scale)));
+  const maxRows = Math.max(1, Math.floor((pageHeight / PRINT_UNIT - ENDS) / (cellHeight * scale)));
   const cut = (from: number, to: number, max: number): [number, number][] => {
     const size = Math.ceil((to - from + 1) / Math.ceil((to - from + 1) / max));
     const parts: [number, number][] = [];
@@ -122,13 +123,24 @@ export interface PrintSection {
   windows: PanelWindow[];
   /** One drawing with the list below it; otherwise a page for every drawing and the list after them. */
   inline: boolean;
+  /** The labels name the port without its unit: the page names it, and the drawing needs no split for it. */
+  bare: boolean;
+  /** The labels of circuits leave their phases to the list. */
+  brief: boolean;
 }
+
+/** "A-P10" as "P10". */
+const stripUnit = (label: string) => label.replace(/^[A-Z]+-/, '');
+
+const bareChain = (chain: StageChain): StageChain =>
+  ({ ...chain, label: stripUnit(chain.label), endLabel: chain.endLabel === null ? null : stripUnit(chain.endLabel) });
 
 /** `shown` are the panels the section is about: a part without any of them has no page. */
 function planDrawings(
   layout: StageLayout,
   shown: readonly PanelKey[],
   cell: CellSize,
+  pageHeight: number,
 ): Pick<PrintSection, 'windows' | 'inline'> {
   const whole = getFullWindow(layout);
   const { cellHeight } = layout;
@@ -136,22 +148,55 @@ function planDrawings(
   if (isReadable(whole, cellHeight, INLINE_HEIGHT, cell)) return { windows: [whole], inline: true };
   const extent = getViewExtent(layout, shown);
   if (isReadable(extent, cellHeight, INLINE_HEIGHT, cell)) return { windows: [extent], inline: true };
-  if (isReadable(extent, cellHeight, PAGE_DRAWING_HEIGHT, cell)) return { windows: [extent], inline: false };
-  const windows = splitWindow(extent, cellHeight, cell).filter((part) =>
+  if (isReadable(extent, cellHeight, pageHeight, cell)) return { windows: [extent], inline: false };
+  const windows = splitWindow(extent, cellHeight, cell, pageHeight).filter((part) =>
     shown.some((key) => isInWindow(layout, part, key)),
   );
   return { windows, inline: false };
 }
 
 /**
+ * The drawings of a section with all its labels say, or with less where that saves drawings: first the unit goes
+ * from the names, and the phases are printed only where they cost none.
+ */
+function planSection(
+  layout: StageLayout,
+  shown: readonly PanelKey[],
+  own: readonly StageChain[],
+  unit: number | null,
+  pageHeight: number,
+): Pick<PrintSection, 'cell' | 'windows' | 'inline' | 'bare' | 'brief'> {
+  // Power circuits say their phase after a space
+  const phased = own.some((chain) => chain.label.includes(' '));
+  const options = [{ bare: false }, ...(unit ? [{ bare: true }] : [])].flatMap(({ bare }) =>
+    (phased ? [false, true] : [true]).map((brief) => {
+      const named = bare ? own.map(bareChain) : own;
+      let cell = getMinCell(named, brief);
+      for (;;) {
+        const plan = planDrawings(layout, shown, cell, pageHeight);
+        // A part may show the end of a chain alone, which then takes both its labels
+        const needed = plan.windows.reduce((height, window) => Math.max(
+          height, getMinCell(named, brief, (key) => isInWindow(layout, window, key)).height,
+        ), cell.height);
+        if (needed <= cell.height) return { bare, brief, cell, ...plan };
+        cell = { ...cell, height: needed };
+      }
+    }),
+  );
+  const cost = (option: (typeof options)[number]) => (option.inline ? 0 : option.windows.length);
+  return options.reduce((best, option) => (cost(option) < cost(best) ? option : best));
+}
+
+/**
  * The sections of one screen in one mode: one, or one for each unit that feeds it with data and one for what has no
- * port. `units` is the number of units of the project.
+ * port. `units` is the number of units of the project, `pageHeight` the room of a drawing with a page of its own.
  */
 export function getPrintSections(
   layout: StageLayout,
   chains: readonly StageChain[],
   unconnected: readonly PanelKey[],
   units: number,
+  pageHeight = PAGE_DRAWING_HEIGHT,
 ): PrintSection[] {
   if (chains.length === 0) return [];
   const byUnit = new Map<number | null, number[]>();
@@ -169,11 +214,10 @@ export function getPrintSections(
     .sort(([a], [b]) => order(a) - order(b))
     .map(([unit, list]) => {
       const own = list.map((i) => chains[i]!);
-      const cell = getMinCell(own, true);
       // A unit has pages only for what it feeds itself
       const loose = unit === null || unit === 0 ? unconnected : [];
       const shown = [...own.flatMap((chain) => chain.panels), ...loose];
-      return { unit, chains: list, cell, ...planDrawings(layout, shown, cell) };
+      return { unit, chains: list, ...planSection(layout, shown, own, unit, pageHeight) };
     });
 }
 
@@ -184,10 +228,10 @@ export function getPrintSections(
 export function getPrintScene(
   state: Pick<ScreenCablingState, 'screen' | 'chains' | 'unconnected'>,
   layout: StageLayout,
-  section: Pick<PrintSection, 'chains'>,
+  section: Pick<PrintSection, 'chains'> & Partial<Pick<PrintSection, 'bare' | 'brief'>>,
   window: PanelWindow,
-  brief = true,
 ): StageScene {
+  const brief = section.brief ?? true;
   const own = new Set(section.chains);
   const others = new Map<number | null, PanelKey[]>();
   state.chains.forEach((chain, i) => {
@@ -199,7 +243,10 @@ export function getPrintScene(
   return {
     screen: state.screen,
     // A dot and a square on every chain tell start and end apart
-    chains: section.chains.map((i) => ({ ...state.chains[i]!, endMark: true })),
+    chains: section.chains.map((i) => {
+      const chain = state.chains[i]!;
+      return { ...(section.bare ? bareChain(chain) : chain), endMark: true };
+    }),
     unconnected: state.unconnected,
     picked: null,
     drawing: null,
@@ -212,6 +259,32 @@ export function getPrintScene(
         : { label: `Unit ${getUnitLetter(unit)}`, short: getUnitLetter(unit), panels },
     ),
   };
+}
+
+export interface PrintMessage {
+  tone: ViewMessage['tone'];
+  text: string;
+  /** How many errors or warnings it says. */
+  count: number;
+}
+
+/** The messages of a screen as paper says them: chains with the same error are named together. */
+export function groupMessages(messages: readonly ViewMessage[]): PrintMessage[] {
+  const names = new Map<string, string[]>();
+  for (const { group } of messages) {
+    if (!group) continue;
+    const list = names.get(group.body);
+    if (list) list.push(group.name);
+    else names.set(group.body, [group.name]);
+  }
+  const said = new Set<string>();
+  return messages.flatMap(({ tone, text, group }) => {
+    const list = group ? names.get(group.body)! : [];
+    if (list.length < 2) return [{ tone, text, count: 1 }];
+    if (said.has(group!.body)) return [];
+    said.add(group!.body);
+    return [{ tone, text: `${formatNameRanges(list)}: ${group!.body}`, count: list.length }];
+  });
 }
 
 /** What is on one drawing, so that its legend explains that and nothing else. */
@@ -254,7 +327,7 @@ export function getCablingEntries(screens: readonly PatternConfig[], cabling: Ca
       const { chains } = getScreenCablingState(screens, cabling, screen, mode);
       if (chains.length === 0) return [];
       const loose = chains.filter((chain) => chain.loose).length;
-      const count = formatCount(chains.length, mode === 'data' ? 'port' : 'circuit');
+      const count = formatCount(chains.length - loose, mode === 'data' ? 'port' : 'circuit');
       return [{
         id: getCablingId(screen.id, mode),
         screenId: screen.id,

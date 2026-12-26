@@ -40,6 +40,66 @@ export function formatNearLimit(names: readonly string[]): string {
   return `${joinList(listed)} ${names.length === 1 ? 'is' : 'are'} above 95% of the limit.`;
 }
 
+/**
+ * "and 12 more errors and 1 warning, see the next page." where a first page says only some of its alerts, and
+ * without "and ... more" where it has room for none of them.
+ */
+export function formatMoreAlerts(
+  { errors, warnings, loose }: { errors: number; warnings: number; loose: boolean },
+  some: boolean,
+): string {
+  const more = some ? 'more ' : '';
+  const parts = [
+    ...(errors > 0 ? [formatCount(errors, `${more}error`)] : []),
+    ...(warnings > 0 ? [formatCount(warnings, `${more}warning`)] : []),
+    ...(loose ? ['the panels that are not connected'] : []),
+  ];
+  return `${some ? 'and ' : ''}${joinList(parts)}, see the next page.`;
+}
+
+/** "C1, C4 to C9" from the names of chains, "A-P1, A-P2" keeping their prefixes. */
+export function formatNameRanges(names: readonly string[]): string {
+  const numbers = new Map<string, number[]>();
+  for (const name of names) {
+    const [, prefix, number] = /^(.*?)(\d+)$/.exec(name) ?? ['', name, ''];
+    const list = numbers.get(prefix!);
+    if (list) list.push(Number(number));
+    else numbers.set(prefix!, [Number(number)]);
+  }
+  return [...numbers]
+    .flatMap(([prefix, list]) =>
+      getRuns([...list].sort((a, b) => a - b)).flatMap(([from, to]) => {
+        if (to - from > 1) return [`${prefix}${from} to ${prefix}${to}`];
+        return from === to ? [`${prefix}${from}`] : [`${prefix}${from}`, `${prefix}${to}`];
+      }),
+    )
+    .join(', ');
+}
+
+// What the errors of several chains have in common, said once after their names
+
+const moveEach = (excess: number, to: string) => `Move ${formatCount(excess, 'panel')} from each to another ${to}.`;
+
+export function formatGroupedPortOverload(
+  limit: { portPx: number } | { maxPanels: number },
+  excess: number,
+  narrow = false,
+): string {
+  const over = 'portPx' in limit ? `${formatInt(limit.portPx)} px` : `${formatInt(limit.maxPanels)} panels`;
+  const text = `more than a port's ${over}. ${moveEach(excess, 'port')}`;
+  return narrow ? `${text} ${UNVERIFIED_TEXTS['narrow-load']}` : text;
+}
+
+export function formatGroupedCircuitOverload(
+  { reason, excess, panels, maxPanels }: { reason: string; excess: number; panels: number; maxPanels: number | null },
+): string {
+  const over =
+    reason === 'maker' && maxPanels !== null
+      ? `${formatCount(panels, 'panel')} each, at most ${maxPanels} by the maker's figure.`
+      : 'above the limit.';
+  return `${over} ${moveEach(excess, 'circuit')}`;
+}
+
 /** "9,000,000": the same separators on every computer. */
 export function formatInt(value: number): string {
   return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -276,6 +336,12 @@ export function formatPortChanged(finding: {
     : 'The chain has no port.';
   return `The plan has this chain on ${planned}. ${why} ${now}`;
 }
+
+/** "Units A to Y are above 95% of the limit.", one warning for all of them. */
+export const formatUnitsNearLimit = (units: readonly number[]): string =>
+  units.length === 1
+    ? formatNearLimit([`Unit ${getUnitLetter(units[0]!)}`])
+    : `Units ${formatUnitLetters(units)} are above 95% of the limit.`;
 
 /** "A and B"; many units by their first and last, "A to CV". */
 export function formatUnitLetters(units: readonly number[]): string {
