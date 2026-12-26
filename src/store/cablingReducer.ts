@@ -373,18 +373,24 @@ export function copyScreenCabling({ data, power, panelPower, useMakerFigure }: S
 }
 
 /**
- * What adding a project brings: the cabling to start from and that of the new screens (for `syncCabling`). A project
- * that is `asCreated` (new, and never opened, saved or changed in controller or supply) and has no plans takes
- * everything of one that has cabling. Else its controller and supply stay, and the added plans lose their ports and
- * phases, as those of a duplicate do: both are shared by all screens. Values that match decide nothing: an opened
- * project keeps its own, whatever they are.
+ * Whether an added project brings its controller and supply: it has cabling, and the current one has no plans and
+ * nothing chosen to lose, being `asCreated` (new, and never opened, saved or changed in controller or supply) or
+ * having the values the app comes with. The settings of this computer decide nothing.
+ */
+export const takesFileCabling = (current: CablingSetup, incoming: CablingSetup, asCreated: boolean): boolean =>
+  holdsNoPlans(current) && (asCreated || holdsNoCabling(current)) && !holdsNoCabling(incoming);
+
+/**
+ * What adding a project brings: the cabling to start from and that of the new screens (for `syncCabling`). Either
+ * all of the file's (see `takesFileCabling`), or controller and supply stay and the added plans lose their ports
+ * and phases, as those of a duplicate do: both are shared by all screens.
  */
 export function appendCabling(
   current: CablingSetup,
   incoming: CablingSetup,
   asCreated: boolean,
 ): { setup: CablingSetup; added: Record<string, ScreenCabling> } {
-  if (asCreated && holdsNoPlans(current) && !holdsNoCabling(incoming)) {
+  if (takesFileCabling(current, incoming, asCreated)) {
     return { setup: { ...incoming, screens: {} }, added: incoming.screens };
   }
   const copies = Object.entries(incoming.screens).map(([id, screen]) => [id, copyScreenCabling(screen)] as const);

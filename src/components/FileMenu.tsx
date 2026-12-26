@@ -5,6 +5,7 @@ import { AUTOSAVE_KEY } from '../lib/autosave';
 import { formatScreenCount } from '../lib/canvasLibrary';
 import { isModalOpen } from '../lib/domFocus';
 import { saveBlob } from '../lib/exportPng';
+import { cutFileName, describeAddedCabling } from '../lib/cabling/addedNotice';
 import { createCommandGate, fileMenu, matchFileShortcut, type FileCommandId } from '../lib/fileCommands';
 import { flushAll } from '../lib/flush';
 import { formatCount, joinList } from '../lib/names';
@@ -242,8 +243,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   /** `note` is something to keep telling after the message of the import. */
   const finishImport = (file: PendingImport, mode: 'replace' | 'add', note = '') => {
+    let cabling = '';
     if (mode === 'replace') replaceNow(file.project, file.file);
-    else addProject(file.project);
+    else cabling = describeAddedCabling(addProject(file.project), file.fileName);
     const { patterns, canvases, surfaces, customPages } = file.project;
     const added = [formatScreenCount(patterns.length), formatCount(canvases.length, 'canvas', 'canvases')];
     // "Add" takes output maps only up to the limit, as it does custom pages
@@ -268,9 +270,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
           ? ' The cover of the current project was kept.'
           : ' The cover was taken from the file.'
         : '';
-    const text = `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${file.fileName}".${coverNote}${limitNote}`;
+    const done = `${mode === 'replace' ? 'Opened' : 'Added'} ${joinList(added)} from "${cutFileName(file.fileName)}".`;
+    const text = `${done}${cabling && ` ${cabling}`}${coverNote}${limitNote}`;
     setMessage({
-      kind: file.warnings.length > 0 || note || mapsOver > 0 ? 'warning' : 'info',
+      // What became of the cabling stays until it is read
+      kind: file.warnings.length > 0 || note || mapsOver > 0 || cabling ? 'warning' : 'info',
       text: note ? `${note} ${text}` : text,
       details: file.warnings,
     });
