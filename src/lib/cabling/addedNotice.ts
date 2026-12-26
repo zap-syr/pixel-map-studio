@@ -1,8 +1,7 @@
 // What the notice of "Add to current" says about the cabling: whose controller and supply, which all screens
 // share, are in use now where the two projects differ, and what the added plans lose. Pure.
 import type { CablingSetup } from '../../types/cabling';
-import { formatCount } from '../names';
-import { formatDecimal } from '../projectionLayout';
+import { formatCount, formatDecimal } from '../names';
 import { getDevice } from './controllers';
 import { holdsNoCabling } from './newProject';
 

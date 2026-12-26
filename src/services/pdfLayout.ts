@@ -1,5 +1,6 @@
 import { getCablingEntries } from '../lib/cabling/print';
 import { sanitizeFileNamePart } from '../lib/exportPng';
+import { formatIsoDate } from '../lib/isoDate';
 import { DEFAULT_PDF_NAME, fillTemplate } from '../lib/nameTemplate';
 import { CONTENT_REQUEST } from '../lib/pdfContent';
 import { getPhysicalSizeM, getTotalResolution } from '../lib/calc';
@@ -35,14 +36,6 @@ export function getPageScale(paper: PdfPaperSize): number {
 
 export function getPrintImageSide(paper: PdfPaperSize): number {
   return PRINT_IMAGE_SIDE[paper];
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-export function formatIsoDate(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export const DEFAULT_NOTICE =

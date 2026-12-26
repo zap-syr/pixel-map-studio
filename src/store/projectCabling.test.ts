@@ -129,6 +129,14 @@ describe('cabling of added projects', () => {
     expect(chains(after, id).every((chain) => chain.port === null)).toBe(true);
     expect(chains(after)).toEqual(chains(into));
   });
+
+  it('takes all of it into a project that has none', () => {
+    const data = projectData();
+    const after = append(open(projectData([createDefaultPattern({ id: 'first' })], createCablingSetup())), data);
+    expect(after.cabling.controller).toEqual(MX40);
+    const added = after.patterns.slice(1).map((p) => after.cabling.screens[p.id]);
+    expect(added).toEqual(SCREENS.map((p) => data.cabling.screens[p.id]));
+  });
 });
 
 describe('cabling in the file', () => {

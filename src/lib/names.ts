@@ -3,6 +3,11 @@ export function formatCount(count: number, singular: string, plural = `${singula
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+/** Up to two decimals, with a point and without trailing zeros. */
+export function formatDecimal(value: number): string {
+  return String(+value.toFixed(2));
+}
+
 /** The start of the text that takes up to `maxBytes` of UTF-8, without half a character at the end. */
 export function cutToBytes(text: string, maxBytes: number): string {
   let bytes = 0;

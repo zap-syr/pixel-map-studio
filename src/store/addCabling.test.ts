@@ -33,6 +33,23 @@ const OTHER: Shared = {
 const routedScreen = () =>
   createScreenCabling({ data: createDataRouting(), power: createPowerRouting(), panelPower: RUBY });
 
+/** A plan made by hand, on a port and a phase of its own: people label cables by these. */
+const wiredScreen = () =>
+  createScreenCabling({
+    data: createDataRouting({ edited: true, chains: [{ panels: columns(3, [1]), port: { unit: 1, port: 5 } }] }),
+    power: createPowerRouting({ edited: true, chains: [{ panels: columns(3, [1]), circuit: 1, phase: 1 }] }),
+    panelPower: RUBY,
+  });
+
+/** Ports and phases of the plans of a screen. */
+const wiring = (screens: CablingSetup['screens'], id: string) => [
+  screens[id]?.data?.chains.map((chain) => chain.port),
+  screens[id]?.power?.chains.map((chain) => chain.phase),
+];
+const AS_IN_FILE = [[{ unit: 1, port: 5 }], [1]];
+const UNASSIGNED = [[null], [null]];
+const NO_PLANS = [undefined, undefined];
+
 function project(id: string, { controller, supply }: Shared, routed: boolean): ProjectData {
   const screen = createDefaultPattern({ id, screenName: id });
   return {
@@ -88,9 +105,12 @@ const STATES = {
 };
 
 const VALUES = { factory: FACTORY, own: OWN };
-/** The file with cabling is routed and set up for another controller; the other one is as 1.1.0 wrote them. */
+/** The file with cabling is wired by hand and set up for another controller; the other one is as 1.1.0 wrote them. */
 const FILES = {
-  'with cabling': () => project('added', OTHER, true),
+  'with cabling': (): ProjectData => ({
+    ...project('added', OTHER, false),
+    cabling: { ...OTHER, screens: { added: wiredScreen() } },
+  }),
   'without cabling': () => project('added', FACTORY, false),
 };
 
@@ -110,6 +130,19 @@ const NOTICES = {
 type StateName = keyof typeof STATES;
 type ValuesName = keyof typeof VALUES;
 type FileName = keyof typeof FILES;
+
+/** What the added chain gets where the file's port and phase are not kept: the first free ones of the project. */
+const FIRST_FREE = [[{ unit: 1, port: 1 }], [0]];
+const ASSIGNED_AGAIN: Record<StateName, unknown> = {
+  new: FIRST_FREE,
+  'restored new': FIRST_FREE,
+  opened: FIRST_FREE,
+  'restored opened': FIRST_FREE,
+  saved: FIRST_FREE,
+  edited: FIRST_FREE,
+  // The automatic screen of the project has the phases before it and every port, where there is a controller
+  'with plans': [[null], [2]],
+};
 
 /** Whether the file's controller and supply are taken, given that it has cabling. */
 const TAKES: Record<StateName, Record<ValuesName, boolean>> = {
@@ -149,6 +182,9 @@ describe.each(computers)('adding on a computer %s', (_name, defaults) => {
     const { after, notice } = add(into, file);
     expect(shared(after)).toEqual(taken ? [file.cabling.controller, file.cabling.supply] : shared(into));
     expect(notice).toBe(taken ? TAKEN : NOTICES[values][fileName]);
+    // The added screen is the last one; its port and phase stay only with the controller and supply of its file
+    const plans = fileName === 'without cabling' ? NO_PLANS : taken ? AS_IN_FILE : ASSIGNED_AGAIN[state];
+    expect(wiring(after.cabling.screens, after.patterns.at(-1)!.id)).toEqual(plans);
 
     // One step back is everything, being new included
     const back = run(after, { type: 'history/undo' });
@@ -195,25 +231,12 @@ describe('the notice', () => {
     );
   });
 
-  // People label cables by these
-  const chain = { panels: columns(3, [1]), port: { unit: 1, port: 5 } };
-  const lead = { panels: columns(3, [1]), circuit: 1, phase: 2 };
-  const handMade: CablingSetup = {
-    ...OWN,
-    screens: {
-      added: createScreenCabling({
-        data: createDataRouting({ edited: true, chains: [chain] }),
-        power: createPowerRouting({ edited: true, chains: [lead] }),
-      }),
-    },
-  };
-  const wiring = (screens: CablingSetup['screens']) =>
-    [screens.added!.data!.chains[0]!.port, screens.added!.power!.chains[0]!.phase];
+  const handMade: CablingSetup = { ...OWN, screens: { added: wiredScreen() } };
 
   it('keeps hand-made ports and phases where values are the same and no plan could clash', () => {
     const own = { ...OWN, screens: { first: createScreenCabling({ panelPower: RUBY }) } };
     const { setup, added } = appendCabling(own, handMade, false);
-    expect(wiring(added)).toEqual([{ unit: 1, port: 5 }, 2]);
+    expect(wiring(added, 'added')).toEqual(AS_IN_FILE);
     expect(setup).toBe(own);
     expect(say(OWN, handMade)).toBe('');
   });
@@ -223,7 +246,7 @@ describe('the notice', () => {
       describeAddedCabling(judgeAdded(own, file, false), 'Q.smstudio');
     for (const mode of ['data', 'power'] as const) {
       const own = { ...OWN, screens: { first: createScreenCabling({ [mode]: routed.screens.a![mode] }) } };
-      expect(wiring(appendCabling(own, handMade, false).added)).toEqual([null, null]);
+      expect(wiring(appendCabling(own, handMade, false).added, 'added')).toEqual(UNASSIGNED);
       expect(say(own, handMade)).toBe('Ports and phases of the added plans were assigned again.');
     }
     // Automatic plans move too
