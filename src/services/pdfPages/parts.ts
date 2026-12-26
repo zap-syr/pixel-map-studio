@@ -27,8 +27,8 @@ export function markItems(measure: Measure, text: string, color: string = COLORS
 }
 
 /**
- * The title of the page, "subject - part". A long subject is cut so that the part stays; `reserved` is the width
- * taken by a mark at the right.
+ * The title of the page, "subject - part". The part takes at most half of the room and the subject the rest, each
+ * cut if need be, so that both are always there; `reserved` is the width taken by a mark at the right.
  */
 export function titleItems(
   measure: Measure,
@@ -37,7 +37,8 @@ export function titleItems(
   reserved = 0,
 ): PageItem[] {
   const room = AREA.w - (reserved > 0 ? reserved + 16 : 0);
-  const suffix = ` - ${singleLine(part)}`;
+  const partRoom = room / 2 - measure(' - ', TITLE_SIZE, true);
+  const suffix = ` - ${fitText(measure, singleLine(part), partRoom, TITLE_SIZE, true).text}`;
   const head = fitText(measure, singleLine(subject), room - measure(suffix, TITLE_SIZE, true), TITLE_SIZE, true);
   return textItem(measure, AREA.x, AREA.y + 20, `${head.text}${suffix}`, TITLE_SIZE, { bold: true, max: room });
 }

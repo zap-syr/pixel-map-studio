@@ -95,10 +95,49 @@ describe('outputSheets', () => {
   });
 
   it('counts the checks it has no room for', () => {
-    const slices = Array.from({ length: 6 }, (_, i) => slice(`s${i}`, IMAG_L, { x: i }));
+    // Every pair overlaps by another width
+    const slices = [1, 2, 4, 8, 16, 32].map((x, i) => slice(`s${i}`, IMAG_L, { x }));
     const [page] = planOutputPages(mapOf(fhd(1, slices)), [IMAG_L]);
     expect(page!.notes.filter((n) => n.lead === 'Error:')).toHaveLength(5);
-    expect(page!.notes.at(-1)!.text).toBe('10 more, see the Outputs view.');
+    expect(page!.notes.at(-1)!.text).toBe('10 more are not listed.');
+  });
+
+  it('merges equal check lines', () => {
+    const slices = Array.from({ length: 3 }, (_, i) => slice(`s${i}`, IMAG_L, { x: i }));
+    const [page] = planOutputPages(mapOf(fhd(1, slices)), [IMAG_L]);
+    const errors = page!.notes.filter((n) => n.lead === 'Error:').map((n) => n.text);
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toMatch(/799 x 1000 px \(x2\)$/);
+    expect(errors[1]).not.toContain('(x');
+  });
+
+  it('starts a continued table with several rows, however many check lines are above it', () => {
+    for (let count = 8; count <= 45; count++) {
+      const map = manySlices(count);
+      // Slices beyond the output: an error each, so the notes are at their longest
+      map.outputs[0]!.slices.forEach((s, i) => (s.x = 3840 + i));
+      for (const { chunks, fits } of planOutputPages(map, SCREENS)) {
+        if (!fits) expect(chunks[0]).toBeGreaterThanOrEqual(4);
+      }
+      for (const page of outputSheets(measure, map, SCREENS)) {
+        expect(bottomOf(page)).toBeLessThanOrEqual(AREA.y + AREA.h);
+      }
+    }
+  });
+
+  it('keeps both names in the title, however long they are', () => {
+    const map = mapOf({ ...fhd(1), name: 'Output '.repeat(30) });
+    const [page] = outputSheets(measure, { ...map, name: 'Festival '.repeat(30) }, SCREENS);
+    const title = textsOf(page)[0]!;
+    expect(title).toMatch(/^Festival .*\.\.\. - Output .*\.\.\.$/);
+    expect(measure(title, 22, true)).toBeLessThanOrEqual(AREA.w);
+  });
+
+  it('says what the thick edge is where the words are left out', () => {
+    const note = 'Thick edge: top of the screen.';
+    expect(textsOf(sheets[0])).not.toContain(note);
+    const [page] = outputSheets(measure, manySlices(2), SCREENS);
+    expect(textsOf(page)).toContain(note);
   });
 });
 
@@ -122,9 +161,50 @@ describe('output drawing', () => {
   });
 
   it('turns the words along a side that stands upright', () => {
-    const { svg } = getOutputDrawing(measure, rotatedMap().outputs[0]!, SCREENS, slot);
+    const { svg, wordsDropped } = getOutputDrawing(measure, rotatedMap().outputs[0]!, SCREENS, slot);
     expect(svg).toContain('rotate(90)');
     expect(svg.match(/screen top/g)).toHaveLength(2);
+    expect(wordsDropped).toBe(false);
+  });
+
+  /** A slice turned by 90 degrees, `width` pt wide on paper, with a long screen name. */
+  const turned = (width: number) => {
+    // Turned, it is as high as the output, so 480 pt stand for 1920 px: 4 px are 1 pt
+    const narrow = screen('n', 4, 1, 270, { panelResY: width * 4, screenName: 'A long screen name' });
+    const output = fhd(1, [slice('a', narrow, { rotation: 90 })]);
+    return getOutputDrawing(measure, output, [narrow], slot);
+  };
+  const namePart = /A long|A l/;
+
+  it('gives up the name, then the words, where the label would cover them', () => {
+    const wide = turned(200);
+    expect(wide.svg).toContain('screen top');
+    expect(wide.svg).toMatch(namePart);
+
+    const tight = turned(70);
+    expect(tight.svg).toContain('screen top');
+    expect(tight.svg).not.toMatch(namePart);
+    expect(tight.wordsDropped).toBe(false);
+
+    const none = turned(40);
+    expect(none.svg).not.toContain('screen top');
+    expect(none.wordsDropped).toBe(true);
+    expect(none.svg).toContain('stroke-width="3.5"');
+  });
+
+  it('puts the number of a tiny slice beside it and keeps its edge', () => {
+    const dot = screen('d', 1, 1, 16);
+    const { svg, wordsDropped } = getOutputDrawing(measure, fhd(1, [slice('a', dot, { x: 100, y: 100 })]), [dot], slot);
+    // The slice is 4 pt wide at 25, 25; the number stands to its right
+    expect(svg).toContain('<text x="34" y="30"');
+    expect(svg).toContain('stroke-width="2"');
+    expect(wordsDropped).toBe(true);
+  });
+
+  it('hatches an overlap the other way', () => {
+    const output = fhd(1, [slice('a', IMAG_L), slice('b', IMAG_L, { x: 400 })]);
+    const { svg } = getOutputDrawing(measure, output, [IMAG_L], slot);
+    expect(svg).toContain(`stroke="${COLORS.error}" stroke-width="1" fill="none"`);
   });
 });
 
@@ -153,8 +233,9 @@ describe('output maps in the document plan', () => {
     expect(planPdfPages(all, SCREENS, [], [], [], [map, empty])).toEqual([{ kind: 'outputs', map }]);
     expect(planPdfPages({ ...options, selectedOutputMapIds: [] }, SCREENS, [], [], [], [map])).toEqual([]);
     expect(validatePdfOptions(options, SCREENS, [], [], [], [map])).toEqual([]);
-    expect(validatePdfOptions({ ...options, selectedOutputMapIds: [] }, SCREENS, [], [], [], [map])).toEqual([
-      'Select at least one screen, canvas, output map, surface or custom page.',
-    ]);
+    const nothing = ['Select at least one screen, canvas, output map, surface or custom page.'];
+    expect(validatePdfOptions({ ...options, selectedOutputMapIds: [] }, SCREENS, [], [], [], [map])).toEqual(nothing);
+    // The list always has the section, so the maps are named without any too
+    expect(validatePdfOptions({ ...options, selectedOutputMapIds: [] }, SCREENS, [], [])).toEqual(nothing);
   });
 });
