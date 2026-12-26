@@ -79,7 +79,10 @@ export function removeRecent(id: unknown): void {
 
 export function clearRecent(): void {
   missing.clear();
-  if (hasSystemList()) app.clearRecentDocuments();
+  // macOS only, where this empties the list of this app. On Windows Electron passes a null item to
+  // SHAddToRecentDocs, which empties the recent items of the whole account, those of every program. What the jump
+  // list holds of ours stays there until the user removes it
+  if (process.platform === 'darwin') app.clearRecentDocuments();
   keep([]);
 }
 

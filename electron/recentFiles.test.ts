@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OpenResult, RecentFile } from '../src/types/desktop.ts';
 import { CHANNELS } from './channels.ts';
 import { documentsStored, externalName, queueExternalProject, registerFiles } from './files.ts';
-import { checkRecent, recentFiles } from './recentFiles.ts';
+import { checkRecent, recentFiles, watchRecent } from './recentFiles.ts';
 
 /** `stat` is the real one, unless a test makes a drive that does not answer. */
 vi.mock('node:fs/promises', async (original) => {
@@ -190,15 +190,34 @@ describe('the recent files', () => {
     expect(recentFiles()).toEqual(before);
   });
 
-  it('forget one entry, or all with those of the system', async () => {
+  it('forget one entry', () => {
     const [gala] = recentFiles() as [RecentFile];
     tell(CHANNELS.removeRecent, 'no such entry');
     tell(CHANNELS.removeRecent, gala.id);
     expect(names()).toEqual(['Plain.json', 'Tour']);
-    electron.system.length = 0;
-    tell(CHANNELS.clearRecent);
+  });
+
+  // On Windows the call of the system would empty the recent items of every program
+  it.each([
+    ['win32', []],
+    ['darwin', ['cleared']],
+    ['linux', []],
+  ])('forget all on %s, with those of the system only where they are its own', async (platform, system) => {
+    const original = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    const menu = vi.fn();
+    try {
+      await open('Again.smstudio');
+      watchRecent(menu);
+      electron.system.length = 0;
+      Object.defineProperty(process, 'platform', { ...original, value: platform });
+      tell(CHANNELS.clearRecent);
+    } finally {
+      Object.defineProperty(process, 'platform', original);
+    }
+    expect(electron.system).toEqual(system);
     expect(recentFiles()).toEqual([]);
-    expect(electron.system).toEqual(systemList ? ['cleared'] : []);
+    // What makes the menus anew
+    expect(menu).toHaveBeenCalledOnce();
     await documentsStored();
     expect(readFileSync(at('recent-files.json'), 'utf8')).toBe('[]');
   });
