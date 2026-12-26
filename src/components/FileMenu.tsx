@@ -118,8 +118,6 @@ interface Message {
   details?: string[];
   /** A warning that disappears by itself, as a hint does. */
   brief?: boolean;
-  /** An info that stays as long as what it says. */
-  lasts?: boolean;
   /** About a file on its way: it goes when that file is dropped. */
   arrival?: boolean;
 }
@@ -197,6 +195,9 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   const [message, setMessage] = useState<Message | null>(() =>
     restoredEarlier ? { kind: 'warning', text: RESTORED_NOTICE } : null,
   );
+  /** Said as long as a file is being opened; another message covers it until it goes. */
+  const [openingNote, setOpeningNote] = useState<Message | null>(null);
+  const toast = message ?? openingNote;
   const [dragging, setDragging] = useState(false);
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
   /** A recent file that was asked for and is not there. */
@@ -214,9 +215,6 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     triggerRef.current?.querySelector('button')?.focus();
   };
 
-  /** Ends what is said about a file on its way; what stands for the file that is still opening stays. */
-  const clearMessage = () => setMessage((current) => (current?.lasts ? current : null));
-
   /** The files asked for up to `mark` lose: something later has replaced the project. */
   const dropArriving = (mark = arrivals.mark()) => {
     arrivals.overtake(mark);
@@ -225,7 +223,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     window.clearTimeout(retry.current);
     waited.current = false;
     // That one waits for its turn is not true any more
-    setMessage((current) => (current?.arrival && !current.lasts ? null : current));
+    setMessage((current) => (current?.arrival ? null : current));
   };
 
   /** `since`: the mark of what replaces the project, see `PendingImport`. */
@@ -379,7 +377,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   };
 
   const readFile = async (file: File, mode: ImportMode, since = arrivals.mark()) => {
-    clearMessage();
+    setMessage(null);
     if (file.size > MAX_PROJECT_BYTES) {
       setMessage({ kind: 'error', text: `"${file.name}" is too large to be a project file.` });
       return;
@@ -390,7 +388,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   /** A file that was read by `projectFiles`; `since` is the mark of what asked for it. */
   const takeOpened = (opened: OpenResult, mode: ImportMode, since: number) => {
     if (opened.status === 'none') return;
-    clearMessage();
+    setMessage(null);
     if (opened.status === 'error') setMessage({ kind: 'error', text: opened.message });
     else if (opened.status === 'missing') setGone(opened);
     else {
@@ -434,7 +432,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     }
     // The native dialog: a command of the system menu could not open the one of the page
     if (picking.current || confirming.running()) return;
-    clearMessage();
+    setMessage(null);
     const request = projectFiles.open();
     picking.current = request;
     let opened: Awaited<typeof request>;
@@ -461,7 +459,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
     const replacedBefore = replaceCount.current;
     const replaced = () => replaceCount.current !== replacedBefore;
     // What an earlier save said must not stand for this one, which may be cancelled
-    clearMessage();
+    setMessage(null);
     const data = takeSnapshot();
     // Pictures without data are written as such: not while they are only on their way
     const missing = countMissingPictures(data);
@@ -601,13 +599,16 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
   /** Says after a moment that a file is being opened; returns what ends that. */
   const sayOpening = (name: string | undefined) => {
     const text = `Opening ${name === undefined ? 'the file' : `"${name}"`}...`;
-    const message: Message = { kind: 'info', text, lasts: true, arrival: true };
-    // Not over an error: that one stays until it is read
-    const show = () => setMessage((current) => (current?.kind === 'error' ? current : message));
+    const note: Message = { kind: 'info', text };
+    const show = () => {
+      setOpeningNote(note);
+      // It takes the place of what was said before, but not of an error: that one stays until it is read
+      setMessage((current) => (current?.kind === 'error' ? current : null));
+    };
     const timer = window.setTimeout(show, OPENING_MS);
     return () => {
       window.clearTimeout(timer);
-      setMessage((current) => (current === message ? null : current));
+      setOpeningNote((current) => (current === note ? null : current));
     };
   };
 
@@ -639,7 +640,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   const run: Record<FileCommandId, () => void> = {
     new: () => {
-      clearMessage();
+      setMessage(null);
       requestReplace('new', arrivals.mark());
     },
     open: () => void openPicker('replace'),
@@ -878,7 +879,7 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
 
   // Info messages disappear by themselves, errors and warnings stay until dismissed
   useEffect(() => {
-    if (message?.lasts || (message?.kind !== 'info' && !message?.brief)) return;
+    if (message?.kind !== 'info' && !message?.brief) return;
     const timer = setTimeout(() => setMessage(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [message]);
@@ -927,21 +928,21 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
       {/* Outside the title bar, which is the drag region of the desktop app (see index.css) */}
       {createPortal(
         <div className="select-none">
-          {message && (
+          {toast && (
             <div
-              role={message.kind === 'info' ? 'status' : 'alert'}
-              className={`fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-3 rounded-panel border bg-raised p-3 text-body shadow-popover ${MESSAGE_CLASS[message.kind]}`}
+              role={toast.kind === 'info' ? 'status' : 'alert'}
+              className={`fixed right-4 bottom-4 z-50 flex max-w-md items-start gap-3 rounded-panel border bg-raised p-3 text-body shadow-popover ${MESSAGE_CLASS[toast.kind]}`}
             >
               <div className="min-w-0 flex-1">
-                <p className="break-words">{message.text}</p>
-                {message.details && message.details.length > 0 && (
+                <p className="break-words">{toast.text}</p>
+                {toast.details && toast.details.length > 0 && (
                   // Focusable, so a long list can be scrolled from the keyboard
                   <ul
                     tabIndex={0}
                     aria-label="Import warnings"
                     className="scroll-stable mt-1 max-h-32 list-disc pl-4 text-caption"
                   >
-                    {message.details.map((w, i) => (
+                    {toast.details.map((w, i) => (
                       <li key={i} className="break-words">
                         {w}
                       </li>
@@ -949,7 +950,11 @@ export default function FileMenu({ onExportPdf }: { onExportPdf: () => void }) {
                   </ul>
                 )}
               </div>
-              <IconButton label="Dismiss message" icon={<X size={16} aria-hidden />} onClick={() => setMessage(null)} />
+              <IconButton
+                label="Dismiss message"
+                icon={<X size={16} aria-hidden />}
+                onClick={() => (message ? setMessage(null) : setOpeningNote(null))}
+              />
             </div>
           )}
 
