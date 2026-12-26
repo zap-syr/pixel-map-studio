@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Copy, Download, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import {
-  BUILT_IN_PANEL_PRESETS, MAX_PRESETS, MAX_PRESET_FILE_BYTES, PRESET_FILE_NAME, describeImport, formatPresetPower,
-  uniquePresetName,
+  BUILT_IN_PANEL_PRESETS, MAX_PRESETS, MAX_PRESET_FILE_BYTES, PRESET_FILE_NAME, describeImport, formatPresetRow,
 } from '../../lib/cabling/panelPresets';
 import { createPanelPower } from '../../lib/cabling/defaults';
 import { saveBlob } from '../../lib/exportPng';
 import { nextNumberedName } from '../../lib/names';
-import { panelPresetStore } from '../../store/panelPresetStore';
+import { panelPresetStore, usePresetsUnsaved } from '../../store/panelPresetStore';
 import type { PanelPowerPreset } from '../../types/cabling';
 import Button from '../ui/Button';
 import IconButton from '../ui/IconButton';
@@ -36,19 +35,29 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
   const [notice, setNotice] = useState<Notice | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const addRef = useRef<HTMLButtonElement | null>(null);
+  const importRef = useRef<HTMLButtonElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const unsaved = usePresetsUnsaved();
   // The row that gets the focus once the list shows it; '' stands for the Add button
   const pendingFocus = useRef(focusId);
+  // The row the list scrolls to once it shows it, without taking the focus
+  const pendingScroll = useRef<string | null>(null);
 
   useEffect(() => {
+    const row = (id: string) => rootRef.current?.querySelector<HTMLElement>(`[data-preset-id="${CSS.escape(id)}"]`);
+    const first = pendingScroll.current === null ? null : row(pendingScroll.current);
+    pendingScroll.current = null;
+    const list = scrollRef.current;
+    // The list alone: scrollIntoView would move the window around it as well
+    if (first && list) list.scrollTop += first.getBoundingClientRect().top - list.getBoundingClientRect().top;
     const id = pendingFocus.current;
     if (id === null) return;
     pendingFocus.current = null;
     if (id === '') addRef.current?.focus();
-    else rootRef.current?.querySelector<HTMLElement>(`[data-preset-id="${CSS.escape(id)}"] [data-row-main]`)?.focus();
+    else row(id)?.querySelector<HTMLElement>('[data-row-main]')?.focus();
   }, [presets]);
 
-  const names = () => presets.map((p) => p.name);
   const roomForOne = () => {
     const room = presets.length < MAX_PRESETS;
     setNotice(room ? null : full);
@@ -58,7 +67,7 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
   const add = () => {
     if (!roomForOne()) return;
     const { preset: _, ...power } = createPanelPower();
-    onEdit(panelPresetStore.add(nextNumberedName('Panel', names()), power), true);
+    onEdit(panelPresetStore.add(nextNumberedName('Panel', presets.map((p) => p.name)), power), true);
   };
 
   const copied = (id: string | null) => {
@@ -69,7 +78,10 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
     setNotice(null);
     pendingFocus.current = (presets[index + 1] ?? presets[index - 1])?.id ?? '';
     panelPresetStore.remove(preset.id);
-    offer(`"${preset.name}" was deleted.`, () => panelPresetStore.restore(preset, index));
+    offer(`Deleted "${preset.name}".`, () => {
+      pendingFocus.current = preset.id;
+      panelPresetStore.restore(preset, index);
+    });
   };
 
   const save = async (ids?: string[]) => {
@@ -96,18 +108,18 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
     } catch {
       return refused('it could not be read');
     }
-    setNotice(describeImport(file.name, panelPresetStore.importText(text)));
+    const result = panelPresetStore.importText(text);
+    if (result.ok) pendingScroll.current = result.first ?? null;
+    setNotice(describeImport(file.name, result));
   };
 
   const duplicateOwn = (id: string) => {
     if (roomForOne()) copied(panelPresetStore.duplicate(id));
   };
 
+  // The store gives it a name of its own
   const duplicateBuiltIn = (preset: PanelPowerPreset) => {
-    if (!roomForOne()) return;
-    // Not under the name of the built-in one: the lists of Cabling hold both
-    const taken = [...BUILT_IN_PANEL_PRESETS.map((p) => p.name), ...names()];
-    copied(panelPresetStore.add(uniquePresetName(preset.name, taken), preset.power));
+    if (roomForOne()) copied(panelPresetStore.add(preset.name, preset.power));
   };
 
   const exportOff = presets.length === 0;
@@ -115,12 +127,21 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
   return (
     <div ref={rootRef} className="flex h-full min-h-0 w-75 shrink-0 flex-col">
       <h4 className="text-body font-semibold text-fg">Panel presets</h4>
-      <p className="text-caption text-fg-subtle">Power data per panel. Click a row to edit it.</p>
+      {/* One line either way, so nothing below moves */}
+      <p role="status" className={`truncate text-caption ${unsaved ? 'text-warning' : 'text-fg-subtle'}`}>
+        {unsaved ? 'Not saved: lasts until the app closes.' : 'Power data per panel. Click a row to edit it.'}
+      </p>
       <div className="mt-2 flex gap-2">
         <Button ref={addRef} size="sm" className="w-28" icon={<Plus size={14} aria-hidden />} onClick={add}>
           Add preset
         </Button>
-        <Button size="sm" className="w-21.5" icon={<Upload size={14} aria-hidden />} onClick={() => fileRef.current?.click()}>
+        <Button
+          ref={importRef}
+          size="sm"
+          className="w-21.5"
+          icon={<Upload size={14} aria-hidden />}
+          onClick={() => fileRef.current?.click()}
+        >
           Import...
         </Button>
         <Button
@@ -136,7 +157,11 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
       </div>
 
       {/* The scrollbar stands beside the column, so the rows are as wide as what is above them */}
-      <div className="scroll-stable mt-2 mr-[calc(-1*var(--scrollbar-w))] min-h-0 flex-1" onContextMenu={(e) => openRowMenu(e, ROW)}>
+      <div
+        ref={scrollRef}
+        className="scroll-stable mt-2 mr-[calc(-1*var(--scrollbar-w))] min-h-0 flex-1"
+        onContextMenu={(e) => openRowMenu(e, ROW)}
+      >
         {presets.length === 0 ? (
           <div className="flex flex-col items-center gap-1 px-4 py-5 text-center">
             <p className="text-body font-semibold text-fg">No panel presets yet</p>
@@ -150,7 +175,7 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
               <li key={preset.id} data-preset-id={preset.id}>
                 <ListRow
                   label={preset.name}
-                  meta={formatPresetPower(preset.power)}
+                  meta={formatPresetRow(preset.power)}
                   onSelect={() => onEdit(preset.id, false)}
                   menuItems={[
                     {
@@ -194,7 +219,7 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
             <li key={preset.id} data-preset-id={preset.id}>
               <ListRow
                 label={preset.name}
-                meta={formatPresetPower(preset.power)}
+                meta={formatPresetRow(preset.power)}
                 // Nothing to open: the click shows what can be done with it
                 onSelect={(e) => openRowMenu(e, ROW)}
                 menuItems={[
@@ -219,8 +244,17 @@ export default function PresetList({ presets, focusId, onEdit, offer }: PresetLi
               notice.kind === 'error' ? 'border-danger/40 bg-(--danger-bg) text-danger' : 'border-popover bg-raised text-fg-muted'
             }`}
           >
-            <p className="line-clamp-4 min-w-0 flex-1 break-words">{notice.text}</p>
-            <IconButton label="Dismiss" icon={<X size={14} aria-hidden />} className="size-5!" onClick={() => setNotice(null)} />
+            <p className="scroll-stable max-h-[4lh] min-w-0 flex-1 break-words">{notice.text}</p>
+            <IconButton
+              label="Dismiss"
+              icon={<X size={14} aria-hidden />}
+              className="size-5!"
+              onClick={() => {
+                setNotice(null);
+                // The button leaves with the notice
+                importRef.current?.focus();
+              }}
+            />
           </div>
         )}
       </div>

@@ -60,7 +60,8 @@ export function readPanelPower(raw: Json, reset: string[]): PanelPower {
   const base = createPanelPower();
   const num = <T extends number | null>(key: keyof PanelPower & string, read: (value: unknown) => number | null, fallback: T) =>
     readField<number | null>(raw, key, read, fallback, reset) as T | number;
-  const count = readRange(1, 10_000, true);
+  // A count of the maker is never rounded: 7.5 panels per circuit must not become 8
+  const count = (value: unknown) => (Number.isInteger(value) ? readRange(1, 10_000, true)(value) : null);
   return {
     preset: readString(raw.preset, base.preset),
     maxW: num('maxW', above0(100_000), base.maxW),

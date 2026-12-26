@@ -3,9 +3,10 @@
  * values it uses, so nothing here changes screens that are set up. The Settings window edits them.
  */
 import { useSyncExternalStore } from 'react';
+import { nextCopyName } from '../lib/copyName';
 import { randomId } from '../lib/id';
 import {
-  MAX_PRESETS, parsePresets, serializePresets, uniquePresetName,
+  BUILT_IN_PANEL_PRESETS, MAX_PRESETS, parsePresets, serializePresets, uniquePresetName,
 } from '../lib/cabling/panelPresets';
 import type { PanelPowerPreset } from '../types/cabling';
 
@@ -13,9 +14,12 @@ export const PANEL_PRESETS_KEY = 'screenmap.panelPresets';
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 
+/** Own presets never take these: the lists of Cabling hold both. */
+const BUILT_IN_NAMES = BUILT_IN_PANEL_PRESETS.map((p) => p.name);
+
 export type ImportResult =
-  // `full`: presets of the file that found no room in the list
-  | { ok: true; added: number; full: number; warnings: string[] }
+  // `full`: presets of the file that found no room in the list. `first`: the id of the first added one
+  | { ok: true; added: number; full: number; first?: string; unsaved?: boolean; warnings: string[] }
   | { ok: false; error: string };
 
 export function createPanelPresetStore(storage: () => Storage, newId = randomId) {
@@ -29,6 +33,8 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
     }
   };
   let presets: readonly PanelPowerPreset[] | null = null;
+  // Storage may be unavailable (private mode, quota): the presets then last as long as the page, which is said
+  let unsaved = false;
   const listeners = new Set<() => void>();
   // Read on first use: nothing is touched by the import of the module
   const list = (): readonly PanelPowerPreset[] => (presets ??= load());
@@ -37,16 +43,20 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
     presets = next;
     try {
       storage().setItem(PANEL_PRESETS_KEY, serializePresets(next));
+      unsaved = false;
     } catch {
-      // Storage may be unavailable (private mode, quota); the presets then last as long as the page
+      unsaved = true;
     }
     listeners.forEach((listener) => listener());
   };
 
-  const names = (except?: string) => list().filter((p) => p.id !== except).map((p) => p.name);
+  const taken = (own: readonly PanelPowerPreset[]) => [...BUILT_IN_NAMES, ...own.map((p) => p.name)];
+  const names = (except?: string) => taken(list().filter((p) => p.id !== except));
 
   return {
     list,
+    /** The last change did not reach the storage. */
+    unsaved: () => unsaved,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -56,6 +66,7 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
     /** Another tab or window has written: what is stored is newer. */
     reload(): void {
       presets = load();
+      unsaved = false;
       listeners.forEach((listener) => listener());
     },
     /** Returns the id of the new preset. A name that is taken gets a copy number. */
@@ -96,19 +107,24 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
       if (!read.ok) return read;
       const next = [...list()];
       let added = 0;
-      let full = 0;
+      let full = read.over;
+      let first: string | undefined;
       for (const { name, power } of read.presets) {
-        const known = next.some((p) => p.name === name && JSON.stringify(p.power) === JSON.stringify(power));
+        // The name it got when it was imported before: that of a built-in preset is stored as a copy of it
+        const stored = BUILT_IN_NAMES.includes(name) ? nextCopyName(name, BUILT_IN_NAMES) : name;
+        const known = next.some((p) => p.name === stored && JSON.stringify(p.power) === JSON.stringify(power));
         if (known) continue;
         if (next.length >= MAX_PRESETS) {
           full++;
           continue;
         }
-        next.push({ id: newId(), name: uniquePresetName(name, next.map((p) => p.name)), power });
+        const id = newId();
+        next.push({ id, name: uniquePresetName(name, taken(next)), power });
+        first ??= id;
         added++;
       }
       if (added > 0) set(next);
-      return { ok: true, added, full, warnings: read.warnings };
+      return { ok: true, added, full, first, unsaved: added > 0 && unsaved, warnings: read.warnings };
     },
   };
 }
@@ -123,4 +139,8 @@ if (typeof window !== 'undefined') {
 
 export function usePanelPresets(): readonly PanelPowerPreset[] {
   return useSyncExternalStore(panelPresetStore.subscribe, panelPresetStore.list);
+}
+
+export function usePresetsUnsaved(): boolean {
+  return useSyncExternalStore(panelPresetStore.subscribe, panelPresetStore.unsaved);
 }

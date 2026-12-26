@@ -80,6 +80,10 @@ export function matchPanelPreset<P extends PanelPowerPreset>(panel: PanelPower, 
 export const formatPresetPower = ({ maxW }: PanelPowerPreset['power']): string =>
   maxW === null ? 'no max power' : `${formatDecimal(maxW)} W`;
 
+/** The same in the rows of the Settings window, which have no column header to say what the figure is. */
+export const formatPresetRow = (power: PanelPowerPreset['power']): string =>
+  power.maxW === null ? formatPresetPower(power) : `${formatPresetPower(power)} max`;
+
 /** The mains connectors to choose from, with the value in use where it is none of them. */
 export const connectorChoices = (current: number): number[] =>
   [...new Set([10, 13, 16, 20, 32, 63, current])].sort((a, b) => a - b);
@@ -113,21 +117,24 @@ export function uniquePresetName(name: string, taken: readonly string[]): string
 }
 
 export type PresetFileResult =
-  | { ok: true; presets: PanelPowerPreset[]; warnings: string[] }
+  // `over`: entries past the longest list there can be, which are not read
+  | { ok: true; presets: PanelPowerPreset[]; over: number; warnings: string[] }
   | { ok: false; error: string };
 
 /** Far above the size of a full list; a larger file is not read at all. */
 export const MAX_PRESET_FILE_BYTES = 2_000_000;
 
-/** What is said after the import of a file. */
+/** What is said after the import of a file. `unsaved`: the storage did not take the presets. */
 export function describeImport(
   fileName: string,
-  result: { ok: true; added: number; full: number; warnings: string[] } | { ok: false; error: string },
+  result:
+    | { ok: true; added: number; full: number; unsaved?: boolean; warnings: string[] }
+    | { ok: false; error: string },
 ): { kind: 'error' | 'info'; text: string } {
   if (!result.ok) {
     return { kind: 'error', text: `${fileName} was not imported: ${result.error}. Your presets did not change.` };
   }
-  const { added, full, warnings } = result;
+  const { added, full, unsaved, warnings } = result;
   const lines = [
     added > 0
       ? `${formatCount(added, 'preset')} imported.`
@@ -136,9 +143,11 @@ export function describeImport(
         : 'Nothing to import: these presets are in the list already.',
   ];
   if (full > 0) lines.push(`${formatCount(full, 'preset')} did not fit: the list holds ${MAX_PRESETS}.`);
+  // Said first of the rest: it takes all of the import back at the next start
+  if (unsaved) lines.push('Not saved: they last until the app closes.');
   if (warnings.length > 0) lines.push(warnings[0]!);
   if (warnings.length > 1) lines.push(`${formatCount(warnings.length - 1, 'more warning')}.`);
-  return { kind: 'info', text: lines.join(' ') };
+  return { kind: unsaved ? 'error' : 'info', text: lines.join(' ') };
 }
 
 /**
@@ -176,5 +185,6 @@ export function parsePresets(text: string, newId: IdFactory): PresetFileResult {
     presets.push({ id, name, power });
     if (reset.length > 0) warnings.push(`Preset "${name}": invalid ${reset.join(', ')} reset to default.`);
   }
-  return presets.length > 0 ? { ok: true, presets, warnings } : { ok: false, error: 'it has no presets' };
+  const over = Math.max(0, raw.presets.length - MAX_PRESETS);
+  return presets.length > 0 ? { ok: true, presets, over, warnings } : { ok: false, error: 'it has no presets' };
 }

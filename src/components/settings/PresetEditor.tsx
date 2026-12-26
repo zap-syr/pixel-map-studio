@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { connectorChoices } from '../../lib/cabling/panelPresets';
+import { isSingleLineInput, leaveField } from '../../lib/domFocus';
 import { MAX_NAME_LENGTH } from '../../lib/fileFields';
 import { formatDecimal } from '../../lib/projectionLayout';
-import { panelPresetStore } from '../../store/panelPresetStore';
+import { panelPresetStore, usePresetsUnsaved } from '../../store/panelPresetStore';
 import type { PanelPowerPreset } from '../../types/cabling';
 import { PANEL_NUMBERS } from '../cabling/choices';
 import NumberField from '../NumberField';
@@ -27,28 +28,50 @@ interface PresetEditorProps {
 export default function PresetEditor({ preset, isNew, onBack }: PresetEditorProps) {
   const { id, power } = preset;
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [name, setName] = useState(preset.name);
+  const unsaved = usePresetsUnsaved();
+  // What was typed into Name and is not stored yet, else the field follows the preset, also a rename in another
+  // tab. A ref too: leaving the field follows the key that drops the typing at once
+  const [draft, setDraft] = useState<string | null>(null);
+  const typed = useRef<string | null>(null);
+  const type = (text: string | null) => {
+    typed.current = text;
+    setDraft(text);
+  };
 
   useEffect(() => {
     rootRef.current?.querySelector<HTMLElement>(isNew ? 'input' : 'button')?.focus();
   }, [isNew]);
 
+  const back = useRef(onBack);
+  useEffect(() => {
+    back.current = onBack;
+  });
+  // One step per Escape: the field, then the list, then the window. On the document, so that a field or an open
+  // list takes its own first and the window of Settings comes after
+  useEffect(() => {
+    const onEscape = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isSingleLineInput(e.target)) leaveField(e.target);
+      else if (e.defaultPrevented) return;
+      else back.current();
+      e.preventDefault();
+    };
+    document.addEventListener('keydown', onEscape);
+    return () => document.removeEventListener('keydown', onEscape);
+  }, []);
+
   const change = (patch: Partial<Power>) => panelPresetStore.update(id, preset.name, { ...power, ...patch });
 
   // Stored with every key, a name would lose its spaces and be numbered as a copy of another on the way
   const commitName = () => {
-    const next = name.trim() || preset.name;
-    panelPresetStore.update(id, next, power);
-    // What the store made of it: a taken name gets a copy number
-    setName(panelPresetStore.list().find((p) => p.id === id)?.name ?? next);
+    if (typed.current === null) return;
+    // A taken name gets a copy number
+    panelPresetStore.update(id, typed.current.trim() || preset.name, power);
+    type(null);
   };
   const onNameKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter') commitName();
-    else if (e.key === 'Escape' && name !== preset.name) {
-      // Takes the typing back; the next Escape closes the window
-      e.preventDefault();
-      setName(preset.name);
-    }
+    else if (e.key === 'Escape') type(null);
   };
 
   const number = (key: OptionalKey) => ({
@@ -76,7 +99,7 @@ export default function PresetEditor({ preset, isNew, onBack }: PresetEditorProp
 
       <div className="grid grid-cols-2 gap-x-7.5">
         <div onBlur={commitName} onKeyDown={onNameKey}>
-          <TextField label="Name" value={name} maxLength={MAX_NAME_LENGTH} onChange={setName} />
+          <TextField label="Name" value={draft ?? preset.name} maxLength={MAX_NAME_LENGTH} onChange={type} />
         </div>
         <TextField label="Source, printed" value={power.source} maxLength={100} onChange={(source) => change({ source })} />
       </div>
@@ -116,10 +139,12 @@ export default function PresetEditor({ preset, isNew, onBack }: PresetEditorProp
         </div>
       </div>
 
-      <p className="text-caption text-fg-subtle">
-        {power.maxW === null
-          ? 'The preset is kept, listed as "no max power", and cannot be chosen for a screen until the value is entered. A value is never guessed.'
-          : 'A project keeps a copy of these values: screens already set up do not change.'}
+      <p role="status" className={`text-caption ${unsaved ? 'text-warning' : 'text-fg-subtle'}`}>
+        {unsaved
+          ? 'Not saved: the storage is full or blocked. Your presets last until the app closes.'
+          : power.maxW === null
+            ? 'The preset is kept, listed as "no max power", and cannot be chosen for a screen until the value is entered. A value is never guessed.'
+            : 'A project keeps a copy of these values: screens already set up do not change.'}
       </p>
     </div>
   );

@@ -85,10 +85,11 @@ describe('parseCabling', () => {
     expect(cabling.screens.CENTER!.data).toMatchObject({ startUnit: null, chains: [{ panels: ['6,8', '6,9'], port: null }] });
     expect(cabling.screens.CENTER!.data!.chains).toHaveLength(1);
     expect(cabling.screens.CENTER!.power!.chains).toEqual([{ panels: ['6,1'], circuit: null, phase: null }]);
-    expect(cabling.screens.CENTER!.panelPower).toMatchObject({ maxW: null, connectorA: 16, powerFactor: 0.95, makerChain230: 2 });
+    // A count of the maker is not rounded into a figure the maker never gave
+    expect(cabling.screens.CENTER!.panelPower).toMatchObject({ maxW: null, connectorA: 16, powerFactor: 0.95, makerChain230: null });
     expect(warnings).toEqual([
       'Screen "CENTER": invalid cabling startUnit, port, chain, circuit, phase, panel maxW, panel connectorA, ' +
-        'panel powerFactor reset to default.',
+        'panel powerFactor, panel makerChain230 reset to default.',
       'Screen "CENTER": 6 panels of the cabling do not match the screen and were removed.',
     ]);
   });

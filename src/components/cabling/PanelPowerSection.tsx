@@ -38,14 +38,19 @@ export default function PanelPowerSection(props: PanelPowerSectionProps) {
     optional: { empty: panel[key] === null, onClear: () => change({ [key]: null }), placeholder },
   });
 
-  const options = [
-    ...all.map((preset) => ({
+  const group = (heading: string, list: readonly PanelPowerPreset[]) =>
+    list.map((preset) => ({
       value: preset.id,
       label: preset.name,
       secondary: formatPresetPower(preset.power),
       disabled: preset.power.maxW === null,
-    })),
-    ...(onManagePresets ? [{ value: MANAGE, label: 'Manage presets...' }] : []),
+      group: heading,
+    }));
+  // The own ones first, as in the list of Settings
+  const options = [
+    ...group('Your presets', presets),
+    ...group('Built-in', BUILT_IN_PANEL_PRESETS),
+    ...(onManagePresets ? [{ value: MANAGE, label: 'Manage presets...', group: '' }] : []),
   ];
   const connectors = connectorChoices(panel.connectorA);
   const maxW = optional('maxW', 'Required');

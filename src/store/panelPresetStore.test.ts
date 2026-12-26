@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  BUILT_IN_PANEL_PRESETS, MAX_PRESETS, describeImport, formatPresetPower, matchPanelPreset, parsePresets,
-  serializePresets,
+  BUILT_IN_PANEL_PRESETS, MAX_PRESETS, describeImport, formatPresetPower, formatPresetRow, matchPanelPreset,
+  parsePresets, serializePresets,
 } from '../lib/cabling/panelPresets';
 import { RUBY } from '../lib/cabling/testScreens';
 import { PANEL_PRESETS_KEY, createPanelPresetStore } from './panelPresetStore';
@@ -23,7 +23,9 @@ const names = (store: ReturnType<typeof createPanelPresetStore>) => store.list()
 
 describe('what the list says', () => {
   it('names the maximum of a preset', () => {
-    expect([formatPresetPower(power), formatPresetPower({ ...power, maxW: null })]).toEqual(['210 W', 'no max power']);
+    const none = { ...power, maxW: null };
+    expect([formatPresetPower(power), formatPresetPower(none)]).toEqual(['210 W', 'no max power']);
+    expect([formatPresetRow(power), formatPresetRow(none)]).toEqual(['210 W max', 'no max power']);
   });
 
   it('says why a file was not imported', () => {
@@ -40,6 +42,10 @@ describe('what the list says', () => {
     expect(say(0)).toBe('Nothing to import: these presets are in the list already.');
     expect(say(0, 2)).toBe('Nothing was imported. 2 presets did not fit: the list holds 500.');
     expect(say(2, 0, ['First.', 'Second.', 'Third.'])).toBe('2 presets imported. First. 2 more warnings.');
+    expect(describeImport('p.json', { ok: true, added: 2, full: 0, unsaved: true, warnings: [] })).toEqual({
+      kind: 'error',
+      text: '2 presets imported. Not saved: they last until the app closes.',
+    });
   });
 });
 
@@ -97,8 +103,8 @@ describe('panel preset store', () => {
     const id = store.add('Ruby', power);
     store.add('Empty', { ...power, maxW: null });
     const other = createPanelPresetStore(() => memory(), ids());
-    expect(other.importText(store.exportText())).toEqual({ ok: true, added: 2, full: 0, warnings: [] });
-    expect(other.importText(store.exportText())).toEqual({ ok: true, added: 0, full: 0, warnings: [] });
+    expect(other.importText(store.exportText())).toMatchObject({ added: 2, full: 0, unsaved: false, warnings: [] });
+    expect(other.importText(store.exportText())).toMatchObject({ added: 0, full: 0, warnings: [] });
     expect(other.list().map((p) => [p.name, p.power.maxW])).toEqual([['Ruby', 210], ['Empty', null]]);
     other.update(other.list()[0]!.id, 'Ruby', { ...power, maxW: 200 });
     expect(other.importText(store.exportText([id]))).toMatchObject({ added: 1 });
@@ -117,7 +123,7 @@ describe('panel preset store', () => {
     }
     expect(store.list()).toEqual([]);
     const broken = store.importText(file({ presets: [{ name: 'A', maxW: -1, powerFactor: 'x' }, null] }));
-    expect(broken).toEqual({
+    expect(broken).toMatchObject({
       ok: true,
       added: 1,
       full: 0,
@@ -161,8 +167,62 @@ describe('panel preset store', () => {
       Array.from({ length: MAX_PRESETS }, (_, i) => ({ id: `p${i}`, name: `P ${i}`, power })),
     );
     store.add('Own', power);
-    expect(store.importText(text)).toEqual({ ok: true, added: MAX_PRESETS - 1, full: 1, warnings: [] });
+    expect(store.importText(text)).toMatchObject({ added: MAX_PRESETS - 1, full: 1, first: 'id2', warnings: [] });
     expect(store.list()).toHaveLength(MAX_PRESETS);
+  });
+
+  it('counts the entries past the longest list there can be', () => {
+    const store = createPanelPresetStore(() => memory(), ids());
+    const text = serializePresets(
+      Array.from({ length: MAX_PRESETS + 3 }, (_, i) => ({ id: `p${i}`, name: `P ${i}`, power })),
+    );
+    expect(store.importText(text)).toMatchObject({ added: MAX_PRESETS, full: 3 });
+  });
+
+  it('never gives an own preset the name of a built-in one', () => {
+    const store = createPanelPresetStore(() => memory(), ids());
+    const { name } = BUILT_IN_PANEL_PRESETS[0]!;
+    const id = store.add('Ruby', power);
+    store.add(name, power);
+    store.update(id, name, power);
+    expect(names(store)).toEqual([`${name} COPY 2`, `${name} COPY`]);
+    const other = createPanelPresetStore(() => memory(), ids());
+    const text = serializePresets([{ id: 'a', name, power }]);
+    expect(other.importText(text)).toMatchObject({ added: 1 });
+    expect(names(other)).toEqual([`${name} COPY`]);
+    // The same file again brings nothing
+    expect(other.importText(text)).toMatchObject({ added: 0 });
+  });
+
+  it('never rounds the panels per circuit of the maker', () => {
+    const store = createPanelPresetStore(() => memory(), ids());
+    const text = serializePresets([{ id: 'a', name: 'A', power: { ...power, makerChain230: 7.5, makerChain120: 0.6 } }]);
+    expect(store.importText(text)).toMatchObject({
+      warnings: ['Preset "A": invalid makerChain230, makerChain120 reset to default.'],
+    });
+    expect([store.list()[0]!.power.makerChain230, store.list()[0]!.power.makerChain120]).toEqual([null, null]);
+  });
+
+  it('says when the storage did not take a change, until it takes one again', () => {
+    const storage = memory();
+    let full = true;
+    const store = createPanelPresetStore(
+      () => ({
+        getItem: storage.getItem,
+        setItem: (key: string, value: string) => {
+          if (full) throw new Error('full');
+          storage.setItem(key, value);
+        },
+      }),
+      ids(),
+    );
+    expect(store.unsaved()).toBe(false);
+    const text = serializePresets([{ id: 'a', name: 'A', power }]);
+    expect(store.importText(text)).toMatchObject({ added: 1, unsaved: true });
+    expect(store.unsaved()).toBe(true);
+    full = false;
+    store.add('B', power);
+    expect(store.unsaved()).toBe(false);
   });
 
   it('starts empty on a broken or blocked storage, and keeps presets for the page', () => {
