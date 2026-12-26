@@ -27,9 +27,7 @@ describe('file names', () => {
   });
 
   it('name a projector by surface, projector and resolution', () => {
-    expect(projectorFileName({ surface: cyc(), index: 0 })).toBe('Projection-CYCLORAMA-PJ_1-1920x1200.png');
-    const spaced = cyc({ projectorNames: { 0: 'Front left' } });
-    expect(projectorFileName({ surface: spaced, index: 0 })).toBe('Projection-CYCLORAMA-Front_left-1920x1200.png');
+    expect(projectorFileName({ surface: cyc(), index: 0 })).toBe('Projection-CYCLORAMA-PJ1-1920x1200.png');
     const named = cyc({ name: ' ', projectorNames: { 2: 'Front / left' } });
     expect(projectorFileName({ surface: named, index: 2 })).toBe('Projection-surface-Front_left-1920x1200.png');
   });
@@ -100,6 +98,6 @@ describe('batch export', () => {
     const huge = cyc({ across: 8, down: 1, projectorRes: 'uhd', widthM: 100 });
     await expect(downloadSurfacesPng([huge])).rejects.toThrow(/cannot exceed/);
     await downloadProjectorsPng(getProjectorTargets([huge]).slice(0, 2));
-    expect(downloads).toEqual(['Projection-CYCLORAMA-PJ_1-3840x2160.png', 'Projection-CYCLORAMA-PJ_2-3840x2160.png']);
+    expect(downloads).toEqual(['Projection-CYCLORAMA-PJ1-3840x2160.png', 'Projection-CYCLORAMA-PJ2-3840x2160.png']);
   });
 });

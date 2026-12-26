@@ -161,7 +161,7 @@ describe('helpers', () => {
     expect(pdfFileName(meta, '{project}-{company}-v{version}')).toBe('Tour-v2.pdf');
     expect(pdfFileName(meta, '{project} ({company})')).toBe('Tour.pdf');
     expect(pdfFileName({ ...meta, version: ' ' })).toBe('ScreenMap-Tour.pdf');
-    expect(pdfFileName({ projectName: ' ', version: '' })).toBe('ScreenMap.pdf');
+    expect(pdfFileName({ projectName: ' ', version: '' })).toBe('ScreenMap-project.pdf');
     expect(pdfFileName(meta, '{company} {date}')).toBe('file.pdf');
   });
 

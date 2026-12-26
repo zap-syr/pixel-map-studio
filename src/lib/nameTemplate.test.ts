@@ -92,8 +92,8 @@ describe('fillTemplate', () => {
     expect(fill('-{a}--{b}')).toBe('-A--B_b');
   });
 
-  it('takes the fallback where nothing is left', () => {
-    expect(fillTemplate('{a} - {b}', { a: '', b: '' }, 'pattern')).toBe('pattern');
+  it('is "file" where nothing is left', () => {
+    expect(fillTemplate('{a} - {b}', { a: '', b: '' })).toBe('file');
   });
 
   it('cuts a very long name without splitting a character', () => {

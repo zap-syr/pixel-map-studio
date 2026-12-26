@@ -88,18 +88,12 @@ function substitute(template: string, values: ReadonlyMap<string, string>): stri
   return done.join('');
 }
 
-/**
- * The file name without its extension. A field the values do not have stays as it is; `fallback` is the name where
- * nothing is left.
- */
-export function fillTemplate<F extends string>(
-  template: string,
-  values: Readonly<Record<F, string>>,
-  fallback = 'file',
-): string {
+/** The file name without its extension. A field the values do not have stays as it is. */
+export function fillTemplate<F extends string>(template: string, values: Readonly<Record<F, string>>): string {
   // Of the template only: a value keeps what the app has always kept of it
   const filled = substitute(template.replace(EDGES, ''), new Map(Object.entries<string>(values)));
-  const name = Array.from(filled).slice(0, MAX_NAME_LENGTH).join('') || fallback;
+  const name = Array.from(filled).slice(0, MAX_NAME_LENGTH).join('');
+  if (!name) return 'file';
   return RESERVED.test(name) ? `_${name}` : name;
 }
 
