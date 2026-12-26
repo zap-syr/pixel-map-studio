@@ -194,6 +194,28 @@ describe('panel preset store', () => {
     expect(other.importText(text)).toMatchObject({ added: 0 });
   });
 
+  it('knows a preset it has under a copy of the name, so a file brings nothing twice', () => {
+    const store = createPanelPresetStore(() => memory(), ids());
+    store.add('A', { ...power, maxW: 100 });
+    const text = serializePresets([
+      { id: 'a', name: 'A', power },
+      { id: 'b', name: 'A COPY', power: { ...power, maxW: 300 } },
+    ]);
+    expect(store.importText(text)).toMatchObject({ added: 2 });
+    expect(names(store)).toEqual(['A', 'A COPY', 'A COPY 2']);
+    expect(store.importText(text)).toMatchObject({ added: 0 });
+  });
+
+  it('keeps two presets of one file that differ in the name only', () => {
+    const store = createPanelPresetStore(() => memory(), ids());
+    const text = serializePresets([
+      { id: 'a', name: 'A COPY', power },
+      { id: 'b', name: 'A', power },
+    ]);
+    expect(store.importText(text)).toMatchObject({ added: 2 });
+    expect(store.importText(text)).toMatchObject({ added: 0 });
+  });
+
   it('never rounds the panels per circuit of the maker', () => {
     const store = createPanelPresetStore(() => memory(), ids());
     const text = serializePresets([{ id: 'a', name: 'A', power: { ...power, makerChain230: 7.5, makerChain120: 0.6 } }]);

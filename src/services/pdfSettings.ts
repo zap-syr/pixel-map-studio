@@ -5,6 +5,7 @@ import {
   type PdfPaperSize,
   type PdfProjectMetadata,
 } from '../types/pdf';
+import { reportSave } from '../lib/saveFailures';
 import { createDefaultDeliverySpec } from './deliverySpec';
 import { createDefaultPdfMetadata, normalizeScreensPerPage } from './pdfLayout';
 
@@ -126,9 +127,11 @@ export function watchPdfSettings(
 export function savePdfSettings(settings: PdfSettings): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    reportSave('pdf', true);
     return true;
   } catch {
     // Quota exceeded (a big logo) or storage unavailable: remembering is a convenience only
+    reportSave('pdf', false);
     return false;
   }
 }

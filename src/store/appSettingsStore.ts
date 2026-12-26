@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import { SETTINGS_VERSION, parseSettings, type AppSettings, type ScreenDefaults } from '../lib/appSettings';
 import { createNewCabling } from '../lib/cabling/newProject';
+import { reportSave } from '../lib/saveFailures';
 import type { CablingDefaults, CablingSetup, SupplySetup } from '../types/cabling';
 
 export const SETTINGS_KEY = 'screenmap-studio:settings';
@@ -97,6 +98,8 @@ export function createSettingsStore(storage: () => SettingsStorage | undefined) 
           logoUnsaved = write({ ...next, screen: fallback });
         }
       }
+      // A logo that did not fit is said at the logo; with it left out, the rest is stored
+      reportSave('app', synced || logoUnsaved);
       set({ ...next, logoUnsaved });
     },
     /** Another tab or window has written: what is stored is newer. */
@@ -104,6 +107,7 @@ export function createSettingsStore(storage: () => SettingsStorage | undefined) 
       const stored = readStored();
       if (!stored) return;
       synced = true;
+      reportSave('app', true);
       set({ ...stored, logoUnsaved: false });
     },
   };

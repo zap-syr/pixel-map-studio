@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { trapTabKey } from '../../lib/domFocus';
 import { getDesktop } from '../../lib/platform';
+import { hasSaveFailure, subscribeSaveFailures } from '../../lib/saveFailures';
 import { viewStore } from '../../store/viewStore';
 import IconButton from '../ui/IconButton';
 import CablingSettingsSection from './CablingSettingsSection';
@@ -43,6 +44,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
     return Math.max(0, sections.findIndex((entry) => entry.id === asked));
   });
   const section = sections[index]!;
+  const unsaved = useSyncExternalStore(subscribeSaveFailures, hasSaveFailure);
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -101,7 +103,10 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           <h2 id="settings-title" className="text-title font-semibold text-fg">
             Settings
           </h2>
-          <span className="min-w-0 truncate text-caption text-fg-subtle">Saved on this computer, not in the project</span>
+          {/* One place for every section; it is one line either way, so nothing moves */}
+          <span role="status" className={`min-w-0 truncate text-caption ${unsaved ? 'text-warning' : 'text-fg-subtle'}`}>
+            {unsaved ? 'Not saved: lasts until the app closes.' : 'Saved on this computer, not in the project'}
+          </span>
           {/* The margin goes on a wrapper: the button sits inside the span of its tooltip */}
           <span className="ml-auto inline-flex">
             <IconButton label="Close settings" icon={<X size={16} aria-hidden />} className="size-7!" onClick={onClose} />

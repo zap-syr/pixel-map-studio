@@ -1,6 +1,7 @@
 // UI density mode. Switches CSS variables via data-density on <html> (see index.css).
 // The saved value is applied at startup (main.tsx); the choice is in the View menu (store/viewStore.ts).
 import type { Density } from '../types/app'
+import { reportSave } from './saveFailures'
 
 export type { Density }
 
@@ -23,8 +24,10 @@ export function loadDensity(): Density {
 export function saveDensity(density: Density): void {
   try {
     localStorage.setItem(DENSITY_STORAGE_KEY, density)
+    reportSave('density', true)
   } catch {
     // Storage may be unavailable (private mode, quota); the mode just will not persist.
+    reportSave('density', false)
   }
 }
 

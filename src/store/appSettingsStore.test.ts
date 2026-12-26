@@ -3,6 +3,7 @@ import { createDefaultSettings } from '../lib/appSettings';
 import { createDefaultPattern } from '../lib/defaults';
 import { EMPTY_HISTORY } from '../lib/history';
 import { createNewProject } from '../lib/newProject';
+import { hasSaveFailure } from '../lib/saveFailures';
 import { SETTINGS_KEY, createSettingsStore } from './appSettingsStore';
 import { projectReducer, type ProjectState } from './projectReducer';
 
@@ -78,6 +79,26 @@ describe('the settings store', () => {
     store.update({ scroll: 'pan' });
     store.update({ snapping: false });
     expect(store.getState()).toMatchObject({ scroll: 'pan', snapping: false, logoUnsaved: false });
+  });
+
+  it('says for the Settings window when a change was not stored, until one is', () => {
+    const storage = memory(2000);
+    let full = true;
+    const store = createSettingsStore(() => ({
+      getItem: storage.getItem,
+      setItem: (key: string, value: string) => {
+        if (full) throw new Error('QuotaExceededError');
+        storage.setItem(key, value);
+      },
+    }));
+    store.update({ cabling: { supply: { voltage: 120 } } });
+    expect(hasSaveFailure()).toBe(true);
+    full = false;
+    store.update({ cabling: { backup: true } });
+    expect(hasSaveFailure()).toBe(false);
+    // A logo that does not fit is said at the logo: the other settings are stored
+    store.update({ screen: { customLogoUrl: BIG_LOGO, customLogoName: 'big.png' } });
+    expect([store.getState().logoUnsaved, hasSaveFailure()]).toEqual([true, false]);
   });
 
   it('keeps working when there is no storage', () => {

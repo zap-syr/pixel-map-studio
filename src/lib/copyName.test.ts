@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { nextCopyName } from './copyName';
+import { isNameOrCopy, nextCopyName } from './copyName';
+
+describe('isNameOrCopy', () => {
+  it('knows a name and the copies of it, in that direction only', () => {
+    for (const name of ['A', 'A COPY', 'A COPY 2']) expect(isNameOrCopy(name, 'A'), name).toBe(true);
+    expect(isNameOrCopy('A COPY 2', 'A COPY')).toBe(true);
+    expect(isNameOrCopy('A', 'A COPY')).toBe(false);
+    for (const name of ['AB', 'B COPY', 'A COPY 1', 'ACOPY']) expect(isNameOrCopy(name, 'A'), name).toBe(false);
+    const long = 'x'.repeat(100);
+    expect(isNameOrCopy(nextCopyName(long, [long]), long)).toBe(true);
+  });
+});
 
 describe('nextCopyName', () => {
   it('appends COPY to a plain name', () => {

@@ -3,7 +3,7 @@
  * values it uses, so nothing here changes screens that are set up. The Settings window edits them.
  */
 import { useSyncExternalStore } from 'react';
-import { nextCopyName } from '../lib/copyName';
+import { isNameOrCopy } from '../lib/copyName';
 import { randomId } from '../lib/id';
 import {
   BUILT_IN_PANEL_PRESETS, MAX_PRESETS, parsePresets, serializePresets, uniquePresetName,
@@ -105,14 +105,16 @@ export function createPanelPresetStore(storage: () => Storage, newId = randomId)
     importText(text: string): ImportResult {
       const read = parsePresets(text, newId);
       if (!read.ok) return read;
-      const next = [...list()];
+      const before = list();
+      const next = [...before];
       let added = 0;
       let full = read.over;
       let first: string | undefined;
       for (const { name, power } of read.presets) {
-        // The name it got when it was imported before: that of a built-in preset is stored as a copy of it
-        const stored = BUILT_IN_NAMES.includes(name) ? nextCopyName(name, BUILT_IN_NAMES) : name;
-        const known = next.some((p) => p.name === stored && JSON.stringify(p.power) === JSON.stringify(power));
+        // Imported before, it may have got a copy number. Against the list as it was: two alike in one file stay two
+        const known = before.some(
+          (p) => isNameOrCopy(p.name, name) && JSON.stringify(p.power) === JSON.stringify(power),
+        );
         if (known) continue;
         if (next.length >= MAX_PRESETS) {
           full++;
